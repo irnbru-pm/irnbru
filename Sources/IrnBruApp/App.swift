@@ -600,6 +600,7 @@ import ServiceManagement
         var registrationFailed = false
         defer {
             registeringInstaller = false
+            if !NSApp.isActive { awaitInstallerRecheck() }
             onboarding?.setHelperBusy(false)
             packagesView.installerSetupFinished(message: registrationMessage)
             if registrationFailed, let registrationMessage { onboarding?.helperError(registrationMessage) }
@@ -629,7 +630,14 @@ import ServiceManagement
         }
     }
     }
+    private func awaitInstallerRecheck() {
+        // Keep the welcome action disabled until activation refreshes the installer.
+        requestedCLIRefresh = false
+        checkingInstaller = true
+    }
     private func showInstallerApproval() -> String {
+        // Settings may take focus only after registration's defer has run.
+        awaitInstallerRecheck()
         SMAppService.openSystemSettingsLoginItems()
         return "Approve the IrnBru installer in System Settings, then click Refresh."
     }

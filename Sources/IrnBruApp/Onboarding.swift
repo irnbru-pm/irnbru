@@ -642,7 +642,6 @@ struct OnboardingDiscovery {
 
     @objc private func updateMigrationControls() {
         back.isEnabled = !migrating && progress.step != .welcome
-        next.isEnabled = !migrating
         closeButton.isEnabled = !migrating
         next.isHidden = progress.step == .homebrew
         let selected = pickerBoxes.filter { $0.state == .on }.count
@@ -652,18 +651,22 @@ struct OnboardingDiscovery {
             action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
         }
         selectPackages.title = selected == pickerBoxes.count ? "Deselect All" : "Select All"
-        next.title = progress.step == .finish ? "Finish" : "Continue"
-        if progress.step == .welcome {
-            if helperBusy { next.title = "Enabling…" }
-            else if helperChecking { next.title = "Checking…" }
-            else { next.title = helperEnabled ? "Continue" : "Enable Helper" }
-            next.isEnabled = !helperBusy && !helperChecking
+        let title: String
+        switch progress.step {
+        case .welcome:
+            if helperBusy { title = "Enabling…" }
+            else if helperChecking { title = "Checking…" }
+            else { title = helperEnabled ? "Continue" : "Enable Helper" }
+        case .keychain: title = settingsBusy ? "Saving…" : "Use IrnBru Defaults"
+        case .homebrew where migrating: title = "Migrating…"
+        case .finish: title = "Finish"
+        default: title = "Continue"
         }
+        if next.title != title { next.title = title }
+        next.isEnabled = !migrating && !settingsBusy && !(progress.step == .welcome && (helperBusy || helperChecking))
         configure.isHidden = progress.step != .keychain
         configure.isEnabled = !settingsBusy
-        if progress.step == .keychain { next.title = settingsBusy ? "Saving…" : "Use IrnBru Defaults" }
-        if settingsBusy { next.isEnabled = false; back.isEnabled = false; closeButton.isEnabled = false }
-        if migrating { next.title = "Migrating…" }
+        if settingsBusy { back.isEnabled = false; closeButton.isEnabled = false }
     }
     @objc private func configureSettings() { chooseSettings(configuring: true) }
     private func settingsFailed(_ message: String) {

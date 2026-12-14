@@ -226,8 +226,14 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(enabled == 1)
     wizard.setHelperBusy(true)
     #expect(next.title == "Enabling…" && !next.isEnabled)
-    wizard.setHelperBusy(false)
+    // Settings can open before registration finishes. Hold Checking through
+    // status notifications until the foreground check returns.
     wizard.setHelperChecking(true)
+    #expect(next.title == "Enabling…" && !next.isEnabled)
+    wizard.setHelperBusy(false)
+    #expect(next.title == "Checking…" && !next.isEnabled)
+    wizard.updateHelperControls(status: .enabled, setupComplete: false)
+    #expect(next.title == "Checking…" && !next.isEnabled)
     wizard.updateHelperControls(status: .requiresApproval)
     #expect(next.title == "Checking…" && !next.isEnabled)
     wizard.setHelperChecking(false)
