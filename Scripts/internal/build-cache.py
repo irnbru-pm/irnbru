@@ -15,7 +15,7 @@ CACHE = ROOT / 'Build/build-cache.json'
 # Inputs consumed by build-app.sh and its preparation scripts. Some Rust preparation inputs
 # are embedded in the shipped executable via include_str!, so keep them here.
 APP_INPUTS = (
-    'LICENSE', 'Package*.swift', 'Sources', 'Isotopes/*/release.json', 'Isotopes/aws/manifest.json',
+    'VERSION', 'Scripts/internal/component-versions.json', 'LICENSE', 'Package*.swift', 'Sources', 'Isotopes/*/release.json', 'Isotopes/aws/manifest.json',
     'Resources/ApprovalChime.m4a', 'Resources/AppIcon.png', 'Resources/MenuBarSource.png',
     'Scripts/prepare-app-icon.swift', 'Scripts/prepare-menu-icon.swift',
     '.cargo', 'rust-toolchain*', 'Native/*/Cargo.*', 'Native/*/build.rs', 'Native/*/src/*',
