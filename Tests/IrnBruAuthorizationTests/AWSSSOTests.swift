@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 @testable import IrnBruAuthorization
 
@@ -33,6 +34,10 @@ sso_registration_scopes = sso:account:access
     let profiles = try AWSProfiles(config: ssoConfig, credentials: "[work]\naws_access_key_id=IGNORED\naws_secret_access_key=IGNORED")
     let row = try #require(profiles.rows(stored: []).first)
     #expect(row.kind == "IAM Identity Center" && !row.canStore && row.importDigest == nil)
+    #expect(row.status == "No saved session")
+    #expect(row.credentialDetails == "123456789012 / Developer")
+    let session = try SecretSummary(attributes: [kSecAttrAccount as String: sso.sessionKey])
+    #expect(profiles.rows(stored: [], ssoSessions: [sso.sessionKey: session]).first?.status == "Protected")
     #expect(throws: AWSCredentialError.self) { try profiles.credential("work") }
     #expect(!AWSInvocation.longLived(["iam", "list-users"], chain: chain))
 }

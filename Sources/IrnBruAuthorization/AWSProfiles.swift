@@ -6,6 +6,7 @@ public struct AWSProfileRow: Codable, Sendable {
     public let name: String
     public let kind: String
     public let status: String
+    public var credentialDetails: String? = nil
     public let importDigest: String?
     public let hasStoredCredentials: Bool?
     public var storage: SecretSummary? = nil
@@ -78,7 +79,7 @@ public struct AWSProfiles: Sendable {
                     return AWSProfileRow(name: name, kind: "Console login", status: "Signed in with IrnBru", importDigest: nil, hasStoredCredentials: true, storage: storage, canStore: false)
                 }
                 if let sso = chain.sso {
-                    return AWSProfileRow(name: name, kind: "IAM Identity Center", status: "Sign-in managed by IrnBru · \(sso.accountID) / \(sso.roleName)", importDigest: nil, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), storage: storage, canStore: false)
+                    return AWSProfileRow(name: name, kind: "IAM Identity Center", status: storage == nil ? "No saved session" : "Protected", credentialDetails: "\(sso.accountID) / \(sso.roleName)", importDigest: nil, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), storage: storage, canStore: false)
                 }
                 if chain.profiles.count > 1 {
                     return AWSProfileRow(name: name, kind: "Role → \(chain.profiles[chain.profiles.count - 2].name)", status: stored.union(consoleProfiles).contains(base) ? "Uses protected \(base)" : "Import source: \(base)", importDigest: nil, hasStoredCredentials: stored.contains(name) || consoleProfiles.contains(name), storage: storage, canStore: false)

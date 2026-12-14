@@ -99,6 +99,7 @@ import IrnBruAuthorization
         case "Available When Locked": item.storage?.availableWhenLocked ?? "—"
         default: item.status
         }
+        cell.textField?.toolTip = id.rawValue == "Credentials" ? item.credentialDetails : nil
         return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) { updateButtons() }
