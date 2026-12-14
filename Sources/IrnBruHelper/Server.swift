@@ -2,6 +2,7 @@ import AppKit
 import IrnBruCore
 import IrnBruAuthorization
 import IrnBruInstallation
+import IrnBruUI
 import Synchronization
 
 final class Session: NSObject, EngineService, PackageService, Sendable {
@@ -294,13 +295,13 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             guard connected.withLock({ $0 }), approvals.currentRevision == revision else { throw IPCError.invalidSnapshot }
             let confirmCleanup = {
                 let name = ManagedPackage(installName: tool)?.name ?? tool
-                let alert = NSAlert()
-                alert.messageText = "Delete the plaintext credentials for \(name)?"
-                alert.informativeText = "Your accounts have been copied to IrnBru’s Keychain. Other installations may need to sign in again if you delete their local credentials."
-                alert.addButton(withTitle: "Keep Original")
-                alert.addButton(withTitle: "Delete Plaintext Credentials").hasDestructiveAction = true
+                let window = ApprovalConfirmation(title: "Delete the plaintext credentials for \(name)?",
+                    details: "Your accounts have been copied to IrnBru’s Keychain. Other installations may need to sign in again if you delete their local credentials.",
+                    confirm: "Delete Plaintext Credentials", cancel: "Keep Original", defaultToCancel: true, destructive: true)
                 NSApp.activate()
-                return alert.runModal() == .alertSecondButtonReturn && self.connected.withLock { $0 } && self.approvals.currentRevision == revision
+                let response = NSApp.runModal(for: window)
+                window.orderOut(nil)
+                return response == .alertFirstButtonReturn && self.connected.withLock { $0 } && self.approvals.currentRevision == revision
             }
             if tool == "gh" { try HomebrewCredentialMigration.moveGitHub(confirmCleanup: confirmCleanup) }
             else if tool == "gcloud" {
@@ -438,16 +439,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard current(), !PackageReview.reviewing else { throw InstallError.message("Service review unavailable.") }
                 PackageReview.reviewing = true
                 defer { PackageReview.reviewing = false }
-                let alert = NSAlert()
-                alert.messageText = action.title + " — " + name
-                alert.informativeText = switch action {
+                let details = switch action {
                 case .stop: "Stop the service now and remove its login registration."
                 case .run: "Run the service in your current login session."
                 case .start, .restart: "Run the service now and register it to start at future logins."
                 }
-                if let package { alert.informativeText += "\n\n" + package.path }
-                alert.addButton(withTitle: action.title); alert.addButton(withTitle: "Cancel")
-                let response = await PackageReview.present(alert, willPresent: packageApprovalNotice, isCurrent: current)
+                let window = ApprovalConfirmation(title: action.title + " — " + name,
+                    details: details + (package.map { "\n\n" + $0.path } ?? ""), confirm: action.title)
+                let response = await PackageReview.present(window, willPresent: packageApprovalNotice, isCurrent: current)
                 try PackageReview.checkResponse(response, isCurrent: current())
                 try await approvals.authenticate()
                 let reviewed = try await servicePackages().first { $0.name == name }

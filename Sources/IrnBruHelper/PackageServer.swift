@@ -44,34 +44,33 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         guard response == .alertFirstButtonReturn else { throw InstallError.message("Installation review interrupted.") }
     }
 
-    static func present(_ alert: NSAlert, willPresent: @escaping @MainActor () -> Void,
+    static func present(_ window: ApprovalConfirmation, willPresent: @escaping @MainActor () -> Void,
                         isCurrent: @escaping @MainActor () -> Bool = { true }) async -> NSApplication.ModalResponse {
+        let cancelIfStale: @MainActor @Sendable () -> Void = {
+            if NSApp.modalWindow === window, !isCurrent() { NSApp.stopModal(withCode: .abort) }
+        }
         let monitor = Timer(timeInterval: 0.1, repeats: true) { _ in
-            MainActor.assumeIsolated { if NSApp.modalWindow === alert.window, !isCurrent() { NSApp.abortModal() } }
+            MainActor.assumeIsolated(cancelIfStale)
         }
         RunLoop.main.add(monitor, forMode: .modalPanel)
-        defer { monitor.invalidate(); alert.window.orderOut(nil) }
+        defer { monitor.invalidate(); window.orderOut(nil) }
         return await withCheckedContinuation { continuation in
-            // A nested modal loop inside a main-queue Task starves queued UI and scrolling work.
-            RunLoop.main.perform(inModes: [.common]) {
-                MainActor.assumeIsolated {
-                    guard isCurrent() else { continuation.resume(returning: .abort); return }
-                    alert.layout()
-                    let window = alert.window
-                    let screen = NSScreen.main?.visibleFrame
-                    positionApproval(window, within: screen)
-                    // NSAlert centers itself when the modal loop starts.
-                    RunLoop.main.perform(inModes: [.modalPanel]) {
-                        MainActor.assumeIsolated {
-                            if NSApp.modalWindow === window { positionApproval(window, within: screen) }
-                        }
-                    }
-                    NSApp.activate()
-                    willPresent()
-                    ApprovalChime.play()
-                    continuation.resume(returning: alert.runModal())
+            let present: @MainActor @Sendable () -> Void = {
+                guard isCurrent() else { continuation.resume(returning: .abort); return }
+                let screen = NSScreen.main?.visibleFrame
+                positionApproval(window, within: screen)
+                // AppKit centers the panel when the modal loop starts.
+                let reposition: @MainActor @Sendable () -> Void = {
+                    if NSApp.modalWindow === window { positionApproval(window, within: screen) }
                 }
+                RunLoop.main.perform(inModes: [.modalPanel]) { MainActor.assumeIsolated(reposition) }
+                NSApp.activate()
+                willPresent()
+                ApprovalChime.play()
+                continuation.resume(returning: NSApp.runModal(for: window))
             }
+            // A nested modal loop inside a main-queue Task starves queued UI and scrolling work.
+            RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated(present) }
         }
     }
 
@@ -79,14 +78,14 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
         let name = ManagedPackage(rawValue: tool)?.name ?? tool
-        let alert = NSAlert()
-        alert.messageText = "Upgrade \(name)?"
-        alert.informativeText = "\(state.installed?.version ?? "") → \(state.candidate.version)\nIrnBru reviewed catalog. No credential access is granted.\n\nCandidate: \(state.candidate.digest)"
         let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 420, height: 100))
         information.show(package: tool == "aws" ? "awscli" : tool)
-        alert.accessoryView = information
-        alert.addButton(withTitle: "Upgrade \(name)"); alert.addButton(withTitle: "Cancel")
-        let response = await present(alert, willPresent: willPresent, isCurrent: isCurrent)
+        let window = ApprovalConfirmation(
+            title: "Upgrade \(name)?",
+            details: "\(state.installed?.version ?? "") → \(state.candidate.version)\nIrnBru reviewed catalog. No credential access is granted.\n\nCandidate: \(state.candidate.digest)",
+            confirm: "Upgrade \(name)", accessory: information
+        )
+        let response = await present(window, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }
     static func confirm(_ package: ManagedPackage, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
@@ -94,15 +93,16 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
         defer { reviewing = false }
-        let alert = NSAlert()
-        alert.messageText = "Install \(package.name) \(candidate.version)?"
         let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 420, height: 100))
         information.show(package: package == .aws ? "awscli" : package.rawValue)
-        alert.accessoryView = information
-        alert.informativeText = "Source: \(package.source)\nDestination: \(package.command)\n" + "Includes the credential-aware \(package.rawValue) integration.\n" + "Installation grants no credential access.\n\nCandidate: \(candidate.digest)"
-        alert.addButton(withTitle: "Install \(package.name)")
-        alert.addButton(withTitle: "Cancel")
-        let response = await present(alert, willPresent: willPresent, isCurrent: isCurrent)
+        let window = ApprovalConfirmation(
+            title: "Install \(package.name) \(candidate.version)?",
+            details: "Source: \(package.source)\nDestination: \(package.command)\n" +
+                "Includes the credential-aware \(package.rawValue) integration.\n" +
+                "Installation grants no credential access.\n\nCandidate: \(candidate.digest)",
+            confirm: "Install \(package.name)", accessory: information
+        )
+        let response = await present(window, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }
 }

@@ -68,6 +68,11 @@ import Testing
         #expect(text.string.contains("Each successful matching use restarts the 2-minute timer.") == eligible)
         let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }
             .flatMap(\.arrangedSubviews).compactMap { $0 as? NSButton }
+        let content = try #require(card.contentView)
+        content.layoutSubtreeIfNeeded()
+        for button in buttons where !button.isHidden {
+            #expect(content.bounds.contains(button.convert(button.bounds, to: content)))
+        }
         let once = try #require(buttons.first { $0.title == "Allow once" })
         once.sendAction(once.action, to: once.target)
         #expect(decisions == ["allowOnce"])

@@ -317,12 +317,14 @@ import IrnBruUI
     }
 
     static func confirmLauncherException(_ preferences: LauncherPreferences, in window: NSWindow) async -> Bool {
-        let review = NSAlert()
-        review.messageText = "Add \(preferences.name) with library validation disabled?"
-        review.informativeText = preferences.path + "\n\n" + LauncherRuntimeProtection.hardenedWithLibraryValidationDisabled.exposureDescription
-        review.addButton(withTitle: "Approve and Add Launcher")
-        review.addButton(withTitle: "Cancel")
-        return await review.beginSheetModal(for: window) == .alertFirstButtonReturn
+        let approval = ApprovalConfirmation(title: "Add \(preferences.name) with library validation disabled?",
+            details: preferences.path + "\n\n" + LauncherRuntimeProtection.hardenedWithLibraryValidationDisabled.exposureDescription,
+            confirm: "Approve and Add Launcher", isSheet: true)
+        return await withCheckedContinuation { continuation in
+            window.beginSheet(approval) { response in
+                continuation.resume(returning: response == .alertFirstButtonReturn)
+            }
+        }
     }
 
     private func inspect(_ url: URL, expecting id: String?, preset: String? = nil, pickHelper: Bool = false) {

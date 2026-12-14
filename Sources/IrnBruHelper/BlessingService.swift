@@ -4,6 +4,7 @@ import Security
 @preconcurrency import XPC
 import IrnBruAuthorization
 import IrnBruInstallation
+import IrnBruUI
 import CProcessInfo
 
 private final class ScriptPeer: @unchecked Sendable {
@@ -446,15 +447,12 @@ private final class ScriptPeer: @unchecked Sendable {
                 self?.openConfiguration(blessing.path)
                 return
             }
-            let alert = NSAlert()
-            if warning != nil { alert.alertStyle = .warning }
-            alert.messageText = "Endorse \(requester.name) for this script?"
-            alert.informativeText = (warning.map { $0 + "\n\n" } ?? "") + "Endorsing lets this Verified Launcher run this script without approval.\n\n\(blessing.path)\n\(requester.requirement)\n\(runtime.title)"
-            alert.addButton(withTitle: "Endorse and Run")
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Open Blessed Scripts")
-            alert.buttons[0].keyEquivalent = ""
-            alert.beginSheetModal(for: card) { response in
+            let heading = "Endorse \(requester.name) for this script?"
+            let disclosure = (warning.map { $0 + "\n\n" } ?? "") +
+                "Endorsing lets this Verified Launcher run this script without approval.\n\n\(blessing.path)\n\(requester.requirement)\n\(runtime.title)"
+            let sheet = ApprovalConfirmation(title: heading, details: disclosure, confirm: "Endorse and Run",
+                alternative: "Open Blessed Scripts", isSheet: true, confirmOnReturn: false)
+            card.beginSheet(sheet) { response in
                 if response == .alertFirstButtonReturn { resolve(.endorse(requester, runtime)) }
                 if response == .alertThirdButtonReturn { self?.openConfiguration(blessing.path) }
             }

@@ -1,5 +1,6 @@
 import AppKit
 import IrnBruAuthorization
+import IrnBruUI
 
 @MainActor final class ScriptReview: NSPanel, NSWindowDelegate {
     private let offersWindowChoice: Bool
@@ -13,91 +14,89 @@ import IrnBruAuthorization
         self.offersWindowChoice = offersWindowChoice
         reviewText = details; confirmTitle = confirm
         self.blessing = blessing; self.previous = previous; self.caller = caller; self.complete = complete
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 720, height: 620), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: ApprovalLayout.reviewWidth, height: 450), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         self.title = title
-        isReleasedWhenClosed = false; hidesOnDeactivate = false; level = .floating; delegate = self
-        minSize = NSSize(width: 560, height: 440)
+        ApprovalLayout.style(self)
+        hidesOnDeactivate = false; level = .floating; delegate = self
+        contentMinSize = NSSize(width: ApprovalLayout.reviewWidth, height: 320)
         center()
         installReview()
-    }
-    private func install(_ views: [NSView]) {
-        contentView?.subviews.forEach { $0.removeFromSuperview() }
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12; stack.translatesAutoresizingMaskIntoConstraints = false
-        contentView!.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: contentView!.leadingAnchor, constant: 16), stack.trailingAnchor.constraint(equalTo: contentView!.trailingAnchor, constant: -16), stack.topAnchor.constraint(equalTo: contentView!.topAnchor, constant: 16), stack.bottomAnchor.constraint(equalTo: contentView!.bottomAnchor, constant: -16)])
     }
     func present() {
         NSApp.activate(); makeKeyAndOrderFront(nil)
     }
     private func installReview() {
-        let heading = NSTextField(labelWithString: URL(fileURLWithPath: blessing.path).lastPathComponent)
-        heading.font = .systemFont(ofSize: 24, weight: .semibold)
+        let heading = ApprovalLayout.title(URL(fileURLWithPath: blessing.path).lastPathComponent, monospaced: true)
         let subtitle = NSTextField(wrappingLabelWithString: reviewText)
         subtitle.textColor = .secondaryLabelColor
-        let header = vertical([heading, subtitle], spacing: 6)
-        var sections: [NSView] = [header, field("Requester", caller)]
+        let header = ApprovalLayout.card(vertical([heading, subtitle], spacing: 4))
+        var sections: [NSView] = [header]
+        if let warning = blessing.declaration.interpreterWarning {
+            let title = ApprovalLayout.section("Interpreter can run unreviewed code")
+            title.textColor = .systemOrange
+            sections.append(vertical([title, NSTextField(wrappingLabelWithString: warning)], spacing: 4))
+        }
+        sections.append(field("Requester", caller))
         if let previous, let rows = blessedScriptDiff(previous: previous, current: blessing.contents) {
-            let title = NSTextField(labelWithString: "Changes since this script was blessed")
-            title.font = .systemFont(ofSize: 13, weight: .semibold)
-            sections.append(vertical([title, codeView(rows: rows, diff: true, height: 280)], spacing: 8))
+            let title = ApprovalLayout.section("Changes since this script was blessed")
+            sections.append(vertical([title, codeView(rows: rows, diff: true, height: 172)], spacing: 8))
         }
         let capabilities = blessing.declaration.inherit ? "Inherit execution context" : blessing.declaration.capabilities.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value.title)" }.joined(separator: "\n")
         sections.append(vertical([
-            field("Path", blessing.path), field("SHA-256", blessing.digest, monospaced: true),
-            field("Interpreter", blessing.declaration.interpreter),
-            field("Capabilities", capabilities.isEmpty ? "Empty ceiling — later gated operations require Approval" : capabilities)
-        ], spacing: 10))
+            metadata("Path", blessing.path), metadata("SHA-256", blessing.digest),
+            metadata("Interpreter", blessing.declaration.interpreter),
+            metadata("Capabilities", capabilities.isEmpty ? "Empty ceiling — later gated operations require Approval" : capabilities, monospaced: false)
+        ], spacing: 6))
         let endorsements = blessing.endorsedLaunchers.sorted { $0.key < $1.key }.map { "\($0.key)\n\($0.value.title)" }.joined(separator: "\n\n")
         sections.append(field("Launcher Endorsements", endorsements.isEmpty ? "None" : endorsements))
         if blessing.declaration.capabilities.values.contains(.fullIncludingSecretDumps) {
             sections.append(field("Full Access", "This script requests operations that may reveal protected Secret values."))
         }
-        sections.append(vertical([sectionTitle("Complete current script"), codeView(rows: String(decoding: blessing.contents, as: UTF8.self).components(separatedBy: "\n"), diff: false, height: 240)], spacing: 8))
-        let body = vertical(sections, spacing: 20)
+        sections.append(vertical([ApprovalLayout.section("Complete current script"), codeView(rows: String(decoding: blessing.contents, as: UTF8.self).components(separatedBy: "\n"), diff: false, height: 172)], spacing: 8))
+        let body = vertical(sections, spacing: 12)
         let document = ScriptReviewDocument(); document.translatesAutoresizingMaskIntoConstraints = false
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         scroll.documentView = document; document.addSubview(body)
         NSLayoutConstraint.activate([
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            body.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 6),
-            body.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -6),
-            body.topAnchor.constraint(equalTo: document.topAnchor, constant: 6),
-            body.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -6)
+            body.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -2),
+            body.topAnchor.constraint(equalTo: document.topAnchor),
+            body.bottomAnchor.constraint(equalTo: document.bottomAnchor)
         ])
         let cancel = NSButton(title: "Back", target: self, action: #selector(dismiss)); cancel.keyEquivalent = "\u{1b}"
         let confirm = NSButton(title: offersWindowChoice ? "Allow once" : confirmTitle, target: self, action: #selector(approve))
-        let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let footer = NSStackView(views: [cancel, spacer, confirm]); footer.distribution = .fill
+        var approvalButtons = [confirm]
         if offersWindowChoice {
-            footer.addArrangedSubview(NSButton(title: "Allow for 2 minutes", target: self, action: #selector(approveTimed)))
+            approvalButtons.append(NSButton(title: "Allow for 2 minutes", target: self, action: #selector(approveTimed)))
         }
-        let divider = NSBox(); divider.boxType = .separator
-        var views: [NSView] = [scroll, divider, footer]
-        if let warning = blessing.declaration.interpreterWarning {
-            let title = NSTextField(labelWithString: "⚠︎  Interpreter can run unreviewed code")
-            title.font = .boldSystemFont(ofSize: 18)
-            title.textColor = .systemOrange
-            views.insert(vertical([title, NSTextField(wrappingLabelWithString: warning)], spacing: 4), at: 0)
-        }
-        install(views)
-        for view in views { view.widthAnchor.constraint(equalTo: contentView!.widthAnchor, constant: -32).isActive = true }
+        let footer = ApprovalLayout.actions(leading: [cancel], trailing: approvalButtons)
+        let views = [scroll, ApprovalLayout.divider(), footer]
+        let stack = vertical(views, spacing: ApprovalLayout.spacing)
+        ApprovalLayout.install(stack, in: contentView!, fillsHeight: true)
+        scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
     }
     private func vertical(_ views: [NSView], spacing: CGFloat) -> NSStackView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = spacing
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        let stack = ApprovalLayout.stack(views, spacing: spacing)
+        ApprovalLayout.fill(views, in: stack)
         return stack
     }
-    private func sectionTitle(_ title: String) -> NSTextField {
-        let label = NSTextField(labelWithString: title); label.font = .systemFont(ofSize: 13, weight: .semibold)
-        return label
+    private func field(_ title: String, _ value: String) -> NSView {
+        let label = NSTextField(wrappingLabelWithString: value)
+        label.isSelectable = true
+        return vertical([ApprovalLayout.section(title), label], spacing: 3)
     }
-    private func field(_ title: String, _ value: String, monospaced: Bool = false) -> NSView {
-        let label = NSTextField(wrappingLabelWithString: value); label.isSelectable = true
-        label.font = monospaced ? .monospacedSystemFont(ofSize: 12, weight: .regular) : .systemFont(ofSize: 13)
-        return vertical([sectionTitle(title), label], spacing: 4)
+
+    private func metadata(_ title: String, _ value: String, monospaced: Bool = true) -> NSView {
+        let heading = ApprovalLayout.section(title)
+        heading.widthAnchor.constraint(equalToConstant: 76).isActive = true
+        let detail = NSTextField(wrappingLabelWithString: value)
+        detail.isSelectable = true
+        if monospaced { detail.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
+        let row = NSStackView(views: [heading, detail])
+        row.alignment = .firstBaseline
+        row.spacing = 8
+        return row
     }
     private func codeView(rows: [String], diff: Bool, height: CGFloat) -> NSView {
         let scroll = NSTextView.scrollableTextView(); scroll.hasHorizontalScroller = true
@@ -116,14 +115,10 @@ import IrnBruAuthorization
         text.textStorage?.setAttributedString(contents)
         text.setAccessibilityLabel(diff ? "Changes from the previously reviewed Blessed Script to the current file" : "Complete current script")
         text.sizeToFit()
-        let box = NSBox(); box.boxType = .custom; box.cornerRadius = 8; box.borderWidth = 1
-        box.borderColor = .separatorColor; box.fillColor = .textBackgroundColor; box.contentViewMargins = .zero
-        scroll.translatesAutoresizingMaskIntoConstraints = false; box.contentView!.addSubview(scroll)
-        NSLayoutConstraint.activate([
-            box.heightAnchor.constraint(equalToConstant: height),
-            scroll.leadingAnchor.constraint(equalTo: box.contentView!.leadingAnchor, constant: 1), scroll.trailingAnchor.constraint(equalTo: box.contentView!.trailingAnchor, constant: -1),
-            scroll.topAnchor.constraint(equalTo: box.contentView!.topAnchor, constant: 1), scroll.bottomAnchor.constraint(equalTo: box.contentView!.bottomAnchor, constant: -1)
-        ])
+        scroll.drawsBackground = false
+        text.drawsBackground = false
+        let box = ApprovalLayout.card(scroll, padding: 1)
+        box.heightAnchor.constraint(equalToConstant: height).isActive = true
         return box
     }
     @objc private func dismiss() { orderOut(nil) }

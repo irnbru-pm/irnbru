@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruUI
 import IrnBruInstallation
 import Testing
 @testable import IrnBruHelper
@@ -115,32 +116,36 @@ import Testing
         #expect(notices == 0)
     }
 
-    @Test @MainActor func packageModalAllowsMainQueueWork() async {
+    @Test @MainActor func packageModalAllowsMainQueueWork() async throws {
         _ = NSApplication.shared
-        let alert = NSAlert()
-        alert.messageText = "Scrolling responsiveness test"
-        alert.addButton(withTitle: "Cancel")
-        let screen = NSScreen.main?.visibleFrame
-        var servicedMainQueue = false
-        let timeout = Timer(timeInterval: 1, repeats: false) { _ in
-            MainActor.assumeIsolated { NSApp.abortModal() }
-        }
-        defer { timeout.invalidate(); alert.window.orderOut(nil) }
-        let response = await PackageReview.present(alert, willPresent: {
-            RunLoop.main.add(timeout, forMode: .modalPanel)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                servicedMainQueue = true
-                #expect(NSApp.modalWindow === alert.window)
-                #expect(alert.window.level == .floating)
-                if let screen {
-                    #expect(abs(alert.window.frame.maxX - (screen.maxX - 16)) <= 1)
-                    #expect(abs(alert.window.frame.maxY - (screen.maxY - 4)) <= 1)
-                }
-                NSApp.stopModal(withCode: .cancel)
+        for confirm in [false, true] {
+            let window = ApprovalConfirmation(title: "Review packages?", details: "Scrolling responsiveness test", confirm: "Continue")
+            let layout = try #require(window.contentView?.subviews.first as? NSStackView)
+            let footer = try #require(layout.arrangedSubviews.last as? NSStackView)
+            let button = try #require(footer.arrangedSubviews.compactMap { $0 as? NSButton }.last)
+            let screen = NSScreen.main?.visibleFrame
+            var servicedMainQueue = false
+            let timeout = Timer(timeInterval: 1, repeats: false) { _ in
+                MainActor.assumeIsolated { NSApp.stopModal(withCode: .abort) }
             }
-        })
-        #expect(servicedMainQueue)
-        #expect(response == .cancel)
+            defer { timeout.invalidate(); window.orderOut(nil) }
+            let response = await PackageReview.present(window, willPresent: {
+                RunLoop.main.add(timeout, forMode: .modalPanel)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    servicedMainQueue = true
+                    #expect(NSApp.modalWindow === window)
+                    #expect(window.level == .floating)
+                    if let screen {
+                        #expect(abs(window.frame.maxX - (screen.maxX - 16)) <= 1)
+                        #expect(abs(window.frame.maxY - (screen.maxY - 4)) <= 1)
+                    }
+                    if confirm { button.performClick(nil) }
+                    else { window.performClose(nil) }
+                }
+            })
+            #expect(servicedMainQueue)
+            #expect(response == (confirm ? .alertFirstButtonReturn : .alertSecondButtonReturn))
+        }
     }
 
     @Test @MainActor func packageReviewCancelsWhenAuthorityChanges() async throws {

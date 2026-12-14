@@ -1,16 +1,16 @@
 import AppKit
 import IrnBruInstallation
 import IrnBruAuthorization
+import IrnBruUI
 
 /// CLI requests show only approval; GUI requests keep progress in the same window.
 @MainActor final class PackageOperationWindow: NSObject, NSWindowDelegate {
     private static var failures: [ObjectIdentifier: PackageOperationWindow] = [:]
     private static var active: PackageOperationWindow?
     private let stack = NSStackView()
-    private let margin: CGFloat = 16
     private let progressHeight: CGFloat = 200
     let window: NSWindow
-    private let title = NSTextField(labelWithString: "")
+    private let title = ApprovalLayout.title("")
     let status = NSTextField(wrappingLabelWithString: "Checking installed packages…")
     let spinner = NSProgressIndicator()
     private let timedButton = NSButton(title: "Allow for 2 minutes", target: nil, action: nil)
@@ -30,7 +30,7 @@ import IrnBruAuthorization
     init(name: String, action: String, approvalOnly: Bool = false, cancel: @escaping () -> Void) throws {
         guard Self.active == nil, !PackageReview.reviewing else { throw InstallError.message("Another package operation window is open.") }
         self.approvalOnly = approvalOnly
-        window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: PackageReviewDetails.width + 2 * margin, height: progressHeight),
+        window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: ApprovalLayout.reviewWidth, height: progressHeight),
                          styleMask: approvalOnly ? [.titled, .closable, .nonactivatingPanel] : [.titled, .closable],
                          backing: .buffered, defer: false)
         super.init()
@@ -38,14 +38,14 @@ import IrnBruAuthorization
         PackageReview.reviewing = true
         cancelOperation = cancel
         window.title = "\(action) \(name)"
-        window.isReleasedWhenClosed = false
+        ApprovalLayout.style(window)
         window.hidesOnDeactivate = false
         window.delegate = self
         title.stringValue = window.title
-        title.font = .boldSystemFont(ofSize: 16)
         status.font = .systemFont(ofSize: 13)
         status.isSelectable = true
-        status.maximumNumberOfLines = 6
+        status.maximumNumberOfLines = 0
+        status.textColor = .secondaryLabelColor
         spinner.style = .spinning; spinner.controlSize = .small
         let progress = NSStackView(views: [spinner, status])
         progress.alignment = .centerY; progress.spacing = 10
@@ -55,19 +55,16 @@ import IrnBruAuthorization
         cancelButton.bezelStyle = .rounded; cancelButton.target = self; cancelButton.action = #selector(Self.cancel)
         cancelButton.keyEquivalent = "\u{1b}"
         timedButton.isHidden = true; timedButton.target = self; timedButton.action = #selector(approveTimed)
-        let buttons = NSStackView(views: [cancelButton, confirmButton, timedButton]); buttons.spacing = 8
-        for view in [title, progress, details, buttons] { stack.addArrangedSubview(view) }
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        window.contentView!.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: margin),
-            stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -margin),
-            stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: margin),
-            title.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            progress.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            status.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -30)
-        ])
+        let buttons = ApprovalLayout.actions(leading: [cancelButton], trailing: [confirmButton, timedButton])
+        let header = ApprovalLayout.stack([title, progress], spacing: 4)
+        ApprovalLayout.fill([title, progress], in: header)
+        let views = [ApprovalLayout.card(header), details, ApprovalLayout.divider(), buttons]
+        for view in views { stack.addArrangedSubview(view) }
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = ApprovalLayout.spacing
+        ApprovalLayout.install(stack, in: window.contentView!)
+        ApprovalLayout.fill(views, in: stack)
+        title.preferredMaxLayoutWidth = ApprovalLayout.reviewWidth - 2 * ApprovalLayout.margin - 24
+        status.preferredMaxLayoutWidth = title.preferredMaxLayoutWidth - 24
         spinner.startAnimation(nil)
         if !approvalOnly { showApprovalPanel() }
     }
@@ -86,7 +83,7 @@ import IrnBruAuthorization
     private func fitApprovalPanel() {
         window.contentView?.layoutSubtreeIfNeeded()
         let frame = window.frame
-        let height = ceil(stack.fittingSize.height) + 2 * margin
+        let height = ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets
         guard window.contentRect(forFrameRect: frame).height != height else { return }
         window.setContentSize(NSSize(width: frame.width, height: height))
         window.setFrameTopLeftPoint(NSPoint(x: frame.minX, y: frame.maxY))
@@ -113,10 +110,20 @@ import IrnBruAuthorization
         let content = PackageReviewDetails(review: review, managed: managed, installing: initialInstall)
         reviewDetails = content
         let total = content.packageCount
-        content.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([content.widthAnchor.constraint(equalToConstant: content.frame.width),
-                                     content.heightAnchor.constraint(equalToConstant: content.frame.height)])
-        details.addArrangedSubview(content); details.isHidden = false
+        let maxHeight = min(292, (NSScreen.main?.visibleFrame.height ?? 700) * 0.55)
+        let viewportHeight = min(content.frame.height, maxHeight)
+        let viewport = NSScrollView(frame: NSRect(x: 0, y: 0, width: content.frame.width, height: viewportHeight))
+        viewport.drawsBackground = false
+        viewport.hasVerticalScroller = content.frame.height > viewportHeight
+        viewport.tile()
+        content.frame.size.width = viewport.contentSize.width
+        let document = PackageReviewDocument(frame: content.frame)
+        document.addSubview(content)
+        viewport.documentView = document
+        details.addArrangedSubview(viewport)
+        viewport.widthAnchor.constraint(equalTo: details.widthAnchor).isActive = true
+        viewport.heightAnchor.constraint(equalToConstant: viewportHeight).isActive = true
+        details.isHidden = false
         status.stringValue = review?.removing == true ? "Review the installed files and links to remove." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
         if followUp { status.stringValue = "Review the prepared files and where they’ll be installed on this Mac." }
         spinner.stopAnimation(nil); spinner.isHidden = true
@@ -268,3 +275,5 @@ import IrnBruAuthorization
         if Self.active === self { Self.active = nil; PackageReview.reviewing = false }
     }
 }
+
+private final class PackageReviewDocument: NSView { override var isFlipped: Bool { true } }

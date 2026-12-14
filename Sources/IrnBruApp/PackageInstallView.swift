@@ -90,15 +90,13 @@ import IrnBruUI
             return
         }
         guard let candidate = package.candidate else { return }
-        let alert = NSAlert()
-        alert.messageText = "Install \(package.name) \(candidate.version)?"
-        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 480, height: 100))
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 420, height: 100))
         information.show(package: package.rawValue)
-        alert.accessoryView = information
-        alert.informativeText = "Source: \(package.source)\n" + "Includes the existing credential-aware gh integration.\n" + "Installation grants no credential access.\n\nCandidate: \(candidate.digest)"
-        alert.addButton(withTitle: "Install GitHub CLI")
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { [weak self] response in
+        let approval = ApprovalConfirmation(title: "Install \(package.name) \(candidate.version)?",
+            details: "Source: \(package.source)\nIncludes the existing credential-aware gh integration.\n" +
+                "Installation grants no credential access.\n\nCandidate: \(candidate.digest)",
+            confirm: "Install GitHub CLI", accessory: information, isSheet: true)
+        window.beginSheet(approval) { [weak self] response in
             guard let self, response == .alertFirstButtonReturn, !self.busy else { return }
             self.busy = true; self.install.isEnabled = false; self.request = UUID()
             let id = self.request

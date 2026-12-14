@@ -4,7 +4,7 @@ import IrnBruUI
 
 /// Fixed-height, reusable rows keep large installation manifests out of text layout.
 @MainActor final class PackageReviewDetails: NSView, NSTableViewDataSource, NSTableViewDelegate {
-    static let width: CGFloat = 480
+    static let width = ApprovalLayout.reviewWidth - 2 * ApprovalLayout.margin
     private var hookButtons: [String: NSButton] = [:]
     var selectedHooks: [String] { hookButtons.filter { $0.value.state == .on }.keys.sorted() }
     let table = NSTableView()
@@ -13,7 +13,7 @@ import IrnBruUI
     var packageCount: Int { packageNames.count }
     let installedNames: Set<String>
     private let showsInformation: Bool
-    private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: PackageReviewDetails.width, height: 92))
+    private let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: PackageReviewDetails.width, height: 32), compact: true)
     private let sourceLinks: Set<String>
     private let highlightedRows: Set<Int>
     private let sections: [[String]]
@@ -113,12 +113,13 @@ import IrnBruUI
         let notices = downloads + managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
         let hooks = review?.postInstallHooks ?? [:]
         let width = Self.width
-        let tableHeight = CGFloat(min(5, max(3, packageRows.count))) * 25 + 2
+        let tableHeight = CGFloat(min(4, max(2, packageRows.count))) * 24 + 2
         let tableY = showsInformation ? information.frame.maxY : 0
         let tabsY = tableY + tableHeight + 4
         let summaryY = tabsY + 28
         let notesY = summaryY + (summary == nil ? 0 : 22)
-        let hooksY = notesY + (notices.isEmpty ? 0 : 112)
+        let noticeHeight: CGFloat = notices.count == 1 && notices[0].count < 96 ? 42 : 72
+        let hooksY = notesY + (notices.isEmpty ? 0 : noticeHeight + 28)
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: hooksY + (hooks.isEmpty ? 0 : 100)))
         if !hooks.isEmpty {
             let scroll = NSScrollView(frame: NSRect(x: 0, y: hooksY + 4, width: width, height: 96))
@@ -147,10 +148,10 @@ import IrnBruUI
         if !notices.isEmpty {
             let heading = NSTextField(labelWithString: review?.removing == true ? "Uninstall notes" : "Installation notes")
             heading.font = .boldSystemFont(ofSize: 13)
-            heading.frame = NSRect(x: 0, y: notesY + 92, width: width, height: 20)
+            heading.frame = NSRect(x: 0, y: notesY + noticeHeight + 8, width: width, height: 20)
             addSubview(heading)
             let noticeScroll = NSTextView.scrollableTextView()
-            noticeScroll.frame = NSRect(x: 0, y: notesY + 4, width: width, height: 84)
+            noticeScroll.frame = NSRect(x: 0, y: notesY + 4, width: width, height: noticeHeight)
             let text = noticeScroll.documentView as! NSTextView
             text.isEditable = false
             text.font = .systemFont(ofSize: 13)
@@ -204,7 +205,7 @@ import IrnBruUI
         column.width = max(width, CGFloat(packageRows.map { $0.utf16.count }.max() ?? 0) * 8 + 24)
         table.addTableColumn(column)
         table.headerView = nil
-        table.rowHeight = 25
+        table.rowHeight = 24
         table.intercellSpacing = NSSize(width: 12, height: 0)
         table.usesAlternatingRowBackgroundColors = true
         table.allowsMultipleSelection = true
@@ -221,6 +222,7 @@ import IrnBruUI
         scroll.documentView = table
         addSubview(scroll)
         if showsInformation { addSubview(information) }
+        for view in subviews { view.autoresizingMask.insert(.width) }
         if let index = packageNames.firstIndex(where: { requested.contains($0) }) ?? packageNames.indices.first {
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }

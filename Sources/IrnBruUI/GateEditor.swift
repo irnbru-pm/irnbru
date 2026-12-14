@@ -59,7 +59,23 @@ import IrnBruAuthorization
         fields.rowSpacing = 8
         var views: [NSView] = [heading, fields]
         if combined { views.insert(parentPicker, at: 1) }
-        if combined { views.append(NSTextField(wrappingLabelWithString: "Saves this Launcher's rule and approves this pending request once, even when the rule requires future approval.")) }
+        if combined {
+            ApprovalLayout.style(window)
+            views[0] = ApprovalLayout.title(heading.stringValue)
+            let disclosure = NSTextField(wrappingLabelWithString: "Saves this Launcher’s rule and approves this pending request once, even when the rule requires future approval.")
+            let summary = ApprovalLayout.stack(views + [disclosure])
+            disclosure.widthAnchor.constraint(equalTo: summary.widthAnchor).isActive = true
+            let actions = ApprovalLayout.actions(leading: [cancel], trailing: [confirm])
+            let sections = [ApprovalLayout.card(summary), ApprovalLayout.divider(), actions]
+            let stack = ApprovalLayout.stack(sections)
+            ApprovalLayout.install(stack, in: window.contentView!)
+            ApprovalLayout.fill(sections, in: stack)
+            window.setContentSize(NSSize(width: ApprovalLayout.reviewWidth, height: 200))
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.setContentSize(NSSize(width: ApprovalLayout.reviewWidth,
+                                         height: ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets))
+            return
+        }
         let buttons = NSStackView(views: [cancel, confirm])
         if onRemove != nil {
             let remove = NSButton(title: "Remove Launcher…", target: self, action: #selector(removeLauncher))
@@ -76,7 +92,7 @@ import IrnBruAuthorization
         stack.translatesAutoresizingMaskIntoConstraints = false
         window.contentView!.addSubview(stack)
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -20), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: window.contentView!.bottomAnchor, constant: -20)])
-        window.setContentSize(NSSize(width: 540, height: combined ? 290 : 190))
+        window.setContentSize(NSSize(width: 540, height: 190))
     }
     @objc private func selectParent() {
         guard let requirement = parentPicker.selectedItem?.representedObject as? String else { return }

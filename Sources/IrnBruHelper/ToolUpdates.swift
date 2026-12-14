@@ -3,6 +3,7 @@ import IrnBruCore
 import LocalAuthentication
 import IrnBruAuthorization
 import IrnBruInstallation
+import IrnBruUI
 
 @MainActor final class ToolUpdates {
     private let installer: InstallationClient
@@ -60,12 +61,12 @@ import IrnBruInstallation
         var approved = allowRunning == true
         if !approved, try InstallationStore.hasRunningProcesses(in: URL(fileURLWithPath: directory)) {
             guard allowRunning == nil else { throw InstallError.message(name + " is running. Retry with bru upgrade --allow-running.") }
-            let alert = NSAlert()
-            alert.messageText = "Upgrade " + name + " while it is running?"
-            alert.informativeText = "Restart the running process after upgrading to use the new version."
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Upgrade Anyway")
-            guard await PackageReview.present(alert, willPresent: {}) == .alertSecondButtonReturn else { throw InstallError.canceled }
+            let window = ApprovalConfirmation(
+                title: "Upgrade " + name + " while it is running?",
+                details: "Restart the running process after upgrading to use the new version.",
+                confirm: "Upgrade Anyway", defaultToCancel: true
+            )
+            guard await PackageReview.present(window, willPresent: {}) == .alertFirstButtonReturn else { throw InstallError.canceled }
             approved = true
         }
         return try await publish(replacing: replacing, tool: tool, allowRunning: approved, foreground: foreground, progress: progress)
