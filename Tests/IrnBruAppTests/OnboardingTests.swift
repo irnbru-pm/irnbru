@@ -531,6 +531,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
     let picker = try #require(wizard.window.attachedSheet)
     let controls = migrationButtons(picker.contentView!)
+    try #require(controls.first { $0.title.contains("brew rm") }).state = .off
     let trash = try #require(controls.first { $0.title == "Move /opt/homebrew to Trash" })
     #expect(trash.isEnabled && trash.state == .on)
     func toggle(_ button: NSButton) {
@@ -578,8 +579,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).performClick(nil)
     let picker = try #require(wizard.window.attachedSheet)
     let uninstall = try #require(migrationButtons(picker.contentView!).first { $0.title.contains("brew rm") })
-    #expect(uninstall.state == .off)
-    uninstall.state = .on
+    #expect(uninstall.state == .on)
     let tree = try #require(migrationButtons(picker.contentView!).first { $0.title == "tree" })
     tree.state = .off
     tree.sendAction(tree.action, to: tree.target)

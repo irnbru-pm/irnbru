@@ -238,7 +238,7 @@ struct OnboardingDiscovery {
     private let packagePopover = NSPopover()
     private var packageCheckboxes: [NSButton] = []
     private let uninstallHomebrew: ([String: UInt64], Set<String>) async -> HomebrewCleanup.Report
-    private var uninstallRequested = false
+    private var uninstallRequested = true
     private var uninstallFailed = false
     private let trashHomebrew: (UInt64, [String]) async throws -> Bool
     private var migrationFailures: [String: String] = [:]
