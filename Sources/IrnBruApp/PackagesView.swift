@@ -933,20 +933,16 @@ private final class VersionCell: NSTableCellView {
             return
         }
         let selected = NSMutableAttributedString(attributedString: version)
-        let primary = NSColor.alternateSelectedControlTextColor
         let range = NSRange(location: 0, length: version.length)
-        selected.addAttribute(.foregroundColor, value: primary, range: range)
         if identifier?.rawValue == "Installed" {
+            // A custom foreground color prevents AppKit from adapting the label colors for selection.
             version.enumerateAttribute(.foregroundColor, in: range) { color, run, _ in
-                let selectedColor: NSColor
-                switch color as? NSColor {
-                case .secondaryLabelColor: selectedColor = primary.withAlphaComponent(0.85)
-                case .tertiaryLabelColor: selectedColor = primary.withAlphaComponent(0.7)
-                case .systemOrange: selectedColor = primary.blended(withFraction: 0.45, of: .systemOrange) ?? .systemOrange
-                default: return
+                if color as? NSColor == .systemOrange {
+                    selected.addAttribute(.foregroundColor, value: NSColor.labelColor, range: run)
                 }
-                selected.addAttribute(.foregroundColor, value: selectedColor, range: run)
             }
+        } else {
+            selected.addAttribute(.foregroundColor, value: NSColor.alternateSelectedControlTextColor, range: range)
         }
         textField?.attributedStringValue = selected
     }

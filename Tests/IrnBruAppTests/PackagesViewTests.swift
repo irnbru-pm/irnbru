@@ -613,15 +613,10 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
         #expect(value.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
     }
     cell.backgroundStyle = .emphasized
-    let selected = try #require(cell.textField?.attributedStringValue)
-    #expect(selected.string == value.string)
-    let selectedPrimary = NSColor.alternateSelectedControlTextColor
-    #expect(selected.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == selectedPrimary)
-    #expect(selected.attribute(.foregroundColor, at: 4, effectiveRange: nil) as? NSColor == selectedPrimary.withAlphaComponent(0.85))
-    #expect(selected.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == selectedPrimary.blended(withFraction: 0.45, of: .systemOrange))
-    for index in [1, 2, 7, 8, 9] {
-        #expect(selected.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == selectedPrimary.withAlphaComponent(0.7))
-    }
+    #expect(cell.textField?.cell?.backgroundStyle == .emphasized)
+    let selected = NSMutableAttributedString(attributedString: value)
+    selected.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: 6, length: 1))
+    #expect(cell.textField?.attributedStringValue == selected)
     cell.backgroundStyle = .normal
     #expect(cell.textField?.attributedStringValue == value)
     let latestColumn = try #require(packages.table.tableColumn(withIdentifier: .init("Latest version")))
