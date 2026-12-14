@@ -237,16 +237,33 @@ public struct PreparedGeneration: Codable, Sendable {
         return value
     }
     // The approval binds today's catalog. The installed receipt records the catalog at publication.
-    // Preserve even unknown fields when comparing everything except the v7 catalog digest.
+    // Compare raw objects to retain unknown fields, including all file and download evidence.
     static func reusableReceipt(_ installed: Data, for approved: Data) throws -> Bool {
         if installed == approved { return true }
         func comparisonData(_ data: Data) throws -> Data? {
             guard var receipt = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let encoded = receipt["identity"] as? String,
                   var identity = try JSONSerialization.jsonObject(with: Data(encoded.utf8)) as? [String: Any],
-                  let recipe = identity["recipe"] as? String, ["full-bottle-v7", "binary-cask-v1"].contains(recipe),
+                  let recipe = identity["recipe"] as? String, ["full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1"].contains(recipe),
                   let digest = identity.removeValue(forKey: "metadata_digest") as? String,
                   Catalog.validDigest(digest) else { return nil }
+            if recipe == "homebrew-formula-v1" {
+                // A tap pins the entire repository. An unrelated formula can move
+                // that pin without changing this formula or any prepared files.
+                let descriptor = try decode(data).descriptor()
+                guard var review = identity["formula_review"] as? [String: Any],
+                      let source = descriptor.formula_review?.source_url,
+                      var notices = descriptor.preparation_notices, notices.count >= 2 else { return nil }
+                let tag = descriptor.bottle_tag
+                review["source_url"] = source.replacingOccurrences(of: "/blob/" + tag.dropFirst(7) + "/", with: "/blob/")
+                identity["formula_review"] = review
+                identity.removeValue(forKey: "bottle_tag")
+                // SandboxedFormula.valid checks the pin and download URL in both
+                // disclosure wordings. Preserve the sandbox mode and extra notices.
+                notices[0] = notices[0].replacingOccurrences(of: tag, with: "commit")
+                notices.remove(at: 1)
+                identity["preparation_notices"] = notices
+            }
             receipt["identity"] = identity
             return try JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
         }

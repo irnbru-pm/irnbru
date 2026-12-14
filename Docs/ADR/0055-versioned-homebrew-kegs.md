@@ -25,7 +25,10 @@ contents at an already used version, including bottle rebuilds, to protect
 files a process might still be using. A verified v7 keg can be reused when its
 receipt differs only in the catalog metadata digest. Keep the original receipt
 and bind the current metadata digest during resolution and approval. Journal the
-exact receipt selected by sealing. Activation and uninstall recovery require
+exact receipt selected by sealing. For sandboxed tap formulae, a repository
+commit, catalog digest or validated download disclosure can change while the
+formula source, download evidence, sandbox mode and prepared files remain
+identical. Reuse the verified original receipt in that case too. Activation and uninstall recovery require
 byte-for-byte receipt matches. Supporting reviewed same-version replacement for
 Homebrew requires changes to the installer. Check artifact identity independently
 of version equality.

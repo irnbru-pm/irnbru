@@ -1451,3 +1451,32 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
         #expect(throws: (any Error).self) { try files.destinationOfSymbolicLink(atPath: path) }
     }
 }
+
+@Test func tapDependencySurvivesNewRepositoryCommitAndNoticeWording() throws {
+    try fixture { _, store, source, _ in
+        let name = "formula.openai.tools.softnet", url = "https://example.com/softnet.tar.gz"
+        let digest = String(repeating: "a", count: 64)
+        func receipt(_ commit: String, content: String = "hello") throws -> Data {
+            let revision = String(repeating: commit, count: 40)
+            let notices = ["Run openai/tools/softnet from commit-\(revision) in a file-only sandbox.",
+                "Download \(url). " + (commit == "a" ? "Publish the CLI and shell completions from this tap." : "Review the staged files and public destinations before publication.")]
+            let review = FormulaPublication(source_url: "https://github.com/openai/homebrew-tools/blob/\(revision)/Formula/softnet.rb",
+                source: "class Softnet < Formula", downloads: [.init(urls: [url], sha256: digest)])
+            let identity = PreparedGeneration.Identity(recipe: "homebrew-formula-v1", name: name, version: "0.26.0",
+                bottle_url: url, bottle_digest: digest, bottle_tag: "commit-" + revision,
+                metadata_digest: String(repeating: commit, count: 64), dependencies: [],
+                preparation_digest: digest, preparation_notices: notices, formula_review: review, keg_only: false)
+            let entries = try PreparedGeneration.decode(bottle("softnet", content: Data(content.utf8))).entries
+            return try JSONEncoder().encode(PreparedGeneration(format: 1, identity: String(decoding: JSONEncoder().encode(identity), as: UTF8.self), entries: entries))
+        }
+        let original = try receipt("a"), incoming = try receipt("b")
+        let directory = source.appendingPathComponent("bin")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: directory.appendingPathComponent("softnet"))
+        _ = try store.sealPreparedGeneration(source: source, manifest: original)
+        #expect(try store.sealPreparedGeneration(source: source, manifest: incoming).receipt == original)
+        #expect(throws: (any Error).self) {
+            try store.sealPreparedGeneration(source: source, manifest: receipt("b", content: "other"))
+        }
+    }
+}
