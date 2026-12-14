@@ -868,6 +868,12 @@ import SwiftUI
         if column.identifier.rawValue == "Package", !item.packagePrefix.isEmpty {
             value.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor,
                                range: NSRange(location: 0, length: item.packagePrefix.utf16.count))
+            if item.source.contains("/") {
+                for slash in item.packagePrefix.ranges(of: "/") {
+                    value.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
+                                       range: NSRange(slash, in: item.packagePrefix))
+                }
+            }
         }
         if column.identifier.rawValue == "Package", !item.footnoteMarks.isEmpty {
             value.append(NSAttributedString(string: item.footnoteMarks, attributes: [
@@ -885,7 +891,7 @@ import SwiftUI
             colorRevisionSuffix(of: text)
         }
         if column.identifier.rawValue == "Installed", let version = item.updateVersion {
-            value.append(NSAttributedString(string: " → ", attributes: [.foregroundColor: NSColor.labelColor]))
+            value.append(NSAttributedString(string: " → ", attributes: [.foregroundColor: NSColor.secondaryLabelColor]))
             value.append(NSAttributedString(string: version, attributes: [.foregroundColor: NSColor.systemOrange]))
             colorRevisionSuffix(of: version)
         }
@@ -924,8 +930,21 @@ private final class VersionCell: NSTableCellView {
             return
         }
         let selected = NSMutableAttributedString(attributedString: version)
-        selected.addAttribute(.foregroundColor, value: NSColor.alternateSelectedControlTextColor,
-                              range: NSRange(location: 0, length: selected.length))
+        let primary = NSColor.alternateSelectedControlTextColor
+        let range = NSRange(location: 0, length: version.length)
+        selected.addAttribute(.foregroundColor, value: primary, range: range)
+        if identifier?.rawValue == "Installed" {
+            version.enumerateAttribute(.foregroundColor, in: range) { color, run, _ in
+                let selectedColor: NSColor
+                switch color as? NSColor {
+                case .secondaryLabelColor: selectedColor = primary.withAlphaComponent(0.85)
+                case .tertiaryLabelColor: selectedColor = primary.withAlphaComponent(0.7)
+                case .systemOrange: selectedColor = primary.blended(withFraction: 0.45, of: .systemOrange) ?? .systemOrange
+                default: return
+                }
+                selected.addAttribute(.foregroundColor, value: selectedColor, range: run)
+            }
+        }
         textField?.attributedStringValue = selected
     }
 }

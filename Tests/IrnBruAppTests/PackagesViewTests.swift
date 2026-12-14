@@ -607,6 +607,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let value = try #require(cell.textField?.attributedStringValue)
     #expect(value.string == "1_2 → 2_12")
     #expect(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
+    #expect(value.attribute(.foregroundColor, at: 4, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
     #expect(value.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == .systemOrange)
     for index in [1, 2, 7, 8, 9] {
         #expect(value.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
@@ -614,8 +615,12 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     cell.backgroundStyle = .emphasized
     let selected = try #require(cell.textField?.attributedStringValue)
     #expect(selected.string == value.string)
-    for index in 0..<selected.length {
-        #expect(selected.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .alternateSelectedControlTextColor)
+    let selectedPrimary = NSColor.alternateSelectedControlTextColor
+    #expect(selected.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == selectedPrimary)
+    #expect(selected.attribute(.foregroundColor, at: 4, effectiveRange: nil) as? NSColor == selectedPrimary.withAlphaComponent(0.85))
+    #expect(selected.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == selectedPrimary.blended(withFraction: 0.45, of: .systemOrange))
+    for index in [1, 2, 7, 8, 9] {
+        #expect(selected.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == selectedPrimary.withAlphaComponent(0.7))
     }
     cell.backgroundStyle = .normal
     #expect(cell.textField?.attributedStringValue == value)
@@ -897,11 +902,11 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
             #expect(try value("Description", index).string == "Evaluated at installation")
             #expect(packages.displayedRows[index].tapHomepage?.absoluteString == "https://example.org/opencode")
         }
-        if !prefix.isEmpty {
-            var range = NSRange()
-            #expect(package.attribute(.foregroundColor, at: 0, effectiveRange: &range) as? NSColor == .secondaryLabelColor)
-            #expect(range == NSRange(location: 0, length: prefix.utf16.count))
+        for (offset, character) in prefix.enumerated() {
+            let expectedColor: NSColor = source.contains("/") && character == "/" ? .tertiaryLabelColor : .secondaryLabelColor
+            #expect(package.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? NSColor == expectedColor)
         }
+        #expect(package.attribute(.foregroundColor, at: prefix.utf16.count, effectiveRange: nil) as? NSColor == .labelColor)
     }
     packages.table.sortDescriptors = [NSSortDescriptor(key: "Formula Name", ascending: false)]
     #expect(packages.displayedRows.map(\.formulaName) == expected.reversed().map { $0.1 })
