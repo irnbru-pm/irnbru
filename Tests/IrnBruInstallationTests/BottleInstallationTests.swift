@@ -1480,3 +1480,43 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
         }
     }
 }
+
+@Test func batchUpgradeKeepsIndependentRootsWhenDependencyCannotSeal() throws {
+    try fixture { root, store, source, _ in
+        func stage(_ name: String, _ version: String, dependency: String? = nil) throws -> Data {
+            let bin = source.appendingPathComponent("pkg/\(name)/\(version)/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try Data(version.utf8).write(to: bin.appendingPathComponent(name))
+            let data = try versionedBottle(name, version: version, content: Data(version.utf8))
+            guard let dependency else { return data }
+            var receipt = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let raw = try #require(receipt["identity"] as? String)
+            var identity = try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+            identity["dependencies"] = [["name": dependency]]
+            receipt["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)
+            return try JSONSerialization.data(withJSONObject: receipt)
+        }
+        let names = "first\nblocked\nlast"
+        let initial = try BottlePlan(requested: names, manifests: [stage("first", "1"), stage("blocked", "1"), stage("last", "1")])
+        _ = try store.publishBottle(initial, source: source, expectedState: store.bottleState(for: initial)) { true }
+        let upgrade = try BottlePlan(requested: names, manifests: [stage("first", "2"), stage("blocked", "2", dependency: "missing"),
+            versionedBottle("missing"), stage("last", "2")], upgrading: true)
+        let review = try store.bottleReview(upgrade, job: UUID())
+        #expect(throws: (any Error).self) {
+            try store.publishBottle(upgrade, source: source, expectedState: "stale") { true }
+        }
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/first")) == Data("1".utf8))
+        do {
+            _ = try store.publishBottle(upgrade, source: source, expectedState: review.state) { true }
+            Issue.record("Expected a partial upgrade")
+        } catch let outcome as PartialUpgrade {
+            #expect(outcome.succeeded == ["first", "last"])
+            #expect(outcome.failures.count == 1)
+            #expect(outcome.failures[0].contains("blocked") && outcome.failures[0].contains("missing"))
+        }
+        for name in ["first", "blocked", "last"] {
+            #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/" + name)) == Data((name == "blocked" ? "1" : "2").utf8))
+        }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/opt/missing").path))
+    }
+}

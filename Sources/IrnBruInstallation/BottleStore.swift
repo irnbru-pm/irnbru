@@ -290,17 +290,42 @@ extension InstallationStore {
         // checks fail; activation checks every dependency receipt again under lock.
         let prepared = plan
         let plan = try locked { try selectBottleDirectories(prepared) }
-        let receipts = try zip(prepared.generations, plan.generations).map { input, item in
+        var sealed: [String: Data] = [:], blocked: [String: String] = [:]
+        // Dependencies precede consumers. Propagate a failed seal only to roots
+        // that need it, retaining the other approved files from this worker.
+        for (input, item) in zip(prepared.generations, plan.generations) {
             guard connected() else { throw InstallError.message("Installation requester disconnected.") }
-            let directory = source.appendingPathComponent("pkg/\(input.identity.name)/\(try input.manifest.directory)")
-            return try sealPreparedGeneration(source: directory, manifest: item.data).receipt
+            let name = item.identity.name
+            if let failure = item.identity.dependencies.compactMap({ blocked[$0.name] }).first {
+                blocked[name] = failure
+                continue
+            }
+            let directory = source.appendingPathComponent("pkg/\(name)/\(try input.manifest.directory)")
+            do {
+                sealed[name] = try sealPreparedGeneration(source: directory, manifest: item.data).receipt
+            } catch {
+                guard plan.upgrading, plan.requestedNames.count > 1 else { throw error }
+                blocked[name] = "\(name) — \(error.localizedDescription)"
+            }
         }
+        let roots = plan.requestedNames.filter { blocked[$0] == nil }
+        let outcome = PartialUpgrade(succeeded: roots, failures: plan.requestedNames.compactMap { name in
+            blocked[name].map { "Skipped \(name) — " + $0 }
+        })
+        guard !roots.isEmpty else { throw outcome }
+        var needed = Set(roots)
+        for item in plan.generations.reversed() where needed.contains(item.identity.name) {
+            needed.formUnion(item.identity.dependencies.map(\.name))
+        }
+        let receipts = plan.generations.compactMap { needed.contains($0.identity.name) ? sealed[$0.identity.name] : nil }
         let installed = receipts == plan.generations.map(\.data) ? plan
-            : try BottlePlan(requested: plan.requested, manifests: receipts, upgrading: plan.upgrading)
-        return try locked {
+            : try BottlePlan(requested: roots.joined(separator: "\n"), manifests: receipts, upgrading: plan.upgrading)
+        let result: String = try locked {
             try recoverBottles()
-            let transition = try bottleTransition(installed)
-            guard connected(), transition.state == expectedState else { throw InstallError.message("Installation state changed; approval expired.") }
+            // Check the full approved snapshot even when only a subset can activate.
+            let approved = try bottleTransition(plan)
+            guard connected(), approved.state == expectedState else { throw InstallError.message("Installation state changed; approval expired.") }
+            let transition = blocked.isEmpty ? approved : try bottleTransition(installed)
             try verifyBottleGenerations(installed)
             let unapproved = try runningReplacements(installed, transition).filter { !allowedRunning.contains($0) }
             guard unapproved.isEmpty else { throw InstallError.message("Running packages: " + unapproved.joined(separator: ", ") + ". Retry the upgrade and confirm, or use bru upgrade --allow-running.") }
@@ -312,8 +337,8 @@ extension InstallationStore {
             let indexes = try sharedIndexes(installing: installed.generations, removing: [], changes: changedLinks)
             try installConfiguration(installed, previous: transition.previous, publish: false)
             try installTapState(installed, user: runtimeOwner, publish: false)
-            let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: plan.requested,
-                                    links: plan.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, glibIndexes: indexes, upgrading: plan.upgrading, runtimeOwner: runtimeOwner, sharedEtc: true, pythonAlias: transition.pythonAlias)
+            let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: installed.requested,
+                                    links: installed.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, glibIndexes: indexes, upgrading: installed.upgrading, runtimeOwner: runtimeOwner, sharedEtc: true, pythonAlias: transition.pythonAlias)
             let data = try JSONEncoder().encode(record)
             guard data.count <= BottlePlan.maximumJournalBytes else { throw BottlePlan.invalid() }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
@@ -323,14 +348,16 @@ extension InstallationStore {
             guard renameat(root, temporary, root, ".bottle-activation.json") == 0,
                   fsync(root) == 0 else { throw Self.failure() }
             try recoverBottles()
-            if let item = plan.generations.first {
+            if let item = installed.generations.first {
                 if let path = item.identity.goPackagePath { return "Installed \(path)@\(item.identity.version)." }
                 if item.identity.recipe == "cargo-tool-v1" {
                     return "Installed \(item.identity.name.dropFirst("cargo.".count))@\(item.identity.version)."
                 }
             }
-            return "\(plan.upgrading ? "Upgraded" : "Installed") \(plan.requestedNames.joined(separator: ", ")) and protected dependency generations."
+            return "\(installed.upgrading ? "Upgraded" : "Installed") \(installed.requestedNames.joined(separator: ", ")) and protected dependency generations."
         }
+        if !blocked.isEmpty { throw outcome }
+        return result
     }
     private func verifyBottleGenerations(_ plan: BottlePlan) throws {
         for item in plan.generations {

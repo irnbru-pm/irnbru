@@ -683,6 +683,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     }
                     switch next {
                     case .reviewDownload: throw InstallError.message("Unexpected download approval.")
+                    case .partial(let outcome): throw outcome
                     case .completed(let result): results.append(result)
                     case .reviewCommands(let prepared):
                         guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,
@@ -695,7 +696,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             throw InstallError.message("Approval settings changed or requester disconnected.")
                         }
                         try caller.accept()
-                        guard case .completed(let result) = try await client.approve(prepared) else {
+                        let final = try await client.approve(prepared)
+                        if case .partial(let outcome) = final { throw outcome }
+                        guard case .completed(let result) = final else {
                             throw InstallError.message("Unexpected additional review of prepared packages.")
                         }
                         results.append(result)

@@ -1,8 +1,19 @@
 import Foundation
 import CryptoKit
 
+public struct PartialUpgrade: Codable, LocalizedError {
+    public let succeeded: [String]
+    public let failures: [String]
+
+    public var errorDescription: String? {
+        let summary = succeeded.isEmpty ? [] : ["Upgraded " + succeeded.joined(separator: ", ") + "."]
+        return (failures + summary).joined(separator: "\n")
+    }
+}
+
 public enum BottleApprovalResult: Codable, Sendable {
     case completed(String)
+    case partial(PartialUpgrade)
     case reviewDownload(BottleReview)
     case reviewCommands(BottleReview)
 }

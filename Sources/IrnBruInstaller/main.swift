@@ -365,7 +365,9 @@ final class Session: NSObject, InstallationService, Sendable {
     }
     func approveBottleStep(_ job: String, digest: String, hooks: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try JSONEncoder().encode(await installer.approveBottle(job, digest: digest, hooks: hooks, connection: connection)), nil) }
-            catch { reply(nil, error.localizedDescription) } }
+            catch let outcome as PartialUpgrade {
+                reply(try? JSONEncoder().encode(BottleApprovalResult.partial(outcome)), nil)
+            } catch { reply(nil, error.localizedDescription) } }
     }
     func keepPackageListed(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task { do { reply(try await installer.keepPackageListed(name, connection: connection), nil) }
