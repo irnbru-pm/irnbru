@@ -13,7 +13,7 @@ Build and install the CLI with the [app build script](../../Scripts/build.sh).
 
 See the authoritative [architecture decisions](../../Docs/ADR/),
 [compatibility](../../Docs/Packages/package-compatibility.md), and
-[integration plan](../../Docs/Planning/irnbru-integration-plan.md).
+[open issues](https://github.com/irnbru-pm/irnbru/issues).
 
 ```sh
 cargo test -p bru -p zb_core

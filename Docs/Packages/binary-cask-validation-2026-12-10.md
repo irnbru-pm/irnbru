@@ -34,4 +34,4 @@ keychain.
 The CLI install review opened behind the main IrnBru window. After minimizing
 the main window, the guest Dock still overlapped most of the install and upgrade
 buttons. Their top edges remained clickable. This belongs to the
-[1.x approval window checks](../Planning/irnbru-integration-plan.md#version-1x-approval-window-polish).
+[1.x approval window checks](https://github.com/irnbru-pm/irnbru/issues/9).
