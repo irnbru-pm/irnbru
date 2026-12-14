@@ -38,7 +38,7 @@ import IrnBruUI
         let heading = ApprovalLayout.title(URL(fileURLWithPath: blessing.path).lastPathComponent, monospaced: true)
         let subtitle = NSTextField(wrappingLabelWithString: reviewText)
         subtitle.textColor = .secondaryLabelColor
-        let header = ApprovalLayout.card(vertical([heading, subtitle], spacing: 4))
+        let header = ApprovalLayout.card(vertical([ApprovalLayout.heading(heading, symbol: "terminal"), subtitle], spacing: 6))
         var sections: [NSView] = [header]
         if let warning = blessing.declaration.interpreterWarning {
             let title = ApprovalLayout.section("Interpreter can run unreviewed code")
@@ -64,7 +64,7 @@ import IrnBruUI
             metadata("Capabilities", capabilities.isEmpty ? "Empty ceiling — later gated operations require Approval" : capabilities, monospaced: false)
         ], spacing: 6))
         let endorsements = blessing.endorsedLaunchers.sorted { $0.key < $1.key }.map { "\($0.key)\n\($0.value.title)" }.joined(separator: "\n\n")
-        sections.append(field("Launcher Endorsements", endorsements.isEmpty ? "None" : endorsements))
+        sections.append(metadata("Endorsements", endorsements.isEmpty ? "None" : endorsements, monospaced: false))
         if blessing.declaration.capabilities.values.contains(.fullIncludingSecretDumps) {
             sections.append(field("Full Access", "This script requests operations that may reveal protected Secret values."))
         }
@@ -132,7 +132,7 @@ import IrnBruUI
 
     private func metadata(_ title: String, _ value: String, monospaced: Bool = true) -> NSView {
         let heading = ApprovalLayout.section(title)
-        heading.widthAnchor.constraint(equalToConstant: 76).isActive = true
+        heading.widthAnchor.constraint(equalToConstant: 90).isActive = true
         let detail = NSTextField(wrappingLabelWithString: value)
         detail.isSelectable = true
         if monospaced { detail.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }

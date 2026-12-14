@@ -68,7 +68,7 @@ import Testing
     let layout = try #require(card.contentView?.subviews.first as? NSStackView)
     let identity = try #require(layout.arrangedSubviews.dropFirst().first as? NSStackView)
     let icon = try #require(identity.arrangedSubviews.first as? NSImageView)
-    let labels = try #require(identity.arrangedSubviews.last as? NSStackView)
+    let labels = try #require(identity.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
     #expect(icon.image?.tiffRepresentation == NSWorkspace.shared.icon(forFile: terminal.path).tiffRepresentation)
     #expect(labels.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Terminal", "Verified launcher"])
 }

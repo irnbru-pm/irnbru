@@ -56,15 +56,16 @@ import IrnBruUI
         cancelButton.keyEquivalent = "\u{1b}"
         timedButton.isHidden = true; timedButton.target = self; timedButton.action = #selector(approveTimed)
         let buttons = ApprovalLayout.actions(leading: [cancelButton], trailing: [confirmButton, timedButton])
-        let header = ApprovalLayout.stack([title, progress], spacing: 4)
-        ApprovalLayout.fill([title, progress], in: header)
+        let heading = ApprovalLayout.heading(title, symbol: "shippingbox")
+        let header = ApprovalLayout.stack([heading, progress], spacing: 6)
+        ApprovalLayout.fill([heading, progress], in: header)
         let views = [ApprovalLayout.card(header), details, ApprovalLayout.divider(), buttons]
         for view in views { stack.addArrangedSubview(view) }
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = ApprovalLayout.spacing
         ApprovalLayout.install(stack, in: window.contentView!)
         ApprovalLayout.fill(views, in: stack)
-        title.preferredMaxLayoutWidth = ApprovalLayout.reviewWidth - 2 * ApprovalLayout.margin - 24
-        status.preferredMaxLayoutWidth = title.preferredMaxLayoutWidth - 24
+        title.preferredMaxLayoutWidth = ApprovalLayout.reviewWidth - 2 * ApprovalLayout.margin - 54
+        status.preferredMaxLayoutWidth = title.preferredMaxLayoutWidth
         spinner.startAnimation(nil)
         if !approvalOnly { showApprovalPanel() }
     }

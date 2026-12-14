@@ -3,23 +3,23 @@ import AppKit
 @MainActor package enum ApprovalLayout {
     package static let compactWidth: CGFloat = 424
     package static let reviewWidth: CGFloat = 472
-    package static let margin: CGFloat = 14
-    package static let spacing: CGFloat = 8
+    package static let margin: CGFloat = 16
+    package static let spacing: CGFloat = 10
     private static let topInset: CGFloat = 9
     private static let brandHeight: CGFloat = 13
     package static let verticalInsets = topInset + brandHeight + spacing + margin
 
     private static let surface = NSColor(name: nil) { appearance in
         switch appearance.bestMatch(from: [.darkAqua, .accessibilityHighContrastDarkAqua, .aqua, .accessibilityHighContrastAqua]) {
-        case .darkAqua: NSColor(srgbRed: 0.14, green: 0.13, blue: 0.19, alpha: 1)
-        case .aqua: NSColor(srgbRed: 0.97, green: 0.96, blue: 0.99, alpha: 1)
+        case .darkAqua: NSColor(srgbRed: 0.145, green: 0.15, blue: 0.21, alpha: 1)
+        case .aqua: NSColor(srgbRed: 0.965, green: 0.969, blue: 0.99, alpha: 1)
         default: .windowBackgroundColor
         }
     }
-    private static let inset = NSColor(name: nil) { appearance in
+    package static let inset = NSColor(name: nil) { appearance in
         switch appearance.bestMatch(from: [.darkAqua, .accessibilityHighContrastDarkAqua, .aqua, .accessibilityHighContrastAqua]) {
-        case .darkAqua: NSColor(srgbRed: 0.105, green: 0.10, blue: 0.145, alpha: 1)
-        case .aqua: NSColor(srgbRed: 0.94, green: 0.925, blue: 0.975, alpha: 1)
+        case .darkAqua: NSColor(srgbRed: 0.105, green: 0.11, blue: 0.155, alpha: 1)
+        case .aqua: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
         default: .controlBackgroundColor
         }
     }
@@ -57,17 +57,35 @@ import AppKit
         return label
     }
 
+    package static func symbol(_ name: String, size: CGFloat = 12) -> NSImageView {
+        let image = NSImageView()
+        image.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        image.symbolConfiguration = .init(pointSize: size, weight: .medium)
+        image.contentTintColor = .secondaryLabelColor
+        image.setAccessibilityElement(false)
+        return image
+    }
+
+    package static func heading(_ title: NSTextField, symbol name: String) -> NSStackView {
+        let icon = symbol(name, size: 15)
+        icon.contentTintColor = verifiedColor
+        let row = NSStackView(views: [icon, title])
+        row.alignment = .centerY
+        row.spacing = 8
+        return row
+    }
+
     package static func launcher(_ name: String, verification: String?, iconPath: String?,
-                                 width: CGFloat) -> NSView {
+                                 width: CGFloat) -> NSStackView {
         let text = NSTextField(wrappingLabelWithString: name)
-        text.font = .systemFont(ofSize: 13, weight: .semibold)
-        text.preferredMaxLayoutWidth = width - 32
+        text.font = .systemFont(ofSize: 14, weight: .semibold)
+        text.preferredMaxLayoutWidth = width - 46
         let mark: NSView
         let labels: NSView
         if let verification {
             let label = section(verification)
             label.textColor = verifiedColor
-            labels = stack([text, label], spacing: 0)
+            labels = stack([text, label], spacing: 1)
         } else {
             labels = text
         }
@@ -81,12 +99,12 @@ import AppKit
         }
         mark.setAccessibilityElement(false)
         NSLayoutConstraint.activate([
-            mark.widthAnchor.constraint(equalToConstant: 25),
-            mark.heightAnchor.constraint(equalToConstant: 25)
+            mark.widthAnchor.constraint(equalToConstant: 34),
+            mark.heightAnchor.constraint(equalToConstant: 34)
         ])
         let row = NSStackView(views: [mark, labels])
         row.alignment = .centerY
-        row.spacing = 7
+        row.spacing = 9
         return row
     }
 
@@ -111,7 +129,7 @@ import AppKit
         brand.attributedStringValue = NSAttributedString(string: "IRNBRU", attributes: [
             .font: NSFont.systemFont(ofSize: 10, weight: .bold),
             .foregroundColor: NSColor.secondaryLabelColor,
-            .kern: 1.7,
+            .kern: 2.2,
         ])
         brand.setAccessibilityLabel("IrnBru")
         brand.translatesAutoresizingMaskIntoConstraints = false
@@ -129,10 +147,10 @@ import AppKit
         }
     }
 
-    package static func card(_ view: NSView, padding: CGFloat = 10) -> NSBox {
+    package static func card(_ view: NSView, padding: CGFloat = 12) -> NSBox {
         let box = NSBox()
         box.boxType = .custom
-        box.cornerRadius = 9
+        box.cornerRadius = 13
         box.borderWidth = 1
         box.borderColor = .separatorColor
         box.fillColor = inset
@@ -156,7 +174,19 @@ import AppKit
     }
 
     package static func actions(leading: [NSView], trailing: [NSButton]) -> NSStackView {
-        for button in leading.compactMap({ $0 as? NSButton }) + trailing { button.bezelStyle = .rounded }
+        for button in leading.compactMap({ $0 as? NSButton }) + trailing {
+            if button.imagePosition == .imageOnly || button is NSPopUpButton {
+                button.isBordered = false
+                button.contentTintColor = .secondaryLabelColor
+            } else {
+                button.bezelStyle = .push
+                button.controlSize = .large
+                button.font = .systemFont(ofSize: 13, weight: .medium)
+            }
+        }
+        if let primary = trailing.first, !primary.hasDestructiveAction, primary.imagePosition != .imageOnly {
+            primary.widthAnchor.constraint(greaterThanOrEqualToConstant: 98).isActive = true
+        }
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let row = NSStackView(views: leading + [spacer] + trailing)

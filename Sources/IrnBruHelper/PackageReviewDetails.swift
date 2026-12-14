@@ -146,16 +146,18 @@ import IrnBruUI
             addSubview(scroll)
         }
         if !notices.isEmpty {
-            let heading = NSTextField(labelWithString: review?.removing == true ? "Uninstall notes" : "Installation notes")
-            heading.font = .boldSystemFont(ofSize: 13)
+            let heading = ApprovalLayout.section(review?.removing == true ? "Uninstall notes" : "Installation notes")
             heading.frame = NSRect(x: 0, y: notesY + noticeHeight + 8, width: width, height: 20)
             addSubview(heading)
             let noticeScroll = NSTextView.scrollableTextView()
             noticeScroll.frame = NSRect(x: 0, y: notesY + 4, width: width, height: noticeHeight)
             let text = noticeScroll.documentView as! NSTextView
+            noticeScroll.drawsBackground = false
+            text.drawsBackground = false
+            text.textContainer?.lineFragmentPadding = 2
             text.isEditable = false
             text.font = .systemFont(ofSize: 13)
-            text.textContainerInset = NSSize(width: 8, height: 8)
+            text.textContainerInset = NSSize(width: 0, height: 3)
             let content = NSMutableAttributedString()
             let prose: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor
@@ -195,7 +197,7 @@ import IrnBruUI
         if let summary {
             let label = NSTextField(labelWithString: (summaryHigh ? "Large · " : "") + summary)
             label.textColor = summaryHigh ? .systemRed : .labelColor
-            label.font = .boldSystemFont(ofSize: 13)
+            label.font = .systemFont(ofSize: 12, weight: .semibold)
             label.frame = NSRect(x: 4, y: summaryY, width: width - 8, height: 22)
             addSubview(label)
         }
@@ -207,7 +209,7 @@ import IrnBruUI
         table.headerView = nil
         table.rowHeight = 24
         table.intercellSpacing = NSSize(width: 12, height: 0)
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = packageRows.count > 1
         table.allowsMultipleSelection = true
         table.dataSource = self; table.delegate = self
         table.target = self; table.doubleAction = #selector(openFormulaSource)
@@ -217,7 +219,13 @@ import IrnBruUI
         copy.target = self
         table.menu = menu
         let scroll = NSScrollView(frame: NSRect(x: 0, y: tableY, width: width, height: tableHeight))
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        table.style = .plain
+        scroll.backgroundColor = ApprovalLayout.inset
+        table.backgroundColor = ApprovalLayout.inset
+        scroll.wantsLayer = true
+        scroll.layer?.cornerRadius = 8
+        scroll.layer?.masksToBounds = true
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.documentView = table
         addSubview(scroll)

@@ -7,23 +7,25 @@ import AppKit
          defaultToCancel: Bool = false, destructive: Bool = false, isSheet: Bool = false,
          confirmOnReturn: Bool = true) {
         let width = accessory == nil ? ApprovalLayout.compactWidth : ApprovalLayout.reviewWidth
-        let innerWidth = width - 2 * ApprovalLayout.margin - 24
+        let innerWidth = width - 2 * ApprovalLayout.margin - 26
         super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 200),
                    styleMask: isSheet ? [.titled] : [.titled, .closable], backing: .buffered, defer: false)
         title = "IrnBru"
         ApprovalLayout.style(self)
         delegate = self
         let request = ApprovalLayout.title(heading)
-        request.preferredMaxLayoutWidth = innerWidth
+        request.preferredMaxLayoutWidth = innerWidth - 28
+        let header = ApprovalLayout.heading(request, symbol: destructive ? "exclamationmark.triangle" : "lock.shield")
         let text = NSAttributedString(string: details, attributes: [
             .font: NSFont.systemFont(ofSize: 13),
             .foregroundColor: NSColor.labelColor,
         ])
-        let detailHeight = text.boundingRect(with: NSSize(width: innerWidth - 14, height: .greatestFiniteMagnitude),
+        let detailHeight = text.boundingRect(with: NSSize(width: innerWidth, height: .greatestFiniteMagnitude),
                                              options: [.usesLineFragmentOrigin, .usesFontLeading]).height
         let scroll = NSTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
+        scroll.hasVerticalScroller = detailHeight > 175
         let explanation = scroll.documentView as! NSTextView
         explanation.isEditable = false
         explanation.drawsBackground = false
@@ -32,8 +34,8 @@ import AppKit
         explanation.textStorage?.setAttributedString(text)
         explanation.setAccessibilityLabel("Approval details")
         scroll.heightAnchor.constraint(equalToConstant: min(180, ceil(detailHeight) + 5)).isActive = true
-        let summary = ApprovalLayout.stack([request, scroll], spacing: 6)
-        ApprovalLayout.fill([request, scroll], in: summary)
+        let summary = ApprovalLayout.stack([header, scroll], spacing: 6)
+        ApprovalLayout.fill([header, scroll], in: summary)
 
         let cancelButton = NSButton(title: cancel, target: self, action: #selector(decline))
         let approve = NSButton(title: confirm, target: self, action: #selector(accept))

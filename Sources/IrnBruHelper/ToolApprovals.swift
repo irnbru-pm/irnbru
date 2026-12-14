@@ -935,20 +935,31 @@ struct GateHistory {
         hidesOnDeactivate = false
 
         let heading = ApprovalLayout.title(summary.title)
-        let access = NSTextField(wrappingLabelWithString: "\(summary.classification) · \(Host.current().localizedName ?? "This Mac")")
-        access.textColor = .secondaryLabelColor
-        var overview: [NSView] = [heading, access]
-        let subject = summary.signingKeyName.map { "Signing key: " + $0 } ?? summary.credential
-        if !subject.isEmpty {
-            let label = NSTextField(wrappingLabelWithString: subject)
-            label.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
-            label.isSelectable = true
-            overview.append(label)
+        let innerWidth = width - 2 * ApprovalLayout.margin - 26
+        heading.preferredMaxLayoutWidth = innerWidth
+        func attribute(_ icon: String, _ label: String, _ value: String) -> NSStackView {
+            let mark = ApprovalLayout.symbol(icon)
+            mark.widthAnchor.constraint(equalToConstant: 15).isActive = true
+            let key = ApprovalLayout.section(label)
+            key.widthAnchor.constraint(equalToConstant: 75).isActive = true
+            let field = NSTextField(wrappingLabelWithString: value)
+            field.font = .monospacedSystemFont(ofSize: 11.5, weight: .medium)
+            field.preferredMaxLayoutWidth = innerWidth - 104
+            field.isSelectable = true
+            let row = NSStackView(views: [mark, key, field])
+            row.spacing = 7
+            row.alignment = .firstBaseline
+            return row
         }
-        let overviewStack = ApprovalLayout.stack(overview, spacing: 3)
-        for case let label as NSTextField in overview {
-            label.preferredMaxLayoutWidth = width - 2 * ApprovalLayout.margin - 24
+        var overview: [NSView] = [heading, attribute("shield.lefthalf.filled", "Access", summary.classification)]
+        if let key = summary.signingKeyName {
+            overview.append(attribute("key", "Signing key", key))
+        } else if !summary.credential.isEmpty {
+            let script = evidence.kind == .scriptRunner || evidence.kind == .managementApp
+            overview.append(attribute(script ? "terminal" : "key", script ? "Script" : "Credential", summary.credential))
         }
+        let overviewStack = ApprovalLayout.stack(overview, spacing: 5)
+        overviewStack.setCustomSpacing(8, after: heading)
         ApprovalLayout.fill(overview, in: overviewStack)
         let request = ApprovalLayout.card(overviewStack)
 
@@ -956,8 +967,12 @@ struct GateHistory {
         let application = verified ? verifiedLauncher : evidence.launcherBehindIntermediary
         let verification = verified ? "Verified launcher" : application.map { _ in "Verified application" }
         let identity = ApprovalLayout.launcher(application?.name ?? summary.launcher, verification: verification,
-            iconPath: application.map { $0.bundlePath ?? $0.execution.path }, width: width - 2 * ApprovalLayout.margin)
+            iconPath: application.map { $0.bundlePath ?? $0.execution.path }, width: width - 2 * ApprovalLayout.margin - 110)
 
+        let host = ApprovalLayout.section(Host.current().localizedName ?? "This Mac")
+        host.toolTip = "Computer name"
+        host.lineBreakMode = .byTruncatingMiddle
+        host.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let processes = evidence.ancestors.reversed() + [evidence.target]
         let chainSteps = processes.map { process in
             let name = process.path.isEmpty ? "Executable unavailable" : URL(fileURLWithPath: process.path).lastPathComponent
@@ -969,7 +984,7 @@ struct GateHistory {
         let chainText = visibleSteps.joined(separator: " → ")
         let body = NSMutableAttributedString()
         let paragraph = NSMutableParagraphStyle()
-        paragraph.paragraphSpacing = 4
+        paragraph.paragraphSpacing = 6
         let prose: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor,
                                                   .paragraphStyle: paragraph]
         if let reason = summary.approvalReason {
@@ -981,7 +996,7 @@ struct GateHistory {
         for disclosure in [summary.gitSSHDetails, summary.windowNotice].compactMap({ $0 }) {
             body.append(NSAttributedString(string: disclosure + "\n", attributes: prose))
         }
-        body.append(NSAttributedString(string: "Process chain (parent → child)\n", attributes: [
+        body.append(NSAttributedString(string: "Process chain\n", attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor
         ]))
         body.append(NSAttributedString(string: chainText, attributes: [
@@ -1023,10 +1038,16 @@ struct GateHistory {
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.isHidden = !more.isEnabled
         more.setAccessibilityLabel("Additional approval actions")
+        identity.addArrangedSubview(NSView())
+        identity.addArrangedSubview(ApprovalLayout.symbol("desktopcomputer", size: 11))
+        identity.addArrangedSubview(host)
+        detail.isBordered = false
+        detail.contentTintColor = .secondaryLabelColor
+        identity.addArrangedSubview(detail)
         let trailing = summary.offersWindowChoice ? [allow, timed] : [allow]
-        let actions = ApprovalLayout.actions(leading: [deny, more, detail], trailing: trailing)
+        let actions = ApprovalLayout.actions(leading: [deny, more], trailing: trailing)
         let fullWidth: [NSView] = [request, identity, scroll, ApprovalLayout.divider(), actions]
-        let stack = ApprovalLayout.stack(fullWidth, spacing: 6)
+        let stack = ApprovalLayout.stack(fullWidth, spacing: 9)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(fullWidth, in: stack)
         let listHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
