@@ -124,12 +124,9 @@ import IrnBruUI
         if !notices.isEmpty {
             let heading = ApprovalLayout.section(review?.removing == true ? "Uninstall notes" : "Installation notes")
             addSubview(heading)
-            let noticeScroll = NSTextView.scrollableTextView()
-            let text = noticeScroll.documentView as! NSTextView
-            noticeScroll.drawsBackground = false
-            text.drawsBackground = false
+            let noticeScroll = ApprovalTextScrollView(frame: .zero)
+            let text = noticeScroll.text
             text.textContainer?.lineFragmentPadding = 2
-            text.isEditable = false
             text.font = .systemFont(ofSize: 13)
             text.textContainerInset = NSSize(width: 0, height: 3)
             let content = NSMutableAttributedString()
@@ -164,8 +161,6 @@ import IrnBruUI
             text.textStorage?.setAttributedString(content)
             text.setAccessibilityLabel("Installation notes")
             let height = ApprovalLayout.textHeight(text, width: width)
-            noticeScroll.hasVerticalScroller = false
-            noticeScroll.verticalScrollElasticity = .none
             noticeScroll.frame = NSRect(x: 0, y: top + 4, width: width, height: height)
             heading.frame = NSRect(x: 0, y: noticeScroll.frame.maxY + 4, width: width, height: 20)
             top = heading.frame.maxY
@@ -173,7 +168,6 @@ import IrnBruUI
         }
         if !hooks.isEmpty {
             let scroll = NSScrollView()
-            scroll.verticalScrollElasticity = .none
             scroll.hasHorizontalScroller = true
             let stack = NSStackView()
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6

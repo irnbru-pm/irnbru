@@ -133,6 +133,56 @@ import AppKit
         }
     }
 
+    // Keep the divider and actions fixed. An unusually tall heading, launcher or
+    // accessory can consume the screen even before the explanation begins.
+    package static func fit(_ stack: NSStackView, in window: NSWindow, maxHeight: CGFloat) {
+        window.contentView?.layoutSubtreeIfNeeded()
+        let desired = ceil(stack.fittingSize.height) + verticalInsets
+        let width = window.contentView!.bounds.width
+        if desired > maxHeight {
+            let sections = Array(stack.arrangedSubviews.dropLast(2))
+            for section in sections {
+                stack.removeArrangedSubview(section)
+                section.removeFromSuperview()
+            }
+            let body = self.stack(sections, spacing: stack.spacing)
+            fill(sections, in: body)
+            let scroll = viewport(body)
+            stack.insertArrangedSubview(scroll, at: 0)
+            scroll.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            let height = scroll.heightAnchor.constraint(equalToConstant: 0)
+            height.isActive = true
+            let fixed = ceil(stack.fittingSize.height) + verticalInsets
+            height.constant = max(1, maxHeight - fixed)
+        }
+        window.setContentSize(NSSize(width: width, height: min(desired, maxHeight)))
+    }
+
+    private final class Document: NSView {
+        override var isFlipped: Bool { true }
+    }
+
+    package static func viewport(_ body: NSStackView, trailingInset: CGFloat = 0) -> NSScrollView {
+        let document = Document()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .none
+        scroll.documentView = document
+        body.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(body)
+        NSLayoutConstraint.activate([
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            body.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -trailingInset),
+            body.topAnchor.constraint(equalTo: document.topAnchor),
+            body.bottomAnchor.constraint(equalTo: document.bottomAnchor)
+        ])
+        return scroll
+    }
+
     package static func install(_ stack: NSStackView, in content: NSView, fillsHeight: Bool = false) {
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
@@ -204,5 +254,34 @@ import AppKit
         row.alignment = .centerY
         row.spacing = 6
         return row
+    }
+}
+
+/// Selectable text can scroll horizontally (source code), but the enclosing
+/// approval owns vertical gestures, including those over the text itself.
+@MainActor package final class ApprovalTextScrollView: NSScrollView {
+    package let text = NSTextView(usingTextLayoutManager: true)
+
+    package override init(frame: NSRect) {
+        super.init(frame: frame)
+        drawsBackground = false
+        verticalScrollElasticity = .none
+        text.isEditable = false
+        text.drawsBackground = false
+        text.isVerticallyResizable = true
+        text.autoresizingMask = .width
+        text.textContainer?.widthTracksTextView = true
+        documentView = text
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    package override func scrollWheel(with event: NSEvent) {
+        if let outer = superview?.enclosingScrollView,
+           !hasHorizontalScroller || abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) {
+            outer.scrollWheel(with: event)
+        } else {
+            super.scrollWheel(with: event)
+        }
     }
 }

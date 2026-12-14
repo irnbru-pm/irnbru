@@ -20,20 +20,14 @@ import AppKit
             .font: NSFont.systemFont(ofSize: 13),
             .foregroundColor: NSColor.labelColor,
         ])
-        let scroll = NSTextView.scrollableTextView()
-        scroll.drawsBackground = false
-        scroll.hasHorizontalScroller = false
-        let explanation = scroll.documentView as! NSTextView
-        explanation.isEditable = false
-        explanation.drawsBackground = false
+        let scroll = ApprovalTextScrollView(frame: .zero)
+        let explanation = scroll.text
         explanation.textContainerInset = .zero
         explanation.textContainer?.lineFragmentPadding = 0
         explanation.textStorage?.setAttributedString(text)
         explanation.setAccessibilityLabel("Approval details")
         let detailHeight = ApprovalLayout.textHeight(explanation, width: innerWidth)
-        let textHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
-        textHeight.isActive = true
-        scroll.verticalScrollElasticity = .none
+        scroll.heightAnchor.constraint(equalToConstant: detailHeight).isActive = true
         let summary = ApprovalLayout.stack([header, scroll], spacing: 6)
         ApprovalLayout.fill([header, scroll], in: summary)
 
@@ -55,12 +49,7 @@ import AppKit
         let stack = ApprovalLayout.stack(views)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(views, in: stack)
-        contentView?.layoutSubtreeIfNeeded()
-        let fixedHeight = ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets
-        let availableHeight = (NSScreen.main?.visibleFrame.height ?? 700) - fixedHeight - 32
-        textHeight.constant = min(detailHeight, max(32, availableHeight))
-        scroll.hasVerticalScroller = detailHeight > textHeight.constant
-        setContentSize(NSSize(width: width, height: fixedHeight + textHeight.constant))
+        ApprovalLayout.fit(stack, in: self, maxHeight: (NSScreen.main?.visibleFrame.height ?? 700) - 32)
         center()
     }
 

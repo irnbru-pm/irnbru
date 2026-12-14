@@ -1003,13 +1003,8 @@ struct GateHistory {
         body.append(NSAttributedString(string: chainText, attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.labelColor
         ]))
-        let scroll = NSTextView.scrollableTextView()
-        scroll.drawsBackground = false
-        scroll.hasHorizontalScroller = false
-        scroll.verticalScroller?.controlSize = .small
-        let chain = scroll.documentView as! NSTextView
-        chain.isEditable = false
-        chain.drawsBackground = false
+        let scroll = ApprovalTextScrollView(frame: .zero)
+        let chain = scroll.text
         chain.textContainerInset = .zero
         chain.textContainer?.lineFragmentPadding = 0
         chain.textStorage?.setAttributedString(body)
@@ -1051,18 +1046,13 @@ struct GateHistory {
         let stack = ApprovalLayout.stack(fullWidth, spacing: 9)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(fullWidth, in: stack)
-        let listHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
-        listHeight.isActive = true
+        let textHeight = ApprovalLayout.textHeight(chain, width: width - 2 * ApprovalLayout.margin)
+        scroll.heightAnchor.constraint(equalToConstant: textHeight).isActive = true
         contentView?.layoutSubtreeIfNeeded()
         let chrome = frame.height - contentRect(forFrameRect: frame).height
-        let fixedHeight = stack.fittingSize.height + ApprovalLayout.verticalInsets
-        let desiredHeight = ApprovalLayout.textHeight(chain, width: width - 2 * ApprovalLayout.margin)
-        let fixed = ceil(fixedHeight + chrome)
-        let area = Self.placement(on: screen, width: width, height: fixed + desiredHeight)
-        listHeight.constant = min(desiredHeight, max(28, area.height - fixed))
-        scroll.hasVerticalScroller = desiredHeight > listHeight.constant
-        scroll.verticalScrollElasticity = .none
-        setContentSize(NSSize(width: width, height: ceil(fixedHeight + listHeight.constant)))
+        let desired = ceil(stack.fittingSize.height + ApprovalLayout.verticalInsets + chrome)
+        let area = Self.placement(on: screen, width: width, height: desired)
+        ApprovalLayout.fit(stack, in: self, maxHeight: area.height - chrome)
         setFrameTopLeftPoint(NSPoint(x: area.minX, y: area.maxY))
         Self.occupied.setObject(self, forKey: NSNumber(value: slot))
     }
@@ -1083,7 +1073,7 @@ struct GateHistory {
                 if space.height > largest.height { largest = space }
             }
         }
-        return largest.height > 0 ? largest : bounds
+        return largest.height >= 180 ? largest : bounds
     }
     @objc private func moreAction() {
         if let action = more.selectedItem?.representedObject as? String {

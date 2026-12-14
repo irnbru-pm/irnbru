@@ -130,6 +130,28 @@ extension PackageReviewDetailsTests {
         operation.cancel()
         await #expect(throws: InstallError.self) { try await request.value }
     }
+    @Test func oversizedUpgradeScrollsRunningPackagesAboveTheButtons() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})
+        defer { operation.complete() }
+        let screen = try #require(NSScreen.main?.visibleFrame)
+        var manifest = try review()
+        manifest.running = (0..<Int(screen.height)).map { "process-\($0)" }
+        try await operation.review(manifest, followUp: true) {
+            defer { operation.approve() }
+            guard let content = operation.window.contentView,
+                  let scroll = operation.status.enclosingScrollView,
+                  let document = scroll.documentView else {
+                Issue.record("Missing package review viewport")
+                return
+            }
+            content.layoutSubtreeIfNeeded()
+            #expect(screen.contains(operation.window.frame))
+            #expect(document.bounds.height > scroll.contentSize.height)
+            #expect(content.bounds.contains(operation.confirmButton.convert(operation.confirmButton.bounds, to: content)))
+            #expect(operation.confirmButton.enclosingScrollView == nil)
+        }
+    }
     @Test func runningUpgradeNamesPackagesAndRequiresConfirmation() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})

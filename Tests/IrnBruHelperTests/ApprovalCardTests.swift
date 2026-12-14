@@ -254,3 +254,46 @@ import Testing
         #expect((document.frame.height > review.contentSize.height) == (lines == longScript))
     }
 }
+
+@Test @MainActor func oversizedApprovalScrollsFromRequestToProcessChainWithFixedActions() async throws {
+    _ = NSApplication.shared
+    let target = try ProcessExecution.capture(getpid())
+    let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(),
+        ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
+    let screen = try #require(NSScreen.main?.visibleFrame)
+    let lines = Int(screen.height / 10) + 20
+    var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?",
+        credential: String(repeating: "credential\n", count: lines), launcher: "Terminal",
+        classification: "SSH Authentication", details: "", remembersApproval: false, canDenyTwoMinutes: false)
+    summary.approvalReason = String(repeating: "Review this request.\n", count: lines)
+    let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+                            details: {}, decide: { _ in })
+    defer { card.close() }
+    let content = try #require(card.contentView)
+    content.layoutSubtreeIfNeeded()
+    let layout = try #require(content.subviews.first as? NSStackView)
+    let scroll = try #require(layout.arrangedSubviews.first as? NSScrollView)
+    let document = try #require(scroll.documentView)
+    let actions = try #require(layout.arrangedSubviews.last)
+    let footer = actions.convert(actions.bounds, to: content)
+    #expect(screen.contains(card.frame))
+    #expect(content.bounds.contains(footer))
+    #expect(scroll.hasVerticalScroller)
+    #expect(scroll.documentVisibleRect.minY == 0)
+    #expect(document.bounds.height > screen.height * 2)
+    document.scrollToVisible(NSRect(x: 0, y: document.bounds.maxY - 1, width: 1, height: 1))
+    #expect(scroll.documentVisibleRect.maxY >= document.bounds.maxY - 1)
+    #expect(actions.convert(actions.bounds, to: content) == footer)
+    let body = try #require(document.subviews.first as? NSStackView)
+    let explanation = try #require(body.arrangedSubviews.last as? NSScrollView)
+    let text = try #require(explanation.documentView as? NSTextView)
+    #expect(text.frame.height <= explanation.contentSize.height)
+    card.orderFrontRegardless()
+    let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                    wheel1: 60, wheel2: 0, wheel3: 0))
+    text.scrollWheel(with: try #require(NSEvent(cgEvent: event)))
+    for _ in 0..<25 where scroll.documentVisibleRect.maxY >= document.bounds.maxY - 1 {
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(scroll.documentVisibleRect.maxY < document.bounds.maxY - 1)
+}

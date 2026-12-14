@@ -7,6 +7,9 @@ import IrnBruUI
 @MainActor final class PackageOperationWindow: NSObject, NSWindowDelegate {
     private static var failures: [ObjectIdentifier: PackageOperationWindow] = [:]
     private static var active: PackageOperationWindow?
+    private let body = NSStackView()
+    private lazy var viewport = ApprovalLayout.viewport(body)
+    private lazy var bodyHeight = viewport.heightAnchor.constraint(equalToConstant: 0)
     private let stack = NSStackView()
     private let progressHeight: CGFloat = 200
     let window: NSWindow
@@ -59,7 +62,12 @@ import IrnBruUI
         let heading = ApprovalLayout.heading(title, symbol: "shippingbox")
         let header = ApprovalLayout.stack([heading, progress], spacing: 6)
         ApprovalLayout.fill([heading, progress], in: header)
-        let views = [ApprovalLayout.card(header), details, ApprovalLayout.divider(), buttons]
+        let sections = [ApprovalLayout.card(header), details]
+        body.orientation = .vertical; body.alignment = .leading; body.spacing = ApprovalLayout.spacing
+        for section in sections { body.addArrangedSubview(section) }
+        ApprovalLayout.fill(sections, in: body)
+        bodyHeight.isActive = true
+        let views = [viewport, ApprovalLayout.divider(), buttons]
         for view in views { stack.addArrangedSubview(view) }
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = ApprovalLayout.spacing
         ApprovalLayout.install(stack, in: window.contentView!)
@@ -73,7 +81,7 @@ import IrnBruUI
         approved = true
         cancelButton.isEnabled = false
         window.level = .normal
-        window.setContentSize(NSSize(width: window.frame.width, height: progressHeight))
+        fitApprovalPanel(height: progressHeight)
     }
     func progress(_ message: String) {
         guard !finished, !canceled, decision == nil else { return }
@@ -81,10 +89,14 @@ import IrnBruUI
         spinner.isHidden = false; spinner.startAnimation(nil)
         if !approved && !approvalOnly { fitApprovalPanel() }
     }
-    private func fitApprovalPanel() {
+    private func fitApprovalPanel(height preferred: CGFloat? = nil) {
         window.contentView?.layoutSubtreeIfNeeded()
         let frame = window.frame
-        let height = ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets
+        let fixed = ceil(stack.fittingSize.height - bodyHeight.constant) + ApprovalLayout.verticalInsets
+        let maximum = ((window.screen ?? NSScreen.main)?.visibleFrame.height ?? 700) - 16
+        let height = min(preferred ?? fixed + ceil(body.fittingSize.height), maximum)
+        bodyHeight.constant = max(1, height - fixed)
+        viewport.documentView?.scroll(.zero)
         guard window.contentRect(forFrameRect: frame).height != height else { return }
         window.setContentSize(NSSize(width: frame.width, height: height))
         window.setFrameTopLeftPoint(NSPoint(x: frame.minX, y: frame.maxY))
@@ -111,16 +123,9 @@ import IrnBruUI
         let content = PackageReviewDetails(review: review, managed: managed, installing: initialInstall)
         reviewDetails = content
         let total = content.packageCount
-        let viewport = NSScrollView(frame: content.frame)
-        viewport.drawsBackground = false
-        viewport.verticalScrollElasticity = .none
-        let document = PackageReviewDocument(frame: content.frame)
-        document.addSubview(content)
-        viewport.documentView = document
-        details.addArrangedSubview(viewport)
-        viewport.widthAnchor.constraint(equalTo: details.widthAnchor).isActive = true
-        let detailHeight = viewport.heightAnchor.constraint(equalToConstant: 0)
-        detailHeight.isActive = true
+        details.addArrangedSubview(content)
+        content.widthAnchor.constraint(equalTo: details.widthAnchor).isActive = true
+        content.heightAnchor.constraint(equalToConstant: content.frame.height).isActive = true
         details.isHidden = false
         status.stringValue = review?.removing == true ? "Review the installed files and links to remove." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
         if followUp { status.stringValue = "Review the prepared files and where they’ll be installed on this Mac." }
@@ -193,15 +198,6 @@ import IrnBruUI
         try await withCheckedThrowingContinuation { continuation in
             decision = continuation
             confirmButton.isHidden = false
-            window.contentView?.layoutSubtreeIfNeeded()
-            let fixedHeight = ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets
-            let screen = window.screen ?? NSScreen.main
-            let availableHeight = (screen?.visibleFrame.height ?? 700) - fixedHeight - 16
-            detailHeight.constant = min(content.frame.height, max(48, availableHeight))
-            viewport.hasVerticalScroller = content.frame.height > detailHeight.constant
-            viewport.tile()
-            document.frame.size.width = viewport.contentSize.width
-            content.frame.size.width = document.frame.width
             showApprovalPanel()
             ApprovalChime.play()
             willPresent()
@@ -261,7 +257,7 @@ import IrnBruUI
         details.isHidden = true; timedButton.isHidden = true; confirmButton.isHidden = true
         cancelButton.title = "Close"; cancelButton.isEnabled = true
         window.level = .normal
-        window.setContentSize(NSSize(width: window.frame.width, height: 260))
+        fitApprovalPanel(height: 260)
     }
     func complete() { finished = true; window.close() }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -282,5 +278,3 @@ import IrnBruUI
         if Self.active === self { Self.active = nil; PackageReview.reviewing = false }
     }
 }
-
-private final class PackageReviewDocument: NSView { override var isFlipped: Bool { true } }

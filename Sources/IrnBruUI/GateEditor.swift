@@ -71,9 +71,7 @@ import IrnBruAuthorization
             ApprovalLayout.install(stack, in: window.contentView!)
             ApprovalLayout.fill(sections, in: stack)
             window.setContentSize(NSSize(width: ApprovalLayout.reviewWidth, height: 200))
-            window.contentView?.layoutSubtreeIfNeeded()
-            window.setContentSize(NSSize(width: ApprovalLayout.reviewWidth,
-                                         height: ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets))
+            ApprovalLayout.fit(stack, in: window, maxHeight: (NSScreen.main?.visibleFrame.height ?? 700) - 32)
             return
         }
         let buttons = NSStackView(views: [cancel, confirm])

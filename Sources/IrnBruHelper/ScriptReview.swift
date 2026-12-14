@@ -70,18 +70,7 @@ import IrnBruUI
         }
         sections.append(vertical([ApprovalLayout.section("Complete current script"), codeView(rows: String(decoding: blessing.contents, as: UTF8.self).components(separatedBy: "\n"), diff: false)], spacing: 8))
         let body = vertical(sections, spacing: 9)
-        let document = ScriptReviewDocument(); document.translatesAutoresizingMaskIntoConstraints = false
-        let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
-        scroll.autohidesScrollers = true
-        scroll.verticalScrollElasticity = .none
-        scroll.documentView = document; document.addSubview(body)
-        NSLayoutConstraint.activate([
-            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            body.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-            body.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -2),
-            body.topAnchor.constraint(equalTo: document.topAnchor),
-            body.bottomAnchor.constraint(equalTo: document.bottomAnchor)
-        ])
+        let scroll = ApprovalLayout.viewport(body, trailingInset: 2)
         let cancel = NSButton(title: "Back", target: self, action: #selector(dismiss)); cancel.keyEquivalent = "\u{1b}"
         let confirm = NSButton(title: offersWindowChoice ? "Allow once" : confirmTitle, target: self, action: #selector(approve))
         var approvalButtons = [confirm]
@@ -143,12 +132,10 @@ import IrnBruUI
         return row
     }
     private func codeView(rows: [String], diff: Bool) -> NSView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = ApprovalTextScrollView(frame: .zero)
         scroll.hasHorizontalScroller = true
-        scroll.hasVerticalScroller = false
         scroll.autohidesScrollers = true
-        scroll.verticalScrollElasticity = .none
-        let text = scroll.documentView as! NSTextView
+        let text = scroll.text
         text.isEditable = false; text.isSelectable = true; text.isRichText = false
         text.isHorizontallyResizable = true; text.isVerticallyResizable = true
         text.autoresizingMask = []; text.textContainerInset = NSSize(width: 10, height: 7)
@@ -163,8 +150,6 @@ import IrnBruUI
         text.textStorage?.setAttributedString(contents)
         text.setAccessibilityLabel(diff ? "Changes from the previously reviewed Blessed Script to the current file" : "Complete current script")
         let height = ApprovalLayout.textHeight(text, width: ApprovalLayout.reviewWidth - 2 * ApprovalLayout.margin - 6)
-        scroll.drawsBackground = false
-        text.drawsBackground = false
         let box = ApprovalLayout.card(scroll, padding: 1)
         // Let the review scroll as a single document, including the diff and source.
         let horizontalBar = NSScroller.preferredScrollerStyle == .legacy
@@ -177,5 +162,3 @@ import IrnBruUI
     @objc private func approveTimed() { complete?(true) }
     func windowShouldClose(_ sender: NSWindow) -> Bool { dismiss(); return false }
 }
-
-private final class ScriptReviewDocument: NSView { override var isFlipped: Bool { true } }
