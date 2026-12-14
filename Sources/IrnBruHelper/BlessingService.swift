@@ -368,7 +368,7 @@ private final class ScriptPeer: @unchecked Sendable {
         var decision = ReviewDecision.automatic(window: nil)
         if needsApproval {
             let details = evidence.launcherVerificationFailure ?? "This script is blessed. No endorsed Verified Launcher is in the current process chain. Allow this invocation with the script’s declared permissions."
-            let invocation = "Invocation: bru run \(request.path)\nArguments: \(request.arguments.count)"
+            let invocation = "bru run \(request.path)\nArguments: \(request.arguments.count)"
             decision = try await review(title: "Run Blessed Script?", details: details, blessing: old, evidence: evidence,
                                         confirm: "Run Blessed Script", revision: old.revision, invocation: invocation, arguments: request.arguments, caller: caller, validate: check)
             if !decision.isAutomatic { try await authentication.authenticate() }
@@ -423,7 +423,8 @@ private final class ScriptPeer: @unchecked Sendable {
         let showReview = {
             let caller = ApprovalCard.callerDetails(evidence, launcher: requester)
             if window == nil {
-                window = ScriptReview(title: title, details: [details, ticket?.summary.windowNotice].compactMap { $0 }.joined(separator: "\n\n"), caller: [invocation, caller].compactMap { $0 }.joined(separator: "\n\n"),
+                window = ScriptReview(title: title, details: [details, ticket?.summary.windowNotice].compactMap { $0 }.joined(separator: "\n\n"),
+                                      caller: caller, invocation: invocation, requesterName: summary.launcher, verifiedLauncher: requester,
                                       blessing: blessing, previous: previous, confirm: confirm, offersWindowChoice: ticket?.summary.offersWindowChoice == true) { timed in
                     if let ticket, timed || ticket.summary.opensWindowByDefault { resolve(.timed(ticket)) }
                     else { resolve(.allowed) }
@@ -431,7 +432,7 @@ private final class ScriptPeer: @unchecked Sendable {
             }
             window?.present()
         }
-        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: needsReview ? "Review…" : nil,
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: requester, allowTitle: needsReview ? "Review…" : nil,
                                 canConfigure: true, showsDetails: !needsReview, details: showReview) { action in
             switch action {
             case "allow": if needsReview { showReview() } else { resolve(.allowed) }

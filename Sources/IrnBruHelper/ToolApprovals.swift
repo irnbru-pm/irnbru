@@ -841,7 +841,7 @@ struct GateHistory {
         for id in order where cards[id] == nil {
             guard let slot = ApprovalCard.availableSlot, let entry = pending[id] else { break }
             let evidence = entry.request.evidence
-            let card = ApprovalCard(summary: summary(entry), evidence: evidence, slot: slot, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
+            let card = ApprovalCard(summary: summary(entry), evidence: evidence, slot: slot, launcher: entry.launchers.first, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
                 if action == "configure" { self?.configure(id, evidence: evidence) }
                 else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
             })
@@ -918,7 +918,8 @@ struct GateHistory {
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     private let onDetails: () -> Void
     private let onDecide: (String) -> Void
-    init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, allowTitle: String? = nil,
+    init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, launcher verifiedLauncher: VerifiedLauncher? = nil,
+         allowTitle: String? = nil,
          canConfigure: Bool = false, showsDetails: Bool = true,
          details: @escaping () -> Void, decide: @escaping (String) -> Void) {
         self.evidence = evidence
@@ -952,31 +953,33 @@ struct GateHistory {
         let request = ApprovalLayout.card(overviewStack)
 
         let verified = summary.launcherRequirement != nil
-        let launcher = NSTextField(wrappingLabelWithString: verified ? "Verified launcher · " + summary.launcher : summary.launcher)
-        launcher.font = .systemFont(ofSize: 12, weight: .semibold)
-        launcher.textColor = verified ? ApprovalLayout.verifiedColor : .secondaryLabelColor
-        let symbol = NSImageView(image: NSImage(systemSymbolName: verified ? "checkmark.shield" : "shield", accessibilityDescription: nil) ?? NSImage())
-        symbol.contentTintColor = launcher.textColor
-        symbol.setAccessibilityElement(false)
-        let identity = NSStackView(views: [symbol, launcher])
-        identity.alignment = .centerY
-        identity.spacing = 6
-        launcher.preferredMaxLayoutWidth = width - 2 * ApprovalLayout.margin - 24
+        let application = verified ? verifiedLauncher : evidence.launcherBehindIntermediary
+        let verification = verified ? "Verified launcher" : application.map { _ in "Verified application" }
+        let identity = ApprovalLayout.launcher(application?.name ?? summary.launcher, verification: verification,
+            iconPath: application.map { $0.bundlePath ?? $0.execution.path }, width: width - 2 * ApprovalLayout.margin)
 
         let processes = evidence.ancestors.reversed() + [evidence.target]
-        let chainText = processes.map { process in
+        let chainSteps = processes.map { process in
             let name = process.path.isEmpty ? "Executable unavailable" : URL(fileURLWithPath: process.path).lastPathComponent
-            return "\(process.pid)  \(name)"
-        }.joined(separator: "\n")
+            return "\(name) (\(process.pid))"
+        }
+        let visibleSteps = chainSteps.count > 4
+            ? [chainSteps[0], "…"] + Array(chainSteps.suffix(2))
+            : chainSteps
+        let chainText = visibleSteps.joined(separator: " → ")
         let body = NSMutableAttributedString()
-        let prose: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor]
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.paragraphSpacing = 4
+        let prose: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor,
+                                                  .paragraphStyle: paragraph]
         if let reason = summary.approvalReason {
-            body.append(NSAttributedString(string: reason + "\n\n", attributes: [
-                .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.labelColor
+            body.append(NSAttributedString(string: reason + "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: paragraph
             ]))
         }
         for disclosure in [summary.gitSSHDetails, summary.windowNotice].compactMap({ $0 }) {
-            body.append(NSAttributedString(string: disclosure + "\n\n", attributes: prose))
+            body.append(NSAttributedString(string: disclosure + "\n", attributes: prose))
         }
         body.append(NSAttributedString(string: "Process chain (parent → child)\n", attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor
@@ -995,15 +998,22 @@ struct GateHistory {
         chain.textContainer?.lineFragmentPadding = 0
         chain.textStorage?.setAttributedString(body)
         chain.setAccessibilityLabel("Approval reason and process chain")
+        if visibleSteps.count < chainSteps.count { chain.toolTip = chainSteps.joined(separator: " → ") }
         let primaryAction = summary.opensWindowByDefault ? #selector(allowTimed) : #selector(allowOnce)
         let allow = primaryButton
         allow.target = self
         allow.action = allowTitle == nil ? primaryAction : #selector(allowRequest)
         let timed = NSButton(title: "Allow for 2 minutes", target: self, action: #selector(allowTimed))
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
-        let detail = NSButton(title: "Details…", target: self, action: #selector(showDetails))
+        let detail = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Details") ?? NSImage(),
+                              target: self, action: #selector(showDetails))
+        detail.setAccessibilityLabel("Details")
+        detail.toolTip = "Review request details"
         detail.isHidden = !showsDetails
-        more.addItem(withTitle: "More")
+        more.addItem(withTitle: "")
+        more.item(at: 0)?.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)
+        more.toolTip = "More approval actions"
+        more.widthAnchor.constraint(equalToConstant: 42).isActive = true
         if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
         if canConfigure || summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         if let menu = more.menu {
@@ -1013,14 +1023,10 @@ struct GateHistory {
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.isHidden = !more.isEnabled
         more.setAccessibilityLabel("Additional approval actions")
-        let auxiliary: [NSView] = [more, detail]
-        let actionRows = summary.offersWindowChoice
-            ? (more.isHidden && detail.isHidden ? [] : [ApprovalLayout.actions(leading: auxiliary, trailing: [])])
-                + [ApprovalLayout.actions(leading: [deny], trailing: [allow, timed])]
-            : [ApprovalLayout.actions(leading: [deny] + auxiliary, trailing: [allow])]
-        let divider = ApprovalLayout.divider()
-        let fullWidth = [request, identity, scroll, divider] + actionRows
-        let stack = ApprovalLayout.stack([request, identity, scroll, divider] + actionRows, spacing: 6)
+        let trailing = summary.offersWindowChoice ? [allow, timed] : [allow]
+        let actions = ApprovalLayout.actions(leading: [deny, more, detail], trailing: trailing)
+        let fullWidth: [NSView] = [request, identity, scroll, ApprovalLayout.divider(), actions]
+        let stack = ApprovalLayout.stack(fullWidth, spacing: 6)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(fullWidth, in: stack)
         let listHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
@@ -1030,7 +1036,10 @@ struct GateHistory {
         let fixedHeight = stack.fittingSize.height + ApprovalLayout.verticalInsets
         let bodyHeight = body.boundingRect(with: NSSize(width: width - 2 * ApprovalLayout.margin - 14, height: .greatestFiniteMagnitude),
                                            options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-        listHeight.constant = max(28, min(ceil(bodyHeight) + 4, slotHeight - fixedHeight - chrome - 8))
+        let desiredHeight = ceil(bodyHeight) + 4
+        let availableHeight = max(28, slotHeight - fixedHeight - chrome - 8)
+        listHeight.constant = min(desiredHeight, availableHeight)
+        scroll.hasVerticalScroller = desiredHeight > availableHeight
         setContentSize(NSSize(width: width, height: ceil(fixedHeight + listHeight.constant)))
         setFrameTopLeftPoint(NSPoint(x: screen.maxX - width - 16, y: screen.maxY - CGFloat(slot) * slotHeight - 4))
     }

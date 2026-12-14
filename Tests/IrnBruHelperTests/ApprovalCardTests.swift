@@ -26,6 +26,8 @@ import Testing
     #expect(chain.string.contains("Allow this invocation."))
     #expect(chain.string.contains("Process chain"))
     #expect(chain.string.contains(String(target.pid)))
+    #expect(!scroll.hasVerticalScroller)
+    #expect(card.contentView?.subviews.compactMap { $0 as? NSTextField }.contains { $0.stringValue == "IRNBRU" } == true)
     #expect(ApprovalCard.callerDetails(evidence, launcher: nil).contains("Working directory: /work"))
     let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
     let buttonTitles = actions.arrangedSubviews.compactMap { ($0 as? NSButton)?.title }
@@ -45,6 +47,30 @@ import Testing
     #expect(card.isConfiguring)
     card.endSheet(sheet)
     #expect(!card.isConfiguring)
+}
+
+@Test @MainActor func approvalShowsTheVerifiedLauncherBundleIcon() throws {
+    _ = NSApplication.shared
+    let target = try ProcessExecution.capture(getpid())
+    let terminal = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal"))
+    var launcher = VerifiedLauncher(execution: target, identifier: "com.apple.Terminal", requirement: "sample",
+                                    runtime: .hardened, name: "Terminal")
+    launcher.bundlePath = terminal.path
+    let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(), ancestors: [],
+                                     launchers: [launcher], arguments: [], workingDirectory: "/work")
+    var summary = ApprovalSummary(id: UUID(), title: "Allow GitHub credential use?", credential: "work",
+                                  launcher: launcher.name, classification: "Read Only", details: "",
+                                  remembersApproval: false, canDenyTwoMinutes: false)
+    summary.launcherRequirement = launcher.requirement
+    let slot = try #require(ApprovalCard.availableSlot)
+    let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: launcher, details: {}, decide: { _ in })
+    defer { card.close() }
+    let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+    let identity = try #require(layout.arrangedSubviews.dropFirst().first as? NSStackView)
+    let icon = try #require(identity.arrangedSubviews.first as? NSImageView)
+    let labels = try #require(identity.arrangedSubviews.last as? NSStackView)
+    #expect(icon.image?.tiffRepresentation == NSWorkspace.shared.icon(forFile: terminal.path).tiffRepresentation)
+    #expect(labels.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Terminal", "Verified launcher"])
 }
 
 @Test @MainActor func libraryValidationCardExplainsAndRoutesBothChoices() throws {

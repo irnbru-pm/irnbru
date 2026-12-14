@@ -5,8 +5,9 @@ import AppKit
     package static let reviewWidth: CGFloat = 472
     package static let margin: CGFloat = 14
     package static let spacing: CGFloat = 8
-    private static let topInset: CGFloat = 8
-    package static let verticalInsets = topInset + margin
+    private static let topInset: CGFloat = 9
+    private static let brandHeight: CGFloat = 13
+    package static let verticalInsets = topInset + brandHeight + spacing + margin
 
     private static let surface = NSColor(name: nil) { appearance in
         switch appearance.bestMatch(from: [.darkAqua, .accessibilityHighContrastDarkAqua, .aqua, .accessibilityHighContrastAqua]) {
@@ -32,7 +33,14 @@ import AppKit
 
     package static func style(_ window: NSWindow) {
         window.backgroundColor = surface
+        window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
+        window.autorecalculatesKeyViewLoop = true
+        for button: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = true
+        }
         window.isReleasedWhenClosed = false
     }
 
@@ -47,6 +55,39 @@ import AppKit
         label.font = .systemFont(ofSize: 11, weight: .semibold)
         label.textColor = .secondaryLabelColor
         return label
+    }
+
+    package static func launcher(_ name: String, verification: String?, iconPath: String?,
+                                 width: CGFloat) -> NSView {
+        let text = NSTextField(wrappingLabelWithString: name)
+        text.font = .systemFont(ofSize: 13, weight: .semibold)
+        text.preferredMaxLayoutWidth = width - 32
+        let mark: NSView
+        let labels: NSView
+        if let verification {
+            let label = section(verification)
+            label.textColor = verifiedColor
+            labels = stack([text, label], spacing: 0)
+        } else {
+            labels = text
+        }
+        if let iconPath, FileManager.default.fileExists(atPath: iconPath) {
+            mark = NSImageView(image: NSWorkspace.shared.icon(forFile: iconPath))
+        } else {
+            let symbol = verification == nil ? "shield" : "checkmark.shield"
+            let image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+            image.contentTintColor = verification == nil ? .secondaryLabelColor : verifiedColor
+            mark = image
+        }
+        mark.setAccessibilityElement(false)
+        NSLayoutConstraint.activate([
+            mark.widthAnchor.constraint(equalToConstant: 25),
+            mark.heightAnchor.constraint(equalToConstant: 25)
+        ])
+        let row = NSStackView(views: [mark, labels])
+        row.alignment = .centerY
+        row.spacing = 7
+        return row
     }
 
     package static func stack(_ views: [NSView], spacing: CGFloat = spacing) -> NSStackView {
@@ -66,10 +107,22 @@ import AppKit
     package static func install(_ stack: NSStackView, in content: NSView, fillsHeight: Bool = false) {
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
+        let brand = NSTextField(labelWithString: "")
+        brand.attributedStringValue = NSAttributedString(string: "IRNBRU", attributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: .bold),
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .kern: 1.7,
+        ])
+        brand.setAccessibilityLabel("IrnBru")
+        brand.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(brand)
         NSLayoutConstraint.activate([
+            brand.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            brand.topAnchor.constraint(equalTo: content.topAnchor, constant: topInset),
+            brand.heightAnchor.constraint(equalToConstant: brandHeight),
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: margin),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -margin),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: topInset),
+            stack.topAnchor.constraint(equalTo: brand.bottomAnchor, constant: spacing),
         ])
         if fillsHeight {
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -margin).isActive = true

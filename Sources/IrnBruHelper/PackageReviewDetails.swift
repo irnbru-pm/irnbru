@@ -113,7 +113,7 @@ import IrnBruUI
         let notices = downloads + managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
         let hooks = review?.postInstallHooks ?? [:]
         let width = Self.width
-        let tableHeight = CGFloat(min(4, max(2, packageRows.count))) * 24 + 2
+        let tableHeight = CGFloat(min(4, max(1, packageRows.count))) * 24 + 2
         let tableY = showsInformation ? information.frame.maxY : 0
         let tabsY = tableY + tableHeight + 4
         let summaryY = tabsY + 28

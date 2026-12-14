@@ -262,9 +262,12 @@ import Testing
     let policy = GateConfiguration(defaultAccess: .noAccess, launchers: ["fork": rule])
     var saved: GateEdit?
     let editor = GateEditor(policy: policy, tool: .ssh, parents: parents) { saved = $0 }
-    let stack = try #require(editor.window.contentView?.subviews.first as? NSStackView)
-    let fields = try #require(stack.arrangedSubviews.compactMap { $0 as? NSGridView }.first)
-    let menus = (stack.arrangedSubviews + fields.subviews).compactMap { $0 as? NSPopUpButton }
+    func descendants(of view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap { descendants(of: $0) }
+    }
+    let content = try #require(editor.window.contentView)
+    let controls = descendants(of: content)
+    let menus = controls.compactMap { $0 as? NSPopUpButton }
     let parent = try #require(menus.first { $0.accessibilityLabel() == "Verified parent" })
     let access = try #require(menus.first { $0.accessibilityLabel() == "Automatic access" })
     let denial = try #require(menus.first { $0.accessibilityLabel() == "Denied operations" })
@@ -276,8 +279,9 @@ import Testing
     #expect(access.titleOfSelectedItem == "Git pushes")
     #expect(denial.titleOfSelectedItem == "Deny all operations")
     denial.selectItem(at: 0)
-    let buttons = try #require(stack.arrangedSubviews.last as? NSStackView)
-    let save = try #require(buttons.arrangedSubviews.last as? NSButton)
+    let save = try #require(controls.compactMap { $0 as? NSButton }.first { $0.title == "Save Settings and Approve" })
+    content.layoutSubtreeIfNeeded()
+    #expect(content.bounds.contains(save.convert(save.bounds, to: content)))
     save.performClick(nil)
     #expect(saved?.launcher == "fork")
     #expect(saved?.rule.access == .fullExceptSecretDumps)

@@ -9,18 +9,27 @@ import IrnBruUI
     private let blessing: ScriptBlessing
     private let previous: Data?
     private let caller: String
+    private let invocation: String?
+    private let requesterName: String
+    private let verifiedLauncher: VerifiedLauncher?
+    private let requesterPopover = NSPopover()
     private var complete: ((Bool) -> Void)?
-    init(title: String, details: String, caller: String, blessing: ScriptBlessing, previous: Data?, confirm: String, offersWindowChoice: Bool, complete: @escaping (Bool) -> Void) {
+    init(title: String, details: String, caller: String, invocation: String?, requesterName: String,
+         verifiedLauncher: VerifiedLauncher?, blessing: ScriptBlessing, previous: Data?,
+         confirm: String, offersWindowChoice: Bool, complete: @escaping (Bool) -> Void) {
         self.offersWindowChoice = offersWindowChoice
         reviewText = details; confirmTitle = confirm
         self.blessing = blessing; self.previous = previous; self.caller = caller; self.complete = complete
+        self.invocation = invocation
+        self.requesterName = requesterName
+        self.verifiedLauncher = verifiedLauncher
         super.init(contentRect: NSRect(x: 0, y: 0, width: ApprovalLayout.reviewWidth, height: 450), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         self.title = title
         ApprovalLayout.style(self)
         hidesOnDeactivate = false; level = .floating; delegate = self
         contentMinSize = NSSize(width: ApprovalLayout.reviewWidth, height: 320)
-        center()
         installReview()
+        center()
     }
     func present() {
         NSApp.activate(); makeKeyAndOrderFront(nil)
@@ -36,10 +45,17 @@ import IrnBruUI
             title.textColor = .systemOrange
             sections.append(vertical([title, NSTextField(wrappingLabelWithString: warning)], spacing: 4))
         }
-        sections.append(field("Requester", caller))
+        let requester = ApprovalLayout.launcher(requesterName, verification: verifiedLauncher.map { _ in "Verified launcher" },
+            iconPath: verifiedLauncher.map { $0.bundlePath ?? $0.execution.path }, width: ApprovalLayout.reviewWidth - 80)
+        let information = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Requester details") ?? NSImage(),
+                                   target: self, action: #selector(showRequesterDetails(_:)))
+        information.setAccessibilityLabel("Requester details")
+        information.toolTip = "Show requester details and process chain"
+        sections.append(ApprovalLayout.actions(leading: [requester], trailing: [information]))
+        if let invocation { sections.append(field("Invocation", invocation)) }
         if let previous, let rows = blessedScriptDiff(previous: previous, current: blessing.contents) {
             let title = ApprovalLayout.section("Changes since this script was blessed")
-            sections.append(vertical([title, codeView(rows: rows, diff: true, height: 172)], spacing: 8))
+            sections.append(vertical([title, codeView(rows: rows, diff: true)], spacing: 8))
         }
         let capabilities = blessing.declaration.inherit ? "Inherit execution context" : blessing.declaration.capabilities.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value.title)" }.joined(separator: "\n")
         sections.append(vertical([
@@ -52,10 +68,11 @@ import IrnBruUI
         if blessing.declaration.capabilities.values.contains(.fullIncludingSecretDumps) {
             sections.append(field("Full Access", "This script requests operations that may reveal protected Secret values."))
         }
-        sections.append(vertical([ApprovalLayout.section("Complete current script"), codeView(rows: String(decoding: blessing.contents, as: UTF8.self).components(separatedBy: "\n"), diff: false, height: 172)], spacing: 8))
-        let body = vertical(sections, spacing: 12)
+        sections.append(vertical([ApprovalLayout.section("Complete current script"), codeView(rows: String(decoding: blessing.contents, as: UTF8.self).components(separatedBy: "\n"), diff: false)], spacing: 8))
+        let body = vertical(sections, spacing: 9)
         let document = ScriptReviewDocument(); document.translatesAutoresizingMaskIntoConstraints = false
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
         scroll.documentView = document; document.addSubview(body)
         NSLayoutConstraint.activate([
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
@@ -75,6 +92,32 @@ import IrnBruUI
         let stack = vertical(views, spacing: ApprovalLayout.spacing)
         ApprovalLayout.install(stack, in: contentView!, fillsHeight: true)
         scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
+        contentView?.layoutSubtreeIfNeeded()
+        let desiredHeight = ceil(body.fittingSize.height + footer.fittingSize.height) +
+            ApprovalLayout.verticalInsets + 2 * ApprovalLayout.spacing + 1
+        let maxHeight = min(500, (NSScreen.main?.visibleFrame.height ?? 700) - 32)
+        setContentSize(NSSize(width: ApprovalLayout.reviewWidth,
+                              height: max(contentMinSize.height, min(desiredHeight, maxHeight))))
+    }
+
+    @objc private func showRequesterDetails(_ sender: NSButton) {
+        if requesterPopover.isShown {
+            requesterPopover.close()
+            return
+        }
+        let scroll = NSTextView.scrollableTextView()
+        let text = scroll.documentView as! NSTextView
+        text.isEditable = false
+        text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        text.textContainerInset = NSSize(width: 10, height: 10)
+        text.string = caller
+        text.setAccessibilityLabel("Requester details and process chain")
+        let controller = NSViewController()
+        controller.view = scroll
+        requesterPopover.contentViewController = controller
+        requesterPopover.contentSize = NSSize(width: 400, height: 205)
+        requesterPopover.behavior = .transient
+        requesterPopover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
     }
     private func vertical(_ views: [NSView], spacing: CGFloat) -> NSStackView {
         let stack = ApprovalLayout.stack(views, spacing: spacing)
@@ -98,12 +141,16 @@ import IrnBruUI
         row.spacing = 8
         return row
     }
-    private func codeView(rows: [String], diff: Bool, height: CGFloat) -> NSView {
-        let scroll = NSTextView.scrollableTextView(); scroll.hasHorizontalScroller = true
+    private func codeView(rows: [String], diff: Bool) -> NSView {
+        let height = min(172, CGFloat(rows.count) * 15 + 18)
+        let scroll = NSTextView.scrollableTextView()
+        scroll.hasHorizontalScroller = true
+        scroll.hasVerticalScroller = height == 172
+        scroll.autohidesScrollers = true
         let text = scroll.documentView as! NSTextView
         text.isEditable = false; text.isSelectable = true; text.isRichText = false
         text.isHorizontallyResizable = true; text.isVerticallyResizable = true
-        text.autoresizingMask = []; text.textContainerInset = NSSize(width: 12, height: 12)
+        text.autoresizingMask = []; text.textContainerInset = NSSize(width: 10, height: 7)
         text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         text.textContainer?.widthTracksTextView = false
         text.textContainer?.containerSize = text.maxSize
