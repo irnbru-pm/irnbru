@@ -14,7 +14,6 @@ import IrnBruAuthorization
     private var mutating = false
     private var stopped = false
     var gateCreated: (ToolApprovals) -> Void = { _ in }
-    var openDetails: () -> Void = {}
     let socketPath = NSHomeDirectory() + "/.local/share/irnbru/ssh-agent.sock"
 
     init(authentication: ToolApprovals) {
@@ -85,7 +84,6 @@ import IrnBruAuthorization
             }
             gate.machineRevision = { [weak self] in self?.authentication.currentRevision ?? UUID() }
             gate.machineTouchID = { [weak self] in self?.authentication.requiresTouchID ?? true }
-            gate.openDetails = { [weak self] in self?.openDetails() }
             gates[credential.gateID] = gate
             gateCreated(gate)
         }

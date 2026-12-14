@@ -16,6 +16,7 @@ struct GateHistoryView: View {
                 PendingApprovalRow(request: request, canDecide: actionsEnabled && !submitting.contains(request.id)) {
                     decide(request.id, $0)
                 }
+                .background(ApprovalAnchor(id: request.id))
                 if request.id != pending.last?.id || !events.isEmpty { Divider() }
             }
             // A live grant can outlast its entry in the bounded history.
@@ -112,4 +113,17 @@ private struct PendingApprovalRow: View {
         }
         .padding(.vertical, 4)
     }
+}
+
+// Give the enclosing AppKit scroll view the bounds of this SwiftUI row.
+private struct ApprovalAnchor: NSViewRepresentable {
+    let id: UUID
+
+    func makeNSView(context: Context) -> ApprovalRowAnchor { ApprovalRowAnchor() }
+    func updateNSView(_ view: ApprovalRowAnchor, context: Context) { view.requestID = id }
+}
+
+final class ApprovalRowAnchor: NSView {
+    var requestID: UUID?
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

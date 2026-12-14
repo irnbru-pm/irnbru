@@ -320,12 +320,26 @@ import IrnBruInstallation
         revealLauncher?(id)
     }
 
-    func selectTool(_ tool: String) {
+    func selectTool(_ tool: String, requestID: UUID? = nil) {
         guard let title = tool == "scripts" ? "Blessed Scripts" : CredentialTool(rawValue: tool)?.title,
-              let row = pages.firstIndex(where: { $0.title == title }) else { return }
-        if table.hiddenRowIndexes.contains(row) { return }
-        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+              let row = pages.firstIndex(where: { $0.title == title }), scrolls.indices.contains(row) else { return }
+        let document = (scrolls[row] as? NSScrollView)?.documentView as? ToolDocument
+        document?.requestedApproval = requestID
+        if table.hiddenRowIndexes.contains(row) {
+            pendingSelection = row
+        } else {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
     }
+
+    static func anchor(for id: UUID, in view: NSView) -> ApprovalRowAnchor? {
+        if let anchor = view as? ApprovalRowAnchor, anchor.requestID == id { return anchor }
+        for child in view.subviews {
+            if let match = anchor(for: id, in: child) { return match }
+        }
+        return nil
+    }
+
     func selectPackages() { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
     func selectGeneral() { table.selectRowIndexes(IndexSet(integer: pages.count - 1), byExtendingSelection: false) }
     private func showSelection() {
@@ -442,6 +456,33 @@ import IrnBruInstallation
 
 @MainActor private final class ToolDocument: NSView {
     override var isFlipped: Bool { true }
+
+    // The sidebar, SSH key and history can all finish loading after navigation.
+    var requestedApproval: UUID? {
+        didSet { if requestedApproval != nil { needsLayout = true } }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { requestedApproval = nil }
+    }
+
+    override func layout() {
+        super.layout()
+        guard requestedApproval != nil else { return }
+        // SwiftUI lays out the row after its enclosing document.
+        DispatchQueue.main.async { [weak self] in self?.revealApproval() }
+    }
+
+    private func revealApproval() {
+        guard let id = requestedApproval, window != nil, let scroll = enclosingScrollView,
+              let anchor = ToolNavigation.anchor(for: id, in: self), !anchor.isHiddenOrHasHiddenAncestor,
+              anchor.bounds.height > 0, scroll.contentSize.height > 0 else { return }
+        requestedApproval = nil
+        var rect = convert(anchor.bounds, from: anchor).insetBy(dx: 0, dy: -16)
+        rect.size.height = min(rect.height, scroll.contentSize.height)
+        scrollToVisible(rect)
+    }
 }
 @MainActor private final class ToolSection: NSStackView {
     var fillColor = NSColor.controlBackgroundColor {

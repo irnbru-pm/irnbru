@@ -664,13 +664,15 @@ import ServiceManagement
         let message = String(message.prefix(4096))
         Task { @MainActor in self.onboarding?.reportMigrationProgress(message) }
     }
-    nonisolated func showTool(_ tool: String) {
+    nonisolated func showTool(_ tool: String, requestID: String?) {
         Task { @MainActor in
             if tool.hasPrefix("script:") {
                 self.navigation.selectTool("scripts")
                 self.scriptsView.select(path: String(tool.dropFirst("script:".count)))
             } else {
-                self.navigation.selectTool(tool)
+                let ssh = isSSHAgentGateID(tool)
+                self.navigation.selectTool(ssh ? "ssh" : tool, requestID: requestID.flatMap(UUID.init(uuidString:)))
+                if ssh { self.sshView.selectGate(tool) }
             }
             self.window.makeKeyAndOrderFront(nil)
         }

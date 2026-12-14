@@ -107,11 +107,23 @@ import IrnBruAuthorization
             self.update(state)
         } }
     }
+    private var requestedGate: String?
+
+    func selectGate(_ id: String) {
+        requestedGate = id
+        if let state { update(state) }
+        if requestedGate != nil { refresh() }
+    }
+
     func update(_ state: SSHAgentSnapshot) {
         let previous = row?.path, changed = rows != state.keys
         enabled.isEnabled = !busy
         self.state = state; enabled.state = state.configuration.enabled ? .on : .off
-        if changed {
+        if let requestedGate, let credential = state.configuration.credentials.first(where: { $0.gateID == requestedGate }),
+           let index = rows.firstIndex(where: { $0.credentialID == credential.id }) {
+            self.requestedGate = nil
+            scroll.reloadData(selecting: index)
+        } else if changed {
             scroll.reloadData(selecting: state.keys.firstIndex { $0.path == previous } ?? 0)
         }
         if let error = state.error { message.stringValue = error }

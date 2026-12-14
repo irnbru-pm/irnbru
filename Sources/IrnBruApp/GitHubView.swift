@@ -256,6 +256,10 @@ import IrnBruAuthorization
                 if action == "configure" { self.showEditor(for: request) }
                 else { self.sendDecision(id, action: action, configuration: nil) }
             }
+            // Replacing a pending row can leave the history height unchanged.
+            if current.pending != snapshot.requests {
+                history.enclosingScrollView?.documentView?.needsLayout = true
+            }
         }
         for item in temporary.arrangedSubviews { temporary.removeArrangedSubview(item); item.removeFromSuperview() }
         for denial in snapshot.denials {

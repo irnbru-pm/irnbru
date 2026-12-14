@@ -46,7 +46,6 @@ import Security
         do { try agent.setLoginEnabled(enabled) }
         catch { log.error("Could not configure login startup: \(error.localizedDescription)") }
         let approvals = ToolApprovals()
-        approvals.openDetails = { [weak self] in self?.server.showTool("gh"); self?.openApp() }
         BlessingService.shared.openConfiguration = { [weak self] path in
             self?.server.showTool("script:" + path)
             self?.openApp()
@@ -60,15 +59,11 @@ import Security
             gate.machineAuthentication = { try await approvals.authenticate() }
             gate.machineRevision = { approvals.currentRevision }
             gate.machineTouchID = { approvals.requiresTouchID }
-            let tool = gate.tool.rawValue
-            gate.openDetails = { [weak self] in self?.server.showTool(tool); self?.openApp() }
         }
         let ssh = SSHService(authentication: approvals)
         self.ssh = ssh
-        ssh.openDetails = { [weak self] in self?.server.showTool("ssh"); self?.openApp() }
         let gpg = GPGService(authentication: approvals, appURL: appURL)
         self.gpg = gpg
-        gpg.approvals.openDetails = { [weak self] in self?.server.showTool("gpg"); self?.openApp() }
         aws = AWSService(approvals: awsApprovals)
         gcloud = OAuthService(gcloudApprovals, package: .gcloud)
         cloudServices = cloud.compactMap { gate in SignedCLIPackage(rawValue: gate.tool.rawValue).map { OAuthService(gate, package: $0) } }
@@ -119,6 +114,10 @@ import Security
         var grantsByTool: [String: [IrnBruAuthorization.GrantSummary]] = [:]
         let observe: (ToolApprovals) -> Void = { [weak self] gate in
             let tool = gate.gateID
+            gate.openDetails = { [weak self] id in
+                self?.server.showTool(tool, requestID: id.uuidString)
+                self?.openApp()
+            }
             gate.grantsChanged = { [weak self] grants in
                 guard grants != grantsByTool[tool, default: []] else { return }
                 grantsByTool[tool] = grants

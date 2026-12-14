@@ -342,6 +342,10 @@ import Testing
             SSHKeyRow(path: "/keys/personal", status: "Supported", supported: true),
             SSHKeyRow(path: "work", status: "Enrolled", credentialID: credential.id),
         ])
+    let pendingSSH = SSHView { nil }
+    pendingSSH.selectGate(credential.gateID)
+    pendingSSH.update(snapshot)
+    #expect(pendingSSH.table.selectedRow == 1)
     ssh.update(snapshot)
     let section = try #require(ssh.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
         ($0.arrangedSubviews.first as? NSTextField)?.stringValue == "Execution Control (personal)"
@@ -555,4 +559,52 @@ import Testing
     #expect(try value("Secret Exfiltrations") == "5")
     #expect(try value("iCloud Sync") == "Mixed")
     #expect(try value("Available When Locked") == "Mixed")
+}
+
+@Test @MainActor func approvalDetailsRevealMatchingRowAfterLoading() async throws {
+    _ = NSApplication.shared
+    let saved = UserDefaults.standard.object(forKey: "selectedNavigationPage")
+    defer { UserDefaults.standard.set(saved, forKey: "selectedNavigationPage") }
+    let gate = GitHubView(tool: "aws") { nil }
+    defer { gate.stopRefreshing() }
+    let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
+        protections: [], credentials: [], execution: gate)
+    let navigation = ToolNavigation(pages: [
+        ("Packages", "shippingbox", [NSView()]), ("AWS CLI", "cloud", [page]),
+    ])
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
+        styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+    window.contentViewController = navigation
+    window.setContentSize(NSSize(width: 920, height: 620))
+    let requests = (0..<10).map { index in
+        ApprovalSummary(id: UUID(), title: "Request \(index)", credential: "default",
+            launcher: "Terminal", classification: "Read Only", details: "Process chain",
+            remembersApproval: false, canDenyTwoMinutes: false)
+    }
+    navigation.selectTool("aws", requestID: requests[7].id)
+    navigation.setInstalledPackages(["awscli"])
+    let scroll = try #require(gate.history.enclosingScrollView)
+    let document = try #require(scroll.documentView)
+    navigation.view.layoutSubtreeIfNeeded()
+    await Task.yield()
+    let snapshot = ApprovalSnapshot(requests: requests, credentials: [], policy: GateConfiguration(), error: nil)
+    gate.render(snapshot)
+    func visible(_ index: Int) -> Bool {
+        navigation.view.layoutSubtreeIfNeeded()
+        guard let anchor = ToolNavigation.anchor(for: requests[index].id, in: document), anchor.bounds.height > 0 else { return false }
+        return scroll.documentVisibleRect.contains(document.convert(anchor.bounds, from: anchor))
+    }
+    for _ in 0..<50 where !visible(7) { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(visible(7))
+    #expect(!visible(0))
+    navigation.selectTool("aws", requestID: requests[0].id)
+    for _ in 0..<50 where !visible(0) { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(visible(0))
+    #expect(!visible(7))
+    document.scroll(.zero)
+    gate.render(snapshot)
+    navigation.view.layoutSubtreeIfNeeded()
+    await Task.yield()
+    #expect(scroll.documentVisibleRect.minY == 0)
+    withExtendedLifetime(window) {}
 }

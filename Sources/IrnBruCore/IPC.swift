@@ -80,7 +80,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
 
 @objc public protocol AppEvents {
     @objc optional func packageInstallationProgress(_ message: String)
-    func showTool(_ tool: String)
+    func showTool(_ tool: String, requestID: String?)
     func helperWillQuit(reply: @escaping @Sendable () -> Void)
 }
 

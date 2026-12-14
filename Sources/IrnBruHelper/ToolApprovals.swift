@@ -222,7 +222,7 @@ struct GateHistory {
     private var cards: [UUID: ApprovalCard] = [:]
     private var timer: Timer?
     var isAvailable: Bool { startupError == nil }
-    var openDetails: () -> Void = {}
+    var openDetails: (UUID) -> Void = { _ in }
 
     init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil, counts: ApprovalCounts = .shared) {
         self.counts = counts
@@ -841,7 +841,7 @@ struct GateHistory {
         for id in order where cards[id] == nil {
             guard let slot = ApprovalCard.availableSlot, let entry = pending[id] else { break }
             let evidence = entry.request.evidence
-            let card = ApprovalCard(summary: summary(entry), evidence: evidence, slot: slot, launcher: entry.launchers.first, details: { [weak self] in self?.openDetails() }, decide: { [weak self] action in
+            let card = ApprovalCard(summary: summary(entry), evidence: evidence, slot: slot, launcher: entry.launchers.first, details: { [weak self] in self?.openDetails(id) }, decide: { [weak self] action in
                 if action == "configure" { self?.configure(id, evidence: evidence) }
                 else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
             })
