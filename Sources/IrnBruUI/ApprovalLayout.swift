@@ -44,6 +44,17 @@ import AppKit
         window.isReleasedWhenClosed = false
     }
 
+    // Measure the actual wrapped paragraphs, including TextKit’s line and paragraph spacing.
+    package static func textHeight(_ text: NSTextView, width: CGFloat) -> CGFloat {
+        text.setFrameSize(NSSize(width: width, height: 1))
+        guard let layout = text.textLayoutManager else {
+            text.sizeToFit()
+            return ceil(text.frame.height)
+        }
+        layout.ensureLayout(for: layout.documentRange)
+        return ceil(layout.usageBoundsForTextContainer.maxY + 2 * text.textContainerInset.height)
+    }
+
     package static func title(_ string: String, monospaced: Bool = false) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: string)
         label.font = monospaced ? .monospacedSystemFont(ofSize: 16, weight: .semibold) : .systemFont(ofSize: 16, weight: .semibold)

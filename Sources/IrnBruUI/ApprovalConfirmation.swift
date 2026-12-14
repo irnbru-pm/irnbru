@@ -20,12 +20,9 @@ import AppKit
             .font: NSFont.systemFont(ofSize: 13),
             .foregroundColor: NSColor.labelColor,
         ])
-        let detailHeight = text.boundingRect(with: NSSize(width: innerWidth, height: .greatestFiniteMagnitude),
-                                             options: [.usesLineFragmentOrigin, .usesFontLeading]).height
         let scroll = NSTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.hasHorizontalScroller = false
-        scroll.hasVerticalScroller = detailHeight > 175
         let explanation = scroll.documentView as! NSTextView
         explanation.isEditable = false
         explanation.drawsBackground = false
@@ -33,7 +30,10 @@ import AppKit
         explanation.textContainer?.lineFragmentPadding = 0
         explanation.textStorage?.setAttributedString(text)
         explanation.setAccessibilityLabel("Approval details")
-        scroll.heightAnchor.constraint(equalToConstant: min(180, ceil(detailHeight) + 5)).isActive = true
+        let detailHeight = ApprovalLayout.textHeight(explanation, width: innerWidth)
+        let textHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
+        textHeight.isActive = true
+        scroll.verticalScrollElasticity = .none
         let summary = ApprovalLayout.stack([header, scroll], spacing: 6)
         ApprovalLayout.fill([header, scroll], in: summary)
 
@@ -56,7 +56,11 @@ import AppKit
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(views, in: stack)
         contentView?.layoutSubtreeIfNeeded()
-        setContentSize(NSSize(width: width, height: ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets))
+        let fixedHeight = ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets
+        let availableHeight = (NSScreen.main?.visibleFrame.height ?? 700) - fixedHeight - 32
+        textHeight.constant = min(detailHeight, max(32, availableHeight))
+        scroll.hasVerticalScroller = detailHeight > textHeight.constant
+        setContentSize(NSSize(width: width, height: fixedHeight + textHeight.constant))
         center()
     }
 

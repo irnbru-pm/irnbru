@@ -111,19 +111,16 @@ import IrnBruUI
         let content = PackageReviewDetails(review: review, managed: managed, installing: initialInstall)
         reviewDetails = content
         let total = content.packageCount
-        let maxHeight = min(292, (NSScreen.main?.visibleFrame.height ?? 700) * 0.55)
-        let viewportHeight = min(content.frame.height, maxHeight)
-        let viewport = NSScrollView(frame: NSRect(x: 0, y: 0, width: content.frame.width, height: viewportHeight))
+        let viewport = NSScrollView(frame: content.frame)
         viewport.drawsBackground = false
-        viewport.hasVerticalScroller = content.frame.height > viewportHeight
-        viewport.tile()
-        content.frame.size.width = viewport.contentSize.width
+        viewport.verticalScrollElasticity = .none
         let document = PackageReviewDocument(frame: content.frame)
         document.addSubview(content)
         viewport.documentView = document
         details.addArrangedSubview(viewport)
         viewport.widthAnchor.constraint(equalTo: details.widthAnchor).isActive = true
-        viewport.heightAnchor.constraint(equalToConstant: viewportHeight).isActive = true
+        let detailHeight = viewport.heightAnchor.constraint(equalToConstant: 0)
+        detailHeight.isActive = true
         details.isHidden = false
         status.stringValue = review?.removing == true ? "Review the installed files and links to remove." : "Review packages and installation notes. Downloads begin after approval. No credential access is granted."
         if followUp { status.stringValue = "Review the prepared files and where they’ll be installed on this Mac." }
@@ -196,6 +193,15 @@ import IrnBruUI
         try await withCheckedThrowingContinuation { continuation in
             decision = continuation
             confirmButton.isHidden = false
+            window.contentView?.layoutSubtreeIfNeeded()
+            let fixedHeight = ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets
+            let screen = window.screen ?? NSScreen.main
+            let availableHeight = (screen?.visibleFrame.height ?? 700) - fixedHeight - 16
+            detailHeight.constant = min(content.frame.height, max(48, availableHeight))
+            viewport.hasVerticalScroller = content.frame.height > detailHeight.constant
+            viewport.tile()
+            document.frame.size.width = viewport.contentSize.width
+            content.frame.size.width = document.frame.width
             showApprovalPanel()
             ApprovalChime.play()
             willPresent()

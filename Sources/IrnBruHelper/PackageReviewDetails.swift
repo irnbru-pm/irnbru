@@ -113,44 +113,18 @@ import IrnBruUI
         let notices = downloads + managed.map { "\($0.name) includes the credential-aware \($0.rawValue) integration." } + (review?.preparationNotices ?? [])
         let hooks = review?.postInstallHooks ?? [:]
         let width = Self.width
-        let tableHeight = CGFloat(min(4, max(1, packageRows.count))) * 24 + 2
+        let visibleRows = min(10, max(1, packageRows.count))
+        let tableHeight = CGFloat(visibleRows) * 24 + 2
         let tableY = showsInformation ? information.frame.maxY : 0
         let tabsY = tableY + tableHeight + 4
         let summaryY = tabsY + 28
         let notesY = summaryY + (summary == nil ? 0 : 22)
-        let noticeHeight: CGFloat = notices.count == 1 && notices[0].count < 96 ? 42 : 72
-        let hooksY = notesY + (notices.isEmpty ? 0 : noticeHeight + 28)
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: hooksY + (hooks.isEmpty ? 0 : 100)))
-        if !hooks.isEmpty {
-            let scroll = NSScrollView(frame: NSRect(x: 0, y: hooksY + 4, width: width, height: 96))
-            scroll.hasVerticalScroller = true
-            scroll.hasHorizontalScroller = true
-            let stack = NSStackView()
-            stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
-            for (name, source) in hooks.sorted(by: { $0.key < $1.key }) {
-                let label = "Run post-install for " + name
-                let button = NSButton(checkboxWithTitle: label, target: nil, action: nil)
-                button.state = .off
-                hookButtons[name] = button
-                stack.addArrangedSubview(button)
-                let text = NSTextField(labelWithString: source)
-                text.isSelectable = true
-                text.maximumNumberOfLines = 0
-                text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-                text.setAccessibilityLabel(label + " source")
-                stack.addArrangedSubview(text)
-            }
-            stack.frame.size = stack.fittingSize
-            scroll.documentView = stack
-            stack.scroll(NSPoint(x: 0, y: stack.bounds.maxY))
-            addSubview(scroll)
-        }
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: notesY))
+        var top = notesY
         if !notices.isEmpty {
             let heading = ApprovalLayout.section(review?.removing == true ? "Uninstall notes" : "Installation notes")
-            heading.frame = NSRect(x: 0, y: notesY + noticeHeight + 8, width: width, height: 20)
             addSubview(heading)
             let noticeScroll = NSTextView.scrollableTextView()
-            noticeScroll.frame = NSRect(x: 0, y: notesY + 4, width: width, height: noticeHeight)
             let text = noticeScroll.documentView as! NSTextView
             noticeScroll.drawsBackground = false
             text.drawsBackground = false
@@ -189,8 +163,44 @@ import IrnBruUI
             }
             text.textStorage?.setAttributedString(content)
             text.setAccessibilityLabel("Installation notes")
+            let height = ApprovalLayout.textHeight(text, width: width)
+            noticeScroll.hasVerticalScroller = false
+            noticeScroll.verticalScrollElasticity = .none
+            noticeScroll.frame = NSRect(x: 0, y: top + 4, width: width, height: height)
+            heading.frame = NSRect(x: 0, y: noticeScroll.frame.maxY + 4, width: width, height: 20)
+            top = heading.frame.maxY
             addSubview(noticeScroll)
         }
+        if !hooks.isEmpty {
+            let scroll = NSScrollView()
+            scroll.verticalScrollElasticity = .none
+            scroll.hasHorizontalScroller = true
+            let stack = NSStackView()
+            stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
+            for (name, source) in hooks.sorted(by: { $0.key < $1.key }) {
+                let label = "Run post-install for " + name
+                let button = NSButton(checkboxWithTitle: label, target: nil, action: nil)
+                button.state = .off
+                hookButtons[name] = button
+                stack.addArrangedSubview(button)
+                let text = NSTextField(labelWithString: source)
+                text.isSelectable = true
+                text.maximumNumberOfLines = 0
+                text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+                text.setAccessibilityLabel(label + " source")
+                stack.addArrangedSubview(text)
+            }
+            stack.frame.size = stack.fittingSize
+            let size = NSScrollView.frameSize(forContentSize: NSSize(width: width, height: stack.frame.height),
+                horizontalScrollerClass: NSScroller.self, verticalScrollerClass: nil, borderType: .noBorder,
+                controlSize: .regular, scrollerStyle: NSScroller.preferredScrollerStyle)
+            scroll.frame = NSRect(x: 0, y: top + 4, width: width, height: size.height)
+            top = scroll.frame.maxY
+            scroll.documentView = stack
+            stack.scroll(NSPoint(x: 0, y: stack.bounds.maxY))
+            addSubview(scroll)
+        }
+        frame.size.height = top
         if review?.resolved == true { tabs.setLabel("Destination", forSegment: 1) }
         tabs.selectedSegment = 0
         tabs.target = self; tabs.action = #selector(changeSection)
@@ -219,6 +229,8 @@ import IrnBruUI
         copy.target = self
         table.menu = menu
         let scroll = NSScrollView(frame: NSRect(x: 0, y: tableY, width: width, height: tableHeight))
+        scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .none
         scroll.borderType = .noBorder
         table.style = .plain
         scroll.backgroundColor = ApprovalLayout.inset

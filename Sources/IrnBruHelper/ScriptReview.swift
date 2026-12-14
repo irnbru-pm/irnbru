@@ -73,6 +73,7 @@ import IrnBruUI
         let document = ScriptReviewDocument(); document.translatesAutoresizingMaskIntoConstraints = false
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .none
         scroll.documentView = document; document.addSubview(body)
         NSLayoutConstraint.activate([
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
@@ -95,7 +96,7 @@ import IrnBruUI
         contentView?.layoutSubtreeIfNeeded()
         let desiredHeight = ceil(body.fittingSize.height + footer.fittingSize.height) +
             ApprovalLayout.verticalInsets + 2 * ApprovalLayout.spacing + 1
-        let maxHeight = min(500, (NSScreen.main?.visibleFrame.height ?? 700) - 32)
+        let maxHeight = (NSScreen.main?.visibleFrame.height ?? 700) - 32
         setContentSize(NSSize(width: ApprovalLayout.reviewWidth,
                               height: max(contentMinSize.height, min(desiredHeight, maxHeight))))
     }
@@ -142,11 +143,11 @@ import IrnBruUI
         return row
     }
     private func codeView(rows: [String], diff: Bool) -> NSView {
-        let height = min(172, CGFloat(rows.count) * 15 + 18)
         let scroll = NSTextView.scrollableTextView()
         scroll.hasHorizontalScroller = true
-        scroll.hasVerticalScroller = height == 172
+        scroll.hasVerticalScroller = false
         scroll.autohidesScrollers = true
+        scroll.verticalScrollElasticity = .none
         let text = scroll.documentView as! NSTextView
         text.isEditable = false; text.isSelectable = true; text.isRichText = false
         text.isHorizontallyResizable = true; text.isVerticallyResizable = true
@@ -161,11 +162,14 @@ import IrnBruUI
         }
         text.textStorage?.setAttributedString(contents)
         text.setAccessibilityLabel(diff ? "Changes from the previously reviewed Blessed Script to the current file" : "Complete current script")
-        text.sizeToFit()
+        let height = ApprovalLayout.textHeight(text, width: ApprovalLayout.reviewWidth - 2 * ApprovalLayout.margin - 6)
         scroll.drawsBackground = false
         text.drawsBackground = false
         let box = ApprovalLayout.card(scroll, padding: 1)
-        box.heightAnchor.constraint(equalToConstant: height).isActive = true
+        // Let the review scroll as a single document, including the diff and source.
+        let horizontalBar = NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        box.heightAnchor.constraint(equalToConstant: height + horizontalBar + 4).isActive = true
         return box
     }
     @objc private func dismiss() { orderOut(nil) }

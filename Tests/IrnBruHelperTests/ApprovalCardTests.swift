@@ -111,6 +111,39 @@ import Testing
     }
 }
 
+@Test @MainActor func timedApprovalFitsTheEntireProcessChain() throws {
+    _ = NSApplication.shared
+    let target = try ProcessExecution.capture(getpid())
+    let parent = try ProcessExecution.capture(getppid())
+    let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(),
+        ancestors: [parent], launchers: [], arguments: [], workingDirectory: "/work")
+    var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?", credential: "work",
+        launcher: "Terminal", classification: "SSH Authentication", details: "",
+        remembersApproval: true, canDenyTwoMinutes: true)
+    summary.signingKeyName = "work"
+    summary.launcherRuntime = .hardened
+    summary.sshKeyWindowNotice = "With timed approval, Terminal can use work to authenticate to any host that accepts this key. Connections can stay open afterward."
+    summary.approvalReason = "This key requires approval."
+    summary.gitSSHDetails = "Destination: github.com\nRepository: example/project\nService: git-upload-pack"
+    let slot = try #require(ApprovalCard.availableSlot)
+    let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { _ in })
+    defer { card.close() }
+    let content = try #require(card.contentView)
+    content.layoutSubtreeIfNeeded()
+    let layout = try #require(content.subviews.first as? NSStackView)
+    let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+    let text = try #require(scroll.documentView as? NSTextView)
+    let manager = try #require(text.textLayoutManager)
+    manager.ensureLayout(for: manager.documentRange)
+    #expect(manager.usageBoundsForTextContainer.maxY <= scroll.contentSize.height)
+    #expect(text.frame.height <= scroll.contentSize.height)
+    #expect(!scroll.hasVerticalScroller)
+    let nextSlot = try #require(ApprovalCard.availableSlot)
+    let next = ApprovalCard(summary: summary, evidence: evidence, slot: nextSlot, details: {}, decide: { _ in })
+    defer { next.close() }
+    #expect(!card.frame.intersects(next.frame))
+}
+
 @Test @MainActor func ordinarySSHCardExplainsBundledGit() throws {
     let fork = "/Applications/Fork.app/Contents"
     let chain = [fork + "/Resources/git-instance/bin/git", fork + "/MacOS/Fork"]
@@ -194,5 +227,30 @@ import Testing
             card.sendEvent(event)
         }
         #expect(decisions == ["allowOnce", "allowOnce", "deny"])
+    }
+}
+
+@Test @MainActor func scriptReviewFitsShortSourceAndScrollsLongSourceWithTheReview() throws {
+    _ = NSApplication.shared
+    let longScript = Int((NSScreen.main?.visibleFrame.height ?? 700) / 12) + 100
+    for lines in [8, longScript] {
+        let source = "#!/bin/sh\n# --- irnbru\n# capabilities: { inherit: true }\n# ---\n" + String(repeating: "echo hello\n", count: lines)
+        let script = try ScriptBlessing(path: "/work/install.sh", contents: Data(source.utf8))
+        let panel = ScriptReview(title: "Bless Script?", details: "Review this script.", caller: "Terminal",
+                                 invocation: nil, requesterName: "Terminal", verifiedLauncher: nil,
+                                 blessing: script, previous: nil, confirm: "Bless Script", offersWindowChoice: false) { _ in }
+        defer { panel.close() }
+        let content = try #require(panel.contentView)
+        content.layoutSubtreeIfNeeded()
+        let stack = try #require(content.subviews.first as? NSStackView)
+        let review = try #require(stack.arrangedSubviews.first as? NSScrollView)
+        let document = try #require(review.documentView)
+        let body = try #require(document.subviews.first as? NSStackView)
+        let section = try #require(body.arrangedSubviews.last as? NSStackView)
+        let box = try #require(section.arrangedSubviews.last as? NSBox)
+        let code = try #require(box.contentView?.subviews.first as? NSScrollView)
+        let text = try #require(code.documentView as? NSTextView)
+        #expect(text.frame.height <= code.contentSize.height)
+        #expect((document.frame.height > review.contentSize.height) == (lines == longScript))
     }
 }

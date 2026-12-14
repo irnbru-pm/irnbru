@@ -852,8 +852,8 @@ struct GateHistory {
 }
 
 @MainActor final class ApprovalCard: NSPanel {
-    private static var occupied: Set<Int> = []
-    static var availableSlot: Int? { (0..<3).first { !occupied.contains($0) } }
+    private static let occupied = NSMapTable<NSNumber, ApprovalCard>.strongToWeakObjects()
+    static var availableSlot: Int? { (0..<3).first { occupied.object(forKey: NSNumber(value: $0)) == nil } }
     let slot: Int
     private var closed = false
     private var trackingMoreMenu = false
@@ -866,7 +866,7 @@ struct GateHistory {
     override func close() {
         guard !closed else { return }
         closed = true
-        Self.occupied.remove(slot)
+        Self.occupied.removeObject(forKey: NSNumber(value: slot))
         if let sheet = attachedSheet { endSheet(sheet, returnCode: .cancel) }
         super.close()
     }
@@ -924,10 +924,11 @@ struct GateHistory {
          details: @escaping () -> Void, decide: @escaping (String) -> Void) {
         self.evidence = evidence
         primaryButton = NSButton(title: allowTitle ?? summary.primaryAllowTitle, target: nil, action: nil)
-        self.slot = slot; Self.occupied.insert(slot); onDetails = details; onDecide = decide
+        self.slot = slot
+        onDetails = details
+        onDecide = decide
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1000, height: 700)
         let width = min(ApprovalLayout.compactWidth, screen.width - 32)
-        let slotHeight = min(350, screen.height / 3)
         super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 180), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "IrnBru"
         ApprovalLayout.style(self)
@@ -1055,14 +1056,34 @@ struct GateHistory {
         contentView?.layoutSubtreeIfNeeded()
         let chrome = frame.height - contentRect(forFrameRect: frame).height
         let fixedHeight = stack.fittingSize.height + ApprovalLayout.verticalInsets
-        let bodyHeight = body.boundingRect(with: NSSize(width: width - 2 * ApprovalLayout.margin - 14, height: .greatestFiniteMagnitude),
-                                           options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-        let desiredHeight = ceil(bodyHeight) + 4
-        let availableHeight = max(28, slotHeight - fixedHeight - chrome - 8)
-        listHeight.constant = min(desiredHeight, availableHeight)
-        scroll.hasVerticalScroller = desiredHeight > availableHeight
+        let desiredHeight = ApprovalLayout.textHeight(chain, width: width - 2 * ApprovalLayout.margin)
+        let fixed = ceil(fixedHeight + chrome)
+        let area = Self.placement(on: screen, width: width, height: fixed + desiredHeight)
+        listHeight.constant = min(desiredHeight, max(28, area.height - fixed))
+        scroll.hasVerticalScroller = desiredHeight > listHeight.constant
+        scroll.verticalScrollElasticity = .none
         setContentSize(NSSize(width: width, height: ceil(fixedHeight + listHeight.constant)))
-        setFrameTopLeftPoint(NSPoint(x: screen.maxX - width - 16, y: screen.maxY - CGFloat(slot) * slotHeight - 4))
+        setFrameTopLeftPoint(NSPoint(x: area.minX, y: area.maxY))
+        Self.occupied.setObject(self, forKey: NSNumber(value: slot))
+    }
+
+    // Keep existing decisions stationary when another request arrives.
+    private static func placement(on screen: NSRect, width: CGFloat, height: CGFloat) -> NSRect {
+        let frames = occupied.objectEnumerator()?.allObjects.compactMap { ($0 as? ApprovalCard)?.frame } ?? []
+        let bounds = screen.insetBy(dx: 16, dy: 4)
+        var largest = NSRect.zero
+        for right in stride(from: bounds.maxX, through: bounds.minX + width, by: -(width + 8)) {
+            let column = NSRect(x: right - width, y: bounds.minY, width: width, height: bounds.height)
+            let obstacles = frames.filter { column.intersects($0) }.sorted { $0.maxY > $1.maxY }
+            let tops = [column.maxY] + obstacles.map { $0.minY - 8 }
+            let bottoms = obstacles.map { $0.maxY + 8 } + [column.minY]
+            for (top, bottom) in zip(tops, bottoms) where top > bottom {
+                let space = NSRect(x: column.minX, y: bottom, width: width, height: top - bottom)
+                if space.height >= height { return space }
+                if space.height > largest.height { largest = space }
+            }
+        }
+        return largest.height > 0 ? largest : bounds
     }
     @objc private func moreAction() {
         if let action = more.selectedItem?.representedObject as? String {
