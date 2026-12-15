@@ -155,3 +155,29 @@ import Testing
         #expect(AWSInvocation.classification(args, chain: chain) == .secretDump)
     }
 }
+
+@Test func awsDeviceFarmReadOptions() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    for args in [
+        ["list-devices"], ["list-devices", "--arn", "project"],
+        ["list-artifacts", "--profile", "work", "--region", "us-west-2",
+         "--arn", "arn:aws:devicefarm:us-west-2:123456789012:job:project/run/00002",
+         "--type", "FILE", "--query", "artifacts[?name==`Logcat`].url", "--output", "text"],
+        ["list-uploads", "--arn", "project", "--type", "IOS_APP"],
+        ["list-device-pools", "--arn", "project", "--type", "PRIVATE"],
+        ["get-test-grid-session", "--session-arn=session"],
+        ["get-device-pool-compatibility", "--device-pool-arn", "pool", "--app-arn", "app"],
+        ["list-test-grid-sessions", "--project-arn", "project", "--status", "ACTIVE", "--max-result", "5"],
+    ] {
+        let command = ["devicefarm"] + args
+        #expect(AWSInvocation.classification(command, chain: chain) == .readOnly, "\(args)")
+    }
+    for args in [
+        ["list-projects", "--type", "FILE"], ["get-job", "--session-arn", "session"],
+        ["list-artifacts", "--type=file://input"], ["list-artifacts", "--type"],
+        ["list-artifacts", "--type", "FILE", "--debug"],
+        ["list-artifacts", "--type", "FILE", "--endpoint-url", "https://example.org"],
+    ] {
+        #expect(AWSInvocation.classification(["devicefarm"] + args, chain: chain) == .unknown)
+    }
+}
