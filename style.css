@@ -1,93 +1,74 @@
 :root {
   color-scheme: dark;
-  background: #060b1a;
-  color: #fff5e4;
-  font: 17px/1.55 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --peach: #ffae76;
-  --rule: 1px solid #ffffff24;
+  background: #101012;
+  color: #f6f6f7;
+  font: 18px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --muted: #bdbdc3;
+  --orange: #ff982f;
+  --rule: 1px solid #454549;
 }
-body, h1, h2, h3 { margin: 0 }
-a { color: inherit; text-decoration: none }
-a:hover { color: var(--peach) }
-img { display: block; max-width: 100%; height: auto }
-header, footer, header a, .download {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 15px;
-  font-weight: 550;
-}
-header { position: absolute; inset: 28px 4% auto }
-header img { border-radius: 8px }
-header span { font-size: 20px }
-.hero {
-  box-sizing: border-box;
-  text-align: center;
-  height: max(730px, 50vw);
-  padding: max(85px, 6vw) 16px 0;
-  background: linear-gradient(transparent 92%, #060b1a), url(glen.webp) center / cover;
-}
-h1, h2, h3 { font-family: Georgia, serif; font-weight: normal; letter-spacing: -.045em; line-height: 1.1 }
-h1 { font-size: clamp(112px, 10vw, 190px); letter-spacing: -.073em }
-em { color: var(--peach); padding-right: .06em }
-.hero p { margin: 12px auto 26px; font-size: clamp(24px, 2vw, 38px); line-height: 1.23; letter-spacing: -.03em }
+body { margin: 0 auto; width: min(91%, 1100px) }
+h1, h2, p { margin: 0 }
+h1 { font-size: 2.6rem; line-height: 1.1; letter-spacing: -.045em }
+h2 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -.025em }
+p, footer, nav { color: var(--muted) }
+a { color: inherit; text-underline-offset: .2em }
+a:hover { color: var(--orange) }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px }
+header, nav, footer { display: flex; align-items: center }
+header { padding: 44px 0 34px; gap: 20px; flex-wrap: wrap }
+header img { border-radius: 20% }
+header p { font-size: 1.13rem; margin-top: 4px }
+header a, nav a { text-decoration: none; font-weight: 550 }
 .download {
-  width: fit-content;
-  margin: auto;
-  padding: 13px 25px;
-  background: var(--peach);
-  border-radius: 99px;
-  font-size: 17px;
+  margin-left: auto;
+  padding: 10px 18px;
+  background: var(--orange);
+  color: #130c04;
   font-weight: 650;
-  color: #171327;
-  box-shadow: inset 0 1px #fff6, 0 4px 18px #02091b44;
+  border-radius: 8px;
 }
-.download:hover { background: #ffca99; color: #161325 }
-small { display: block; margin-top: 12px; font-size: 14px; text-shadow: 0 1px 4px #080d20 }
-.examples, footer { width: min(90%, 980px); margin: auto }
-h2 { font-size: clamp(37px, 5vw, 62px); text-align: center; padding: 55px 0 }
-article {
-  display: grid;
-  grid-template-columns: 1fr 1.22fr;
-  align-items: center;
-  gap: 7%;
-  padding: 60px 0;
-  border-top: var(--rule);
+.download:hover { background: #ffb564; color: #130c04 }
+.github { padding-left: 20px; border-left: var(--rule) }
+nav, section, footer { border-top: var(--rule) }
+nav { gap: 4%; font-size: 1.12rem }
+nav a { padding: 24px 0 17px; border-bottom: 4px solid transparent }
+nav [aria-selected=true] { color: white; border-color: var(--orange) }
+article { scroll-margin-top: 110px; border-top: var(--rule); padding: 36px 0 }
+article:not([hidden]) { display: grid; grid-template-columns: 42% 58% }
+article div:first-child { padding-right: 7% }
+article div + div { padding-left: 7%; border-left: var(--rule) }
+code, kbd { font-family: ui-monospace, Menlo, monospace }
+code { display: block; margin: 36px 0 22px; font-size: clamp(19px, 2.2vw, 28px); font-weight: 550 }
+code::before { content: "$ "; color: var(--orange) }
+article img { display: block; width: min(100%, 480px); height: auto; margin: 20px 0 }
+#install img { width: 100% }
+article p { max-width: 48ch; text-wrap: pretty }
+section { padding: 30px 0 }
+section a { white-space: nowrap }
+section p { margin-top: 10px }
+footer { padding: 24px 0; justify-content: space-between; gap: 12px; font-size: .86rem }
+@media (max-width: 1120px) {
+  header { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 16px }
+  header img, header div { grid-row: 1 / 3 }
+  .github { grid-column: 2; grid-row: 3; padding: 0; border: 0; justify-self: start }
 }
-article img { border-radius: 16px }
-article:nth-of-type(2) { grid-template-columns: 1.22fr 1fr }
-article:nth-of-type(2) .prompt { grid-area: 1/1 }
-.prompt {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 8% 10%;
-  border-radius: 16px;
-  background: linear-gradient(145deg, #12152b, #393959 55%, #11142b);
-}
-.prompt img { box-shadow: 0 10px 26px #05081799 }
-h3 { font-size: clamp(30px, 3vw, 40px); color: var(--peach) }
-article p { color: #cad0e2; text-wrap: pretty; margin-bottom: 0 }
-code { font-size: .87em; color: #fff5e4 }
-.packages { display: block; text-align: center }
-.packages div { max-width: 590px; margin: 0 auto 36px }
-.packages a { cursor: zoom-in }
-footer { border-top: var(--rule); padding: 32px 0; color: #cad0e2 }
-footer a { color: var(--peach); text-decoration: underline; text-underline-offset: 4px }
 @media (max-width: 760px) {
-  header { inset: 20px 5% auto }
-  header a, footer { font-size: 13px; gap: 7px }
-  header img { width: 29px }
-  .hero {
-    height: 635px;
-    padding-top: 107px;
-    background-size: 100% 100%, 100% 100%, cover;
-    background-position: center, bottom center, center top;
-    background-image: linear-gradient(transparent 93%, #060b1a), linear-gradient(transparent 20%, #0a18369c 58%, transparent 67%), url(glen.webp);
-  }
-  h1 { font-size: 92px }
-  .hero p { font-size: min(5.4vw, 21px) }
-  article, article:nth-of-type(2) { display: flex; flex-direction: column; gap: 26px; padding: 38px 0 }
-  .packages div { margin: 0 }
-  h2 { padding: 32px 0 }
+  :root { font-size: 16px }
+  header { grid-template-columns: auto 1fr auto; padding: 24px 0; gap: 12px }
+  header img, header div, .github { grid-row: auto; grid-column: auto }
+  header img { width: 54px; height: auto }
+  header p { font-size: clamp(12px, 3.45vw, 16px) }
+  h1 { font-size: 2rem }
+  .github { grid-area: 1/3; font-size: .89rem }
+  .download { grid-area: 2/1/3/3; margin: 0; padding: 10px 12px; font-size: min(4vw, 16px); justify-self: start }
+  small { grid-area: 2/2/3/4; justify-self: end; max-width: calc(100% - 100px); font-size: min(3.55vw, 14px); text-align: right; text-wrap: balance }
+  nav { align-items: stretch; font-size: clamp(14px, 3.6vw, 17px) }
+  nav a { flex: 1; padding: 14px 0; text-wrap: balance; text-align: center }
+  article:not([hidden]) { display: block }
+  article, section { padding: 24px 0 }
+  article div + div { border: 0; padding: 26px 0 0 }
+  article img, code { margin: 14px 0 }
+  h2 { font-size: 1.32rem }
+  footer { flex-wrap: wrap }
 }

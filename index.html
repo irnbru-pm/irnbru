@@ -4,60 +4,113 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IrnBru — Homebrew, rebuilt for agents</title>
-  <meta name="description" content="Install familiar Homebrew packages with Touch ID. Let your agents use tools like GitHub CLI and AWS while you decide what they can do. By Max Howell, creator of Homebrew.">
+  <meta name="description" content="Install familiar Homebrew packages with Touch ID. Let your agents use tools like GitHub CLI and SSH while you decide what they can do. By Max Howell, creator of Homebrew.">
   <link rel="canonical" href="https://mxcl.dev/irnbru/">
   <meta property="og:title" content="IrnBru — Homebrew, rebuilt for agents">
-  <meta property="og:image" content="https://mxcl.dev/irnbru/glen.webp">
+  <meta property="og:image" content="https://mxcl.dev/irnbru/app.webp">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <a href="https://mxcl.dev/"><img width="36" height="36" src="icon.png" alt="">By the creator of Homebrew</a>
-    <a href="https://github.com/irnbru-pm/irnbru">GitHub <span aria-hidden="true">↗</span></a>
+    <img src="icon.png" width="84" height="84" alt="">
+    <div>
+      <h1>IrnBru</h1>
+      <p>Homebrew, rebuilt for agents</p>
+    </div>
+    <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/latest">Download for Mac</a>
+    <small>Apple silicon · macOS 27 or later</small>
+    <a class="github" href="https://github.com/irnbru-pm/irnbru">GitHub ↗</a>
   </header>
   <main>
-    <section class="hero">
-      <h1>Irn<em>Bru</em></h1>
-      <p>Homebrew, rebuilt for agents</p>
-      <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/latest">
-        <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
-        Download for Mac
-      </a>
-      <small>Apple silicon · macOS 27 or later</small>
-    </section>
-    <section class="examples">
-      <h2>What does IrnBru do?</h2>
-      <article>
-        <div>
-          <h3>If you know <em>brew</em>,<br> you know <em>bru</em>.</h3>
-          <p><code>brew install hyperfine</code> becomes<br> <code>bru install hyperfine</code>.</p>
-          <p>When your agent runs it, you review the install and approve it with Touch ID.</p>
-        </div>
-        <div class="prompt"><img src="install-window.webp" width="944" height="252" alt="IrnBru asks you to review hyperfine 2.0.0 before installing it."></div>
-      </article>
-      <article>
-        <div>
-          <h3>Let it use GitHub.<br> Keep your token.</h3>
-          <p>Let your agent read pull requests freely. Have it ask before opening one.</p>
-          <p>When you approve, <code>gh</code> uses your GitHub token without showing it to your agent.</p>
-        </div>
-        <div class="prompt"><img src="github-approval.webp" loading="lazy" width="848" height="662" alt="IrnBru asks whether to let ChatGPT use GitHub CLI with write access."></div>
-      </article>
-      <article class="packages">
-        <div>
-          <h3>Already use Homebrew?</h3>
-          <p>Drag IrnBru to Applications and open it. Pick the packages you want to bring over. See what’s installed and what’s due for an update, all in one window.</p>
-        </div>
-        <a href="app.webp"><img src="app.webp" loading="lazy" width="3028" height="2210" alt="Enlarge the IrnBru package list with Bun selected and available updates in orange."></a>
-      </article>
+    <nav aria-label="Examples">
+      <a href="#install">Install a package</a>
+      <a href="#github">Open a pull request</a>
+      <a href="#ssh">Connect via SSH</a>
+    </nav>
+    <article id="install">
+      <div>
+        <h2>Your agent runs</h2>
+        <code>bru install hyperfine</code>
+        <p>Same syntax as <kbd>brew</kbd>.</p>
+      </div>
+      <div>
+        <h2>You see</h2>
+        <img src="install-window.webp" width="944" height="252" alt="IrnBru asks you to review hyperfine 2.0.0 before installing it.">
+        <p>Approve with Touch ID or cancel.</p>
+      </div>
+    </article>
+    <article id="github">
+      <div>
+        <h2>Your agent runs</h2>
+        <code>gh pr create</code>
+        <p>Let your agent read pull requests freely. Have it ask before opening one.</p>
+      </div>
+      <div>
+        <h2>You see</h2>
+        <img src="github-approval.webp" width="848" height="662" alt="IrnBru asks whether to let ChatGPT use GitHub CLI with write access.">
+        <p>Let <kbd>gh</kbd> use your token without showing it to your agent.</p>
+      </div>
+    </article>
+    <article id="ssh">
+      <div>
+        <h2>Your agent runs</h2>
+        <code>ssh deploy@staging</code>
+        <p>Choose which SSH keys need your approval.</p>
+      </div>
+      <div>
+        <h2>You see</h2>
+        <img src="ssh-approval.webp" width="848" height="590" alt="IrnBru asks whether to let ChatGPT authenticate once with the id_ed25519 key.">
+        <p>Allow this login once. Your private key stays encrypted on disk.</p>
+      </div>
+    </article>
+    <section>
+      <h2>Switching from Homebrew?</h2>
+      <p>Drag IrnBru to Applications. Open it and choose which packages to bring over. <a href="app.webp">See the app ↗</a></p>
     </section>
   </main>
   <footer>
-    <span>Made by <a href="https://mxcl.dev/">Max Howell</a></span>
+    <span>By <a href="https://mxcl.dev/">Max Howell</a>, creator of Homebrew</span>
     <a href="https://github.com/irnbru-pm/irnbru/releases/latest">Latest release ↗</a>
   </footer>
+  <script>
+    // Without JavaScript the links jump to the three examples in reading order.
+    const nav = document.querySelector('nav')
+    const tabs = [...nav.querySelectorAll('a')]
+    nav.setAttribute('role', 'tablist')
+    function select(tab) {
+      for (const link of tabs) {
+        const active = link === tab
+        link.setAttribute('aria-selected', active)
+        link.tabIndex = active ? 0 : -1
+        document.querySelector(link.hash).hidden = !active
+      }
+    }
+    tabs.forEach((tab, i) => {
+      const panel = document.querySelector(tab.hash)
+      tab.id = 'tab-' + panel.id
+      tab.setAttribute('role', 'tab')
+      tab.setAttribute('aria-controls', panel.id)
+      panel.setAttribute('role', 'tabpanel')
+      panel.setAttribute('aria-labelledby', tab.id)
+      panel.tabIndex = 0
+      tab.onclick = event => {
+        event.preventDefault()
+        select(tab)
+        history.replaceState(null, '', tab.hash)
+      }
+      tab.onkeydown = event => {
+        const keys = { ArrowLeft: i - 1, ArrowRight: (i + 1) % tabs.length, Home: 0, End: -1, ' ': i }
+        const next = tabs.at(keys[event.key] ?? tabs.length)
+        if (!next) return
+        event.preventDefault()
+        next.focus()
+        next.click()
+      }
+    })
+    select(tabs.find(tab => tab.hash === location.hash) || tabs[0])
+  </script>
   <script>
     // The release page stays usable without JavaScript or if GitHub rate-limits the request.
     fetch('https://api.github.com/repos/irnbru-pm/irnbru/releases/latest')
