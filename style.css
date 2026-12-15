@@ -1,0 +1,85 @@
+:root {
+  color-scheme: dark;
+  background: #060b1a;
+  color: #fff5e4;
+  font: 17px/1.55 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --peach: #ffae76;
+  --rule: 1px solid #ffffff24;
+}
+body, h1, h2, h3 { margin: 0 }
+a { color: inherit; text-decoration: none }
+a:hover { color: var(--peach) }
+img { display: block; max-width: 100%; height: auto }
+header, footer, header a, .download {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 550;
+}
+header { position: absolute; inset: 28px 4% auto }
+header img { border-radius: 8px }
+header span { font-size: 20px }
+.hero {
+  box-sizing: border-box;
+  text-align: center;
+  height: max(730px, 50vw);
+  padding: max(85px, 6vw) 16px 0;
+  background: linear-gradient(transparent 92%, #060b1a), url(glen.webp) center / cover;
+}
+h1, h2, h3 { font-family: Georgia, serif; font-weight: normal; letter-spacing: -.045em; line-height: 1.1 }
+h1 { font-size: clamp(112px, 10vw, 190px); letter-spacing: -.073em }
+em { color: var(--peach); padding-right: .06em }
+.hero p { margin: 12px auto 26px; font-size: clamp(24px, 2vw, 38px); line-height: 1.23; letter-spacing: -.03em }
+.download {
+  width: fit-content;
+  margin: auto;
+  padding: 13px 25px;
+  background: var(--peach);
+  border-radius: 99px;
+  font-size: 17px;
+  font-weight: 650;
+  color: #171327;
+  box-shadow: inset 0 1px #fff6, 0 4px 18px #02091b44;
+}
+.download:hover { background: #ffca99; color: #161325 }
+small { display: block; margin-top: 12px; font-size: 14px; text-shadow: 0 1px 4px #080d20 }
+.examples, footer { width: min(90%, 980px); margin: auto }
+h2 { font-size: clamp(37px, 5vw, 62px); text-align: center; padding: 55px 0 }
+article {
+  display: grid;
+  grid-template-columns: 1fr 1.22fr;
+  align-items: center;
+  gap: 7%;
+  padding: 60px 0;
+  border-top: var(--rule);
+}
+article img { border-radius: 16px }
+article:nth-of-type(2) { grid-template-columns: 1.22fr 1fr }
+article:nth-of-type(2) img { grid-area: 1/1 }
+h3 { font-size: clamp(30px, 3vw, 40px); color: var(--peach) }
+article p { color: #cad0e2; text-wrap: pretty; margin-bottom: 0 }
+code { font-size: .87em; color: #fff5e4 }
+.packages { display: block; text-align: center }
+.packages div { max-width: 590px; margin: 0 auto 36px }
+.packages a { cursor: zoom-in }
+footer { border-top: var(--rule); padding: 32px 0; color: #cad0e2 }
+footer a { color: var(--peach); text-decoration: underline; text-underline-offset: 4px }
+@media (max-width: 760px) {
+  header { inset: 20px 5% auto }
+  header a, footer { font-size: 13px; gap: 7px }
+  header img { width: 29px }
+  .hero {
+    height: 635px;
+    padding-top: 107px;
+    background-size: 100% 100%, 100% 100%, cover;
+    background-position: center, bottom center, center top;
+    background-image: linear-gradient(transparent 93%, #060b1a), linear-gradient(transparent 20%, #0a18369c 58%, transparent 67%), url(glen.webp);
+  }
+  h1 { font-size: 92px }
+  .hero p { font-size: min(5.4vw, 21px) }
+  article, article:nth-of-type(2) { display: flex; flex-direction: column; gap: 26px; padding: 38px 0 }
+  .packages div { margin: 0 }
+  h2 { padding: 32px 0 }
+}

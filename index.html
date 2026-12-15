@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IrnBru — The Mac package manager for you and your AI agents</title>
+  <meta name="description" content="Install familiar Homebrew packages with Touch ID. Let your agents use tools like GitHub CLI and AWS while you decide what they can do. By Max Howell, creator of Homebrew.">
+  <link rel="canonical" href="https://mxcl.dev/irnbru/">
+  <meta property="og:title" content="IrnBru — The Mac package manager for you and your AI agents">
+  <meta property="og:image" content="https://mxcl.dev/irnbru/glen.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a href="https://mxcl.dev/"><img width="36" height="36" src="icon.png" alt="">By the creator of Homebrew</a>
+    <a href="https://github.com/irnbru-pm/irnbru">GitHub <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section class="hero">
+      <h1>Irn<em>Bru</em></h1>
+      <p>The Mac package manager for you<br>and your AI agents.</p>
+      <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/download/v0.2.0/IrnBru-0.2.0.dmg">
+        <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        Download for Mac
+      </a>
+      <small>Apple silicon · macOS 27 or later</small>
+    </section>
+    <section class="examples">
+      <h2>What does IrnBru do?</h2>
+      <article>
+        <div>
+          <h3>Your agent asks. You install.</h3>
+          <p>When your agent runs <code>bru install hyperfine</code>, you see what’s about to change. Touch ID gives the go-ahead.</p>
+          <p>It works the same way when you run <code>npm install -g</code> yourself.</p>
+        </div>
+        <img src="install.webp" width="1066" height="414" alt="IrnBru asks you to review hyperfine 2.0.0 before installing it.">
+      </article>
+      <article>
+        <div>
+          <h3>Let it use GitHub.<br>Keep your token.</h3>
+          <p>Your agent can open a pull request with <code>gh</code> without seeing your token.</p>
+          <p>You can even let it list your AWS buckets and still have it ask before deleting one.</p>
+        </div>
+        <img src="approval.webp" loading="lazy" width="1072" height="840" alt="An AWS request shows which app wants access and lets you deny or allow it.">
+      </article>
+      <article class="packages">
+        <div>
+          <h3>Already use Homebrew?</h3>
+          <p>Drag IrnBru to Applications and open it. Pick the packages you want to bring over. See what’s installed and what’s due for an update, all in one window.</p>
+        </div>
+        <a href="app.webp"><img src="app.webp" loading="lazy" width="3028" height="2210" alt="Enlarge the IrnBru package list with Bun selected and available updates in orange."></a>
+      </article>
+    </section>
+  </main>
+  <footer>
+    <span>Made by <a href="https://mxcl.dev/">Max Howell</a></span>
+    <a href="https://github.com/irnbru-pm/irnbru/releases/latest">Latest release ↗</a>
+  </footer>
+</body>
+</html>
