@@ -24,12 +24,7 @@
     <a class="github" href="https://github.com/irnbru-pm/irnbru">GitHub ↗</a>
   </header>
   <main>
-    <nav aria-label="Examples">
-      <a href="#install">Install a package</a>
-      <a href="#github">Open a pull request</a>
-      <a href="#ssh">Connect via SSH</a>
-    </nav>
-    <article id="install">
+    <article id="install" aria-label="Install a package">
       <div>
         <h2>Your agent runs</h2>
         <code>bru install hyperfine</code>
@@ -41,7 +36,7 @@
         <p>Approve with Touch ID or cancel.</p>
       </div>
     </article>
-    <article id="github">
+    <article id="github" aria-label="Open a pull request">
       <div>
         <h2>Your agent runs</h2>
         <code>gh pr create</code>
@@ -53,7 +48,7 @@
         <p>Let <kbd>gh</kbd> use your token without showing it to your agent.</p>
       </div>
     </article>
-    <article id="ssh">
+    <article id="ssh" aria-label="Connect via SSH">
       <div>
         <h2>Your agent runs</h2>
         <code>ssh deploy@staging</code>
@@ -77,47 +72,6 @@
     <span>By <a href="https://mxcl.dev/">Max Howell</a>, creator of Homebrew</span>
     <a href="https://github.com/irnbru-pm/irnbru/releases/latest">Latest release ↗</a>
   </footer>
-  <script>
-    // Without JavaScript the links jump to the three examples in reading order.
-    const nav = document.querySelector('nav')
-    const tabs = [...nav.querySelectorAll('a')]
-    nav.setAttribute('role', 'tablist')
-    function select(tab) {
-      for (const link of tabs) {
-        const active = link === tab
-        link.setAttribute('aria-selected', active)
-        link.tabIndex = active ? 0 : -1
-        document.querySelector(link.hash).hidden = !active
-      }
-    }
-    tabs.forEach((tab, i) => {
-      const panel = document.querySelector(tab.hash)
-      tab.id = 'tab-' + panel.id
-      tab.setAttribute('role', 'tab')
-      tab.setAttribute('aria-controls', panel.id)
-      panel.setAttribute('role', 'tabpanel')
-      panel.setAttribute('aria-labelledby', tab.id)
-      panel.tabIndex = 0
-      tab.onclick = event => {
-        event.preventDefault()
-        select(tab)
-        history.replaceState(null, '', tab.hash)
-      }
-      tab.onkeydown = event => {
-        const keys = { ArrowLeft: i - 1, ArrowRight: (i + 1) % tabs.length, Home: 0, End: -1, ' ': i }
-        const next = tabs.at(keys[event.key] ?? tabs.length)
-        if (!next) return
-        event.preventDefault()
-        next.focus()
-        next.click()
-      }
-    })
-    function showExample() {
-      select(tabs.find(tab => tab.hash === location.hash) || tabs[0])
-    }
-    window.addEventListener("hashchange", showExample)
-    showExample()
-  </script>
   <script>
     // The release page stays usable without JavaScript or if GitHub rate-limits the request.
     fetch('https://api.github.com/repos/irnbru-pm/irnbru/releases/latest')

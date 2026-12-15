@@ -11,15 +11,15 @@ body { margin: 0 auto; width: min(91%, 1100px) }
 h1, h2, p { margin: 0 }
 h1 { font-size: 2.6rem; line-height: 1.1; letter-spacing: -.045em }
 h2 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -.025em }
-p, footer, nav { color: var(--muted) }
+p, footer { color: var(--muted) }
 a { color: inherit; text-underline-offset: .2em }
 a:hover { color: var(--orange) }
 :focus-visible { outline: 2px solid var(--orange); outline-offset: 4px }
-header, nav, footer { display: flex; align-items: center }
+header, footer { display: flex; align-items: center }
 header { padding: 44px 0 34px; gap: 20px; flex-wrap: wrap }
 header img { border-radius: 20% }
 header p { font-size: 1.13rem; margin-top: 4px }
-header a, nav a { text-decoration: none; font-weight: 550 }
+header a { text-decoration: none; font-weight: 550 }
 .download {
   margin-left: auto;
   padding: 10px 18px;
@@ -30,12 +30,8 @@ header a, nav a { text-decoration: none; font-weight: 550 }
 }
 .download:hover { background: #ffb564; color: #130c04 }
 .github { padding-left: 20px; border-left: var(--rule) }
-nav, section, footer { border-top: var(--rule) }
-nav { gap: 4%; font-size: 1.12rem }
-nav a { padding: 24px 0 17px; border-bottom: 4px solid transparent }
-nav [aria-selected=true] { color: white; border-color: var(--orange) }
-article { scroll-margin-top: 110px; border-top: var(--rule); padding: 36px 0 }
-article:not([hidden]) { display: grid; grid-template-columns: 42% 58% }
+article, section, footer { border-top: var(--rule) }
+article { padding: 36px 0; display: grid; grid-template-columns: 42% 58% }
 article div:first-child { padding-right: 7% }
 article div + div { padding-left: 7%; border-left: var(--rule) }
 code, kbd { font-family: ui-monospace, Menlo, monospace }
@@ -64,9 +60,7 @@ footer { padding: 24px 0; justify-content: space-between; gap: 12px; font-size: 
   .github { grid-area: 1/3; font-size: .89rem }
   .download { grid-area: 2/1/3/3; margin: 0; padding: 10px 12px; font-size: min(4vw, 16px); justify-self: start }
   small { grid-area: 2/2/3/4; justify-self: end; max-width: calc(100% - 100px); font-size: min(3.55vw, 14px); text-align: right; text-wrap: balance }
-  nav { align-items: stretch; font-size: clamp(14px, 3.6vw, 17px) }
-  nav a { flex: 1; padding: 14px 0; text-wrap: balance; text-align: center }
-  article:not([hidden]) { display: block }
+  article { display: block }
   article, section { padding: 24px 0 }
   article div + div { border: 0; padding: 26px 0 0 }
   article img, code { margin: 14px 0 }
