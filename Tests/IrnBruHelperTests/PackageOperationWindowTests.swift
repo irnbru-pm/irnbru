@@ -140,7 +140,13 @@ extension PackageReviewDetailsTests {
         gate.machineAuthentication = { _, _ in Issue.record("Unexpected second authentication") }
         let manifest = try review(names: ["hyperfine"])
         let request = Task { try await operation.review(manifest, authentication: gate, willPresent: {}) }
-        while sensor.reply == nil { await Task.yield() }
+        for _ in 0..<50 where sensor.reply == nil { try await Task.sleep(for: .milliseconds(10)) }
+        guard sensor.reply != nil else {
+            operation.cancel()
+            _ = await request.result
+            Issue.record("The fingerprint view never started listening")
+            return
+        }
         let footer = try #require(operation.cancelButton.superview as? NSStackView)
         let icon = try #require(footer.arrangedSubviews.compactMap { $0 as? LAAuthenticationView }.first)
         #expect(icon.context === sensor)
