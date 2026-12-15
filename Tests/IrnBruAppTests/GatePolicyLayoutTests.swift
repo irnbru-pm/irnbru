@@ -94,7 +94,7 @@ import Testing
     #expect(subtitle.lineBreakMode == .byWordWrapping)
     window.pointer = launcherTitle.convert(.zero as NSPoint, to: nil)
     view.mouseMoved(with: NSEvent())
-    remove.performClick(nil)
+    remove.clickForTest()
     let confirmation = try #require(window.attachedSheet)
     #expect(submitted.isEmpty)
     window.endSheet(confirmation, returnCode: .alertFirstButtonReturn)
@@ -159,7 +159,7 @@ import Testing
         return view.subviews.lazy.compactMap { shortcut(in: $0) }.first
     }
     let button = try #require(shortcut(in: table))
-    button.performClick(nil)
+    button.clickForTest()
     #expect(window.title == "Verified Launchers")
     var snapshot = LauncherSettingsSnapshot(settings: LauncherSettings(), known: [:], legacyDetached: [])
     for key in ["first", "second", id] {
@@ -213,7 +213,7 @@ import Testing
     if displayName != "Example" { #expect(heading.frame.height > 40) }
     #expect(toggle.state == .off)
     #expect(subtitle.isHidden)
-    toggle.performClick(nil)
+    toggle.clickForTest()
     #expect(defaults.bool(forKey: launcherIdentifiersPreference))
     #expect(!subtitle.isHidden)
     window.contentView?.layoutSubtreeIfNeeded()
@@ -223,7 +223,7 @@ import Testing
     #expect(!toolbar.items.contains { $0.view === toggle })
     navigation.selectTool("ssh")
     #expect(toggle.state == .on)
-    toggle.performClick(nil)
+    toggle.clickForTest()
     #expect(subtitle.isHidden)
 }
 
@@ -282,7 +282,7 @@ import Testing
     let save = try #require(controls.compactMap { $0 as? NSButton }.first { $0.title == "Save Settings and Approve" })
     content.layoutSubtreeIfNeeded()
     #expect(content.bounds.contains(save.convert(save.bounds, to: content)))
-    save.performClick(nil)
+    save.clickForTest()
     #expect(saved?.launcher == "fork")
     #expect(saved?.rule.access == .fullExceptSecretDumps)
     #expect(saved?.rule.denial == nil)

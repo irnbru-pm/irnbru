@@ -73,7 +73,7 @@ import Testing
     #expect(!buttons(page.view).contains { $0.title.localizedCaseInsensitiveContains("library validation") })
     page.present(snapshot)
     let other = try #require(buttons(second).first { $0.title == "Allow detached processes" })
-    other.performClick(nil)
+    other.clickForTest()
     #expect(save.isEnabled)
     let pending = try #require(page.pendingSettings)
     #expect(pending.launchers["identifier \"com.apple.Terminal\""]?.detached == true)
@@ -165,10 +165,10 @@ import Testing
     #expect(python.count == 1)
     #expect(shells.state == .off && chatGPTPython.state == .off)
 
-    shells.performClick(nil)
+    shells.clickForTest()
     #expect(page.pendingSettings?.allowShellIntermediaries == true)
     #expect(page.pendingSettings?.launchers["chatgpt"]?.allowApplePythonIntermediary == nil)
-    chatGPTPython.performClick(nil)
+    chatGPTPython.clickForTest()
     let saved = try #require(page.pendingSettings)
     #expect(saved.launchers["chatgpt"]?.allowApplePythonIntermediary == true)
     #expect(saved.launchers["other"]?.allowApplePythonIntermediary == nil)
@@ -194,14 +194,14 @@ import Testing
     #expect(row.storageDraft.selectedHelpers == gatePreset.selectedHelpers)
     #expect(gatePreset.selectedHelpers?[ClaudeCodeHelper.key]?.allowOutsideBundle == true)
     #expect(gatePreset.selectedHelpers?[ClaudeCodeHelper.key]?.approvedException == .hardenedWithLibraryValidationDisabled)
-    toggle.performClick(nil)
+    toggle.clickForTest()
     let saved = row.storageDraft
     #expect(saved.selectedHelpers?.isEmpty == true)
     let reopened = LauncherSettingsRow(id: "desktop", preferences: saved, references: ["gh"], legacy: false, observedPath: nil)
     reopened.show(scan)
     let restored = try #require(checkbox(in: reopened))
     #expect(restored.state == .off && !reopened.hasEdits)
-    restored.performClick(nil)
+    restored.clickForTest()
     #expect(reopened.storageDraft.selectedHelpers == gatePreset.selectedHelpers)
 }
 
@@ -314,7 +314,7 @@ import Testing
     #expect(!labels.contains { $0.stringValue.contains("Approval required") })
     #expect(row.storageDraft == saved)
     let remove = try #require(children.compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "agent" })
-    remove.performClick(nil)
+    remove.clickForTest()
     #expect(row.storageDraft.selectedHelpers?.isEmpty == true)
 }
 
@@ -333,7 +333,7 @@ import Testing
         view.subviews.compactMap { $0 as? NSButton } + view.subviews.flatMap(buttons)
     }
     let remove = try #require(buttons(page.view).first { $0.title == "Remove on save" })
-    remove.performClick(nil)
+    remove.clickForTest()
     let pending = try #require(page.pendingSettings)
     #expect(pending.launchers.isEmpty)
 }

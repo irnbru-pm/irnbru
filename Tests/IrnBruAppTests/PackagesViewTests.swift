@@ -278,7 +278,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(view.displayedRows.map(\.name) == ["node", "unknown"])
     #expect(view.rows.count == 3)
     let button = try #require(view.filterItem.view as? NSButton)
-    button.performClick(nil)
+    button.clickForTest()
     #expect(view.displayedRows.map(\.name) == ["libuv", "node", "unknown"])
 }
 
@@ -289,7 +289,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     view.apply(snapshot)
     #expect(view.displayedRows.map(\.name) == ["libuv", "node"])
     let button = try #require(view.filterItem.view as? NSButton)
-    button.performClick(nil)
+    button.clickForTest()
     view.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
     let menu = NSMenu(); view.menuNeedsUpdate(menu)
     #expect(menu.items.first?.title == "Keep Listed")
@@ -308,11 +308,11 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let button = try #require(view.filterItem.view as? NSButton)
     view.table.selectRowIndexes(IndexSet([0, 1]), byExtendingSelection: false)
 
-    button.performClick(nil)
+    button.clickForTest()
     #expect(view.table.selectedRowIndexes.map { view.displayedRows[$0].name } == ["node", "ripgrep"])
 
     view.table.selectRowIndexes(IndexSet([0, 2]), byExtendingSelection: false)
-    button.performClick(nil)
+    button.clickForTest()
     #expect(view.table.selectedRowIndexes.map { view.displayedRows[$0].name } == ["ripgrep"])
 }
 
@@ -466,7 +466,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     view.apply(snapshot)
     #expect(view.displayedRows.map(\.name) == ["node"])
     let button = try #require(view.filterItem.view as? NSButton)
-    button.performClick(nil)
+    button.clickForTest()
     #expect(view.displayedRows.map(\.name) == ["implicit", "libuv", "node"])
 }
 
@@ -535,7 +535,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
         (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons)
     }
     let dismiss = try #require(buttons(packages.view).first { $0.identifier?.rawValue == "snapshot" })
-    dismiss.performClick(nil)
+    dismiss.clickForTest()
     #expect(packages.toastMessages.isEmpty)
     packages.apply(snapshot)
     #expect(packages.toastMessages.isEmpty)
@@ -545,7 +545,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     packages.apply(snapshot)
     #expect(packages.toastMessages == ["Showing last available results. Offline"])
     let filter = try #require(packages.filterItem.view as? NSButton)
-    filter.performClick(nil)
+    filter.clickForTest()
     #expect(!packages.summaryLabels.contains("1 package hidden"))
     packages.invalidate()
     #expect(packages.summaryLabels.isEmpty)
@@ -564,7 +564,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
         #expect(view.installer.title == InstallerRegistration.actionTitle(status: status))
         #expect(view.installer.isDescendant(of: view.view))
     }
-    view.installer.performClick(nil)
+    view.installer.clickForTest()
     #expect(clicks == 1)
     view.installerSetupFinished(message: "Registration failed")
     view.apply(snapshot, installerStatus: .enabled)
@@ -676,7 +676,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(filter.state == .on)
     #expect(info.isSelected(at: 0))
     #expect(packages.view.subviews.contains { $0 is NSHostingView<PackageInspector> })
-    filter.performClick(nil)
+    filter.clickForTest()
     info.setSelected(false, at: 0)
     #expect(NSApp.sendAction(try #require(info.action), to: info.target, from: info))
 
@@ -822,7 +822,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(view.displayedRows.first?.footnoteMarks == "")
     view.majorUpgradePreferenceChanged(enabled: true)
     #expect(!view.canUpgradeOutdatedPackages)
-    try #require(view.filterItem.view as? NSButton).performClick(nil)
+    try #require(view.filterItem.view as? NSButton).clickForTest()
     var deferred = try #require(view.displayedRows.first)
     #expect(deferred.deferredUntil != nil)
     let column = try #require(view.table.tableColumn(withIdentifier: .init("Package")))

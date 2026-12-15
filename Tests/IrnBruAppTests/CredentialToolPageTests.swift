@@ -296,7 +296,13 @@ import Testing
         window.setContentSize(NSSize(width: width, height: 620))
         navigation.selectTool("ssh")
         navigation.view.layoutSubtreeIfNeeded()
-        let reference = ssh.view.convert(ssh.view.bounds, to: nil)
+        // Compare page insets independently of the split view’s restored divider.
+        func margins(_ view: NSView) throws -> (left: CGFloat, right: CGFloat) {
+            let document = try #require(view.enclosingScrollView?.documentView)
+            let rect = view.convert(view.bounds, to: document)
+            return (rect.minX - document.bounds.minX, document.bounds.maxX - rect.maxX)
+        }
+        let reference = try margins(ssh.view)
         navigation.selectTool("gpg")
         navigation.view.layoutSubtreeIfNeeded()
         #expect(setup.bounds.height < window.contentLayoutRect.height / 2)
@@ -308,9 +314,9 @@ import Testing
         #expect(abs(table.frame.minX - keys.edgeInsets.left) <= 1)
         #expect(abs(keys.bounds.width - table.frame.maxX - keys.edgeInsets.right) <= 1)
         for section in [setup, keys, group] {
-            let rect = section.convert(section.bounds, to: nil)
-            #expect(abs(rect.minX - reference.minX) <= 1)
-            #expect(abs(rect.maxX - reference.maxX) <= 1)
+            let actual = try margins(section)
+            #expect(abs(actual.left - reference.left) <= 1)
+            #expect(abs(actual.right - reference.right) <= 1)
         }
     }
 }
