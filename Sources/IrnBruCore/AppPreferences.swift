@@ -4,7 +4,38 @@ public enum ApprovalWindowFocus: String, CaseIterable, Sendable {
     case never, activeApp, always
 }
 
+public enum ApprovalShortcut: String, CaseIterable, Sendable {
+    case none, enter, commandEnter
+}
+
+package struct FocusAssociation: Codable, Equatable, Sendable {
+    package let appName: String
+    package let appKey: String
+    package let helperName: String
+    package let helperKey: String
+
+    package init(appName: String, appKey: String, helperName: String, helperKey: String) {
+        self.appName = appName
+        self.appKey = appKey
+        self.helperName = helperName
+        self.helperKey = helperKey
+    }
+}
+
 public enum AppPreferences {
+    public static var approvalShortcut: ApprovalShortcut {
+        get { defaults.string(forKey: "approvalShortcut").flatMap(ApprovalShortcut.init(rawValue:)) ?? .enter }
+        set { defaults.set(newValue.rawValue, forKey: "approvalShortcut") }
+    }
+
+    package static var focusAssociations: [FocusAssociation] {
+        get {
+            guard let data = defaults.data(forKey: "focusAssociations") else { return [] }
+            return (try? JSONDecoder().decode([FocusAssociation].self, from: data)) ?? []
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "focusAssociations") }
+    }
+
     // The helper and bundled CLI read preferences from the main app's domain.
     static var defaults: UserDefaults {
         if Bundle.main.bundleIdentifier == Identity.app { return .standard }

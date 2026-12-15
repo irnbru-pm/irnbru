@@ -890,20 +890,36 @@ struct GateHistory {
     private var timedButton: NSButton?
     private var keyboardDecisionsEnabled = false
 
+    private var shortcut = ApprovalShortcut.none
+
+    static func matchesAssociation(frontmost: ProcessExecution, evidence: ExecutionEvidence,
+                                   associations: [FocusAssociation],
+                                   identity: (ProcessExecution) -> String? = { $0.focusIdentity() }) -> Bool {
+        guard !associations.isEmpty, let app = identity(frontmost) else { return false }
+        let helpers = Set(associations.filter { $0.appKey == app }.map(\.helperKey))
+        guard !helpers.isEmpty else { return false }
+        return ([evidence.target] + evidence.ancestors).contains { process in
+            identity(process).map(helpers.contains) == true
+        }
+    }
+
     private func matchesRequester(_ pid: pid_t?) -> Bool {
         guard let pid, let frontmost = try? ProcessExecution.capture(pid) else { return false }
         return evidence.target == frontmost || evidence.ancestors.contains(frontmost)
+            || Self.matchesAssociation(frontmost: frontmost, evidence: evidence, associations: AppPreferences.focusAssociations)
     }
 
     func present(frontmostPID: pid_t? = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                 focus: ApprovalWindowFocus = AppPreferences.approvalWindowFocus) {
+                 focus: ApprovalWindowFocus = AppPreferences.approvalWindowFocus,
+                 shortcut: ApprovalShortcut = AppPreferences.approvalShortcut) {
+        self.shortcut = shortcut
         keyboardDecisionsEnabled = switch focus {
         case .never: false
         case .activeApp: NSApp.keyWindow == nil && matchesRequester(frontmostPID)
         case .always: true
         }
         if keyboardDecisionsEnabled {
-            defaultButtonCell = primaryButton.cell as? NSButtonCell
+            if shortcut == .enter { defaultButtonCell = primaryButton.cell as? NSButtonCell }
             makeKeyAndOrderFront(nil)
         } else {
             orderFrontRegardless()
@@ -917,13 +933,20 @@ struct GateHistory {
 
     override func sendEvent(_ event: NSEvent) {
         if !touchID.isActive, keyboardDecisionsEnabled, isKeyWindow, attachedSheet == nil, event.type == .keyDown,
-           event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
-           let key = event.charactersIgnoringModifiers, ["\r", "\u{3}", "\u{1b}"].contains(key) {
-            if !event.isARepeat {
-                if key == "\u{1b}" { denyRequest() }
-                else if !primaryButton.isHidden { primaryButton.performClick(nil) }
+           let key = event.charactersIgnoringModifiers {
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if key == "\u{1b}", modifiers.isEmpty {
+                if !event.isARepeat { denyRequest() }
+                return
             }
-            return
+            if key == "\r" || key == "\u{3}" {
+                // Consume unmatched Return events too so AppKit cannot activate a button.
+                if !event.isARepeat, !primaryButton.isHidden,
+                   (shortcut == .enter && modifiers.isEmpty) || (shortcut == .commandEnter && modifiers == .command) {
+                    primaryButton.performClick(nil)
+                }
+                return
+            }
         }
         super.sendEvent(event)
     }

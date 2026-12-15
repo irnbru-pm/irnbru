@@ -203,19 +203,34 @@ import Testing
     let summary = ApprovalSummary(id: UUID(), title: "Use credential?", credential: "work",
         launcher: "Caller", classification: "Read Only", details: "",
         remembersApproval: false, canDenyTwoMinutes: false)
-    let cases: [(ApprovalWindowFocus, pid_t?, Bool)] = [
-        (.activeApp, nil, false), (.activeApp, pid_t.max, false),
-        (.activeApp, target.pid, true), (.activeApp, parent.pid, true),
-        (.never, target.pid, false), (.always, nil, true),
+    let pair = FocusAssociation(appName: "App", appKey: "app", helperName: "Helper", helperKey: "helper")
+    let frontmost = target
+    func matches(_ app: String, _ helper: String?) -> Bool {
+        ApprovalCard.matchesAssociation(frontmost: frontmost, evidence: evidence, associations: [pair]) {
+            if $0 == frontmost { return app }
+            return $0 == parent ? helper : nil
+        }
+    }
+    #expect(matches("app", "helper"))
+    #expect(!matches("other", "helper"))
+    #expect(!matches("app", "other"))
+    #expect(!matches("app", nil))
+    #expect(!matches("helper", "app"))
+
+    let cases: [(ApprovalWindowFocus, pid_t?, Bool, ApprovalShortcut)] = [
+        (.activeApp, nil, false, .enter), (.activeApp, pid_t.max, false, .enter),
+        (.activeApp, target.pid, true, .enter), (.activeApp, parent.pid, true, .enter),
+        (.never, target.pid, false, .enter), (.always, nil, true, .enter),
+        (.always, nil, true, .none), (.always, nil, true, .commandEnter)
     ]
-    for (focus, pid, shouldFocus) in cases {
+    for (focus, pid, shouldFocus, shortcut) in cases {
         var decisions: [String] = []
         let slot = try #require(ApprovalCard.availableSlot)
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot,
                                 details: {}, decide: { decisions.append($0) })
         defer { card.close() }
-        card.present(frontmostPID: pid, focus: focus)
-        #expect((card.defaultButtonCell != nil) == shouldFocus)
+        card.present(frontmostPID: pid, focus: focus, shortcut: shortcut)
+        #expect((card.defaultButtonCell != nil) == (shouldFocus && shortcut == .enter))
         guard shouldFocus else {
             #expect(!card.isKeyWindow)
             continue
@@ -226,13 +241,26 @@ import Testing
         next.present(frontmostPID: target.pid, focus: .activeApp)
         #expect(next.defaultButtonCell == nil)
         try #require(card.isKeyWindow)
-        for (key, code, repeats) in [("\r", 36, true), ("\r", 36, false), ("\u{3}", 76, false), ("\u{1b}", 53, false)] {
-            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+        func press(_ key: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false) throws {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
                 timestamp: 0, windowNumber: card.windowNumber, context: nil, characters: key,
-                charactersIgnoringModifiers: key, isARepeat: repeats, keyCode: UInt16(code)))
+                charactersIgnoringModifiers: key, isARepeat: repeats, keyCode: code))
             card.sendEvent(event)
         }
-        #expect(decisions == ["allowOnce", "allowOnce", "deny"])
+        for (key, code) in [("\r", UInt16(36)), ("\u{3}", UInt16(76))] {
+            try press(key, code, repeats: true)
+            try press(key, code, .command, repeats: true)
+            try press(key, code, [.command, .shift])
+            #expect(decisions.isEmpty)
+            try press(key, code)
+            #expect(decisions == (shortcut == .enter ? ["allowOnce"] : []))
+            decisions.removeAll()
+            try press(key, code, .command)
+            #expect(decisions == (shortcut == .commandEnter ? ["allowOnce"] : []))
+            decisions.removeAll()
+        }
+        try press("\u{1b}", 53)
+        #expect(decisions == ["deny"])
     }
 }
 

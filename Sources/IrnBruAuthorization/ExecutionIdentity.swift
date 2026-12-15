@@ -25,6 +25,19 @@ public struct ProcessExecution: Hashable, Sendable {
         }
         return Self(raw)
     }
+    // Presentation only. Resolve the process itself, without launcher inheritance.
+    package func focusIdentity() -> String? {
+        var text: CFString?
+        guard let anchor = try? requirement(launcherAnchor),
+              let live = liveProcessSigningInformation(pid: pid, requirement: anchor), live.matchesRequirement,
+              let value = live.information[kSecCodeInfoDesignatedRequirement],
+              SecRequirementCopyString(value as! SecRequirement, [], &text) == errSecSuccess, let text,
+              let identity = SignedLauncherIdentity(designated: text as String, information: live.information,
+                                                    isBundle: live.bundleURL != nil),
+              (try? Self.capture(pid)) == self else { return nil }
+        return identity.key
+    }
+
     public func validate() throws {
         guard try Self.capture(pid) == self else { throw AuthorizationFailure("Process execution changed.") }
     }
