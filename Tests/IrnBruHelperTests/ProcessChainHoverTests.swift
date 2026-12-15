@@ -1,0 +1,88 @@
+import AppKit
+@testable import IrnBruAuthorization
+import IrnBruCore
+@testable import IrnBruHelper
+import Testing
+
+@Test @MainActor func processHoverShowsOnlyThePointedCommand() async throws {
+    _ = NSApplication.shared
+    let window = NSPanel(contentRect: NSRect(x: 200, y: 450, width: 132, height: 140),
+                         styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let text = NSTextView(usingTextLayoutManager: true)
+    text.isEditable = false
+    text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+    text.string = "Process Chain\nportal-sessiond 92260 → zsh 92308"
+    window.contentView = text
+    window.orderFrontRegardless()
+    let source = text.string as NSString
+    let long = "zsh -c " + String(repeating: "word ", count: 400)
+    let hover = ProcessChainHover(text: text, entries: [
+        .init(range: source.range(of: "portal-sessiond 92260")) { "portal-sessiond" },
+        .init(range: source.range(of: "zsh 92308")) { long }
+    ])
+    defer { hover.dismiss(); window.close() }
+    func point(_ token: String) -> NSPoint {
+        let rect = text.firstRect(forCharacterRange: source.range(of: token), actualRange: nil)
+        return NSPoint(x: rect.midX, y: rect.midY)
+    }
+    let first = point("92260")
+    #expect(first.y < point("portal").y)
+    hover.update(at: point("→"))
+    #expect(!hover.popup.isShown)
+    let key = NSApp.keyWindow
+    hover.update(at: first)
+    let scroll = try #require(hover.popup.contentViewController?.view as? NSScrollView)
+    #expect((scroll.documentView as? NSTextView)?.string == "portal-sessiond")
+    let frame = try #require(scroll.window?.frame)
+    #expect(frame.maxY <= first.y)
+    #expect(NSApp.keyWindow === key)
+    hover.update(at: point("92308"))
+    let next = try #require(hover.popup.contentViewController?.view as? NSScrollView)
+    #expect((next.documentView as? NSTextView)?.string == long)
+    #expect(next.hasVerticalScroller)
+    #expect((next.documentView?.frame.height ?? 0) > next.bounds.height)
+    hover.update(at: point("Process"))
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(!hover.popup.isShown)
+}
+
+@Test @MainActor func processCommandPreservesArguments() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let argv = try processCommandLine(process.pid)
+    #expect(Array(argv.dropFirst()) == (try processArguments(process.pid)))
+    #expect(ProcessChainHover.command(process, arguments: nil) == ProcessChainHover.format(argv))
+    #expect(ProcessChainHover.format(["aws", "s3", "two words", "", "a\nb"]) == #"aws s3 "two words" "" "a\nb""#)
+}
+
+
+@Test @MainActor func approvalCardTracksTargetAndDismissesCommandOnClose() throws {
+    _ = NSApplication.shared
+    let target = try ProcessExecution.capture(getpid())
+    let args = ["s3", "ls", "a path"]
+    let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
+        ancestors: [], launchers: [], arguments: args, workingDirectory: "/work")
+    let summary = ApprovalSummary(id: UUID(), title: "Run Blessed Script?", credential: "/work/release.sh",
+        launcher: "Unverified Launcher", classification: "Script execution", details: "",
+        remembersApproval: false, canDenyTwoMinutes: false)
+    let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+                            details: {}, decide: { _ in })
+    defer { card.close() }
+    card.orderFrontRegardless()
+    let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+    let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+    let chain = try #require(scroll.documentView as? NSTextView)
+    let hover = try #require(card.processHover)
+    #expect(chain.trackingAreas.contains { $0.owner === hover })
+    let pid = (chain.string as NSString).range(of: String(target.pid), options: .backwards)
+    let rect = chain.firstRect(forCharacterRange: pid, actualRange: nil)
+    let location = card.convertPoint(fromScreen: NSPoint(x: rect.midX, y: rect.midY))
+    let event = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [],
+        timestamp: 0, windowNumber: card.windowNumber, context: nil, eventNumber: 1, clickCount: 0, pressure: 0))
+    hover.mouseMoved(with: event)
+    let popover = try #require(hover.popup.contentViewController?.view as? NSScrollView)
+    let command = try #require(popover.documentView as? NSTextView)
+    #expect(command.string.hasSuffix(#" s3 ls "a path""#))
+    card.close()
+    #expect(!hover.popup.isShown)
+}

@@ -449,6 +449,10 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
 }
 
 public func processArguments(_ pid: Int32) throws -> [String] {
+    Array(try processCommandLine(pid).dropFirst())
+}
+
+package func processCommandLine(_ pid: Int32) throws -> [String] {
     var bytes = [CChar](repeating: 0, count: 256 * 1024)
     let count = av_process_arguments_data(pid, &bytes, bytes.count)
     guard count > 0 else { throw AuthorizationFailure("Command arguments are unavailable.") }
@@ -462,7 +466,7 @@ public func processArguments(_ pid: Int32) throws -> [String] {
             guard let value = String(data: Data(raw[start..<index]), encoding: .utf8) else { throw AuthorizationFailure("Invalid command encoding.") }
             result.append(value); index += 1
         }
-        return Array(result.dropFirst())
+        return result
     }
 }
 

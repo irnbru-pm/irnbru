@@ -948,6 +948,7 @@ struct GateHistory {
     let slot: Int
     private(set) var touchID: ApprovalTouchID!
     private var closed = false
+    private(set) var processHover: ProcessChainHover?
     private var trackingMoreMenu = false
     var isConfiguring: Bool { trackingMoreMenu || attachedSheet != nil }
 
@@ -958,6 +959,7 @@ struct GateHistory {
     override func close() {
         guard !closed else { return }
         closed = true
+        processHover?.dismiss()
         touchID.cancelAuthentication()
         Self.occupied.removeObject(forKey: NSNumber(value: slot))
         if let sheet = attachedSheet { endSheet(sheet, returnCode: .cancel) }
@@ -1107,9 +1109,9 @@ struct GateHistory {
             step.append(chainPart(" \(process.pid)", color: .tertiaryLabelColor))
             return step
         }
-        let visibleSteps = chainSteps.count > 4
-            ? [chainSteps[0], chainPart("…")] + Array(chainSteps.suffix(2))
-            : chainSteps
+        let visibleSteps: [Int?] = chainSteps.count > 4
+            ? [0, nil, chainSteps.count - 2, chainSteps.count - 1]
+            : chainSteps.indices.map { $0 }
         let body = NSMutableAttributedString()
         let paragraph = NSMutableParagraphStyle()
         paragraph.paragraphSpacing = 6
@@ -1127,8 +1129,18 @@ struct GateHistory {
         body.append(NSAttributedString(string: "Process Chain\n", attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor
         ]))
-        for (index, step) in visibleSteps.enumerated() {
+        var entries: [ProcessChainHover.Entry] = []
+        for (index, position) in visibleSteps.enumerated() {
             if index > 0 { body.append(chainPart(" → ", color: .secondaryLabelColor)) }
+            let step = position.map { chainSteps[$0] } ?? chainPart("…")
+            let range = NSRange(location: body.length, length: step.length)
+            if let position {
+                let process = processes[position]
+                let arguments = process == evidence.target ? evidence.arguments : nil
+                entries.append(.init(range: range) { ProcessChainHover.command(process, arguments: arguments) })
+            } else {
+                entries.append(.init(range: range) { chainSteps.map(\.string).joined(separator: " → ") })
+            }
             body.append(step)
         }
         let scroll = ApprovalTextScrollView(frame: .zero)
@@ -1137,7 +1149,7 @@ struct GateHistory {
         chain.textContainer?.lineFragmentPadding = 0
         chain.textStorage?.setAttributedString(body)
         chain.setAccessibilityLabel("Approval reason and process chain")
-        if visibleSteps.count < chainSteps.count { chain.toolTip = chainSteps.map(\.string).joined(separator: " → ") }
+        processHover = ProcessChainHover(text: chain, entries: entries)
         let primaryAction = summary.opensWindowByDefault ? #selector(allowTimed) : #selector(allowOnce)
         let allow = primaryButton
         allow.target = self
