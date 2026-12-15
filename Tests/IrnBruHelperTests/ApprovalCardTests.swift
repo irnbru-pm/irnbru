@@ -6,426 +6,429 @@ import IrnBruCore
 @testable import IrnBruHelper
 import Testing
 
-@Test @MainActor func scriptApprovalCardShowsTheCallerAndRoutesConfigureGate() throws {
-    _ = NSApplication.shared
-    let target = try ProcessExecution.capture(getpid())
-    let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
-        ancestors: [try ProcessExecution.capture(getppid())], launchers: [], arguments: [], workingDirectory: "/work")
-    var summary = ApprovalSummary(id: UUID(), title: "Run Blessed Script?", credential: "/work/release.sh",
-        launcher: "Unverified Launcher", classification: "Script execution", details: "",
-        remembersApproval: false, canDenyTwoMinutes: false)
-    summary.approvalReason = "Allow this invocation."
-    let slot = try #require(ApprovalCard.availableSlot)
-    let sheet = NSPanel()
-    let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: "Allow Once",
-                            canConfigure: true, details: {}, decide: { _ in })
-    defer { card.close() }
-    card.configure = { $0.beginSheet(sheet) }
-
-    let layout = try #require(card.contentView?.subviews.first as? NSStackView)
-    let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
-    let chain = try #require(scroll.documentView as? NSTextView)
-    #expect(chain.string.contains("Allow this invocation."))
-    #expect(chain.string.contains("Process Chain\n"))
-    try #require(chain.string.hasSuffix(" → " + URL(fileURLWithPath: target.path).lastPathComponent + " \(target.pid)"))
-    let storage = try #require(chain.textStorage)
-    let arrow = (chain.string as NSString).range(of: "→", options: .backwards).location
-    #expect(storage.attribute(.foregroundColor, at: arrow, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
-    #expect(storage.attribute(.foregroundColor, at: storage.length - 1, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
-    #expect(!scroll.hasVerticalScroller)
-    #expect(card.contentView?.subviews.compactMap { $0 as? NSTextField }.contains { $0.stringValue == "IRNBRU" } == true)
-    #expect(ApprovalCard.callerDetails(evidence, launcher: nil).contains("Working directory: /work"))
-    let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
-    let buttonTitles = actions.arrangedSubviews.compactMap { ($0 as? NSButton)?.title }
-    #expect(buttonTitles.contains("Allow Once"))
-    let more = try #require(actions.arrangedSubviews.compactMap { $0 as? NSPopUpButton }.first)
-    #expect(more.itemTitles.contains("Configure Gate…"))
-    let menu = try #require(more.menu)
-    #expect(!card.isConfiguring)
-    NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
-    #expect(card.isConfiguring)
-    NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
-    #expect(!card.isConfiguring)
-
-    more.selectItem(withTitle: "Configure Gate…")
-    more.sendAction(more.action, to: more.target)
-    #expect(card.attachedSheet === sheet)
-    #expect(card.isConfiguring)
-    card.endSheet(sheet)
-    #expect(!card.isConfiguring)
-}
-
-@Test @MainActor func approvalShowsTheVerifiedLauncherBundleIcon() throws {
-    _ = NSApplication.shared
-    let target = try ProcessExecution.capture(getpid())
-    let terminal = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal"))
-    var launcher = VerifiedLauncher(execution: target, identifier: "com.apple.Terminal", requirement: "sample",
-                                    runtime: .hardened, name: "Terminal")
-    launcher.bundlePath = terminal.path
-    let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(), ancestors: [],
-                                     launchers: [launcher], arguments: [], workingDirectory: "/work")
-    var summary = ApprovalSummary(id: UUID(), title: "Allow GitHub credential use?", credential: "work",
-                                  launcher: launcher.name, classification: "Read Only", details: "",
-                                  remembersApproval: false, canDenyTwoMinutes: false)
-    summary.launcherRequirement = launcher.requirement
-    let slot = try #require(ApprovalCard.availableSlot)
-    let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: launcher, details: {}, decide: { _ in })
-    defer { card.close() }
-    let layout = try #require(card.contentView?.subviews.first as? NSStackView)
-    let identity = try #require(layout.arrangedSubviews.dropFirst().first as? NSStackView)
-    let icon = try #require(identity.arrangedSubviews.first as? NSImageView)
-    let labels = try #require(identity.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
-    #expect(icon.image?.tiffRepresentation == NSWorkspace.shared.icon(forFile: terminal.path).tiffRepresentation)
-    #expect(labels.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Terminal", "Verified launcher"])
-}
-
-@Test @MainActor func libraryValidationCardExplainsAndRoutesBothChoices() throws {
-    _ = NSApplication.shared
-    let target = try ProcessExecution.capture(getpid())
-    let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
-        ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
-    for eligible in [true, false] {
-        var summary = ApprovalSummary(id: UUID(), title: "Allow GitHub credential use?", credential: "work",
-            launcher: "claude", classification: "Read Only", details: "", remembersApproval: eligible, canDenyTwoMinutes: false)
-        summary.launcherRuntime = .hardenedAllowingLibraryValidationDisabled
-        var decisions: [String] = []
+// These panels share three process-wide slots, including while a test awaits.
+@Suite(.serialized, AppKitTestLoop()) @MainActor struct ApprovalCardTests {
+    @Test func scriptApprovalCardShowsTheCallerAndRoutesConfigureGate() throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
+            ancestors: [try ProcessExecution.capture(getppid())], launchers: [], arguments: [], workingDirectory: "/work")
+        var summary = ApprovalSummary(id: UUID(), title: "Run Blessed Script?", credential: "/work/release.sh",
+            launcher: "Unverified Launcher", classification: "Script execution", details: "",
+            remembersApproval: false, canDenyTwoMinutes: false)
+        summary.approvalReason = "Allow this invocation."
         let slot = try #require(ApprovalCard.availableSlot)
-        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decisions.append($0) })
+        let sheet = NSPanel()
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, allowTitle: "Allow Once",
+                                canConfigure: true, details: {}, decide: { _ in })
         defer { card.close() }
+        card.configure = { $0.beginSheet(sheet) }
+
         let layout = try #require(card.contentView?.subviews.first as? NSStackView)
         let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
-        let text = try #require(scroll.documentView as? NSTextView)
-        #expect(text.string.contains("claude has library validation disabled"))
-        #expect(text.string.contains("Code loaded into this process"))
-        #expect(text.string.contains("Each successful matching use restarts the 2-minute timer.") == eligible)
-        let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }
-            .flatMap(\.arrangedSubviews).compactMap { $0 as? NSButton }
-        let content = try #require(card.contentView)
-        content.layoutSubtreeIfNeeded()
-        for button in buttons where !button.isHidden {
-            #expect(content.bounds.contains(button.convert(button.bounds, to: content)))
-        }
-        let once = try #require(buttons.first { $0.title == "Allow once" })
-        once.sendAction(once.action, to: once.target)
-        #expect(decisions == ["allowOnce"])
-        let timed = buttons.first { $0.title == "Allow for 2 minutes" }
-        #expect((timed != nil) == eligible)
-        if let timed {
-            timed.sendAction(timed.action, to: timed.target)
-            #expect(decisions == ["allowOnce", "allowTwoMinutes"])
-        }
+        let chain = try #require(scroll.documentView as? NSTextView)
+        #expect(chain.string.contains("Allow this invocation."))
+        #expect(chain.string.contains("Process Chain\n"))
+        try #require(chain.string.hasSuffix(" → " + URL(fileURLWithPath: target.path).lastPathComponent + " \(target.pid)"))
+        let storage = try #require(chain.textStorage)
+        let arrow = (chain.string as NSString).range(of: "→", options: .backwards).location
+        #expect(storage.attribute(.foregroundColor, at: arrow, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
+        #expect(storage.attribute(.foregroundColor, at: storage.length - 1, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
+        #expect(!scroll.hasVerticalScroller)
+        #expect(card.contentView?.subviews.compactMap { $0 as? NSTextField }.contains { $0.stringValue == "IRNBRU" } == true)
+        #expect(ApprovalCard.callerDetails(evidence, launcher: nil).contains("Working directory: /work"))
+        let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
+        let buttonTitles = actions.arrangedSubviews.compactMap { ($0 as? NSButton)?.title }
+        #expect(buttonTitles.contains("Allow Once"))
+        let more = try #require(actions.arrangedSubviews.compactMap { $0 as? NSPopUpButton }.first)
+        #expect(more.itemTitles.contains("Configure Gate…"))
+        let menu = try #require(more.menu)
+        #expect(!card.isConfiguring)
+        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        #expect(card.isConfiguring)
+        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        #expect(!card.isConfiguring)
+
+        more.selectItem(withTitle: "Configure Gate…")
+        more.sendAction(more.action, to: more.target)
+        #expect(card.attachedSheet === sheet)
+        #expect(card.isConfiguring)
+        card.endSheet(sheet)
+        #expect(!card.isConfiguring)
     }
-}
 
-@Test @MainActor func timedApprovalFitsTheEntireProcessChain() throws {
-    _ = NSApplication.shared
-    let target = try ProcessExecution.capture(getpid())
-    let parent = try ProcessExecution.capture(getppid())
-    let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(),
-        ancestors: [parent], launchers: [], arguments: [], workingDirectory: "/work")
-    var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?", credential: "work",
-        launcher: "Terminal", classification: "SSH Authentication", details: "",
-        remembersApproval: true, canDenyTwoMinutes: true)
-    summary.signingKeyName = "work"
-    summary.launcherRuntime = .hardened
-    summary.sshKeyWindowNotice = "With timed approval, Terminal can use work to authenticate to any host that accepts this key. Connections can stay open afterward."
-    summary.approvalReason = "This key requires approval."
-    summary.gitSSHDetails = "Destination: github.com\nRepository: example/project\nService: git-upload-pack"
-    let slot = try #require(ApprovalCard.availableSlot)
-    let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { _ in })
-    defer { card.close() }
-    let content = try #require(card.contentView)
-    content.layoutSubtreeIfNeeded()
-    let layout = try #require(content.subviews.first as? NSStackView)
-    let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
-    let text = try #require(scroll.documentView as? NSTextView)
-    let manager = try #require(text.textLayoutManager)
-    manager.ensureLayout(for: manager.documentRange)
-    #expect(manager.usageBoundsForTextContainer.maxY <= scroll.contentSize.height)
-    #expect(text.frame.height <= scroll.contentSize.height)
-    #expect(!scroll.hasVerticalScroller)
-    let nextSlot = try #require(ApprovalCard.availableSlot)
-    let next = ApprovalCard(summary: summary, evidence: evidence, slot: nextSlot, details: {}, decide: { _ in })
-    defer { next.close() }
-    #expect(!card.frame.intersects(next.frame))
-}
-
-@Test @MainActor func ordinarySSHCardExplainsBundledGit() throws {
-    let fork = "/Applications/Fork.app/Contents"
-    let chain = [fork + "/Resources/git-instance/bin/git", fork + "/MacOS/Fork"]
-    let message = try #require(SSHService.ordinaryGitNotice(ancestorPaths: chain))
-    #expect(message.contains("Fork is using its bundled Git"))
-    #expect(message.contains("/usr/bin/git"))
-    #expect(SSHService.ordinaryGitNotice(ancestorPaths: ["/bin/zsh"]) == nil)
-}
-
-@Test(arguments: [false, true]) @MainActor func hardenedLauncherApprovalUsesTheReviewedWindowChoice(hasIntermediary: Bool) throws {
-    _ = NSApplication.shared
-    let target = try ProcessExecution.capture(getpid())
-    let evidence = ExecutionEvidence(kind: .aws, target: target, targetCodeHash: Data(),
-                                     ancestors: [], launchers: [], arguments: [], workingDirectory: "/")
-    for enabled in [true, false] {
-        var summary = ApprovalSummary(id: UUID(), title: "Allow AWS credential use?", credential: "work",
-            launcher: "portal-sessiond", classification: "Read Only", details: "", remembersApproval: enabled, canDenyTwoMinutes: false)
-        summary.launcherRuntime = .hardened
-        summary.hasUnendorsedIntermediary = hasIntermediary
+    @Test func approvalShowsTheVerifiedLauncherBundleIcon() throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let terminal = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal"))
+        var launcher = VerifiedLauncher(execution: target, identifier: "com.apple.Terminal", requirement: "sample",
+                                        runtime: .hardened, name: "Terminal")
+        launcher.bundlePath = terminal.path
+        let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(), ancestors: [],
+                                         launchers: [launcher], arguments: [], workingDirectory: "/work")
+        var summary = ApprovalSummary(id: UUID(), title: "Allow GitHub credential use?", credential: "work",
+                                      launcher: launcher.name, classification: "Read Only", details: "",
+                                      remembersApproval: false, canDenyTwoMinutes: false)
+        summary.launcherRequirement = launcher.requirement
         let slot = try #require(ApprovalCard.availableSlot)
-        var decision: String?
-        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decision = $0 })
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: launcher, details: {}, decide: { _ in })
         defer { card.close() }
         let layout = try #require(card.contentView?.subviews.first as? NSStackView)
-        let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }.flatMap(\.arrangedSubviews)
-            .compactMap { $0 as? NSButton }.filter { $0.title.hasPrefix("Allow") }
-        let offersTimedChoice = enabled && hasIntermediary
-        let opensByDefault = enabled && !hasIntermediary
-        #expect(buttons.map(\.title) == (offersTimedChoice ? ["Allow once", "Allow for 2 minutes"] : [opensByDefault ? "Allow" : "Allow once"]))
-        let button = try #require(buttons.first)
-        button.sendAction(button.action, to: button.target)
-        #expect(decision == (opensByDefault ? "allowTwoMinutes" : "allowOnce"))
-        if offersTimedChoice {
-            let timed = try #require(buttons.last)
-            timed.sendAction(timed.action, to: timed.target)
-            #expect(decision == "allowTwoMinutes")
-            #expect(summary.windowNotice?.contains("the same chain of executables") == true)
-        }
-        summary.launcherRuntime = .protectedInstallation
-        #expect(summary.offersWindowChoice == enabled)
-        #expect(!summary.opensWindowByDefault)
+        let identity = try #require(layout.arrangedSubviews.dropFirst().first as? NSStackView)
+        let icon = try #require(identity.arrangedSubviews.first as? NSImageView)
+        let labels = try #require(identity.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
+        #expect(icon.image?.tiffRepresentation == NSWorkspace.shared.icon(forFile: terminal.path).tiffRepresentation)
+        #expect(labels.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Terminal", "Verified launcher"])
     }
-}
 
-@Test @MainActor func approvalKeyboardFocusRespectsPreference() throws {
-    _ = NSApplication.shared
-    let target = try ProcessExecution.capture(getpid())
-    let parent = try ProcessExecution.capture(getppid())
-    let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
-        ancestors: [parent], launchers: [], arguments: [], workingDirectory: "/")
-    let summary = ApprovalSummary(id: UUID(), title: "Use credential?", credential: "work",
-        launcher: "Caller", classification: "Read Only", details: "",
-        remembersApproval: false, canDenyTwoMinutes: false)
-    let pair = FocusAssociation(appName: "App", appKey: "app", helperName: "Helper", helperKey: "helper")
-    let frontmost = target
-    func matches(_ app: String, _ helper: String?) -> Bool {
-        ApprovalCard.matchesAssociation(frontmost: frontmost, evidence: evidence, associations: [pair]) {
-            if $0 == frontmost { return app }
-            return $0 == parent ? helper : nil
+    @Test func libraryValidationCardExplainsAndRoutesBothChoices() throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
+            ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
+        for eligible in [true, false] {
+            var summary = ApprovalSummary(id: UUID(), title: "Allow GitHub credential use?", credential: "work",
+                launcher: "claude", classification: "Read Only", details: "", remembersApproval: eligible, canDenyTwoMinutes: false)
+            summary.launcherRuntime = .hardenedAllowingLibraryValidationDisabled
+            var decisions: [String] = []
+            let slot = try #require(ApprovalCard.availableSlot)
+            let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decisions.append($0) })
+            defer { card.close() }
+            let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+            let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+            let text = try #require(scroll.documentView as? NSTextView)
+            #expect(text.string.contains("claude has library validation disabled"))
+            #expect(text.string.contains("Code loaded into this process"))
+            #expect(text.string.contains("Each successful matching use restarts the 2-minute timer.") == eligible)
+            let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }
+                .flatMap(\.arrangedSubviews).compactMap { $0 as? NSButton }
+            let content = try #require(card.contentView)
+            content.layoutSubtreeIfNeeded()
+            for button in buttons where !button.isHidden {
+                #expect(content.bounds.contains(button.convert(button.bounds, to: content)))
+            }
+            let once = try #require(buttons.first { $0.title == "Allow once" })
+            once.sendAction(once.action, to: once.target)
+            #expect(decisions == ["allowOnce"])
+            let timed = buttons.first { $0.title == "Allow for 2 minutes" }
+            #expect((timed != nil) == eligible)
+            if let timed {
+                timed.sendAction(timed.action, to: timed.target)
+                #expect(decisions == ["allowOnce", "allowTwoMinutes"])
+            }
         }
     }
-    #expect(matches("app", "helper"))
-    #expect(!matches("other", "helper"))
-    #expect(!matches("app", "other"))
-    #expect(!matches("app", nil))
-    #expect(!matches("helper", "app"))
 
-    let cases: [(ApprovalWindowFocus, pid_t?, Bool, ApprovalShortcut)] = [
-        (.activeApp, nil, false, .enter), (.activeApp, pid_t.max, false, .enter),
-        (.activeApp, target.pid, true, .enter), (.activeApp, parent.pid, true, .enter),
-        (.never, target.pid, false, .enter), (.always, nil, true, .enter),
-        (.always, nil, true, .none), (.always, nil, true, .commandEnter)
-    ]
-    for (focus, pid, shouldFocus, shortcut) in cases {
-        var decisions: [String] = []
+    @Test func timedApprovalFitsTheEntireProcessChain() throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let parent = try ProcessExecution.capture(getppid())
+        let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(),
+            ancestors: [parent], launchers: [], arguments: [], workingDirectory: "/work")
+        var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?", credential: "work",
+            launcher: "Terminal", classification: "SSH Authentication", details: "",
+            remembersApproval: true, canDenyTwoMinutes: true)
+        summary.signingKeyName = "work"
+        summary.launcherRuntime = .hardened
+        summary.sshKeyWindowNotice = "With timed approval, Terminal can use work to authenticate to any host that accepts this key. Connections can stay open afterward."
+        summary.approvalReason = "This key requires approval."
+        summary.gitSSHDetails = "Destination: github.com\nRepository: example/project\nService: git-upload-pack"
         let slot = try #require(ApprovalCard.availableSlot)
-        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot,
-                                details: {}, decide: { decisions.append($0) })
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { _ in })
         defer { card.close() }
-        card.present(frontmostPID: pid, focus: focus, shortcut: shortcut)
-        #expect((card.defaultButtonCell != nil) == (shouldFocus && shortcut == .enter))
-        guard shouldFocus else {
-            #expect(!card.isKeyWindow)
-            continue
-        }
+        let content = try #require(card.contentView)
+        content.layoutSubtreeIfNeeded()
+        let layout = try #require(content.subviews.first as? NSStackView)
+        let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+        let text = try #require(scroll.documentView as? NSTextView)
+        let manager = try #require(text.textLayoutManager)
+        manager.ensureLayout(for: manager.documentRange)
+        #expect(manager.usageBoundsForTextContainer.maxY <= scroll.contentSize.height)
+        #expect(text.frame.height <= scroll.contentSize.height)
+        #expect(!scroll.hasVerticalScroller)
         let nextSlot = try #require(ApprovalCard.availableSlot)
         let next = ApprovalCard(summary: summary, evidence: evidence, slot: nextSlot, details: {}, decide: { _ in })
         defer { next.close() }
-        next.present(frontmostPID: target.pid, focus: .activeApp)
-        #expect(next.defaultButtonCell == nil)
-        try #require(card.isKeyWindow)
-        func press(_ key: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false) throws {
-            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
-                timestamp: 0, windowNumber: card.windowNumber, context: nil, characters: key,
-                charactersIgnoringModifiers: key, isARepeat: repeats, keyCode: code))
-            card.sendEvent(event)
-        }
-        for (key, code) in [("\r", UInt16(36)), ("\u{3}", UInt16(76))] {
-            try press(key, code, repeats: true)
-            try press(key, code, .command, repeats: true)
-            try press(key, code, [.command, .shift])
-            #expect(decisions.isEmpty)
-            try press(key, code)
-            #expect(decisions == (shortcut == .enter ? ["allowOnce"] : []))
-            decisions.removeAll()
-            try press(key, code, .command)
-            #expect(decisions == (shortcut == .commandEnter ? ["allowOnce"] : []))
-            decisions.removeAll()
-        }
-        try press("\u{1b}", 53)
-        #expect(decisions == ["deny"])
+        #expect(!card.frame.intersects(next.frame))
     }
-}
 
-@Test @MainActor func scriptReviewFitsShortSourceAndScrollsLongSourceWithTheReview() throws {
-    _ = NSApplication.shared
-    let longScript = Int((NSScreen.main?.visibleFrame.height ?? 700) / 12) + 100
-    for lines in [8, longScript] {
-        let source = "#!/bin/sh\n# --- irnbru\n# capabilities: { inherit: true }\n# ---\n" + String(repeating: "echo hello\n", count: lines)
-        let script = try ScriptBlessing(path: "/work/install.sh", contents: Data(source.utf8))
-        let panel = ScriptReview(title: "Bless Script?", details: "Review this script.", caller: "Terminal",
-                                 invocation: nil, requesterName: "Terminal", verifiedLauncher: nil,
-                                 blessing: script, previous: nil, confirm: "Bless Script", offersWindowChoice: false) { _ in }
-        defer { panel.close() }
-        let content = try #require(panel.contentView)
+    @Test func ordinarySSHCardExplainsBundledGit() throws {
+        let fork = "/Applications/Fork.app/Contents"
+        let chain = [fork + "/Resources/git-instance/bin/git", fork + "/MacOS/Fork"]
+        let message = try #require(SSHService.ordinaryGitNotice(ancestorPaths: chain))
+        #expect(message.contains("Fork is using its bundled Git"))
+        #expect(message.contains("/usr/bin/git"))
+        #expect(SSHService.ordinaryGitNotice(ancestorPaths: ["/bin/zsh"]) == nil)
+    }
+
+    @Test(arguments: [false, true]) func hardenedLauncherApprovalUsesTheReviewedWindowChoice(hasIntermediary: Bool) throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let evidence = ExecutionEvidence(kind: .aws, target: target, targetCodeHash: Data(),
+                                         ancestors: [], launchers: [], arguments: [], workingDirectory: "/")
+        for enabled in [true, false] {
+            var summary = ApprovalSummary(id: UUID(), title: "Allow AWS credential use?", credential: "work",
+                launcher: "portal-sessiond", classification: "Read Only", details: "", remembersApproval: enabled, canDenyTwoMinutes: false)
+            summary.launcherRuntime = .hardened
+            summary.hasUnendorsedIntermediary = hasIntermediary
+            let slot = try #require(ApprovalCard.availableSlot)
+            var decision: String?
+            let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decision = $0 })
+            defer { card.close() }
+            let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+            let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }.flatMap(\.arrangedSubviews)
+                .compactMap { $0 as? NSButton }.filter { $0.title.hasPrefix("Allow") }
+            let offersTimedChoice = enabled && hasIntermediary
+            let opensByDefault = enabled && !hasIntermediary
+            #expect(buttons.map(\.title) == (offersTimedChoice ? ["Allow once", "Allow for 2 minutes"] : [opensByDefault ? "Allow" : "Allow once"]))
+            let button = try #require(buttons.first)
+            button.sendAction(button.action, to: button.target)
+            #expect(decision == (opensByDefault ? "allowTwoMinutes" : "allowOnce"))
+            if offersTimedChoice {
+                let timed = try #require(buttons.last)
+                timed.sendAction(timed.action, to: timed.target)
+                #expect(decision == "allowTwoMinutes")
+                #expect(summary.windowNotice?.contains("the same chain of executables") == true)
+            }
+            summary.launcherRuntime = .protectedInstallation
+            #expect(summary.offersWindowChoice == enabled)
+            #expect(!summary.opensWindowByDefault)
+        }
+    }
+
+    @Test func approvalKeyboardFocusRespectsPreference() throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let parent = try ProcessExecution.capture(getppid())
+        let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
+            ancestors: [parent], launchers: [], arguments: [], workingDirectory: "/")
+        let summary = ApprovalSummary(id: UUID(), title: "Use credential?", credential: "work",
+            launcher: "Caller", classification: "Read Only", details: "",
+            remembersApproval: false, canDenyTwoMinutes: false)
+        let pair = FocusAssociation(appName: "App", appKey: "app", helperName: "Helper", helperKey: "helper")
+        let frontmost = target
+        func matches(_ app: String, _ helper: String?) -> Bool {
+            ApprovalCard.matchesAssociation(frontmost: frontmost, evidence: evidence, associations: [pair]) {
+                if $0 == frontmost { return app }
+                return $0 == parent ? helper : nil
+            }
+        }
+        #expect(matches("app", "helper"))
+        #expect(!matches("other", "helper"))
+        #expect(!matches("app", "other"))
+        #expect(!matches("app", nil))
+        #expect(!matches("helper", "app"))
+
+        let cases: [(ApprovalWindowFocus, pid_t?, Bool, ApprovalShortcut)] = [
+            (.activeApp, nil, false, .enter), (.activeApp, pid_t.max, false, .enter),
+            (.activeApp, target.pid, true, .enter), (.activeApp, parent.pid, true, .enter),
+            (.never, target.pid, false, .enter), (.always, nil, true, .enter),
+            (.always, nil, true, .none), (.always, nil, true, .commandEnter)
+        ]
+        for (focus, pid, shouldFocus, shortcut) in cases {
+            var decisions: [String] = []
+            let slot = try #require(ApprovalCard.availableSlot)
+            let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot,
+                                    details: {}, decide: { decisions.append($0) })
+            defer { card.close() }
+            card.present(frontmostPID: pid, focus: focus, shortcut: shortcut)
+            #expect((card.defaultButtonCell != nil) == (shouldFocus && shortcut == .enter))
+            guard shouldFocus else {
+                #expect(!card.isKeyWindow)
+                continue
+            }
+            let nextSlot = try #require(ApprovalCard.availableSlot)
+            let next = ApprovalCard(summary: summary, evidence: evidence, slot: nextSlot, details: {}, decide: { _ in })
+            defer { next.close() }
+            next.present(frontmostPID: target.pid, focus: .activeApp)
+            #expect(next.defaultButtonCell == nil)
+            try #require(card.isKeyWindow)
+            func press(_ key: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false) throws {
+                let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                    timestamp: 0, windowNumber: card.windowNumber, context: nil, characters: key,
+                    charactersIgnoringModifiers: key, isARepeat: repeats, keyCode: code))
+                card.sendEvent(event)
+            }
+            for (key, code) in [("\r", UInt16(36)), ("\u{3}", UInt16(76))] {
+                try press(key, code, repeats: true)
+                try press(key, code, .command, repeats: true)
+                try press(key, code, [.command, .shift])
+                #expect(decisions.isEmpty)
+                try press(key, code)
+                #expect(decisions == (shortcut == .enter ? ["allowOnce"] : []))
+                decisions.removeAll()
+                try press(key, code, .command)
+                #expect(decisions == (shortcut == .commandEnter ? ["allowOnce"] : []))
+                decisions.removeAll()
+            }
+            try press("\u{1b}", 53)
+            #expect(decisions == ["deny"])
+        }
+    }
+
+    @Test func scriptReviewFitsShortSourceAndScrollsLongSourceWithTheReview() throws {
+        _ = NSApplication.shared
+        let longScript = Int((NSScreen.main?.visibleFrame.height ?? 700) / 12) + 100
+        for lines in [8, longScript] {
+            let source = "#!/bin/sh\n# --- irnbru\n# capabilities: { inherit: true }\n# ---\n" + String(repeating: "echo hello\n", count: lines)
+            let script = try ScriptBlessing(path: "/work/install.sh", contents: Data(source.utf8))
+            let panel = ScriptReview(title: "Bless Script?", details: "Review this script.", caller: "Terminal",
+                                     invocation: nil, requesterName: "Terminal", verifiedLauncher: nil,
+                                     blessing: script, previous: nil, confirm: "Bless Script", offersWindowChoice: false) { _ in }
+            defer { panel.close() }
+            let content = try #require(panel.contentView)
+            content.layoutSubtreeIfNeeded()
+            let stack = try #require(content.subviews.first as? NSStackView)
+            let review = try #require(stack.arrangedSubviews.first as? NSScrollView)
+            let document = try #require(review.documentView)
+            let body = try #require(document.subviews.first as? NSStackView)
+            let section = try #require(body.arrangedSubviews.last as? NSStackView)
+            let box = try #require(section.arrangedSubviews.last as? NSBox)
+            let code = try #require(box.contentView?.subviews.first as? NSScrollView)
+            let text = try #require(code.documentView as? NSTextView)
+            #expect(text.frame.height <= code.contentSize.height)
+            #expect((document.frame.height > review.contentSize.height) == (lines == longScript))
+        }
+    }
+
+    @Test func oversizedApprovalScrollsFromRequestToProcessChainWithFixedActions() async throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(),
+            ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
+        let screen = try #require(NSScreen.main?.visibleFrame)
+        let lines = Int(screen.height / 10) + 20
+        var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?",
+            credential: String(repeating: "credential\n", count: lines), launcher: "Terminal",
+            classification: "SSH Authentication", details: "", remembersApproval: false, canDenyTwoMinutes: false)
+        summary.approvalReason = String(repeating: "Review this request.\n", count: lines)
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+                                details: {}, decide: { _ in })
+        defer { card.close() }
+        let content = try #require(card.contentView)
         content.layoutSubtreeIfNeeded()
-        let stack = try #require(content.subviews.first as? NSStackView)
-        let review = try #require(stack.arrangedSubviews.first as? NSScrollView)
-        let document = try #require(review.documentView)
+        let layout = try #require(content.subviews.first as? NSStackView)
+        let scroll = try #require(layout.arrangedSubviews.first as? NSScrollView)
+        let document = try #require(scroll.documentView)
+        let actions = try #require(layout.arrangedSubviews.last)
+        let footer = actions.convert(actions.bounds, to: content)
+        #expect(screen.contains(card.frame))
+        #expect(content.bounds.contains(footer))
+        #expect(scroll.hasVerticalScroller)
+        #expect(scroll.documentVisibleRect.minY == 0)
+        #expect(document.bounds.height > screen.height * 2)
+        document.scrollToVisible(NSRect(x: 0, y: document.bounds.maxY - 1, width: 1, height: 1))
+        #expect(scroll.documentVisibleRect.maxY >= document.bounds.maxY - 1)
+        #expect(actions.convert(actions.bounds, to: content) == footer)
         let body = try #require(document.subviews.first as? NSStackView)
-        let section = try #require(body.arrangedSubviews.last as? NSStackView)
-        let box = try #require(section.arrangedSubviews.last as? NSBox)
-        let code = try #require(box.contentView?.subviews.first as? NSScrollView)
-        let text = try #require(code.documentView as? NSTextView)
-        #expect(text.frame.height <= code.contentSize.height)
-        #expect((document.frame.height > review.contentSize.height) == (lines == longScript))
+        let explanation = try #require(body.arrangedSubviews.last as? NSScrollView)
+        let text = try #require(explanation.documentView as? NSTextView)
+        #expect(text.frame.height <= explanation.contentSize.height)
+        card.orderFrontRegardless()
+        let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                        wheel1: 60, wheel2: 0, wheel3: 0))
+        text.scrollWheel(with: try #require(NSEvent(cgEvent: event)))
+        for _ in 0..<25 where scroll.documentVisibleRect.maxY >= document.bounds.maxY - 1 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(scroll.documentVisibleRect.maxY < document.bounds.maxY - 1)
     }
-}
 
-@Test @MainActor func oversizedApprovalScrollsFromRequestToProcessChainWithFixedActions() async throws {
-    _ = NSApplication.shared
-    let target = try ProcessExecution.capture(getpid())
-    let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(),
-        ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
-    let screen = try #require(NSScreen.main?.visibleFrame)
-    let lines = Int(screen.height / 10) + 20
-    var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?",
-        credential: String(repeating: "credential\n", count: lines), launcher: "Terminal",
-        classification: "SSH Authentication", details: "", remembersApproval: false, canDenyTwoMinutes: false)
-    summary.approvalReason = String(repeating: "Review this request.\n", count: lines)
-    let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
-                            details: {}, decide: { _ in })
-    defer { card.close() }
-    let content = try #require(card.contentView)
-    content.layoutSubtreeIfNeeded()
-    let layout = try #require(content.subviews.first as? NSStackView)
-    let scroll = try #require(layout.arrangedSubviews.first as? NSScrollView)
-    let document = try #require(scroll.documentView)
-    let actions = try #require(layout.arrangedSubviews.last)
-    let footer = actions.convert(actions.bounds, to: content)
-    #expect(screen.contains(card.frame))
-    #expect(content.bounds.contains(footer))
-    #expect(scroll.hasVerticalScroller)
-    #expect(scroll.documentVisibleRect.minY == 0)
-    #expect(document.bounds.height > screen.height * 2)
-    document.scrollToVisible(NSRect(x: 0, y: document.bounds.maxY - 1, width: 1, height: 1))
-    #expect(scroll.documentVisibleRect.maxY >= document.bounds.maxY - 1)
-    #expect(actions.convert(actions.bounds, to: content) == footer)
-    let body = try #require(document.subviews.first as? NSStackView)
-    let explanation = try #require(body.arrangedSubviews.last as? NSScrollView)
-    let text = try #require(explanation.documentView as? NSTextView)
-    #expect(text.frame.height <= explanation.contentSize.height)
-    card.orderFrontRegardless()
-    let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
-                                    wheel1: 60, wheel2: 0, wheel3: 0))
-    text.scrollWheel(with: try #require(NSEvent(cgEvent: event)))
-    for _ in 0..<25 where scroll.documentVisibleRect.maxY >= document.bounds.maxY - 1 {
-        try await Task.sleep(for: .milliseconds(20))
+    @Test func touchIDUsesTheApprovalCardsContextAndRestoresActions() throws {
+        _ = NSApplication.shared
+        let evidence = ExecutionEvidence(kind: .scriptRunner, target: try ProcessExecution.capture(getpid()),
+            targetCodeHash: Data(), ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
+        let summary = ApprovalSummary(id: UUID(), title: "Run script?", credential: "/work/test.sh",
+            launcher: "Unverified Launcher", classification: "Script execution", details: "",
+            remembersApproval: false, canDenyTwoMinutes: false)
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+                                details: {}, decide: { _ in Issue.record("Unexpected decision") })
+        defer { card.close() }
+        let context = LAContext()
+        let prompt = try #require(card.touchID)
+        #expect(throws: CancellationError.self) { try prompt.begin(context, action: "Allow once") }
+        card.orderFrontRegardless()
+        let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+        let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
+        let buttons = actions.arrangedSubviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
+        try prompt.begin(context, action: "Allow once")
+        let row = try #require(actions.arrangedSubviews.last as? NSStackView)
+        let icon = try #require(row.arrangedSubviews.last as? LAAuthenticationView)
+        #expect(icon.context === context)
+        #expect(icon.window === card)
+        // Simulate the transient full-to-half opacity change of the system glyph.
+        card.makeKeyAndOrderFront(nil)
+        let glyph = NSView(frame: icon.bounds)
+        glyph.wantsLayer = true
+        icon.addSubview(glyph)
+        icon.needsLayout = true
+        icon.layoutSubtreeIfNeeded()
+        let layer = try #require(glyph.layer)
+        layer.opacity = 0.5
+        let hold = try #require(layer.animation(forKey: "IrnBru.touchIDBrightness") as? CABasicAnimation)
+        #expect(hold.keyPath == "opacity")
+        #expect(hold.fillMode == .backwards)
+        #expect(hold.duration > 0 && hold.duration <= 0.15)
+        #expect(layer.opacity == 0.5)
+        layer.opacity = 1
+        #expect(layer.animation(forKey: "IrnBru.touchIDBrightness") == nil)
+        glyph.removeFromSuperview()
+        #expect(icon.frame.width > 0 && icon.frame.height > 0)
+        #expect(buttons.allSatisfy { $0.isHidden })
+        #expect(throws: CancellationError.self) { try prompt.begin(LAContext(), action: "Allow once") }
+        prompt.end()
+        #expect(icon.window == nil)
+        #expect(buttons.allSatisfy { !$0.isHidden })
     }
-    #expect(scroll.documentVisibleRect.maxY < document.bounds.maxY - 1)
-}
 
-@Test @MainActor func touchIDUsesTheApprovalCardsContextAndRestoresActions() throws {
-    _ = NSApplication.shared
-    let evidence = ExecutionEvidence(kind: .scriptRunner, target: try ProcessExecution.capture(getpid()),
-        targetCodeHash: Data(), ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
-    let summary = ApprovalSummary(id: UUID(), title: "Run script?", credential: "/work/test.sh",
-        launcher: "Unverified Launcher", classification: "Script execution", details: "",
-        remembersApproval: false, canDenyTwoMinutes: false)
-    let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
-                            details: {}, decide: { _ in Issue.record("Unexpected decision") })
-    defer { card.close() }
-    let context = LAContext()
-    let prompt = try #require(card.touchID)
-    #expect(throws: CancellationError.self) { try prompt.begin(context, action: "Allow once") }
-    card.orderFrontRegardless()
-    let layout = try #require(card.contentView?.subviews.first as? NSStackView)
-    let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
-    let buttons = actions.arrangedSubviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
-    try prompt.begin(context, action: "Allow once")
-    let row = try #require(actions.arrangedSubviews.last as? NSStackView)
-    let icon = try #require(row.arrangedSubviews.last as? LAAuthenticationView)
-    #expect(icon.context === context)
-    #expect(icon.window === card)
-    // Simulate the transient full-to-half opacity change of the system glyph.
-    card.makeKeyAndOrderFront(nil)
-    let glyph = NSView(frame: icon.bounds)
-    glyph.wantsLayer = true
-    icon.addSubview(glyph)
-    icon.needsLayout = true
-    icon.layoutSubtreeIfNeeded()
-    let layer = try #require(glyph.layer)
-    layer.opacity = 0.5
-    let hold = try #require(layer.animation(forKey: "IrnBru.touchIDBrightness") as? CABasicAnimation)
-    #expect(hold.keyPath == "opacity")
-    #expect(hold.fillMode == .backwards)
-    #expect(hold.duration > 0 && hold.duration <= 0.15)
-    #expect(layer.opacity == 0.5)
-    layer.opacity = 1
-    #expect(layer.animation(forKey: "IrnBru.touchIDBrightness") == nil)
-    glyph.removeFromSuperview()
-    #expect(icon.frame.width > 0 && icon.frame.height > 0)
-    #expect(buttons.allSatisfy { $0.isHidden })
-    #expect(throws: CancellationError.self) { try prompt.begin(LAContext(), action: "Allow once") }
-    prompt.end()
-    #expect(icon.window == nil)
-    #expect(buttons.allSatisfy { !$0.isHidden })
-}
-
-@Test @MainActor func requiredTouchIDBindsTheScanToTheSelectedDuration() async throws {
-    _ = NSApplication.shared
-    let target = try ProcessExecution.capture(getpid())
-    let terminal = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal"))
-    var launcher = VerifiedLauncher(execution: target, identifier: "com.apple.Terminal", requirement: "sample",
-                                    runtime: .hardened, name: "Terminal")
-    launcher.bundlePath = terminal.path
-    let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(), ancestors: [],
-                                     launchers: [launcher], arguments: [], workingDirectory: "/work")
-    var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?", credential: "GitHub SSH Key",
-        launcher: "Terminal", classification: "SSH Authentication", details: "", remembersApproval: true, canDenyTwoMinutes: true)
-    summary.launcherRequirement = launcher.requirement
-    summary.signingKeyName = summary.credential
-    var decisions = [String]()
-    let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
-                            launcher: launcher, requiresTouchID: true, details: {}, decide: { decisions.append($0) })
-    defer { card.close() }
-    let gate = ToolApprovals()
-    let once = TestSensor(), timed = TestSensor()
-    gate.machineTouchID = { true }
-    gate.makeTouchIDContext = { once.reply == nil ? once : timed }
-    card.present(focus: .always)
-    card.listenForTouchID(using: gate, action: "Allow once")
-    let layout = try #require(card.contentView?.subviews.first as? NSStackView)
-    let footer = try #require(layout.arrangedSubviews.last as? NSStackView)
-    let visible = footer.arrangedSubviews.filter { !$0.isHidden }
-    #expect(layout.arrangedSubviews.first is NSBox)
-    let fingerprint = try #require(visible.last as? LAAuthenticationView)
-    let instruction = try #require(visible.dropLast().last as? NSTextField)
-    #expect(instruction.stringValue == "Authorize with Touch ID")
-    let deny = try #require(visible.compactMap { $0 as? NSButton }.first { $0.title == "Deny" })
-    #expect(instruction.font == deny.font)
-    #expect(instruction.frame.maxX <= fingerprint.frame.minX)
-    #expect(fingerprint.frame.width > 0 && footer.bounds.contains(fingerprint.frame))
-    #expect(visible.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty } == ["Deny"])
-    #expect(card.defaultButtonCell == nil)
-    let choice = card.touchID.duration
-    #expect(choice.window === card && choice.state == .off)
-    let first = try #require(once.reply)
-    choice.performClick(nil)
-    #expect(choice.state == .on)
-    let second = try #require(timed.reply)
-    first(true, nil)
-    await Task.yield()
-    #expect(decisions.isEmpty)
-    second(true, nil)
-    for _ in 0..<20 where decisions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(decisions == ["allowTwoMinutes"])
-    #expect(card.touchID.consumeConfirmation(for: "Allow for 2 minutes"))
+    @Test func requiredTouchIDBindsTheScanToTheSelectedDuration() async throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let terminal = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal"))
+        var launcher = VerifiedLauncher(execution: target, identifier: "com.apple.Terminal", requirement: "sample",
+                                        runtime: .hardened, name: "Terminal")
+        launcher.bundlePath = terminal.path
+        let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(), ancestors: [],
+                                         launchers: [launcher], arguments: [], workingDirectory: "/work")
+        var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?", credential: "GitHub SSH Key",
+            launcher: "Terminal", classification: "SSH Authentication", details: "", remembersApproval: true, canDenyTwoMinutes: true)
+        summary.launcherRequirement = launcher.requirement
+        summary.signingKeyName = summary.credential
+        var decisions = [String]()
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+                                launcher: launcher, requiresTouchID: true, details: {}, decide: { decisions.append($0) })
+        defer { card.close() }
+        let gate = ToolApprovals()
+        let once = TestSensor(), timed = TestSensor()
+        gate.machineTouchID = { true }
+        gate.makeTouchIDContext = { once.reply == nil ? once : timed }
+        card.present(focus: .always)
+        card.listenForTouchID(using: gate, action: "Allow once")
+        let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+        let footer = try #require(layout.arrangedSubviews.last as? NSStackView)
+        let visible = footer.arrangedSubviews.filter { !$0.isHidden }
+        #expect(layout.arrangedSubviews.first is NSBox)
+        let fingerprint = try #require(visible.last as? LAAuthenticationView)
+        let instruction = try #require(visible.dropLast().last as? NSTextField)
+        #expect(instruction.stringValue == "Authorize with Touch ID")
+        let deny = try #require(visible.compactMap { $0 as? NSButton }.first { $0.title == "Deny" })
+        #expect(instruction.font == deny.font)
+        #expect(instruction.frame.maxX <= fingerprint.frame.minX)
+        #expect(fingerprint.frame.width > 0 && footer.bounds.contains(fingerprint.frame))
+        #expect(visible.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty } == ["Deny"])
+        #expect(card.defaultButtonCell == nil)
+        let choice = card.touchID.duration
+        #expect(choice.window === card && choice.state == .off)
+        let first = try #require(once.reply)
+        choice.performClick(nil)
+        #expect(choice.state == .on)
+        let second = try #require(timed.reply)
+        first(true, nil)
+        await Task.yield()
+        #expect(decisions.isEmpty)
+        second(true, nil)
+        for _ in 0..<20 where decisions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(decisions == ["allowTwoMinutes"])
+        #expect(card.touchID.consumeConfirmation(for: "Allow for 2 minutes"))
+    }
 }

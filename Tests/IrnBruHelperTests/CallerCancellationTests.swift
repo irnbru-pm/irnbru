@@ -4,135 +4,137 @@ import Testing
 @testable import IrnBruAuthorization
 @testable import IrnBruHelper
 
-@Suite(.serialized) @MainActor struct CallerCancellationTests {
-    private func enqueue(on gate: ToolApprovals, connection: RequestCancellation, pid: Int32 = getpid(),
-                         finish: @escaping (Result<String?, Error>, Bool) -> Void) throws -> UUID {
-        _ = NSApplication.shared
-        let evidence = ExecutionEvidence(kind: .github, target: try ProcessExecution.capture(pid), targetCodeHash: Data(),
-            ancestors: [], launchers: [], arguments: ["pr", "create"], workingDirectory: "/")
-        let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
-        let script = BlessingService.Context(decision: { _, _ in .ordinaryPolicy }, scoped: false,
-            processes: [], revisions: [], validatePending: {}, controllers: [], validateControllers: { _ in })
-        let scope = try CredentialTool.gh.credentialGate(key: request.key)
-        gate.enqueue(.init(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false, signingKeyName: nil,
-            request: request, cancellation: connection, machineRevision: gate.currentRevision, policyRevision: gate.policy(for: scope).revision,
-            performOAuth: nil, script: script, validateContext: {}, finish: finish), notify: {})
-        return request.id
-    }
-
-    @Test func menuQuitKeepsOrStopsThePendingGate() throws {
-        let gate = ToolApprovals(counts: ApprovalCounts())
-        defer { gate.cancelAll() }
-        var replies = 0
-        _ = try enqueue(on: gate, connection: RequestCancellation()) { result, human in
-            #expect(throws: (any Error).self) { try result.get() }
-            #expect(!human)
-            replies += 1
+extension ApprovalCardTests {
+    @MainActor struct CallerCancellationTests {
+        private func enqueue(on gate: ToolApprovals, connection: RequestCancellation, pid: Int32 = getpid(),
+                             finish: @escaping (Result<String?, Error>, Bool) -> Void) throws -> UUID {
+            _ = NSApplication.shared
+            let evidence = ExecutionEvidence(kind: .github, target: try ProcessExecution.capture(pid), targetCodeHash: Data(),
+                ancestors: [], launchers: [], arguments: ["pr", "create"], workingDirectory: "/")
+            let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
+            let script = BlessingService.Context(decision: { _, _ in .ordinaryPolicy }, scoped: false,
+                processes: [], revisions: [], validatePending: {}, controllers: [], validateControllers: { _ in })
+            let scope = try CredentialTool.gh.credentialGate(key: request.key)
+            gate.enqueue(.init(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false, signingKeyName: nil,
+                request: request, cancellation: connection, machineRevision: gate.currentRevision, policyRevision: gate.policy(for: scope).revision,
+                performOAuth: nil, script: script, validateContext: {}, finish: finish), notify: {})
+            return request.id
         }
-        let stop = { gate.cancelAll() }
-        MenuBarQuit.request(interruptions: gate.quitInterruptions, present: { alert in
-            #expect(alert.informativeText.contains("GitHub CLI approval"))
-            return .alertFirstButtonReturn
-        }, stop: stop)
-        #expect(replies == 0 && gate.quitInterruptions.count == 1)
-        MenuBarQuit.request(interruptions: gate.quitInterruptions, present: { _ in .alertSecondButtonReturn }, stop: stop)
-        #expect(replies == 1 && gate.quitInterruptions.isEmpty)
-    }
 
-    @Test func disconnectLeavesSiblingConnectionFromSameProcessPending() async throws {
-        let counts = ApprovalCounts(), first = RequestCancellation(), second = RequestCancellation()
-        let gate = ToolApprovals(counts: counts)
-        defer { gate.cancelAll() }
-        var firstReplies = 0, secondReplies = 0
-        let canceled = try enqueue(on: gate, connection: first) { result, human in
-            #expect(throws: (any Error).self) { try result.get() }
-            #expect(!human)
-            firstReplies += 1
+        @Test func menuQuitKeepsOrStopsThePendingGate() throws {
+            let gate = ToolApprovals(counts: ApprovalCounts())
+            defer { gate.cancelAll() }
+            var replies = 0
+            _ = try enqueue(on: gate, connection: RequestCancellation()) { result, human in
+                #expect(throws: (any Error).self) { try result.get() }
+                #expect(!human)
+                replies += 1
+            }
+            let stop = { gate.cancelAll() }
+            MenuBarQuit.request(interruptions: gate.quitInterruptions, present: { alert in
+                #expect(alert.informativeText.contains("GitHub CLI approval"))
+                return .alertFirstButtonReturn
+            }, stop: stop)
+            #expect(replies == 0 && gate.quitInterruptions.count == 1)
+            MenuBarQuit.request(interruptions: gate.quitInterruptions, present: { _ in .alertSecondButtonReturn }, stop: stop)
+            #expect(replies == 1 && gate.quitInterruptions.isEmpty)
         }
-        let sibling = try enqueue(on: gate, connection: second) { _, human in
-            #expect(human)
-            secondReplies += 1
-        }
-        gate.disconnected(first)
-        gate.disconnected(first)
-        await #expect(throws: (any Error).self) { try await gate.decide(id: canceled, action: "allowOnce", configuration: nil) }
-        #expect(firstReplies == 1 && secondReplies == 0)
-        #expect(counts.canceled == 1)
-        await #expect(throws: (any Error).self) { try await gate.decide(id: sibling, action: "deny", configuration: nil) }
-        gate.disconnected(second)
-        #expect(secondReplies == 1 && counts.canceled == 1)
-    }
 
-    @Test func configurationSheetSurvivesCancellationWithoutRetainingApproval() async throws {
-        let counts = ApprovalCounts(), connection = RequestCancellation()
-        let gate = ToolApprovals(counts: counts)
-        defer { gate.cancelAll() }
-        _ = NSApplication.shared
-        let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
-        let id = try enqueue(on: gate, connection: connection) { _, _ in }
-        let card = try #require(NSApp.windows.compactMap { $0 as? ApprovalCard }.first { !existing.contains(ObjectIdentifier($0)) })
-        let sheet = NSPanel()
-        card.beginSheet(sheet, completionHandler: nil)
-        gate.disconnected(connection)
-        #expect(card.attachedSheet === sheet)
-        await #expect(throws: (any Error).self) { try await gate.decide(id: id, action: "allow", configuration: nil) }
-        #expect(counts.canceled == 1 && counts.manualApprovals == 0)
-        card.endSheet(sheet)
-    }
-
-    @Test func disconnectDuringAuthenticationInvalidatesClaimedDecision() async throws {
-        let counts = ApprovalCounts(), connection = RequestCancellation()
-        let gate = ToolApprovals(counts: counts)
-        defer { gate.cancelAll() }
-        var replies = 0
-        let id = try enqueue(on: gate, connection: connection) { result, _ in
-            #expect(throws: RequesterDisconnected.self) { try result.get() }
-            replies += 1
+        @Test func disconnectLeavesSiblingConnectionFromSameProcessPending() async throws {
+            let counts = ApprovalCounts(), first = RequestCancellation(), second = RequestCancellation()
+            let gate = ToolApprovals(counts: counts)
+            defer { gate.cancelAll() }
+            var firstReplies = 0, secondReplies = 0
+            let canceled = try enqueue(on: gate, connection: first) { result, human in
+                #expect(throws: (any Error).self) { try result.get() }
+                #expect(!human)
+                firstReplies += 1
+            }
+            let sibling = try enqueue(on: gate, connection: second) { _, human in
+                #expect(human)
+                secondReplies += 1
+            }
+            gate.disconnected(first)
+            gate.disconnected(first)
+            await #expect(throws: (any Error).self) { try await gate.decide(id: canceled, action: "allowOnce", configuration: nil) }
+            #expect(firstReplies == 1 && secondReplies == 0)
+            #expect(counts.canceled == 1)
+            await #expect(throws: (any Error).self) { try await gate.decide(id: sibling, action: "deny", configuration: nil) }
+            gate.disconnected(second)
+            #expect(secondReplies == 1 && counts.canceled == 1)
         }
-        gate.machineAuthentication = { prompt, action in
-            let prompt = try #require(prompt)
-            #expect(action == "Allow once")
-            let context = LAContext()
-            try prompt.begin(context, action: action)
-            defer { prompt.end() }
+
+        @Test func configurationSheetSurvivesCancellationWithoutRetainingApproval() async throws {
+            let counts = ApprovalCounts(), connection = RequestCancellation()
+            let gate = ToolApprovals(counts: counts)
+            defer { gate.cancelAll() }
+            _ = NSApplication.shared
+            let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
+            let id = try enqueue(on: gate, connection: connection) { _, _ in }
+            let card = try #require(NSApp.windows.compactMap { $0 as? ApprovalCard }.first { !existing.contains(ObjectIdentifier($0)) })
+            let sheet = NSPanel()
+            card.beginSheet(sheet, completionHandler: nil)
             gate.disconnected(connection)
-            var failure: NSError?
-            let available = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &failure)
-            #expect(!available)
-            #expect(failure?.code == LAError.invalidContext.rawValue)
-            #expect(replies == 1 && counts.canceled == 1)
+            #expect(card.attachedSheet === sheet)
+            await #expect(throws: (any Error).self) { try await gate.decide(id: id, action: "allow", configuration: nil) }
+            #expect(counts.canceled == 1 && counts.manualApprovals == 0)
+            card.endSheet(sheet)
         }
-        await #expect(throws: RequesterDisconnected.self) { try await gate.decide(id: id, action: "allowOnce", configuration: nil) }
-        gate.machineAuthentication = nil
-        gate.disconnected(connection)
-        #expect(replies == 1 && counts.canceled == 1 && counts.manualApprovals == 0)
-    }
 
-    @Test func processExitRemovesPendingRequestWithoutDisconnectNotification() async throws {
-        let child = Process()
-        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        child.arguments = ["30"]
-        try child.run()
-        defer { if child.isRunning { child.terminate() } }
-        let counts = ApprovalCounts(), connection = RequestCancellation()
-        let gate = ToolApprovals(counts: counts)
-        defer { gate.cancelAll() }
-        var replies = 0
-        let id = try enqueue(on: gate, connection: connection, pid: child.processIdentifier) { result, _ in
-            #expect(throws: (any Error).self) { try result.get() }
-            replies += 1
+        @Test func disconnectDuringAuthenticationInvalidatesClaimedDecision() async throws {
+            let counts = ApprovalCounts(), connection = RequestCancellation()
+            let gate = ToolApprovals(counts: counts)
+            defer { gate.cancelAll() }
+            var replies = 0
+            let id = try enqueue(on: gate, connection: connection) { result, _ in
+                #expect(throws: RequesterDisconnected.self) { try result.get() }
+                replies += 1
+            }
+            gate.machineAuthentication = { prompt, action in
+                let prompt = try #require(prompt)
+                #expect(action == "Allow once")
+                let context = LAContext()
+                try prompt.begin(context, action: action)
+                defer { prompt.end() }
+                gate.disconnected(connection)
+                var failure: NSError?
+                let available = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &failure)
+                #expect(!available)
+                #expect(failure?.code == LAError.invalidContext.rawValue)
+                #expect(replies == 1 && counts.canceled == 1)
+            }
+            await #expect(throws: RequesterDisconnected.self) { try await gate.decide(id: id, action: "allowOnce", configuration: nil) }
+            gate.machineAuthentication = nil
+            gate.disconnected(connection)
+            #expect(replies == 1 && counts.canceled == 1 && counts.manualApprovals == 0)
         }
-        var siblingReplies = 0
-        let sibling = try enqueue(on: gate, connection: RequestCancellation()) { _, _ in siblingReplies += 1 }
-        child.terminate()
-        child.waitUntilExit()
-        let deadline = ContinuousClock.now + .seconds(5)
-        while replies == 0 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(replies == 1 && siblingReplies == 0 && counts.canceled == 1)
-        await #expect(throws: (any Error).self) { try await gate.decide(id: sibling, action: "deny", configuration: nil) }
-        #expect(siblingReplies == 1)
-        gate.disconnected(connection)
-        await #expect(throws: (any Error).self) { try await gate.decide(id: id, action: "allowOnce", configuration: nil) }
-        #expect(counts.canceled == 1)
+
+        @Test func processExitRemovesPendingRequestWithoutDisconnectNotification() async throws {
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            child.arguments = ["30"]
+            try child.run()
+            defer { if child.isRunning { child.terminate() } }
+            let counts = ApprovalCounts(), connection = RequestCancellation()
+            let gate = ToolApprovals(counts: counts)
+            defer { gate.cancelAll() }
+            var replies = 0
+            let id = try enqueue(on: gate, connection: connection, pid: child.processIdentifier) { result, _ in
+                #expect(throws: (any Error).self) { try result.get() }
+                replies += 1
+            }
+            var siblingReplies = 0
+            let sibling = try enqueue(on: gate, connection: RequestCancellation()) { _, _ in siblingReplies += 1 }
+            child.terminate()
+            child.waitUntilExit()
+            let deadline = ContinuousClock.now + .seconds(5)
+            while replies == 0 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(replies == 1 && siblingReplies == 0 && counts.canceled == 1)
+            await #expect(throws: (any Error).self) { try await gate.decide(id: sibling, action: "deny", configuration: nil) }
+            #expect(siblingReplies == 1)
+            gate.disconnected(connection)
+            await #expect(throws: (any Error).self) { try await gate.decide(id: id, action: "allowOnce", configuration: nil) }
+            #expect(counts.canceled == 1)
+        }
     }
 }

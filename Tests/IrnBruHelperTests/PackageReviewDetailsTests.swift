@@ -5,7 +5,7 @@ import IrnBruInstallation
 import Testing
 @testable import IrnBruHelper
 
-@Suite(.serialized) struct PackageReviewDetailsTests {
+@Suite(.serialized, AppKitTestLoop()) struct PackageReviewDetailsTests {
     @Test @MainActor func resolvedDownloadsAppearOnlyInVerification() throws {
         _ = NSApplication.shared
         let digest = String(repeating: "a", count: 64)
