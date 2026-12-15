@@ -567,7 +567,16 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 } else {
                     upgrading ? names + managed.map(\.name) : names
                 }
-                operation = try PackageOperationWindow(name: !removing && subjects.count > 1 ? "\(subjects.count) packages" : subjects.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
+                if installing, let formula = SandboxedFormula.qualifiedName(for: name) {
+                    if PackageReview.reviewing { packageProgress("Waiting to review \(formula)…") }
+                    operation = try await PackageReview.enqueueTap { [self] in
+                        guard connected.withLock({ $0 }), approvals.isAvailable else { throw InstallError.canceled }
+                        return try PackageOperationWindow(name: formula, action: "Install",
+                            approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
+                    }
+                } else {
+                    operation = try PackageOperationWindow(name: !removing && subjects.count > 1 ? "\(subjects.count) packages" : subjects.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
+                }
             } catch { reply(nil, error.localizedDescription); client.close(); return }
             var results: [String] = [], failures: [String] = []
             var completed = Set<String>()

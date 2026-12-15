@@ -9,6 +9,11 @@ package struct SandboxedFormula {
         return store
     }
 
+    package static func qualifiedName(for store: String) -> String? {
+        guard let formula = Self(store) else { return nil }
+        return formula.source + "/" + formula.name
+    }
+
     let owner: String
     let tap: String
     let name: String

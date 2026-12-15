@@ -19,13 +19,51 @@ final class TestSensor: LAContext, @unchecked Sendable {
 
 extension PackageReviewDetailsTests {
 @Suite(.serialized) @MainActor struct PackageOperationWindowTests {
-    private func review(names: [String] = ["node"], previous: [[String: String]] = []) throws -> BottleReview {
+    private func review(names: [String] = ["node"], requested: String = "node", upgrading: Bool = true, previous: [[String: String]] = []) throws -> BottleReview {
         try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: [
-            "current": false, "upgrading": true, "previous": previous, "job": UUID().uuidString,
-            "requested": "node", "packages": names.map { ["name": $0, "version": "2", "generation": "", "bottleDigest": "digest"] },
+            "current": false, "upgrading": upgrading, "previous": previous, "job": UUID().uuidString,
+            "requested": requested, "packages": names.map { ["name": $0, "version": "2", "generation": "", "bottleDigest": "digest"] },
             "removedDestinations": [], "destinations": [], "state": "state", "digest": "digest", "resolved": true
         ]))
     }
+    @Test func queuedTapReviewsAdvanceAfterCancelAndSkipDisconnectedCallers() async throws {
+        _ = NSApplication.shared
+        let first = try PackageOperationWindow(name: "one/tools/widget", action: "Install", cancel: {})
+        defer { first.complete() }
+        var opened: [String] = []
+        var started = 0
+        let stale = Task {
+            started += 1
+            return try await PackageReview.enqueueTap {
+                opened.append("disconnected")
+                throw InstallError.canceled
+            }
+        }
+        while started < 1 { await Task.yield() }
+        let second = Task {
+            started += 1
+            return try await PackageReview.enqueueTap {
+                opened.append("second")
+                return try PackageOperationWindow(name: "two/tools/widget", action: "Install", cancel: {})
+            }
+        }
+        while started < 2 { await Task.yield() }
+        #expect(opened.isEmpty)
+        first.cancel()
+        await #expect(throws: InstallError.self) { try await stale.value }
+        let operation = try await second.value
+        defer { operation.complete() }
+        #expect(opened == ["disconnected", "second"])
+        let name = "formula.two.tools.widget"
+        let manifest = try review(names: [name, "dependency"], requested: name, upgrading: false)
+        try await operation.review(manifest, willPresent: {
+            #expect(operation.window.title == "Install two/tools/widget")
+            #expect(operation.window.isVisible)
+            #expect(!operation.confirmButton.isHidden && operation.confirmButton.isEnabled)
+            operation.approve()
+        })
+    }
+
     @Test func initialReviewHighlightsLargeKnownDownloadsAndLabelsPartialTotals() throws {
         let encoded = try JSONEncoder().encode(review(names: ["large", "small", "unknown"]))
         var json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])

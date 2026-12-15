@@ -425,8 +425,9 @@ struct OnboardingDiscovery {
                 let skipped = remaining.subtracting(migrationFailures.keys)
                 let failed = remaining.sorted().compactMap { name in migrationFailures[name].map { name + " — " + $0 } }
                 let issues = discovery.notes + failed
-                if !issues.isEmpty || !skipped.isEmpty || !cleanupNotes.isEmpty {
+                if !issues.isEmpty || !skipped.isEmpty || !cleanupNotes.isEmpty || !migratedPackages.isEmpty {
                     add(GlossaryLabel("Homebrew migration report", font: .boldSystemFont(ofSize: NSFont.systemFontSize)))
+                    if !migratedPackages.isEmpty { note("Installed\n" + migratedPackages.sorted().joined(separator: ", ")) }
                     if !issues.isEmpty { note("Couldn’t migrate\n" + issues.joined(separator: "\n")) }
                     if !skipped.isEmpty { note("Skipped by choice\n" + skipped.sorted().joined(separator: ", ")) }
                     for line in cleanupNotes { note(line) }
@@ -787,65 +788,103 @@ struct OnboardingDiscovery {
     private func migratePackages(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
         guard !names.isEmpty else { return }
         beginMigrationProgress(count: names.count, credentialToolsOnly: hardenedToolsOnly)
+        // Core packages share a dependency plan. Each tap needs its own consent
+        // and its own installer job, including any follow-up download reviews.
+        var core: [String] = [], taps: [String] = []
+        for name in names {
+            if SandboxedFormula.storeName(for: name) == nil { core.append(name) }
+            else { taps.append(name) }
+        }
+        let groups = (core.isEmpty ? [] : [core]) + taps.map { [$0] }
+
+        submitMigration(MigrationQueue(count: names.count, groups: groups, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash))
+    }
+
+    private struct MigrationQueue {
+        let count: Int
+        let groups: [[String]]
+        let hardenedToolsOnly: Bool
+        let moveToTrash: Bool
+    }
+
+    private func submitMigration(_ queue: MigrationQueue, index: Int = 0, installed: Set<String> = [], failed: Bool = false) {
+        let groups = queue.groups
+        let group = groups[index]
+        migrationID = UUID()
         let id = migrationID
-        let stores = names.map(MigrationCheck.storeName)
-        install(stores.joined(separator: "\n")) { [weak self] result, failure in
+        if groups.count > 1 {
+            let subject = SandboxedFormula.storeName(for: group[0]) == nil ? "Homebrew core" : group[0]
+            migrationProgress.count.stringValue = "Request \(index + 1) of \(groups.count) · \(subject) · \(installed.count) of \(queue.count) installed"
+            reportMigrationProgress("Preparing \(subject)…")
+        }
+        install(group.map(MigrationCheck.storeName).joined(separator: "\n")) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
                 let completed = Set(result?.components(separatedBy: "\n") ?? [])
-                let installed = Set(names.filter { completed.contains(MigrationCheck.storeName($0)) })
-                if failure != InstallError.canceled.localizedDescription && !hardenedToolsOnly {
-                    self.chosePackages = true
-                    let failures = failure.flatMap { MigrationCheck.preparationFailures($0, requested: names[...]) }
-                    for name in names where !installed.contains(name) {
-                        if let failures {
-                            self.migrationFailures[name] = failures[name]
-                        } else {
-                            self.migrationFailures[name] = failure ?? "Installation did not complete."
-                        }
+                let successes = Set(group.filter { completed.contains(MigrationCheck.storeName($0)) })
+                let canceled = failure == InstallError.canceled.localizedDescription
+                let failures = failure.flatMap { MigrationCheck.preparationFailures($0, requested: group[...]) }
+                if !queue.hardenedToolsOnly {
+                    if !canceled || groups.count > 1 { self.chosePackages = true }
+                    for name in group where !successes.contains(name) {
+                        if canceled { self.migrationFailures[name] = nil }
+                        else if let failures { self.migrationFailures[name] = failures[name] }
+                        else { self.migrationFailures[name] = failure ?? "Installation did not complete." }
                     }
                 }
-                guard !installed.isEmpty else {
-                    if let failure, let report = MigrationCheck.preparationFailures(failure, requested: names[...]) {
-                        self.reviewMigrationFailures(report)
-                    } else {
-                        self.migrationFailed(failure ?? "Installation did not complete.")
-                    }
-                    return
-                }
-                self.installedDuringSetup.formUnion(installed.compactMap { name in
-                    guard let package = ManagedPackage(installName: name), package != .jq else { return nil }
-                    return package.rawValue
-                })
-                self.migratedPackages.formUnion(installed)
-                if self.uninstallRequested, !hardenedToolsOnly {
-                    self.reportMigrationProgress("Uninstalling migrated formulae with Homebrew…")
-                    let report = await self.uninstallHomebrew(self.discovery.brewPrefixes, installed)
-                    guard self.migrationID == id else { return }
-                    self.cleanupNotes += report.notes
-                    self.uninstallFailed = self.uninstallFailed || report.failed
-                }
-                if moveToTrash, !hardenedToolsOnly, let inode = self.discovery.homebrewInode {
-                    self.cleanupApproved.formUnion(installed)
-                    let complete = failure == nil && !self.uninstallFailed && self.discovery.canTrashPrefix &&
-                        Set(self.discovery.formulae + self.discovery.credentialPackages).isSubset(of: self.cleanupApproved)
-                    if complete {
-                        self.reportMigrationProgress("Moving Homebrew to the Trash…")
-                        do {
-                            self.homebrewTrashed = try await self.trashHomebrew(inode, self.cleanupApproved.sorted())
-                            if !self.homebrewTrashed { self.cleanupNotes.append("Homebrew stayed in place.") }
-                        } catch { self.cleanupNotes.append("Homebrew cleanup failed: " + error.localizedDescription) }
-                        guard self.migrationID == id else { return }
-                    } else {
-                        self.cleanupNotes.append("Homebrew stayed in place.")
+                let total = installed.union(successes)
+                let didFail = failed || failure != nil || successes.count != group.count
+                if groups.count > 1 {
+                    for name in group {
+                        self.reportMigrationProgress(total.contains(name) ? "Installed \(name)" : "Skipped \(name)")
                     }
                 }
-                self.packageCheckboxes.removeAll { installed.contains($0.title) }
-                self.migrating = false
-                self.migrationProgress.stop()
-                self.advance()
+                if index + 1 < groups.count {
+                    self.submitMigration(queue, index: index + 1, installed: total, failed: didFail)
+                } else if total.isEmpty && groups.count == 1 {
+                    if let failures { self.reviewMigrationFailures(failures) }
+                    else { self.migrationFailed(failure ?? "Installation did not complete.") }
+                } else {
+                    await self.finishMigration(total, queue: queue, failed: didFail)
+                }
             }
         }
+    }
+
+    private func finishMigration(_ installed: Set<String>, queue: MigrationQueue, failed: Bool) async {
+        migrationID = UUID()
+        let id = migrationID
+        installedDuringSetup.formUnion(installed.compactMap { name in
+            guard let package = ManagedPackage(installName: name), package != .jq else { return nil }
+            return package.rawValue
+        })
+        migratedPackages.formUnion(installed)
+        if !installed.isEmpty, uninstallRequested, !queue.hardenedToolsOnly {
+            reportMigrationProgress("Uninstalling migrated formulae with Homebrew…")
+            let report = await uninstallHomebrew(discovery.brewPrefixes, installed)
+            guard migrationID == id else { return }
+            cleanupNotes += report.notes
+            uninstallFailed = uninstallFailed || report.failed
+        }
+        if queue.moveToTrash, !queue.hardenedToolsOnly, let inode = discovery.homebrewInode {
+            cleanupApproved.formUnion(installed)
+            let complete = !failed && !uninstallFailed && discovery.canTrashPrefix &&
+                Set(discovery.formulae + discovery.credentialPackages).isSubset(of: cleanupApproved)
+            if complete {
+                reportMigrationProgress("Moving Homebrew to the Trash…")
+                do {
+                    homebrewTrashed = try await trashHomebrew(inode, cleanupApproved.sorted())
+                    if !homebrewTrashed { cleanupNotes.append("Homebrew stayed in place.") }
+                } catch { cleanupNotes.append("Homebrew cleanup failed: " + error.localizedDescription) }
+                guard migrationID == id else { return }
+            } else {
+                cleanupNotes.append("Homebrew stayed in place.")
+            }
+        }
+        packageCheckboxes.removeAll { installed.contains($0.title) }
+        migrating = false
+        migrationProgress.stop()
+        advance()
     }
 
     func reviewMigrationFailures(_ failures: [String: String]) {

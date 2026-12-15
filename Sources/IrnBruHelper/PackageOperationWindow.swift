@@ -215,6 +215,11 @@ import IrnBruUI
                 status.stringValue = "Currently running: " + running.joined(separator: ", ") + ". Restart after upgrading."
             }
         }
+        if let review, !review.upgrading, review.removing != true, let formula = SandboxedFormula.qualifiedName(for: review.requested) {
+            let action = initialInstall ? "Install" : window.title
+            window.title = "\(action) \(formula)"
+            title.stringValue = window.title
+        }
         if let windowSummary {
             rememberApproval = windowSummary.opensWindowByDefault
             timedButton.isHidden = !windowSummary.offersWindowChoice

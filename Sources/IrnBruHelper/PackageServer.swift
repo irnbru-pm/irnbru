@@ -29,7 +29,21 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
 }
 
 @MainActor enum PackageReview {
-    static var reviewing = false
+    private static var pendingTaps: [@MainActor () -> Void] = []
+    static var reviewing = false {
+        didSet {
+            // Claim the slot synchronously before another request can overtake
+            // the queue. Disconnected callers throw without opening a window.
+            while !reviewing && !pendingTaps.isEmpty { pendingTaps.removeFirst()() }
+        }
+    }
+
+    static func enqueueTap(_ open: @escaping @MainActor () throws -> PackageOperationWindow) async throws -> PackageOperationWindow {
+        guard reviewing else { return try open() }
+        return try await withCheckedThrowingContinuation { continuation in
+            pendingTaps.append { continuation.resume(with: Result { try open() }) }
+        }
+    }
 
     static func positionApproval(_ window: NSWindow, within screen: NSRect? = NSScreen.main?.visibleFrame) {
         window.level = .floating
