@@ -189,12 +189,58 @@ script changes its reviewed bytes and requires blessing it again.
 
 ## Release checks for v0.3
 
-### [herdr launcher attribution](https://github.com/irnbru-pm/irnbru/issues/50)
+On December 15, 2026, we tested two signed builds in
+separate macOS 27.2 (26B123) Tart guests. Each started with Homebrew
+and no IrnBru installation. The development app’s CDHash was
+`fb613a0af84b85b1889ae24f6608287538feaf6f`. The [v0.2.0 release](https://github.com/irnbru-pm/irnbru/releases/tag/v0.2.0)
+DMG matched the published SHA-256
+`c89d5a86374c1744b7e158e6da2ce4bc59c53f886694470df8f7948bb1e6f8fa`.
 
-On December 15, 2026, the preset and ancestry tests passed against both
-the v0.2.0 source (`2f89ef7c`) and the v0.3 development tree (`b2c652df`).
-The machine had bru 0.2.0, herdr 0.9.5 at
-`/opt/bru/pkg/herdr/0.9.5/bin/herdr` and the gh 2.103.3-irnbru.4 Isotope.
+### [Tap migration](https://github.com/irnbru-pm/irnbru/issues/5) · development build
+
+Onboarding presented one review at a time. Canceling
+`buildkite/buildkite/buildkite-agent@3` advanced to
+`equinix-labs/otel-cli/otel-cli`. Approving its download and prepared
+files advanced to `openai/tools/tart-guest-agent` with one install
+recorded. Canceling that request completed the queue. The report listed
+both cancellations under **Skipped by choice** and only otel-cli under
+**Installed**. `bru list` confirmed version 0.4.5. Homebrew cleanup was
+off and all three original kegs remained.
+
+### [SSH enrollment and signing](https://github.com/irnbru-pm/irnbru/issues/16) · development build
+
+Selecting an encrypted RSA key disabled import and displayed the supported
+algorithms, location, key generation and passphrase instructions. After
+importing a disposable encrypted Ed25519 key and enabling the agent,
+`ssh-add -l` in the guest’s Terminal listed its fingerprint. A separate
+remote login session was refused by the agent’s session check.
+
+The guest’s loopback SSH server accepted the key after **Allow once**.
+The client used batch mode, the public file as its only identity and the
+configured IrnBru agent. A second login from herdr succeeded automatically
+under a saved key-specific rule. Authorization History attributed the two
+requests to Terminal and herdr respectively. The encrypted private file’s
+SHA-256 remained unchanged.
+
+### [herdr launcher attribution](https://github.com/irnbru-pm/irnbru/issues/50) · both builds
+
+In both guests, bru installed herdr 0.9.5 and the gh 2.103.3-irnbru.4
+Isotope. The herdr preset enrolled `/opt/bru/pkg/herdr/0.9.5/bin/herdr`.
+With **Allow shell-like intermediaries** enabled, a zsh pane ran
+`gh pr list --repo irnbru-integration.invalid/fixture/repo` using the
+synthetic Keychain fixture. The default policy required approval.
+
+On the published build, the first request identified herdr and prompted.
+Denying it stopped the command. After saving read-only access for herdr,
+the identical request passed automatically. Authorization History showed
+both decisions under herdr. The development build also allowed the read
+under the saved rule. The reserved test hostname intentionally failed to
+resolve after authorization. No real GitHub token or repository was used.
+
+#### Source regression test
+
+The preset and ancestry tests also passed against the v0.2.0 source
+(`2f89ef7c`) and the development tree (`b2c652df`).
 
 To repeat the check, start a disposable herdr session with `/bin/zsh`.
 In a fresh, empty directory in a pane, run the following commands. The
@@ -213,9 +259,7 @@ that gh process. Stop the disposable session afterward.
 With shell intermediaries disabled, the test found no herdr attribution.
 Enabling them in the fixture matched the enrolled path. The read required
 approval before the test added a read-only rule and passed automatically
-after the rule was encoded and decoded. The remaining release check is to
-save the rule in the signed app and confirm the actual credential decision
-in Authorization History.
+after the rule was encoded and decoded.
 
 ## Publishing IrnBru
 
