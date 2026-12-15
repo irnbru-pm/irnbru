@@ -66,7 +66,8 @@ public enum AWSInvocation {
     }
     public static func classification(_ arguments: [String], chain: AWSProfileChain) -> SecretGateRequestClassification {
         let command = words(arguments)
-        guard optionReviewIssue(arguments, command: command) == nil else { return .unknown }
+        let write = writeRule(command)
+        guard optionReviewIssue(arguments, command: command, write: write) == nil else { return .unknown }
         if (try? consoleAction(arguments)) != nil { return .mutating }
         guard command.count >= 2 else { return .unknown }
         let service = command[0], operation = command[1]
@@ -76,7 +77,7 @@ public enum AWSInvocation {
         }
         if disclosureOperations[service]?.contains(operation) == true { return .secretDump }
         if awsCommandIsReadOnly(service: service, operation: operation) { return .readOnly }
-        return writeOperations[service]?.contains(operation) == true ? .mutating : .unknown
+        return write != nil || manualWrites[service]?.contains(operation) == true ? .mutating : .unknown
     }
     // Classify service operations only with reviewed CLI options. Alternate
     // endpoints, file-backed payloads, tracing and new options require review.
@@ -99,9 +100,37 @@ public enum AWSInvocation {
         "--recursive", "--dryrun", "--force", "--with-decryption", "--no-with-decryption"
     ]
     static func optionReviewIssue(_ arguments: [String], command: [String]) -> String? {
-        let selectors = awsReadResourceSelectors[command.prefix(2).joined(separator: " ")] ?? []
-        var allowedValues = valueOptions.union(selectors)
-        var allowedFlags = booleanOptions
+        optionReviewIssue(arguments, command: command, write: writeRule(command))
+    }
+
+    private static func writeRule(_ command: [String]) -> Substring? {
+        guard command.count >= 2 else { return nil }
+        return awsWriteRules(service: command[0]).split(separator: "\n").first {
+            $0.prefix(while: { $0 != " " }) == command[1]
+        }
+    }
+
+    private static func optionReviewIssue(_ arguments: [String], command: [String], write: Substring?) -> String? {
+        let selectors: Set<String>
+        var allowedValues: Set<String>
+        var allowedFlags: Set<String>
+        if let write {
+            // Modelled writes get only CLI globals and their own input members.
+            selectors = []
+            allowedValues = ["--profile", "--region", "--output", "--query", "--color"]
+            allowedFlags = ["--no-cli-auto-prompt", "--no-cli-pager", "--no-paginate"]
+            for option in write.split(separator: " ").dropFirst() {
+                if option.first == "+" {
+                    allowedFlags.insert("--" + option.dropFirst())
+                } else {
+                    allowedValues.insert("--" + option)
+                }
+            }
+        } else {
+            selectors = awsReadResourceSelectors[command.prefix(2).joined(separator: " ")] ?? []
+            allowedValues = valueOptions.union(selectors)
+            allowedFlags = booleanOptions
+        }
         switch Array(command.prefix(2)) {
         case ["s3", "cp"], ["s3", "sync"]:
             allowedValues.formUnion(["--content-type", "--cache-control", "--include", "--exclude"])
@@ -172,16 +201,15 @@ public enum AWSInvocation {
         "eks": ["get-token"],
         "kms": ["decrypt", "generate-data-key"],
     ]
-    private static let writeOperations: [String: Set<String>] = [
-        "cloudfront": ["create-invalidation"],
+    // CLI customizations and previously reviewed writes whose response shapes
+    // are too sensitive for automatic inclusion.
+    private static let manualWrites: [String: Set<String>] = [
         "s3": ["cp", "mv", "rm", "mb", "rb", "sync"],
-        "s3api": ["create-bucket", "delete-bucket", "put-object", "delete-object", "delete-objects", "copy-object"],
-        "ec2": ["run-instances", "terminate-instances", "start-instances", "stop-instances", "reboot-instances", "create-tags", "delete-tags"],
+        "s3api": ["put-object", "copy-object"],
+        "ec2": ["run-instances"],
         "ecs": ["update-service", "create-service", "delete-service", "stop-task"],
-        "lambda": ["update-function-code", "delete-function", "publish-version"],
-        "cloudformation": ["create-stack", "update-stack", "delete-stack", "deploy", "execute-change-set"],
-        "dynamodb": ["put-item", "delete-item", "update-item", "create-table", "delete-table"],
-        "sqs": ["send-message", "delete-message", "create-queue", "delete-queue"],
+        "lambda": ["update-function-code", "publish-version"],
+        "cloudformation": ["deploy"],
         "sso": ["login", "logout"],
     ]
 
@@ -214,7 +242,8 @@ extension AWSInvocation {
         guard words.count >= 2 else { return nil }
         let operation = words[1]
         guard awsCommandIsReadOnly(service: service, operation: operation)
-                || writeOperations[service]?.contains(operation) == true
+                || writeRule(words) != nil
+                || manualWrites[service]?.contains(operation) == true
                 || elevatedOperations[service]?.contains(operation) == true
                 || disclosureOperations[service]?.contains(operation) == true else { return nil }
         return "aws " + service + " " + operation

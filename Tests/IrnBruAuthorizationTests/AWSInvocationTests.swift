@@ -113,3 +113,45 @@ import Testing
     #expect(!ProcessExecution.isManagedAWSLauncherPath("/tmp/IrnBruAWS", for: vendor))
     #expect(!ProcessExecution.isManagedAWSLauncherPath("/opt/bru/pkg/awscli/../bin/aws", for: "/opt/bru/pkg/awscli/../vendor/aws"))
 }
+
+@Test func awsDevicePoolWriteUsesOnlyItsOwnOptions() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    let create = ["devicefarm", "create-device-pool", "--profile", "work", "--region=us-west-2",
+                  "--project-arn", "arn:aws:devicefarm:us-west-2:123456789012:project:example",
+                  "--name", "pool", "--rules", #"[{"attribute":"PLATFORM","operator":"EQUALS","value":"\"IOS\""}]"#]
+    #expect(AWSInvocation.classification(create, chain: chain) == .mutating)
+    #expect(AWSInvocation.diagnosticCommand(create) == "aws devicefarm create-device-pool")
+    for extra in [["--clear-max-devices"], ["--bucket", "other"], ["--rules"], ["--rules=file://rules"],
+                  ["--rules", "fileb://rules"], ["--debug"], ["--no-verify-ssl"], ["--cli-input-json", "{}"],
+                  ["--endpoint-url", "https://example.org"], ["--future-option"]] {
+        #expect(AWSInvocation.classification(create + extra, chain: chain) == .unknown)
+    }
+    for flag in ["--clear-max-devices", "--no-clear-max-devices"] {
+        let update = ["devicefarm", "update-device-pool", "--arn=pool", flag, "--rules=[]"]
+        #expect(AWSInvocation.classification(update, chain: chain) == .mutating)
+    }
+}
+
+@Test func awsGeneratedWriteBoundaries() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    for args in [
+        ["sqs", "create-queue", "--queue-name", "example", "--attributes", "DelaySeconds=5"],
+        ["ec2", "stop-instances", "--instance-ids", "i-example", "--no-hibernate"],
+        ["dynamodb", "put-item", "--table-name", "example", "--item", "{}", "--condition-expression", "attribute_not_exists(id)"],
+    ] {
+        #expect(AWSInvocation.classification(args, chain: chain) == .mutating)
+    }
+    for args in [
+        ["devicefarm", "create-future-pool"], ["devicefarm", "list-device-pools", "--rules=[]"],
+        ["ssm", "create-activation"], ["rds-data", "execute-statement"],
+        ["devicefarm", "create-upload"], ["ec2", "create-key-pair"], ["sagemaker", "create-presigned-notebook-instance-url"],
+        ["cognito-idp", "create-user-pool-client"], ["secretsmanager", "create-secret"],
+        ["s3api", "get-object"], ["lambda", "get-function"], ["ssm", "start-session"],
+    ] {
+        #expect(AWSInvocation.classification(args, chain: chain) == .unknown)
+    }
+    for args in [["iam", "create-access-key"], ["sts", "assume-role"], ["kms", "generate-data-key"],
+                 ["secretsmanager", "get-secret-value"], ["ssm", "get-parameter", "--with-decryption"]] {
+        #expect(AWSInvocation.classification(args, chain: chain) == .secretDump)
+    }
+}
