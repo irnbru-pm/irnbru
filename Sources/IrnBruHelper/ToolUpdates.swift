@@ -66,7 +66,7 @@ import IrnBruUI
                 details: "Restart the running process after upgrading to use the new version.",
                 confirm: "Upgrade Anyway", defaultToCancel: true
             )
-            guard await PackageReview.present(window, willPresent: {}) == .alertFirstButtonReturn else { throw InstallError.canceled }
+            guard try await PackageReview.present(window, willPresent: {}) == .alertFirstButtonReturn else { throw InstallError.canceled }
             approved = true
         }
         return try await publish(replacing: replacing, tool: tool, allowRunning: approved, foreground: foreground, progress: progress)

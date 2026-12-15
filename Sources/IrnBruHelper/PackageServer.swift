@@ -44,17 +44,19 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         guard response == .alertFirstButtonReturn else { throw InstallError.message("Installation review interrupted.") }
     }
 
-    static func present(_ window: ApprovalConfirmation, willPresent: @escaping @MainActor () -> Void,
-                        isCurrent: @escaping @MainActor () -> Bool = { true }) async -> NSApplication.ModalResponse {
+    static func present(_ window: ApprovalConfirmation, authentication: ToolApprovals? = nil, willPresent: @escaping @MainActor () -> Void,
+                        isCurrent: @escaping @MainActor () -> Bool = { true }) async throws -> NSApplication.ModalResponse {
         let cancelIfStale: @MainActor @Sendable () -> Void = {
-            if NSApp.modalWindow === window, !isCurrent() { NSApp.stopModal(withCode: .abort) }
+            guard !isCurrent() else { return }
+            if NSApp.modalWindow === window { NSApp.stopModal(withCode: .abort) }
+            window.touchID.cancelAuthentication()
         }
         let monitor = Timer(timeInterval: 0.1, repeats: true) { _ in
             MainActor.assumeIsolated(cancelIfStale)
         }
         RunLoop.main.add(monitor, forMode: .modalPanel)
         defer { monitor.invalidate(); window.orderOut(nil) }
-        return await withCheckedContinuation { continuation in
+        let response: NSApplication.ModalResponse = await withCheckedContinuation { continuation in
             let present: @MainActor @Sendable () -> Void = {
                 guard isCurrent() else { continuation.resume(returning: .abort); return }
                 let screen = NSScreen.main?.visibleFrame
@@ -72,9 +74,15 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
             // A nested modal loop inside a main-queue Task starves queued UI and scrolling work.
             RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated(present) }
         }
+        if response == .alertFirstButtonReturn, let authentication {
+            guard isCurrent() else { return .abort }
+            RunLoop.main.add(monitor, forMode: .common)
+            try await authentication.authenticate(in: window.touchID, action: window.actionTitle)
+        }
+        return response
     }
 
-    static func confirmManagedUpgrade(tool: String, state: InstallationState, willPresent: @escaping @MainActor () -> Void, isCurrent: @escaping @MainActor () -> Bool) async throws {
+    static func confirmManagedUpgrade(tool: String, state: InstallationState, authentication: ToolApprovals? = nil, willPresent: @escaping @MainActor () -> Void, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
         let name = ManagedPackage(rawValue: tool)?.name ?? tool
@@ -84,10 +92,10 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
             previous: state.installed?.version, size: state.candidate.size,
             verification: "IrnBru catalog · No credential access granted.", digest: state.candidate.digest,
             information: information, upgrade: true)
-        let response = await present(window, willPresent: willPresent, isCurrent: isCurrent)
+        let response = try await present(window, authentication: authentication, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }
-    static func confirm(_ package: ManagedPackage, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
+    static func confirm(_ package: ManagedPackage, authentication: ToolApprovals, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard let candidate = package.candidate else { throw InstallError.message("Use the bottle installation review.") }
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
@@ -97,7 +105,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         let window = ApprovalConfirmation(package: package.name, version: candidate.version, size: candidate.size,
             verification: "\(package.source) → \(package.command)\nIncludes the \(package.rawValue) integration. Installation grants no credential access.", digest: candidate.digest,
             information: information, upgrade: false)
-        let response = await present(window, willPresent: willPresent, isCurrent: isCurrent)
+        let response = try await present(window, authentication: authentication, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }
 }

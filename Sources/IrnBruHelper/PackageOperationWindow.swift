@@ -28,6 +28,7 @@ import IrnBruUI
     private var finished = false
     private(set) var selectedHooks: [String] = []
     private var reviewDetails: PackageReviewDetails?
+    private var touchID: ApprovalTouchID!
     private var approved = false
     private let approvalOnly: Bool
 
@@ -64,6 +65,7 @@ import IrnBruUI
         disclosure.action = #selector(toggleDetails)
         let buttons = ApprovalLayout.packageActions(disclosure: disclosure, cancel: cancelButton,
                                                     approve: confirmButton, timed: timedButton)
+        touchID = ApprovalTouchID(actions: buttons)
         let header = ApprovalLayout.packageHeading(title, subtitle: progress)
         let sections = [header, details]
         body.orientation = .vertical; body.alignment = .leading; body.spacing = ApprovalLayout.spacing
@@ -123,7 +125,7 @@ import IrnBruUI
         if !approvalOnly && NSApp.isActive { window.makeKeyAndOrderFront(nil) }
         else { window.orderFrontRegardless() }
     }
-    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, followUp: Bool = false, willPresent: () -> Void) async throws {
+    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, followUp: Bool = false, authentication: ToolApprovals? = nil, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
         guard !finished else { throw InstallError.message("Package operation is no longer active.") }
         if followUp {
@@ -225,6 +227,15 @@ import IrnBruUI
             ApprovalChime.play()
             willPresent()
         }
+        guard !finished, !canceled else { throw InstallError.canceled }
+        let action = rememberApproval ? "Allow for 2 minutes" : confirmButton.title
+        try await authentication?.authenticate(in: touchID, action: action)
+        guard !finished, !canceled else { throw InstallError.canceled }
+        timedButton.isHidden = true; confirmButton.isHidden = true
+        details.isHidden = true
+        beginApprovedOperation()
+        if approvalOnly { window.orderOut(nil) }
+        progress("Applying approval…")
     }
     private func describeRustChange(_ review: BottleReview, channel: String, package: BottleReview.Package) {
         let version = package.version
@@ -257,16 +268,11 @@ import IrnBruUI
         fitApprovalPanel()
     }
 
-    @objc private func approveTimed() { rememberApproval = true; approve() }
+    @objc private func approveTimed() { guard decision != nil else { return }; rememberApproval = true; approve() }
     @objc func approve() {
         guard let decision, !canceled, !finished else { return }
         selectedHooks = reviewDetails?.selectedHooks ?? []
         self.decision = nil
-        timedButton.isHidden = true; confirmButton.isHidden = true
-        details.isHidden = true
-        beginApprovedOperation()
-        if approvalOnly { window.orderOut(nil) }
-        progress("Authenticating approval…")
         decision.resume()
     }
     @objc func cancel() {
@@ -275,6 +281,8 @@ import IrnBruUI
     }
     func fail(_ message: String) {
         guard !canceled, !finished else { return }
+        touchID.cancelAuthentication()
+        touchID.end()
         finished = true
         decision?.resume(throwing: InstallError.message(message)); decision = nil
         if approvalOnly { window.close(); return }
@@ -293,6 +301,7 @@ import IrnBruUI
         !approved || finished
     }
     func windowWillClose(_ notification: Notification) {
+        touchID.cancelAuthentication()
         if !finished && !canceled {
             canceled = true
             decision?.resume(throwing: InstallError.canceled)

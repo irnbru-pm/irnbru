@@ -2,6 +2,9 @@ import AppKit
 
 /// A compact decision panel for requests without a dedicated review view.
 @MainActor package final class ApprovalConfirmation: NSPanel, NSWindowDelegate {
+    package private(set) var touchID: ApprovalTouchID!
+    package private(set) var actionTitle = ""
+
     package init(title heading: String, details: String, confirm: String, cancel: String = "Cancel",
          alternative: String? = nil,
          defaultToCancel: Bool = false, destructive: Bool = false, isSheet: Bool = false,
@@ -40,6 +43,8 @@ import AppKit
         }
         let other = alternative.map { NSButton(title: $0, target: self, action: #selector(chooseAlternative)) }
         let actions = ApprovalLayout.actions(leading: [cancelButton] + (other.map { [$0] } ?? []), trailing: [approve])
+        touchID = ApprovalTouchID(actions: actions)
+        actionTitle = confirm
         let views = [ApprovalLayout.card(summary), ApprovalLayout.divider(), actions]
         let stack = ApprovalLayout.stack(views)
         ApprovalLayout.install(stack, in: contentView!)
@@ -84,6 +89,8 @@ import AppKit
         defaultButtonCell = approve.cell as? NSButtonCell
         let disclosure = NSButton(title: "", target: self, action: #selector(togglePackageDetails))
         let buttons = ApprovalLayout.packageActions(disclosure: disclosure, cancel: cancel, approve: approve)
+        touchID = ApprovalTouchID(actions: buttons)
+        actionTitle = action
         let views = [header, card, buttons]
         let stack = ApprovalLayout.stack(views)
         ApprovalLayout.install(stack, in: contentView!)
@@ -116,7 +123,7 @@ import AppKit
     @objc private func decline() { finish(.alertSecondButtonReturn) }
     @objc private func chooseAlternative() { finish(.alertThirdButtonReturn) }
     package func windowShouldClose(_ sender: NSWindow) -> Bool {
-        decline()
+        if touchID.isActive { touchID.cancelAuthentication() } else { decline() }
         return false
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import LocalAuthentication
 import IrnBruUI
 import IrnBruInstallation
 import Testing
@@ -166,7 +167,17 @@ import Testing
             MainActor.assumeIsolated { NSApp.stopModal(withCode: .abort) }
         }
         defer { timeout.invalidate(); window.orderOut(nil) }
-        let response = await PackageReview.present(window, willPresent: {
+        let gate = ToolApprovals()
+        var authenticated = false
+        gate.machineAuthentication = { prompt, action in
+            let prompt = try #require(prompt)
+            #expect(prompt === window.touchID)
+            #expect(action == "Continue")
+            try prompt.begin(LAContext(), action: action)
+            prompt.end()
+            authenticated = true
+        }
+        let response = try await PackageReview.present(window, authentication: gate, willPresent: {
             RunLoop.main.add(timeout, forMode: .modalPanel)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 servicedMainQueue = true
@@ -179,6 +190,7 @@ import Testing
                 _ = button.sendAction(button.action, to: button.target)
             }
         })
+        #expect(authenticated)
         #expect(servicedMainQueue)
         #expect(response == .alertFirstButtonReturn)
     }

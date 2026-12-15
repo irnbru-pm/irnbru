@@ -1,4 +1,5 @@
 import AppKit
+import LocalAuthentication
 import IrnBruUI
 import IrnBruInstallation
 import Testing
@@ -124,7 +125,16 @@ extension PackageReviewDetailsTests {
         operation.progress("Resolving node…")
         #expect(!operation.window.isVisible)
         let screen = try #require(NSScreen.main?.visibleFrame)
-        try await operation.review(review()) {
+        let gate = ToolApprovals()
+        var authenticated = false
+        gate.machineAuthentication = { prompt, action in
+            let prompt = try #require(prompt)
+            #expect(operation.window.isVisible)
+            try prompt.begin(LAContext(), action: action)
+            prompt.end()
+            authenticated = true
+        }
+        try await operation.review(review(), authentication: gate) {
             let window = operation.window
             #expect(window.isVisible)
             #expect(window.level == .floating)
@@ -144,6 +154,7 @@ extension PackageReviewDetailsTests {
             operation.approve()
         }
         #expect(!operation.window.isVisible)
+        #expect(authenticated)
         operation.progress("Downloading node…")
         operation.fail("Download failed")
         #expect(!operation.window.isVisible)

@@ -400,9 +400,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
                 let window = ApprovalConfirmation(title: action.title + " — " + name,
                     details: details + (package.map { "\n\n" + $0.path } ?? ""), confirm: action.title)
-                let response = await PackageReview.present(window, willPresent: packageApprovalNotice, isCurrent: current)
+                let response = try await PackageReview.present(window, authentication: approvals, willPresent: packageApprovalNotice, isCurrent: current)
                 try PackageReview.checkResponse(response, isCurrent: current())
-                try await approvals.authenticate()
                 let reviewed = try await servicePackages().first { $0.name == name }
                 guard current(), reviewed == package else { throw InstallError.message("Service changed during review. Retry the request.") }
                 try await manager.change(action, name: name, package: reviewed)
@@ -471,10 +470,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 let caller = callerReview()
                 caller.begin("Upgrade " + tool)
                 defer { caller.finish() }
-                try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, willPresent: packageApprovalNotice) {
+                try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, authentication: approvals, willPresent: packageApprovalNotice) {
                     self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                 }
-                try await approvals.authenticate()
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
@@ -634,9 +632,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         caller.begin(operation.window.title)
                         let requested = Set(bottles + (reviewed ? [] : managed.map(\.packageName)))
                         try await operation.review(pending, managed: pendingTools, requested: requested,
-                                                   windowSummary: ticket?.summary, willPresent: packageApprovalNotice)
-                        packageProgress("Authenticating approval…")
-                        try await approvals.authenticate()
+                                                   windowSummary: ticket?.summary, authentication: approvals, willPresent: packageApprovalNotice)
                     }
                     if ticket != nil { try requester?.validate() }
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
@@ -652,8 +648,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                                 throw InstallError.message("Unexpected download approval.")
                             }
                             caller.begin(download.downloadSize?.inputs == nil ? "Approve larger download" : "Review additional downloads")
-                            try await operation.review(download, followUp: true, willPresent: packageApprovalNotice)
-                            try await approvals.authenticate()
+                            try await operation.review(download, followUp: true, authentication: approvals, willPresent: packageApprovalNotice)
                             guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                                 throw InstallError.message("Approval settings changed or requester disconnected.")
                             }
@@ -669,8 +664,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                                   prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
                             try checkRunning(prepared)
                             caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Upgrade Prepared Packages" : "Install Prepared Packages")
-                            try await operation.review(prepared, followUp: true, willPresent: packageApprovalNotice)
-                            try await approvals.authenticate()
+                            try await operation.review(prepared, followUp: true, authentication: approvals, willPresent: packageApprovalNotice)
                             guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                                 throw InstallError.message("Approval settings changed or requester disconnected.")
                             }
@@ -764,12 +758,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 caller.begin("Install " + package.name)
                 defer { caller.finish() }
                 if reviewPackageInstall {
-                    try await PackageReview.confirm(package, willPresent: packageApprovalNotice) {
+                    try await PackageReview.confirm(package, authentication: approvals, willPresent: packageApprovalNotice) {
                         self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                     }
                 }
                 guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
-                try await approvals.authenticate()
+                if !reviewPackageInstall { try await approvals.authenticate() }
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
                 try caller.accept()
                 let result = try await publishManagedPackage(package, foreground: !reviewPackageInstall)
