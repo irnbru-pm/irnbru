@@ -47,7 +47,9 @@ The regular Swift tests replay AV 4.25.3’s GitHub and AWS command fixtures. A 
 
 Keep the stronger credential boundary where AV’s prefix or default classification omits a material effect. Supabase status and AWS secret-returning reads require disclosure. GitHub API token issuance requires disclosure and API response caching requires local write. File-backed AWS inputs, custom endpoints, tracing, and unreviewed flags or command tails can require approval. The fixtures cover the shipped credential gate and selected invocations. A provider’s CLI can have other options with different effects.
 
-To regenerate the AWS resource selectors, run `python3 Scripts/internal/aws-read-selectors.py /path/to/aws/vendor` using the pinned vendor tree. Run `swift test` to verify the resulting gates. [Selector generator](../../Scripts/internal/aws-read-selectors.py) · [AWS tests](../../Tests/IrnBruAuthorizationTests/AWSInvocationTests.swift)
+AWS write rules use selected mutation verbs from the same pinned models. Each generated command has its own value options and boolean flags. IAM, STS, credential-related names and sensitive responses are excluded from automatic write classification. Sensitive inputs and blob options are omitted. The helper keeps explicit rules for disclosure, elevated operations and CLI customizations. Review the generated diff on vendor updates, especially operations returning credentials or signed URLs that lack sensitivity annotations.
+
+To regenerate the AWS read selectors and write rules, run `python3 Scripts/internal/aws-command-policy.py /path/to/aws/vendor` using the pinned vendor tree. Run `swift test` to verify the resulting gates. [Policy generator](../../Scripts/internal/aws-command-policy.py) · [AWS tests](../../Tests/IrnBruAuthorizationTests/AWSInvocationTests.swift)
 
 ## Other differences across the shipped integrations
 
