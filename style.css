@@ -57,7 +57,15 @@ article {
 }
 article img { border-radius: 16px }
 article:nth-of-type(2) { grid-template-columns: 1.22fr 1fr }
-article:nth-of-type(2) img { grid-area: 1/1 }
+.approval {
+  grid-area: 1/1;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8% 10%;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #12152b, #393959 55%, #11142b);
+}
+.approval img { box-shadow: 0 10px 26px #05081799 }
 h3 { font-size: clamp(30px, 3vw, 40px); color: var(--peach) }
 article p { color: #cad0e2; text-wrap: pretty; margin-bottom: 0 }
 code { font-size: .87em; color: #fff5e4 }
