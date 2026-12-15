@@ -13,8 +13,9 @@ import Testing
         let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
         let script = BlessingService.Context(decision: { _, _ in .ordinaryPolicy }, scoped: false,
             processes: [], revisions: [], validatePending: {}, controllers: [], validateControllers: { _ in })
-        gate.enqueue(.init(gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false, signingKeyName: nil,
-            request: request, cancellation: connection, machineRevision: nil, policyRevision: gate.currentRevision,
+        let scope = try CredentialTool.gh.credentialGate(key: request.key)
+        gate.enqueue(.init(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false, signingKeyName: nil,
+            request: request, cancellation: connection, machineRevision: nil, policyRevision: gate.policy(for: scope).revision,
             performOAuth: nil, script: script, validateContext: {}, finish: finish), notify: {})
         return request.id
     }

@@ -155,7 +155,7 @@ private final class AWSPeer: @unchecked Sendable {
                 let evidence = try ExecutionEvidence.capture(pid: target.pid, requiredTarget: registration.target, kind: .aws)
                 guard evidence.ancestors.first == launcher, evidence.arguments == registration.launcher.arguments else { throw AuthorizationFailure("AWS invocation changed.") }
                 if let cached = authorizations[target], cached.evidence == evidence,
-                   cached.ssoRevision == sso.revision, cached.revision == approvals.currentRevision, cached.machineRevision == approvals.machineRevision?(),
+                   cached.ssoRevision == sso.revision, cached.revision == approvals.policy(for: CredentialTool.aws.gateID(profile: registration.chain.selected.name)).revision, cached.machineRevision == approvals.machineRevision?(),
                    try cached.credentialRevision == approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) {
                     issue(cached, registration: registration, peer: peer, finish: finish)
                     return
@@ -181,7 +181,7 @@ private final class AWSPeer: @unchecked Sendable {
                         base = try JSONDecoder().decode(AWSCredentials.self, from: Data(value.utf8))
                     }
                     let authorization = Authorization(evidence: evidence, base: base,
-                        revision: self.approvals.currentRevision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, ssoRevision: self.sso.revision, validateScript: { try script.validate() })
+                        revision: self.approvals.policy(for: CredentialTool.aws.gateID(profile: registration.chain.selected.name)).revision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, ssoRevision: self.sso.revision, validateScript: { try script.validate() })
                     self.issue(authorization, registration: registration, peer: peer, finish: finish)
                 } catch { finish(.failure(error)) }
             }
@@ -197,7 +197,7 @@ private final class AWSPeer: @unchecked Sendable {
                     try registration.cancellation.validate(); try registration.launcher.validate()
                     try self.approvals.validateAWSRelease(evidence: evidence, chain: registration.chain)
                     guard self.sso.revision == authorization.ssoRevision, self.approvals.machineRevision?() == authorization.machineRevision,
-                          self.approvals.currentRevision == authorization.revision,
+                          self.approvals.policy(for: CredentialTool.aws.gateID(profile: registration.chain.selected.name)).revision == authorization.revision,
                           try self.approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) == authorization.credentialRevision else { throw AuthorizationFailure("AWS authority changed during issuance.") }
                 }
                 try validate()

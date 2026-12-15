@@ -28,6 +28,7 @@ struct GateHistory {
         fileprivate let verification: ExecutionVerification
     }
     struct Pending {
+        let gate: String
         let gitSSHNotice: String?
         let launchers: [VerifiedLauncher]
         let task: AgentTaskIdentity
@@ -143,15 +144,55 @@ struct GateHistory {
     }
     private let policyAccount: String
     private let policyStore = VaultStore(service: "dev.mxcl.irnbru.gate-policy")
-    private func gatePolicy(in settings: LauncherSettings) -> GateConfiguration {
-        policy.includingEnrollments(in: settings, gate: gateID)
+    // The base GitHub policy still owns machine authentication. Never use a
+    // tool-wide launcher rule as the fallback for a credential.
+    private var credentialPolicies: [String: GateConfiguration] = [:]
+    private var initialPolicies: [String: GateConfiguration] = [:]
+    private var credentialAccount: String { "credentials/" + tool.rawValue }
+
+    func policy(for id: String) -> GateConfiguration {
+        guard tool.hasCredentialGates else { return policy }
+        if let saved = credentialPolicies[id] ?? initialPolicies[id] { return saved }
+        let initial = GateConfiguration(defaultAccess: tool == .keyring ? .noAccess : .readOnly)
+        initialPolicies[id] = initial
+        return initial
+    }
+
+    func policies(in settings: LauncherSettings) -> [String: GateConfiguration] {
+        guard tool.hasCredentialGates else { return [gateID: policy] }
+        var result = credentialPolicies
+        for prefs in settings.launchers.values {
+            for id in prefs.toolReferences where tool.ownsCredentialGate(id) {
+                result[id] = policy(for: id)
+            }
+        }
+        return result
+    }
+
+    private func gatePolicy(_ id: String, in settings: LauncherSettings) -> GateConfiguration {
+        policy(for: id).includingEnrollments(in: settings, gate: id)
+    }
+
+    private func requestGate(key: String, chain: AWSProfileChain?) throws -> String {
+        guard tool.hasCredentialGates else { return gateID }
+        var identity = key
+        if tool == .gh {
+            // The host default follows the named slot only while the two
+            // tokens still match uniquely. Never authorize from cached UI labels.
+            let keys = try credentials.names().filter { $0.hasPrefix("GH_TOKEN_") }
+            if keys.contains(where: { $0.hasPrefix(key + "_") }) {
+                let rows = GitHubAccountRow.inventory(keys: keys) { try? self.load($0)?.value }
+                identity = rows.first { $0.credentialKeys.contains(key) }?.key ?? key
+            }
+        }
+        return try tool.credentialGate(key: identity, awsChain: chain)
     }
     private func launcherCandidates(_ evidence: ExecutionEvidence) -> [VerifiedLauncher] {
         tool == .ssh ? evidence.launchers : provenance.resolve(evidence)
     }
-    func resolvedLaunchers(_ evidence: ExecutionEvidence) -> [VerifiedLauncher] {
+    func resolvedLaunchers(_ evidence: ExecutionEvidence, gate: String? = nil) -> [VerifiedLauncher] {
         let candidates = launcherCandidates(evidence)
-        return tool == .gpg ? candidates : gatePolicy(in: evidence.settings).orderedLaunchers(candidates)
+        return tool == .gpg ? candidates : gatePolicy(gate ?? gateID, in: evidence.settings).orderedLaunchers(candidates)
     }
     func rememberSigningLauncher(_ evidence: ExecutionEvidence) {
         provenance.remember(evidence, launchers: resolvedLaunchers(evidence))
@@ -245,6 +286,13 @@ struct GateHistory {
                     try policyStore.write(JSONEncoder().encode(policy), account: policyAccount)
                 }
             }
+            if tool.hasCredentialGates, let data = try policyStore.read(credentialAccount) {
+                credentialPolicies = try JSONDecoder().decode([String: GateConfiguration].self, from: data)
+                for (id, saved) in credentialPolicies {
+                    guard tool.ownsCredentialGate(id) else { throw AuthorizationFailure("Invalid stored credential gate.") }
+                    try saved.validate()
+                }
+            }
             try policy.validate()
             if tool == .ssh { try policy.validateSSH() }
         } catch { startupError = error }
@@ -262,7 +310,7 @@ struct GateHistory {
 
     func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, sshValidation: ExecutionEvidence.Verification? = nil, preparedGitHub: PreparedGitHubRequest? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
-        let launchers = resolvedLaunchers(evidence)
+        var launchers: [VerifiedLauncher] = []
         var operationTitle = "Credential " + operation.rawValue
         var failure: GateEvent.Outcome?
         do {
@@ -276,7 +324,9 @@ struct GateHistory {
             try cancellation.validate()
             if ![.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
             guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
-            let effectivePolicy = gatePolicy(in: evidence.settings)
+            let scopeID = try requestGate(key: key, chain: awsChain)
+            let effectivePolicy = gatePolicy(scopeID, in: evidence.settings)
+            launchers = resolvedLaunchers(evidence, gate: scopeID)
             var sshApprovalReason = gitReviewReason
             for launcher in launchers {
                 launcherNames[launcher.requirement] = launcher.name
@@ -315,8 +365,8 @@ struct GateHistory {
             let denialReason = decision == .deny
                 ? evaluation.reason ?? "Review the denial under " + tool.title + " → Execution Control in IrnBru."
                 : nil
-            var entry = Pending(gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
-                cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: policy.revision, performOAuth: performOAuth,
+            var entry = Pending(gate: scopeID, gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
+                cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: effectivePolicy.revision, performOAuth: performOAuth,
                 script: script, validateContext: validateContext, finish: finish)
             let timedDenial = denials.matching(launchers: entry.denialLaunchers, classification: request.classification)
             let intermediaryDenial: String?
@@ -341,7 +391,7 @@ struct GateHistory {
                let launcher = entry.displayLauncher,
                gitSSH == nil || evidence.admitsLauncher(launcher) || evidence.intermediaryRoute(to: launcher) != nil,
                evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
-                var scope = ApprovalWindowScope(launcher: launcher, gate: gateID, policyRevision: policy.revision,
+                var scope = ApprovalWindowScope(launcher: launcher, gate: scopeID, policyRevision: effectivePolicy.revision,
                     machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
                     task: task.context, classification: request.classification, credential: key, credentialRevision: revision,
                     awsChain: awsChain, destinations: [gcloudContext?.project, gcloudContext?.billing_project, cfContext?.account, cfContext?.zone])
@@ -395,7 +445,7 @@ struct GateHistory {
         counts[key, default: 0] += 1
         UserDefaults.standard.set(counts, forKey: "githubAuthTokenReturnsByKey")
     }
-    func snapshot() throws -> Data {
+    func snapshot(for selection: String? = nil) throws -> Data {
         let summaries = order.compactMap { pending[$0].map(summary) }
         let github = tool == .gh ? try credentials.secretSummaries(accountPrefix: "GH_TOKEN_") : nil
         var profiles: [String: SecretSummary] = [:]
@@ -409,9 +459,17 @@ struct GateHistory {
             names = try service.store.names().compactMap(service.profileName)
         } else { names = try github?.map(\.name) ?? credentials.names().filter { tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey } }
         let settings = try LauncherSettings.load()
-        var presented = gatePolicy(in: settings)
-        if let machineTouchID { presented.requireTouchID = machineTouchID() }
+        let selected = selection ?? gateID
+        var presented = gatePolicy(selected, in: settings)
+        presented.requireTouchID = requiresTouchID
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
+        snapshot.selectedGate = selected
+        snapshot.authenticationRevision = policy.revision
+        if tool.hasCredentialGates {
+            for entry in pending.values {
+                snapshot.requestPolicies[entry.request.id] = gatePolicy(entry.gate, in: entry.request.evidence.settings)
+            }
+        }
         snapshot.history = Self.history.events(for: gateID)
         snapshot.profileCredentials = profiles.isEmpty ? nil : profiles
         if let github {
@@ -426,7 +484,7 @@ struct GateHistory {
         }
         snapshot.grants = windows.summaries()
         snapshot.denials = denials.active(); snapshot.launcherNames = launcherNames
-        let listed = settings.launchers.filter { $0.value.toolReferences.contains(gateID) }
+        let listed = settings.launchers.filter { $0.value.toolReferences.contains(selected) }
         snapshot.launcherSettingsRevision = settings.revision
         snapshot.listedLaunchers = Set(listed.keys)
         snapshot.launcherNames.merge(listed.mapValues(\.name)) { _, name in name }
@@ -584,7 +642,7 @@ struct GateHistory {
             if action == "configureAndAllow" {
                 guard let configuration, configuration.count <= 128 * 1024 else { throw AuthorizationFailure("Invalid reviewed policy.") }
                 let edit = try JSONDecoder().decode(GateEdit.self, from: configuration)
-                replacement = try edit.applying(to: gatePolicy(in: entry.request.evidence.settings), for: entry.request.evidence)
+                replacement = try edit.applying(to: gatePolicy(entry.gate, in: entry.request.evidence.settings), for: entry.request.evidence)
             } else { replacement = nil }
             if action == "allowTwoMinutes" {
                 guard rememberApprovals, reviewedGeneration == windowGeneration, entry.windowScope != nil else {
@@ -662,8 +720,9 @@ struct GateHistory {
         }
         if let verification { try verification.request.validateCurrent(entry.request.evidence) }
         else { try entry.request.evidence.validate() }
-        guard machineRevision?() == entry.machineRevision, policy.revision == entry.policyRevision,
-              resolvedLaunchers(entry.request.evidence) == entry.launchers,
+        guard machineRevision?() == entry.machineRevision, policy(for: entry.gate).revision == entry.policyRevision,
+              try (tool != .gh || requestGate(key: entry.request.key, chain: nil) == entry.gate),
+              resolvedLaunchers(entry.request.evidence, gate: entry.gate) == entry.launchers,
               try agentTaskContext(for: entry.request.evidence.target) == entry.task else {
             throw AuthorizationFailure("Authorization context changed.")
         }
@@ -683,11 +742,11 @@ struct GateHistory {
 
     private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil, verification: ExecutionVerification?) throws -> String? {
         let result: String? = try AuthorizationTransaction.fulfill(request: entry.request, cancellation: entry.cancellation,
-            expectedPolicyRevision: entry.policyRevision, currentPolicyRevision: { self.policy.revision },
+            expectedPolicyRevision: entry.policyRevision, currentPolicyRevision: { self.policy(for: entry.gate).revision },
             currentCredentialRevision: { try self.credentialRevision(entry.request.key) },
             validateExecution: { try self.validate(entry, verification: verification) },
             persistReviewedPolicy: replacement.map { replacement in {
-                try self.persist(replacement)
+                try self.persist(replacement, for: entry.gate)
             } }, perform: {
                 if let perform = entry.performOAuth { return try perform() }
                 switch entry.request.operation {
@@ -727,7 +786,17 @@ struct GateHistory {
         }
         try evidence.validate()
     }
-    private func persist(_ replacement: GateConfiguration) throws {
+    private func persist(_ replacement: GateConfiguration, for id: String? = nil) throws {
+        if let id, tool.hasCredentialGates {
+            guard tool.ownsCredentialGate(id) else { throw AuthorizationFailure("Choose a credential.") }
+            var next = credentialPolicies
+            next[id] = replacement
+            try policyStore.write(JSONEncoder().encode(next), account: credentialAccount)
+            credentialPolicies = next
+            initialPolicies[id] = nil
+            closeApprovalWindows()
+            return
+        }
         if tool == .ssh {
             try replacement.validateSSH()
         }
@@ -736,16 +805,17 @@ struct GateHistory {
         for editor in editors.values { editor.dismiss() }; editors.removeAll()
         closeApprovalWindows()
     }
-    func editGate(_ data: Data, removeReference: ((String, UUID?, () throws -> Void) throws -> Void)? = nil) async throws {
+    func editGate(_ data: Data, for gateID: String, removeReference: ((String, UUID?, () throws -> Void) throws -> Void)? = nil) async throws {
         if let startupError { throw startupError }
         guard data.count <= 128 * 1024, !stopped else { throw AuthorizationFailure("Invalid gate edit.") }
         let decoder = JSONDecoder()
         let edits = try (try? decoder.decode([GateEdit].self, from: data)) ?? [decoder.decode(GateEdit.self, from: data)]
         let before = try LauncherSettings.load()
-        let replacement = try edits.applying(to: gatePolicy(in: before))
+        let policy = policy(for: gateID)
+        let replacement = try edits.applying(to: gatePolicy(gateID, in: before))
         let revision = policy.revision
         try await authenticate()
-        guard !stopped, policy.revision == revision else { throw AuthorizationFailure("The gate changed before saving.") }
+        guard !stopped, self.policy(for: gateID).revision == revision else { throw AuthorizationFailure("The gate changed before saving.") }
         let settings = try LauncherSettings.load()
         guard settings.revision == before.revision else { throw AuthorizationFailure("Launcher settings changed before saving.") }
         for id in edits.compactMap(\.launcher) {
@@ -757,9 +827,9 @@ struct GateHistory {
         if edit.remove == true, let id = edit.launcher {
             guard let removeReference else { throw AuthorizationFailure("Use the tool’s gate settings to remove a launcher.") }
             guard settings.launchers[id]?.toolReferences.contains(gateID) == true || policy.launchers[id] != nil else { throw AuthorizationFailure("The launcher is no longer referenced by this gate.") }
-            try removeReference(id, edit.launcherSettingsRevision) { try self.persist(replacement) }
+            try removeReference(id, edit.launcherSettingsRevision) { try self.persist(replacement, for: gateID) }
             launcherNames.removeValue(forKey: id); launcherPaths.removeValue(forKey: id)
-        } else { try persist(replacement) }
+        } else { try persist(replacement, for: gateID) }
     }
     func setTouchID(_ enabled: Bool, revision: UUID, beforeSave: @MainActor () throws -> Void = {}) async throws {
         if let startupError { throw startupError }
@@ -840,7 +910,8 @@ struct GateHistory {
         guard let card = cards[id], !card.touchID.isActive, card.attachedSheet == nil else { return }
         let parents = evidence.configurableParents
         guard !parents.isEmpty, let editableTool = GatePolicyTool(rawValue: tool.rawValue) else { return }
-        let editor = GateEditor(policy: gatePolicy(in: evidence.settings), tool: editableTool, parents: parents) { [weak self] edit in
+        guard let entry = pending[id] else { return }
+        let editor = GateEditor(policy: gatePolicy(entry.gate, in: evidence.settings), tool: editableTool, parents: parents) { [weak self] edit in
                 guard let data = try? JSONEncoder().encode(edit) else { return }
                 Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data) }
             }

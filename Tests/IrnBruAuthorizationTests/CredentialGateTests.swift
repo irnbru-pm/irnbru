@@ -1,0 +1,53 @@
+import Foundation
+import Testing
+@testable import IrnBruAuthorization
+
+@Test func credentialGatesMatchInventoryIdentities() throws {
+    let pairs: [(CredentialTool, String, String)] = [
+        (.gh, "GH_TOKEN_EXAMPLE_ORG_ALICE", "GH_TOKEN_EXAMPLE_ORG_ALICE"),
+        (.cf, "CF_OAUTH_646576", "dev"),
+        (.gcloud, GcloudContext.key(for: "user@example.org"), "user@example.org"),
+        (.keyring, "service/account", "service/account"),
+    ] + (try [CredentialTool.doctl, .vercel, .supabase].map {
+        ($0, try CloudSessionContext(profile: "dev").key(for: $0), "dev")
+    })
+    for (tool, key, profile) in pairs {
+        let id = try tool.credentialGate(key: key)
+        #expect(id == tool.gateID(profile: profile))
+        #expect(CredentialTool.allCases.filter { $0.ownsCredentialGate(id) } == [tool])
+        #expect(!tool.ownsCredentialGate(tool.rawValue))
+    }
+    for tool in [CredentialTool.az, .firebase, .fly, .railway] {
+        #expect(!tool.hasCredentialGates)
+    }
+}
+
+@Test func awsRolesSharingSourceHaveIndependentLauncherRules() throws {
+    let config = """
+    [profile dev]
+    role_arn = arn:aws:iam::123456789012:role/developer
+    source_profile = default
+    [profile prod]
+    role_arn = arn:aws:iam::123456789012:role/production
+    source_profile = default
+    """
+    let source = try AWSProfiles.key("default")
+    func scope(_ name: String) throws -> String {
+        let chain = try AWSProfileChain.parse(config, selectedProfile: name, storedProfiles: ["default"])
+        #expect(chain.profiles.first?.name == "default")
+        return try CredentialTool.aws.credentialGate(key: source, awsChain: chain)
+    }
+    let dev = try scope("dev"), prod = try scope("prod")
+    #expect(dev == "aws/dev")
+    #expect(prod == "aws/prod")
+    #expect(throws: AuthorizationFailure.self) { try CredentialTool.aws.credentialGate(key: source) }
+    var settings = LauncherSettings()
+    var prefs = LauncherPreferences(name: "Editor", path: "/Editor")
+    prefs.listedTools = [dev]
+    settings.launchers["editor"] = prefs
+    let rule = LauncherRule(access: .fullExceptSecretDumps, runtime: .hardened)
+    settings.captureEnrollmentPolicies(previous: LauncherSettings()) { _ in rule }
+    let policy = GateConfiguration()
+    #expect(policy.includingEnrollments(in: settings, gate: dev).launchers["editor"] == rule)
+    #expect(policy.includingEnrollments(in: settings, gate: prod).launchers.isEmpty)
+}

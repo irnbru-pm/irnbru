@@ -92,22 +92,31 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             reply(try await updates.update(candidate: candidate, replacing: replacing, tool: tool), nil)
         } catch { reply(nil, error.localizedDescription) } }
     }
+    @MainActor private func launcherGate(_ id: String, allowInventory: Bool = false) throws -> ToolApprovals {
+        if let owner = launcherGates.first(where: { $0.tool.ownsCredentialGate(id) }) { return owner }
+        let target = try gate(id)
+        guard allowInventory || !target.tool.hasCredentialGates else {
+            throw AuthorizationFailure("Choose a credential before editing launcher access.")
+        }
+        return target
+    }
+
     func toolApprovalState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { @MainActor in do { reply(try gate(tool).snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
+        Task { @MainActor in do { reply(try launcherGate(tool, allowInventory: true).snapshot(for: tool), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     @MainActor private var launcherGates: [ToolApprovals] { [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals] + Array(cloudGates.values) + ssh.gates.values }
 
     @MainActor private func applyGateEdit(_ data: Data, tool: String) async throws {
         guard tool != "gpg" else { throw AuthorizationFailure("Use GPG automatic signing assignments.") }
-        let target = try gate(tool)
-        try await target.editGate(data) { id, revision, persistGate in
+        let target = try launcherGate(tool)
+        try await target.editGate(data, for: tool) { id, revision, persistGate in
             var settings = try LauncherSettings.load()
             guard self.connected.withLock({ $0 }), settings.revision == revision, self.launcherGates.allSatisfy(\.isAvailable) else {
                 throw AuthorizationFailure("Gate or launcher settings changed or are unavailable. Refresh before removing the launcher.")
             }
             let previous = settings
-            settings.removeReference(id, from: target.gateID, hasOtherRule: self.launcherGates.contains {
-                $0 !== target && $0.policy.launchers[id] != nil
+            settings.removeReference(id, from: tool, hasOtherRule: self.launcherGates.contains { gate in
+                gate.policies(in: previous).contains { $0.key != tool && $0.value.launchers[id] != nil }
             })
             try LauncherSettings.store.write(JSONEncoder().encode(settings), account: "settings")
             do { try persistGate() } catch {
@@ -157,14 +166,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         var legacyLibraries: Set<String> = []
         var legacy: Set<String> = []
         for gate in launcherGates {
-            let name = ssh.gateName(for: gate) ?? gate.tool.title
-            for id in gate.policy.includingEnrollments(in: settings, gate: gate.gateID).launchers.keys {
-                gateNames[id, default: []].insert(name)
-            }
-            for (id, rule) in gate.policy.launchers {
-                known[id] = gate.launcherNames[id] ?? known[id] ?? id
-                if rule.runtime == .hardenedAllowingLibraryValidationDisabled { legacyLibraries.insert(id) }
-                if rule.allowDetachedProcesses { legacy.insert(id) }
+            for (scope, policy) in gate.policies(in: settings) {
+                let profile = scope.dropFirst(gate.tool.rawValue.count + 1)
+                let name = ssh.gateName(for: gate) ?? (gate.tool.hasCredentialGates ? "\(gate.tool.title) (\(profile))" : gate.tool.title)
+                for id in policy.includingEnrollments(in: settings, gate: scope).launchers.keys {
+                    gateNames[id, default: []].insert(name)
+                }
+                for (id, rule) in policy.launchers {
+                    known[id] = gate.launcherNames[id] ?? known[id] ?? id
+                    if rule.runtime == .hardenedAllowingLibraryValidationDisabled { legacyLibraries.insert(id) }
+                    if rule.allowDetachedProcesses { legacy.insert(id) }
+                }
             }
             paths.merge(gate.launcherPaths) { _, path in path }
         }
@@ -229,12 +241,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 prefs.automaticSigningSlot.map { self.gpg.hasSigningKey($0) } ?? true
             }) else { throw AuthorizationFailure("Choose an existing GPG signing key.") }
             try next.captureEnrollmentPolicies(previous: previous) { reference in
-                let target = try gate(reference)
+                let target = try launcherGate(reference)
                 guard target.isAvailable else { throw AuthorizationFailure("Gate policy is unavailable.") }
-                return target.policy.defaultRule
+                return target.policy(for: reference).defaultRule
             }
             for gate in launcherGates {
-                try gate.policy.includingEnrollments(in: next, gate: gate.gateID).validate()
+                for (id, policy) in gate.policies(in: next) {
+                    try policy.includingEnrollments(in: next, gate: id).validate()
+                }
             }
             next.revision = UUID()
             try LauncherSettings.store.write(JSONEncoder().encode(next), account: "settings")

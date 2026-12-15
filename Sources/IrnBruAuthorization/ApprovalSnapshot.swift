@@ -97,6 +97,9 @@ public struct GateEvent: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct ApprovalSnapshot: Codable, Sendable {
+    public var selectedGate: String?
+    public var authenticationRevision: UUID?
+    public var requestPolicies: [UUID: GateConfiguration] = [:]
     public var history: [GateEvent]?
     public var grants: [GrantSummary] = []
     public var denials: [TemporaryDenial] = []
