@@ -29,7 +29,7 @@ import Testing
     #expect(chain.string.contains("Process chain"))
     #expect(chain.string.contains(String(target.pid)))
     #expect(!scroll.hasVerticalScroller)
-    #expect(card.contentView?.subviews.compactMap { $0 as? NSTextField }.contains { $0.stringValue == "IRNBRU" } == true)
+    #expect(card.contentView?.subviews.compactMap { $0 as? NSTextField }.contains { $0.stringValue == "IrnBru Access Requested" } == true)
     #expect(ApprovalCard.callerDetails(evidence, launcher: nil).contains("Working directory: /work"))
     let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
     let buttonTitles = actions.arrangedSubviews.compactMap { ($0 as? NSButton)?.title }
@@ -68,11 +68,13 @@ import Testing
     let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: launcher, details: {}, decide: { _ in })
     defer { card.close() }
     let layout = try #require(card.contentView?.subviews.first as? NSStackView)
-    let identity = try #require(layout.arrangedSubviews.dropFirst().first as? NSStackView)
-    let icon = try #require(identity.arrangedSubviews.first as? NSImageView)
-    let labels = try #require(identity.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
-    #expect(icon.image?.tiffRepresentation == NSWorkspace.shared.icon(forFile: terminal.path).tiffRepresentation)
-    #expect(labels.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Terminal", "Verified launcher"])
+    let icons = try #require(layout.arrangedSubviews.first as? NSStackView)
+    let images = icons.arrangedSubviews.compactMap { $0 as? NSImageView }
+    #expect(images.count == 3)
+    #expect(images.first?.image?.tiffRepresentation == NSWorkspace.shared.icon(forFile: terminal.path).tiffRepresentation)
+    let identity = try #require(layout.arrangedSubviews[3] as? NSStackView)
+    let labels = identity.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }
+    #expect(labels.prefix(2) == ["Terminal", "Verified launcher"])
 }
 
 @Test @MainActor func libraryValidationCardExplainsAndRoutesBothChoices() throws {
@@ -378,6 +380,10 @@ import Testing
     #expect(labels.contains("Authorize with Touch ID"))
     #expect(visible.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty } == ["Deny"])
     #expect(card.defaultButtonCell == nil)
+    let caption = try #require(layout.arrangedSubviews[1] as? NSTextField)
+    #expect(caption.stringValue == "Allow Terminal to use SSH key")
+    let fingerprint = try #require(visible.last as? LAAuthenticationView)
+    #expect(fingerprint.frame.width > 0 && footer.bounds.contains(fingerprint.frame))
     let choice = card.touchID.duration
     #expect(choice.window === card && choice.state == .off)
     let first = try #require(once.reply)

@@ -219,7 +219,7 @@ import AppKit
         return scroll
     }
 
-    package static func install(_ stack: NSStackView, in content: NSView, fillsHeight: Bool = false) {
+    package static func install(_ stack: NSStackView, in content: NSView, fillsHeight: Bool = false, accessRequest: Bool = false) {
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
         let brand = NSTextField(labelWithString: "")
@@ -228,16 +228,22 @@ import AppKit
             .foregroundColor: NSColor.secondaryLabelColor,
             .kern: 2.2,
         ])
-        brand.setAccessibilityLabel("IrnBru")
+        if accessRequest {
+            brand.stringValue = "IrnBru Access Requested"
+            brand.font = .systemFont(ofSize: 20, weight: .bold)
+            brand.textColor = .labelColor
+        } else {
+            brand.setAccessibilityLabel("IrnBru")
+        }
         brand.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(brand)
         NSLayoutConstraint.activate([
             brand.centerXAnchor.constraint(equalTo: content.centerXAnchor),
             brand.topAnchor.constraint(equalTo: content.topAnchor, constant: topInset),
-            brand.heightAnchor.constraint(equalToConstant: brandHeight),
+            brand.heightAnchor.constraint(equalToConstant: accessRequest ? 24 : brandHeight),
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: margin),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -margin),
-            stack.topAnchor.constraint(equalTo: brand.bottomAnchor, constant: spacing),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: verticalInsets - margin),
         ])
         if fillsHeight {
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -margin).isActive = true

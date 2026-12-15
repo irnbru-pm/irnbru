@@ -956,41 +956,57 @@ struct GateHistory {
         level = .floating
         hidesOnDeactivate = false
 
-        let heading = ApprovalLayout.title(summary.title)
-        let innerWidth = width - 2 * ApprovalLayout.margin - 26
-        heading.preferredMaxLayoutWidth = innerWidth
-        func attribute(_ icon: String, _ label: String, _ value: String) -> NSStackView {
-            let mark = ApprovalLayout.symbol(icon)
-            mark.widthAnchor.constraint(equalToConstant: 15).isActive = true
-            let key = ApprovalLayout.section(label)
-            key.widthAnchor.constraint(equalToConstant: 75).isActive = true
-            let field = NSTextField(wrappingLabelWithString: value)
-            field.font = .monospacedSystemFont(ofSize: 11.5, weight: .medium)
-            field.preferredMaxLayoutWidth = innerWidth - 104
-            field.isSelectable = true
-            let row = NSStackView(views: [mark, key, field])
-            row.spacing = 7
-            row.alignment = .firstBaseline
-            return row
-        }
-        var overview: [NSView] = [heading, attribute("shield.lefthalf.filled", "Access", summary.classification)]
-        if let key = summary.signingKeyName {
-            overview.append(attribute("key", "Signing key", key))
-        } else if !summary.credential.isEmpty {
-            let script = evidence.kind == .scriptRunner || evidence.kind == .managementApp
-            overview.append(attribute(script ? "terminal" : "key", script ? "Script" : "Credential", summary.credential))
-        }
-        let overviewStack = ApprovalLayout.stack(overview, spacing: 5)
-        overviewStack.setCustomSpacing(8, after: heading)
-        ApprovalLayout.fill(overview, in: overviewStack)
-        let request = ApprovalLayout.card(overviewStack)
-
-        let verified = summary.launcherRequirement != nil
+        let verified = summary.launcherRequirement != nil && verifiedLauncher != nil
         let application = verified ? verifiedLauncher : evidence.launcherBehindIntermediary
+        let requester = application?.name ?? summary.launcher
         let verification = verified ? "Verified launcher" : application.map { _ in "Verified application" }
-        let identity = ApprovalLayout.launcher(application?.name ?? summary.launcher, verification: verification,
-            iconPath: application.map { $0.bundlePath ?? $0.execution.path }, width: width - 2 * ApprovalLayout.margin - 110)
-
+        let icons = Self.accessIcons(application, verified: verified)
+        let innerWidth = width - 2 * ApprovalLayout.margin
+        let heading = NSTextField(wrappingLabelWithString: summary.title)
+        heading.preferredMaxLayoutWidth = innerWidth
+        heading.alignment = .center
+        if evidence.kind == .sshClient && summary.title == "Allow SSH authentication?" && verified {
+            let text = NSMutableAttributedString(string: "Allow ", attributes: [.font: NSFont.systemFont(ofSize: 16)])
+            text.append(NSAttributedString(string: requester, attributes: [.font: NSFont.systemFont(ofSize: 16, weight: .semibold)]))
+            text.append(NSAttributedString(string: " to use ", attributes: [.font: NSFont.systemFont(ofSize: 16)]))
+            text.append(NSAttributedString(string: "SSH key", attributes: [.font: NSFont.systemFont(ofSize: 16, weight: .semibold)]))
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
+            heading.attributedStringValue = text
+        } else {
+            heading.font = .systemFont(ofSize: 16, weight: .semibold)
+        }
+        let script = evidence.kind == .scriptRunner || evidence.kind == .managementApp
+        let subject = summary.signingKeyName ?? summary.credential
+        let name = NSTextField(wrappingLabelWithString: subject.isEmpty ? summary.classification : subject)
+        name.font = .systemFont(ofSize: 14, weight: .semibold)
+        name.preferredMaxLayoutWidth = innerWidth - 68
+        name.isSelectable = true
+        let mark = ApprovalLayout.symbol(script ? "terminal.fill" : "key.fill", size: 22)
+        mark.contentTintColor = script ? .secondaryLabelColor : .systemOrange
+        mark.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        let access = NSTextField(wrappingLabelWithString: summary.classification)
+        access.preferredMaxLayoutWidth = name.preferredMaxLayoutWidth
+        access.font = .systemFont(ofSize: 12)
+        access.textColor = .secondaryLabelColor
+        let fields = subject.isEmpty ? [name] : [name, access]
+        let labels = ApprovalLayout.stack(fields, spacing: 2)
+        let overview = NSStackView(views: [mark, labels])
+        overview.alignment = .centerY
+        overview.spacing = 10
+        let request = ApprovalLayout.card(overview)
+        let caller = NSTextField(wrappingLabelWithString: requester)
+        caller.font = .systemFont(ofSize: 12, weight: .semibold)
+        caller.preferredMaxLayoutWidth = innerWidth - 140
+        let identity = NSStackView(views: [caller])
+        identity.alignment = .centerY
+        identity.spacing = 5
+        if let verification {
+            let status = ApprovalLayout.section(verification)
+            status.textColor = ApprovalLayout.verifiedColor
+            identity.addArrangedSubview(status)
+        }
         let host = ApprovalLayout.section(Host.current().localizedName ?? "This Mac")
         host.toolTip = "Computer name"
         host.lineBreakMode = .byTruncatingMiddle
@@ -1064,14 +1080,15 @@ struct GateHistory {
         let trailing = summary.offersWindowChoice ? [allow, timed] : [allow]
         let actions = ApprovalLayout.actions(leading: [deny, more], trailing: trailing)
         touchID = ApprovalTouchID(actions: actions)
-        var fullWidth: [NSView] = [request, identity, scroll]
+        var fullWidth: [NSView] = [icons, heading, request, identity, scroll]
         if requiresTouchID && summary.offersWindowChoice {
             timedButton = timed
             fullWidth.append(touchID.duration)
         }
         fullWidth += [ApprovalLayout.divider(), actions]
         let stack = ApprovalLayout.stack(fullWidth, spacing: 9)
-        ApprovalLayout.install(stack, in: contentView!)
+        stack.setCustomSpacing(15, after: heading)
+        ApprovalLayout.install(stack, in: contentView!, accessRequest: true)
         ApprovalLayout.fill(fullWidth, in: stack)
         let textHeight = ApprovalLayout.textHeight(chain, width: width - 2 * ApprovalLayout.margin)
         scroll.heightAnchor.constraint(equalToConstant: textHeight).isActive = true
@@ -1082,6 +1099,35 @@ struct GateHistory {
         ApprovalLayout.fit(stack, in: self, maxHeight: area.height - chrome)
         setFrameTopLeftPoint(NSPoint(x: area.minX, y: area.maxY))
         Self.occupied.setObject(self, forKey: NSNumber(value: slot))
+    }
+
+    private static func accessIcons(_ launcher: VerifiedLauncher?, verified: Bool) -> NSStackView {
+        let path = launcher.map { $0.bundlePath ?? $0.execution.path }
+        let source = path.map { NSWorkspace.shared.icon(forFile: $0) }
+            ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage()
+        let destination = Bundle.main.image(forResource: "AppIcon")
+            ?? NSImage(systemSymbolName: "lock.shield.fill", accessibilityDescription: "IrnBru") ?? NSImage()
+        func icon(_ image: NSImage) -> NSImageView {
+            let view = NSImageView(image: image)
+            view.imageScaling = .scaleProportionallyUpOrDown
+            view.widthAnchor.constraint(equalToConstant: 60).isActive = true
+            view.heightAnchor.constraint(equalTo: view.widthAnchor).isActive = true
+            return view
+        }
+        func line() -> NSBox {
+            let view = ApprovalLayout.divider()
+            view.widthAnchor.constraint(equalToConstant: 32).isActive = true
+            return view
+        }
+        let badge = ApprovalLayout.symbol(verified ? "checkmark.circle.fill" : "questionmark.circle", size: 16)
+        badge.contentTintColor = verified ? .systemGreen : .secondaryLabelColor
+        let left = NSView(), right = NSView()
+        let row = NSStackView(views: [left, icon(source), line(), badge, line(), icon(destination), right])
+        left.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
+        row.heightAnchor.constraint(equalToConstant: 74).isActive = true
+        row.spacing = 0
+        row.alignment = .centerY
+        return row
     }
 
     // Keep existing decisions stationary when another request arrives.
