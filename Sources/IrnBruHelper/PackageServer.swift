@@ -55,7 +55,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
             MainActor.assumeIsolated(cancelIfStale)
         }
         RunLoop.main.add(monitor, forMode: .modalPanel)
-        defer { monitor.invalidate(); window.orderOut(nil) }
+        defer { monitor.invalidate(); window.touchID.cancelAuthentication(); window.orderOut(nil) }
         let response: NSApplication.ModalResponse = await withCheckedContinuation { continuation in
             let present: @MainActor @Sendable () -> Void = {
                 guard isCurrent() else { continuation.resume(returning: .abort); return }
@@ -63,7 +63,11 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
                 positionApproval(window, within: screen)
                 // AppKit centers the panel when the modal loop starts.
                 let reposition: @MainActor @Sendable () -> Void = {
-                    if NSApp.modalWindow === window { positionApproval(window, within: screen) }
+                    guard NSApp.modalWindow === window else { return }
+                    positionApproval(window, within: screen)
+                    if let authentication, isCurrent() {
+                        window.touchID.listen(authentication.makeTouchIDContext(), beside: window.approveButton, action: window.actionTitle)
+                    }
                 }
                 RunLoop.main.perform(inModes: [.modalPanel]) { MainActor.assumeIsolated(reposition) }
                 NSApp.activate()

@@ -69,6 +69,7 @@ struct GateHistory {
     private let sshKeyName: String?
     let credentialKey: String?
     private let credentials = VaultStore()
+    var makeTouchIDContext: () -> LAContext = { LAContext() }
     var machineAuthentication: ((ApprovalTouchID?, String) async throws -> Void)?
     var machineRevision: (() -> UUID)?
     var machineTouchID: (() -> Bool)?
@@ -629,6 +630,7 @@ struct GateHistory {
     }
 
     func authenticate(in prompt: ApprovalTouchID? = nil, action: String = "Approve request") async throws {
+        if prompt?.consumeConfirmation(for: action) == true { return }
         if let machineAuthentication { try await machineAuthentication(prompt, action); return }
         if policy.requireTouchID {
             let context = LAContext()
@@ -854,6 +856,7 @@ struct GateHistory {
             })
             cards[id] = card
             card.present()
+            card.listenForTouchID(using: self, action: summary(entry).opensWindowByDefault ? "Allow for 2 minutes" : "Allow once")
         }
     }
 }
@@ -903,6 +906,10 @@ struct GateHistory {
         }
         ApprovalChime.play()
     }
+    func listenForTouchID(using approvals: ToolApprovals, action: String) {
+        touchID.listen(approvals.makeTouchIDContext(), beside: primaryButton, action: action)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if !touchID.isActive, keyboardDecisionsEnabled, isKeyWindow, attachedSheet == nil, event.type == .keyDown,
            event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),

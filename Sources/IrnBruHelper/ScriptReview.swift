@@ -14,6 +14,7 @@ import IrnBruUI
     private let verifiedLauncher: VerifiedLauncher?
     private let requesterPopover = NSPopover()
     private(set) var touchID: ApprovalTouchID!
+    private var confirmButton: NSButton!
     private var complete: ((Bool) -> Void)?
     init(title: String, details: String, caller: String, invocation: String?, requesterName: String,
          verifiedLauncher: VerifiedLauncher?, blessing: ScriptBlessing, previous: Data?,
@@ -32,8 +33,13 @@ import IrnBruUI
         installReview()
         center()
     }
-    func present() {
+    func present(using authentication: ToolApprovals, action: String) {
         NSApp.activate(); makeKeyAndOrderFront(nil)
+        touchID.listen(authentication.makeTouchIDContext(), beside: confirmButton, action: action)
+    }
+    override func close() {
+        touchID.cancelAuthentication()
+        super.close()
     }
     private func installReview() {
         let heading = ApprovalLayout.title(URL(fileURLWithPath: blessing.path).lastPathComponent, monospaced: true)
@@ -74,6 +80,7 @@ import IrnBruUI
         let scroll = ApprovalLayout.viewport(body, trailingInset: 2)
         let cancel = NSButton(title: "Back", target: self, action: #selector(dismiss)); cancel.keyEquivalent = "\u{1b}"
         let confirm = NSButton(title: offersWindowChoice ? "Allow once" : confirmTitle, target: self, action: #selector(approve))
+        confirmButton = confirm
         var approvalButtons = [confirm]
         if offersWindowChoice {
             approvalButtons.append(NSButton(title: "Allow for 2 minutes", target: self, action: #selector(approveTimed)))
@@ -160,8 +167,8 @@ import IrnBruUI
         return box
     }
     @objc private func dismiss() {
-        if touchID.isActive { touchID.cancelAuthentication() }
-        else { orderOut(nil) }
+        touchID.cancelAuthentication()
+        if !touchID.isActive { orderOut(nil) }
     }
     @objc private func approve() { complete?(false) }
     @objc private func approveTimed() { complete?(true) }

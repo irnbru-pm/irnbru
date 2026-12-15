@@ -419,6 +419,8 @@ private final class ScriptPeer: @unchecked Sendable {
         summary.launcherRequirement = requester?.requirement
         summary.approvalReason = (warning.map { $0 + "\n\n" } ?? "") + "\(URL(fileURLWithPath: blessing.path).lastPathComponent)\n\(details)"
         var window: ScriptReview?
+        weak var compactCard: ApprovalCard?
+        let primaryAction = ticket?.summary.opensWindowByDefault == true ? "Allow for 2 minutes" : confirm
         var approvedInReview = false
         let showReview = {
             guard finish != nil else { return }
@@ -433,7 +435,8 @@ private final class ScriptPeer: @unchecked Sendable {
                     else { resolve(.allowed) }
                 }
             }
-            window?.present()
+            compactCard?.touchID.cancelAuthentication()
+            window?.present(using: authentication, action: primaryAction)
         }
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: requester, allowTitle: needsReview ? "Review…" : nil,
                                 canConfigure: true, showsDetails: !needsReview, details: showReview) { action in
@@ -445,6 +448,7 @@ private final class ScriptPeer: @unchecked Sendable {
             default: break
             }
         }
+        compactCard = card
         card.configure = { [weak self] card in
             guard card.attachedSheet == nil else { return }
             guard invocation != nil, let requester, let runtime = requester.runtime.secretGateAdmissionRequirement else {
@@ -477,6 +481,7 @@ private final class ScriptPeer: @unchecked Sendable {
         let decision = await withCheckedContinuation { continuation in
             finish = { continuation.resume(returning: $0) }
             card.present()
+            if !needsReview { card.listenForTouchID(using: authentication, action: primaryAction) }
         }
         while requesterCancelled && !stopped && card.isConfiguring {
             try await Task.sleep(for: .milliseconds(250))
@@ -484,9 +489,11 @@ private final class ScriptPeer: @unchecked Sendable {
         if case .denied = decision { throw AuthorizationFailure("Denied or script review cancelled.") }
         try validate()
         if approvedInReview, let window {
+            card.touchID.cancelAuthentication()
             card.orderOut(nil)
             prompt = window.touchID
         } else {
+            window?.touchID.cancelAuthentication()
             window?.orderOut(nil)
             prompt = card.touchID
         }

@@ -224,6 +224,10 @@ import IrnBruUI
             decision = continuation
             confirmButton.isHidden = false
             showApprovalPanel()
+            if let authentication {
+                touchID.listen(authentication.makeTouchIDContext(), beside: confirmButton,
+                               action: rememberApproval ? "Allow for 2 minutes" : confirmButton.title)
+            }
             ApprovalChime.play()
             willPresent()
         }
