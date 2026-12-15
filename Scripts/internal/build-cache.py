@@ -66,7 +66,9 @@ def fingerprint(details=None):
     profile = Path(os.environ.get('IRNBRU_HELPER_PROFILE', os.environ.get('AV5_HELPER_PROFILE', str(Path.home() / 'Library/MobileDevice/Provisioning Profiles/IrnBru_Helper_Developer_ID.provisionprofile'))))
     for path in [profile, Path.home() / '.cargo/config', Path.home() / '.cargo/config.toml', ROOT / 'Package.resolved']:
         add(str(path), path.read_bytes() if path.is_file() else b'missing')
-    for command in [['xcrun', '--find', 'swift'], ['swift', '--version'], ['rustc', '-vV'], ['cargo', '--version'], ['xcodebuild', '-version'], ['xcrun', '--show-sdk-path'], ['xcrun', '--show-sdk-version'], ['security', 'find-identity', '-v', '-p', 'codesigning']]:
+    # An unqualified xcrun can select the standalone Command Line Tools SDK even with Xcode active.
+    sdk = os.environ.get('SDKROOT') or 'macosx'
+    for command in [['xcrun', '--find', 'swift'], ['swift', '--version'], ['rustc', '-vV'], ['cargo', '--version'], ['xcodebuild', '-version'], ['xcrun', '--sdk', sdk, '--show-sdk-path'], ['xcrun', '--sdk', sdk, '--show-sdk-version'], ['security', 'find-identity', '-v', '-p', 'codesigning']]:
         add(' '.join(command), subprocess.check_output(command, stderr=subprocess.STDOUT))
     # shortcut: edits inside ignored dependency/build caches require build.sh --force.
     return digest.hexdigest()
