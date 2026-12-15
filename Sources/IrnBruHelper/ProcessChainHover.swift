@@ -2,7 +2,7 @@ import AppKit
 import IrnBruAuthorization
 import IrnBruUI
 
-@MainActor final class ProcessChainHover: NSObject {
+@MainActor final class ProcessChainHover: NSResponder {
     struct Entry {
         let range: NSRange
         let command: () -> String
@@ -21,6 +21,8 @@ import IrnBruUI
         popup.animates = false
         track(text)
     }
+
+    required init?(coder: NSCoder) { fatalError() }
 
     private func track(_ view: NSView) {
         view.addTrackingArea(NSTrackingArea(rect: .zero, options: [
@@ -53,9 +55,9 @@ import IrnBruUI
         }.joined(separator: " ")
     }
 
-    @objc func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
 
-    @objc func mouseMoved(with event: NSEvent) {
+    override func mouseMoved(with event: NSEvent) {
         pendingClose?.cancel()
         pendingClose = nil
         guard let text, let window = text.window, event.window === window else { return }
@@ -105,7 +107,7 @@ import IrnBruUI
         popup.show(relativeTo: anchor, of: text, preferredEdge: .maxY)
     }
 
-    @objc func mouseExited(with event: NSEvent) { scheduleClose() }
+    override func mouseExited(with event: NSEvent) { scheduleClose() }
 
     private func scheduleClose() {
         guard active != nil, pendingClose == nil else { return }
