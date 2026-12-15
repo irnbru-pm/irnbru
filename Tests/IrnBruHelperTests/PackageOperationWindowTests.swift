@@ -214,6 +214,23 @@ extension PackageReviewDetailsTests {
         #expect(icon.window == nil)
     }
 
+    @Test func failedFingerprintRestoresApprovalControls() async throws {
+        _ = NSApplication.shared
+        let panel = ApprovalConfirmation(title: "Install hyperfine?", details: "2.0.0", confirm: "Install")
+        panel.orderFrontRegardless()
+        defer { panel.close() }
+        let sensor = TestSensor()
+        let previous = panel.defaultButtonCell
+        panel.touchID.listen({ sensor }, beside: panel.approveButton, action: "Install", required: true)
+        #expect(panel.approveButton.isHidden)
+        let reply = try #require(sensor.reply)
+        reply(false, nil)
+        for _ in 0..<20 where panel.approveButton.isHidden { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!panel.approveButton.isHidden)
+        #expect(panel.defaultButtonCell === previous)
+        #expect(!panel.touchID.consumeConfirmation(for: "Install"))
+    }
+
     @Test func canceledScanCannotApproveAReplacementRequest() async throws {
         _ = NSApplication.shared
         let panel = ApprovalConfirmation(title: "Install hyperfine?", details: "2.0.0", confirm: "Install")

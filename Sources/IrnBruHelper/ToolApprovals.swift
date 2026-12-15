@@ -696,7 +696,6 @@ struct GateHistory {
             var failure: NSError?
             if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &failure) {
                 try prompt?.begin(context, action: action)
-                defer { prompt?.end() }
                 guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Approve this IrnBru request") else { throw AuthorizationFailure("Authentication failed.") }
             } else if context.biometryType != .none || failure?.code != LAError.biometryNotAvailable.rawValue {
                 throw AuthorizationFailure("Biometric authentication could not be completed.")
@@ -959,10 +958,10 @@ struct GateHistory {
         guard !closed else { return }
         closed = true
         processHover?.dismiss()
-        touchID.cancelAuthentication()
         Self.occupied.removeObject(forKey: NSNumber(value: slot))
         if let sheet = attachedSheet { endSheet(sheet, returnCode: .cancel) }
         super.close()
+        touchID.end()
     }
     private let evidence: ExecutionEvidence
     private let primaryButton: NSButton

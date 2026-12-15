@@ -40,8 +40,8 @@ import IrnBruUI
                        required: authentication.requiresTouchID, timedButton: timedButton)
     }
     override func close() {
-        touchID.cancelAuthentication()
         super.close()
+        touchID.end()
     }
     private func installReview(requiresTouchID: Bool) {
         let heading = ApprovalLayout.title(URL(fileURLWithPath: blessing.path).lastPathComponent, monospaced: true)

@@ -28,9 +28,9 @@ import LocalAuthenticationEmbeddedUI
 
     @objc private func changeDuration() {
         // A scan started for one scope must never confirm a different scope.
-        let resume = restart
+        guard let restart else { return }
         stopListening()
-        resume?()
+        restart()
     }
 
     /// Only one request can own the sensor. Never redirect a pending scan to a new card.
@@ -65,10 +65,13 @@ import LocalAuthenticationEmbeddedUI
                     self?.listen(makeContext, beside: button, action: action, required: true, timedButton: timedButton)
                 }
             }
-            restoreButtons = { [weak window] in
+            restoreButtons = { [weak window, weak self] in
                 label.removeFromSuperview()
                 button.isHidden = false
-                timedButton?.isHidden = false
+                if let timedButton {
+                    timedButton.isHidden = false
+                    self?.duration.isHidden = true
+                }
                 window?.defaultButtonCell = previous
             }
         } else {
@@ -79,13 +82,19 @@ import LocalAuthenticationEmbeddedUI
         context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { [weak self, weak icon, weak selected] success, _ in
             Task { @MainActor in
                 guard let self, let icon, self.sensor === icon else { return }
-                let window = icon.window
-                self.stopListening()
-                guard success, let selected, selected.isEnabled, !selected.isHidden,
-                      let window, window.isVisible, window.attachedSheet == nil,
-                      NSApp.modalWindow == nil || NSApp.modalWindow === window else { return }
+                guard success, let selected, selected.isEnabled, required || !selected.isHidden,
+                      let window = icon.window, window.isVisible, window.attachedSheet == nil,
+                      NSApp.modalWindow == nil || NSApp.modalWindow === window else {
+                    self.stopListening()
+                    return
+                }
+                // Keep the successful scan on screen until the owner dismisses the
+                // window or replaces the review with progress.
+                self.restart = nil
                 self.confirmed = reason
-                selected.sendAction(selected.action, to: selected.target)
+                if !selected.sendAction(selected.action, to: selected.target) {
+                    self.cancelAuthentication()
+                }
             }
         }
     }
@@ -98,14 +107,14 @@ import LocalAuthenticationEmbeddedUI
         icon?.removeFromSuperview()
         restoreButtons?()
         restoreButtons = nil
-        if restart != nil { duration.isHidden = true }
         restart = nil
     }
 
     package func consumeConfirmation(for action: String) -> Bool {
-        stopListening()
         defer { confirmed = nil }
-        return confirmed == action
+        if confirmed == action { return true }
+        stopListening()
+        return false
     }
 
     package func begin(_ context: LAContext, action: String) throws {
@@ -135,6 +144,7 @@ import LocalAuthenticationEmbeddedUI
     }
 
     package func end() {
+        cancelAuthentication()
         restore?()
         restore = nil
         context = nil

@@ -242,10 +242,11 @@ import IrnBruUI
         let action = rememberApproval ? "Allow for 2 minutes" : confirmButton.title
         try await authentication?.authenticate(in: touchID, action: action)
         guard !finished, !canceled else { throw InstallError.canceled }
+        if approvalOnly { window.orderOut(nil) }
+        touchID.end()
         timedButton.isHidden = true; confirmButton.isHidden = true
         details.isHidden = true
         beginApprovedOperation()
-        if approvalOnly { window.orderOut(nil) }
         progress("Applying approval…")
     }
     private func describeRustChange(_ review: BottleReview, channel: String, package: BottleReview.Package) {
@@ -292,7 +293,6 @@ import IrnBruUI
     }
     func fail(_ message: String) {
         guard !canceled, !finished else { return }
-        touchID.cancelAuthentication()
         touchID.end()
         finished = true
         decision?.resume(throwing: InstallError.message(message)); decision = nil

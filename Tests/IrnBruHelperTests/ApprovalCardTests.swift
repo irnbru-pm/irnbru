@@ -426,9 +426,19 @@ import Testing
         first(true, nil)
         await Task.yield()
         #expect(decisions.isEmpty)
+        let activeSensor = try #require(footer.arrangedSubviews.last as? LAAuthenticationView)
         second(true, nil)
         for _ in 0..<20 where decisions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(decisions == ["allowTwoMinutes"])
+        // The decision and its consumption can straddle a display update before dismissal.
+        #expect(activeSensor.window === card)
         #expect(card.touchID.consumeConfirmation(for: "Allow for 2 minutes"))
+        card.contentView?.layoutSubtreeIfNeeded()
+        #expect(activeSensor.window === card)
+        #expect(card.defaultButtonCell == nil)
+        let titles = footer.arrangedSubviews.filter { !$0.isHidden }.compactMap { ($0 as? NSButton)?.title }
+        #expect(!titles.contains("Allow once") && !titles.contains("Allow for 2 minutes"))
+        card.close()
+        #expect(activeSensor.window == nil)
     }
 }

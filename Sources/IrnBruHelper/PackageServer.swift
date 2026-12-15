@@ -69,7 +69,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
             MainActor.assumeIsolated(cancelIfStale)
         }
         RunLoop.main.add(monitor, forMode: .modalPanel)
-        defer { monitor.invalidate(); window.touchID.cancelAuthentication(); window.orderOut(nil) }
+        defer { monitor.invalidate(); window.orderOut(nil); window.touchID.end() }
         let response: NSApplication.ModalResponse = await withCheckedContinuation { continuation in
             let present: @MainActor @Sendable () -> Void = {
                 guard isCurrent() else { continuation.resume(returning: .abort); return }
