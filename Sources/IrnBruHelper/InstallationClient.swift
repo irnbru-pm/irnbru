@@ -31,6 +31,9 @@ final class InstallationClient: Sendable {
                 progress("Installing verified package…")
                 await window?.progress("Installing verified package…")
                 connect(operation, payload: payload, replacing: replacing, allowRunning: allowRunning) { result, failure in
+                    if let warmup = Self.awsWarmup(operation: operation, result: result, failure: failure) {
+                        DispatchQueue.global(qos: .utility).async { try? warmup.run() }
+                    }
                     Task { @MainActor in
                         if let failure { progressWindow?.fail(failure) } else { progressWindow?.complete() }
                         reply(result, failure)
@@ -41,6 +44,22 @@ final class InstallationClient: Sendable {
                 reply(nil, error.localizedDescription)
             }
         }
+    }
+
+    // Let macOS assess the CLI's native libraries before first use. Publication
+    // has already succeeded, so this best-effort launch never gates completion.
+    static func awsWarmup(operation: String, result: String?, failure: String?) -> Process? {
+        guard case .aws = ToolArtifact(operation: operation), result != nil, failure == nil,
+              getuid() != 0, geteuid() != 0 else { return nil }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/opt/bru/bin/aws")
+        process.arguments = ["--version"]
+        process.currentDirectoryURL = URL(fileURLWithPath: "/")
+        process.environment = ["HOME": "/var/empty", "PATH": "/usr/bin:/bin"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        return process
     }
 
     func state(tool: String = "gh") async throws -> InstallationState {
