@@ -62,21 +62,7 @@ import ServiceManagement
         flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
         flash.target = self; flash.action = #selector(changeFlash)
         approvalSound.state = AppPreferences.playApprovalSound ? .on : .off
-        let focusMenu = NSPopUpButton(frame: .zero, pullsDown: false)
-        for mode in ApprovalWindowFocus.allCases {
-            let title = switch mode {
-            case .never: "Never make window active"
-            case .activeApp: "Only if the approval came from the active app"
-            case .always: "Always make approval window active"
-            }
-            focusMenu.addItem(withTitle: title)
-            focusMenu.lastItem?.representedObject = mode.rawValue
-        }
-        focusMenu.selectItem(at: focusMenu.indexOfItem(withRepresentedObject: AppPreferences.approvalWindowFocus.rawValue))
-        focusMenu.target = self
-        focusMenu.action = #selector(changeApprovalWindowFocus)
-        focusMenu.setAccessibilityLabel("Approval window focus")
-        let focusRow = NSStackView(views: [NSTextField(labelWithString: "Approval window focus"), focusMenu])
+        let approvalSettings = NSHostingView(rootView: ApprovalSettings())
         deferMajors.state = MajorUpgradePolicy.enabled ? .on : .off
         deferMajors.target = self
         deferMajors.action = #selector(changeMajorUpgradePreference)
@@ -204,7 +190,7 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("SETTINGS", "", []),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, focusRow]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, approvalSettings]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages
@@ -422,11 +408,6 @@ import ServiceManagement
     @objc private func changeFlash() { AppPreferences.flashAutomaticApprovals = flash.state == .on }
     @objc private func changeApprovalSound(_ sender: NSButton) {
         AppPreferences.playApprovalSound = sender.state == .on
-    }
-    @objc private func changeApprovalWindowFocus(_ sender: NSPopUpButton) {
-        guard let value = sender.selectedItem?.representedObject as? String,
-              let mode = ApprovalWindowFocus(rawValue: value) else { return }
-        AppPreferences.approvalWindowFocus = mode
     }
     @objc private func changeMajorUpgradePreference() {
         MajorUpgradePolicy.enabled = deferMajors.state == .on

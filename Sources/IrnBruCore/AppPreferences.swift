@@ -8,7 +8,7 @@ public enum ApprovalShortcut: String, CaseIterable, Sendable {
     case none, enter, commandEnter
 }
 
-package struct FocusAssociation: Codable, Equatable, Sendable {
+package struct FocusAssociation: Codable, Hashable, Sendable {
     package let appName: String
     package let appKey: String
     package let helperName: String

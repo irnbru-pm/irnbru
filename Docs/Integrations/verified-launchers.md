@@ -30,6 +30,25 @@ directories are root-owned and that only root can write to them. If a package
 upgrade points the command to a new versioned path, add the executable at the
 new path and save again. Root can replace an executable at an enrolled path.
 
+## Approval window focus and keyboard shortcuts
+
+In **General**, set **Approval window focus** to **Only if the approval came
+from the active app** to focus requests from the frontmost app and its
+descendants. If an app runs terminal sessions through an independent helper,
+expand **Additional app associations**, click **Add Association**, choose the
+app, and select its bundled helper. For example, choose Stargate and select
+`portal-sessiond`.
+
+IrnBru also recognizes copies of that helper with the same signing identity.
+Any session under the helper can trigger focus while the app is frontmost,
+including background sessions. The association grants no permissions and
+requires no launcher enrollment. Remove it with the minus button.
+
+**Keyboard shortcut to approve** defaults to **Enter**. Choose **⌘ Enter**
+to prevent a stray Return from approving a request, or **No keyboard shortcut**
+to disable both shortcuts. These choices also apply to keypad Enter. Escape
+still denies a request when the approval card takes focus.
+
 ## Approval windows
 
 **Sustain approvals for a short window** is on by default. Change it during

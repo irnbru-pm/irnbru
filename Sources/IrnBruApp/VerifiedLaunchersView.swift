@@ -730,25 +730,8 @@ private struct LauncherHelperPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Add Helper to \(scan.name)").font(.headline)
-            List(selection: $selection) {
-                ForEach(scan.helpers.keys.sorted(), id: \.self) { path in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack {
-                            Text((path as NSString).lastPathComponent)
-                            if let key = scan.helpers[path], selected[key] != nil {
-                                Label("Added", systemImage: "checkmark").font(.caption)
-                            }
-                        }
-                        Text(path).font(.caption).foregroundStyle(.secondary)
-                        if let risk = scan.scannedExceptions?[path] {
-                            Label(risk.exposureDescription, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                        }
-                    }
-                    .tag(path)
-                }
-            }
-            .overlay { if scan.helpers.isEmpty { Text("No eligible nested helpers found.").foregroundStyle(.secondary) } }
-            .onChange(of: selection) { outside = current?.allowOutsideBundle == true }
+            NestedHelperList(scan: scan, selected: Set(selected.keys), showRuntimeWarnings: true, selection: $selection)
+                .onChange(of: selection) { outside = current?.allowOutsideBundle == true }
             Toggle("Allow this helper outside its parent bundle", isOn: $outside)
                 .disabled(selection == nil)
             HStack {
@@ -770,5 +753,33 @@ private struct LauncherHelperPicker: View {
         } message: {
             Text(([exception?.exposureDescription, outside ? "Copies with this signing identity can use the launcher’s permissions outside its bundle." : nil].compactMap { $0 }).joined(separator: "\n\n"))
         }
+    }
+}
+
+struct NestedHelperList: View {
+    let scan: LauncherPreferences
+    let selected: Set<String>
+    let showRuntimeWarnings: Bool
+    @Binding var selection: String?
+
+    var body: some View {
+        List(selection: $selection) {
+            ForEach(scan.helpers.keys.sorted(), id: \.self) { path in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text((path as NSString).lastPathComponent)
+                        if let key = scan.helpers[path], selected.contains(key) {
+                            Label("Added", systemImage: "checkmark").font(.caption)
+                        }
+                    }
+                    Text(path).font(.caption).foregroundStyle(.secondary)
+                    if showRuntimeWarnings, let risk = scan.scannedExceptions?[path] {
+                        Label(risk.exposureDescription, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    }
+                }
+                .tag(path)
+            }
+        }
+        .overlay { if scan.helpers.isEmpty { Text("No eligible nested helpers found.").foregroundStyle(.secondary) } }
     }
 }
