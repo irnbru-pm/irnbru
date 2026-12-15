@@ -9,7 +9,7 @@ import AppKit
     }
 
     let table = NSTableView()
-    var selectionChanged: ((String?) -> Void)?
+    var selectionChanged: ((Row?) -> Void)?
     private let columns: [String]
     private var accounts: [Row] = []
     private var selection: Row? {
@@ -41,7 +41,7 @@ import AppKit
         accounts = names
         reloadData(selecting: previous.flatMap { id in names.firstIndex { $0.id == id || $0.aliases.contains(id) } } ?? 0)
         isHidden = names.isEmpty
-        selectionChanged?(selection?.title)
+        selectionChanged?(selection)
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { accounts.count }
@@ -68,5 +68,5 @@ import AppKit
         return cell
     }
 
-    func tableViewSelectionDidChange(_ notification: Notification) { selectionChanged?(selection?.title) }
+    func tableViewSelectionDidChange(_ notification: Notification) { selectionChanged?(selection) }
 }

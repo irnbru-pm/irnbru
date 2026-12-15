@@ -62,6 +62,12 @@ public struct LauncherSettingsSnapshot: Codable, Sendable {
     public var known: [String: String]
     // Gate names for the same effective rules shown in execution control.
     public var gateNamesByLauncher: [String: Set<String>]?
+    public func isListed(_ id: String) -> Bool {
+        // A launcher saved directly in Verified Launchers has no initial assignment.
+        if let prefs = settings.launchers[id], prefs.listedTools == nil { return true }
+        return !references(for: id).isEmpty
+    }
+
     public func references(for id: String) -> [String] {
         let prefs = settings.launchers[id]
         var names: Set<String>
@@ -140,10 +146,9 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     // Recorded only when upgrading an existing designated-requirement policy.
     public var previousRequirement: String?
     public var bundleIdentifier: String?
-    // Manually added launchers are listed in GitHub CLI until another gate references them.
     public var initialPolicies: [String: LauncherRule]?
     public var listedTools: Set<String>?
-    public var toolReferences: Set<String> { listedTools ?? ["gh"] }
+    public var toolReferences: Set<String> { listedTools ?? [] }
     public var automaticSigningSlot: Int?
     public var detached: Bool?
     public var allowApplePythonIntermediary: Bool?

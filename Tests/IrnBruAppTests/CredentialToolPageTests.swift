@@ -444,7 +444,7 @@ import Testing
     let accounts = gate.accountTable
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
         protections: [], credentials: [accounts, gate.oauthAccounts], loginCommand: "gcloud auth login", execution: gate)
-    accounts.selectionChanged = { [weak page] in page?.setExecutionProfile($0) }
+    accounts.selectionChanged = { [weak page] in page?.setExecutionProfile($0?.id, title: $0?.title) }
     let heading = try #require(page.arrangedSubviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "Execution Control" })
     func refresh(_ names: [String]) {
         gate.render(ApprovalSnapshot(requests: [], credentials: names, policy: GateConfiguration(), error: nil))
@@ -486,7 +486,7 @@ import Testing
     ] {
         let gate = GitHubView(tool: tool) { nil }
         var selected: String?
-        gate.accountTable.selectionChanged = { selected = $0 }
+        gate.accountTable.selectionChanged = { selected = $0?.title }
         gate.render(.init(requests: [], credentials: ids, policy: GateConfiguration(), error: nil))
         #expect(gate.accountTable.table.numberOfRows == 2)
         #expect(selected == expected[0])
@@ -531,7 +531,7 @@ import Testing
     let labels = try GitHubAccount.labels("github.com:\n    user: mxcl")
     var snapshot = ApprovalSnapshot(requests: [], credentials: [host, login], policy: GateConfiguration(), error: nil)
     var selected: String?
-    gate.accountTable.selectionChanged = { selected = $0 }
+    gate.accountTable.selectionChanged = { selected = $0?.title }
     snapshot.githubAccounts = GitHubAccountRow.inventory(keys: snapshot.credentials, accounts: labels) { $0 }
     gate.render(snapshot)
     #expect(table.numberOfRows == 2)
@@ -607,4 +607,59 @@ import Testing
     await Task.yield()
     #expect(scroll.documentVisibleRect.minY == 0)
     withExtendedLifetime(window) {}
+}
+
+@Test @MainActor func executionControlRejectsStaleLauncherRowsAfterSwitchingAWSProfiles() throws {
+    _ = NSApplication.shared
+    let gate = GitHubView(tool: "aws") { nil }
+    defer { gate.stopRefreshing() }
+    let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
+        protections: [], credentials: [NSView()], execution: gate)
+    func snapshot(_ profile: String) -> ApprovalSnapshot {
+        var value = ApprovalSnapshot(requests: [], credentials: ["dev", "prod"], policy: GateConfiguration(), error: nil)
+        value.selectedGate = "aws/" + profile
+        value.listedLaunchers = ["editor"]
+        value.launcherNames = ["editor": profile + " Editor"]
+        return value
+    }
+    func labels(_ view: NSView) -> [String] {
+        if let text = view as? NSTextField { return [text.stringValue] }
+        return view.subviews.flatMap(labels)
+    }
+    page.setExecutionProfile("dev")
+    gate.render(snapshot("dev"))
+    #expect(labels(gate.policyTable).contains("dev Editor"))
+    page.setExecutionProfile("prod")
+    gate.render(snapshot("dev"))
+    #expect(gate.policyTable.isHidden)
+    #expect(!labels(gate.policyTable).contains("dev Editor"))
+    gate.render(snapshot("prod"))
+    #expect(!gate.policyTable.isHidden)
+    #expect(labels(gate.policyTable).contains("prod Editor"))
+    page.setExecutionProfile(nil)
+    #expect(gate.policyTable.isHidden)
+}
+
+@Test @MainActor func vercelSelectionUsesStableIDWhenConfigurationNumbersChange() {
+    _ = NSApplication.shared
+    let gate = GitHubView(tool: "vercel") { nil }
+    defer { gate.stopRefreshing() }
+    let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
+        protections: [], credentials: [gate.accountTable], execution: gate)
+    gate.accountTable.selectionChanged = { [weak page] in page?.setExecutionProfile($0?.id, title: $0?.title) }
+    gate.render(.init(requests: [], credentials: ["config-b"], policy: GateConfiguration(), error: nil))
+    #expect(gate.selectedGate == "vercel/config-b")
+    gate.render(.init(requests: [], credentials: ["config-a", "config-b"], policy: GateConfiguration(), error: nil))
+    #expect(gate.accountTable.table.selectedRow == 1)
+    #expect(gate.selectedGate == "vercel/config-b")
+}
+
+@Test @MainActor func sharedCredentialStoresExplainScope() {
+    _ = NSApplication.shared
+    for (tool, text) in [("az", "all accounts and tenants"), ("firebase", "all Firebase accounts")] {
+        let gate = GitHubView(tool: tool) { nil }
+        defer { gate.stopRefreshing() }
+        #expect(gate.view.arrangedSubviews.compactMap { $0 as? NSTextField }.contains { $0.stringValue.contains(text) })
+        #expect(!gate.policyTable.isHidden)
+    }
 }

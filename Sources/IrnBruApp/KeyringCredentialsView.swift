@@ -10,6 +10,12 @@ import IrnBruAuthorization
     private let table = NSTableView()
     private let status = NSTextField(wrappingLabelWithString: "Loading secrets…")
     private let peer: () -> EngineService?
+    var selectionChanged: ((String?) -> Void)?
+    func tableViewSelectionDidChange(_ notification: Notification) { publishSelection() }
+    private func publishSelection() {
+        selectionChanged?(records.indices.contains(table.selectedRow) ? records[table.selectedRow].name : nil)
+    }
+
     private var records: [SecretSummary] = []
     private var request = UUID()
     private var loading = false
@@ -76,7 +82,7 @@ import IrnBruAuthorization
     }
 
     func invalidate() {
-        request = UUID(); loading = false; records = []; scroll.reloadData()
+        request = UUID(); loading = false; records = []; scroll.reloadData(); publishSelection()
         setStatus("Secrets unavailable. Reconnect the helper to refresh.")
     }
 
@@ -99,6 +105,7 @@ import IrnBruAuthorization
                     self.setStatus(error ?? "Secrets unavailable.")
                 }
                 self.scroll.reloadData(selecting: self.records.firstIndex { $0.name == selected } ?? 0)
+                self.publishSelection()
             }
         }
     }

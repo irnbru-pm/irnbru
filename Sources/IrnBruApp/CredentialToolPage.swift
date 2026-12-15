@@ -48,8 +48,9 @@ import SwiftUI
         toolbarItems.insert(contentsOf: additionalToolbarItems, at: 0)
     }
 
-    func setExecutionProfile(_ profile: String?) {
-        let title = profile.map { "Execution Control (\($0))" } ?? "Execution Control"
+    func setExecutionProfile(_ profile: String?, title label: String? = nil) {
+        execution.selectCredential(profile)
+        let title = (label ?? profile).map { "Execution Control (\($0))" } ?? "Execution Control"
         executionHeading.stringValue = title
         executionHeading.setAccessibilityLabel(title)
     }

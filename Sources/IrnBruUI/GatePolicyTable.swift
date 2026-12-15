@@ -30,6 +30,15 @@ import IrnBruAuthorization
         render()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+    public func clearSelection() {
+        snapshot = nil
+        drafts.removeAll()
+        expected = nil
+        busy = false
+        render()
+        notifyToolbar()
+    }
+
     public func update(_ value: ApprovalSnapshot) {
         guard snapshot?.policy != value.policy || snapshot?.launcherNames != value.launcherNames || snapshot?.listedLaunchers != value.listedLaunchers || snapshot?.launcherSettingsRevision != value.launcherSettingsRevision else { return }
         if let old = snapshot, old.policy.revision != value.policy.revision {

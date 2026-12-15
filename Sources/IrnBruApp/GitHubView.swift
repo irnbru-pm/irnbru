@@ -8,6 +8,26 @@ import IrnBruAuthorization
     let view = NSStackView()
     private let tool: String
     var newSigningAssignmentSlot: Int?
+    private var scoped: Bool { CredentialTool(rawValue: tool)?.hasCredentialGates == true }
+    private(set) var selectedGate: String?
+    private var activeGate: String? { scoped ? selectedGate : tool }
+    private let selectionNotice = NSTextField(wrappingLabelWithString: "Select a credential to configure launcher access.")
+
+    func selectCredential(_ id: String?) {
+        guard let owner = CredentialTool(rawValue: tool), owner.hasCredentialGates else { return }
+        let next = id.map { owner.gateID(profile: $0) }
+        guard selectedGate != next else { return }
+        selectedGate = next
+        fetch = nil
+        launcherMenuSnapshot = nil
+        policyTable.clearSelection()
+        policyTable.isHidden = true
+        addLauncher.isHidden = true
+        selectionNotice.isHidden = false
+        selectionNotice.stringValue = next == nil ? "Select a credential to configure launcher access." : "Loading launcher access…"
+        refresh()
+    }
+
     private var isGPG: Bool { tool == "gpg" }
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
@@ -31,8 +51,8 @@ import IrnBruAuthorization
     private var fetch: UUID?
     private let peer: () -> EngineService?
     private var timer: Timer?
-    lazy var policyTable = GatePolicyTable(tool: GatePolicyTool(rawValue: tool) ?? .ssh) { [peer, tool] edits, completion in
-        guard let service = peer(), let data = try? (edits.count == 1 ? JSONEncoder().encode(edits[0]) : JSONEncoder().encode(edits)) else { completion("Approval service unavailable."); return }
+    lazy var policyTable = GatePolicyTable(tool: GatePolicyTool(rawValue: tool) ?? .ssh) { [weak self] edits, completion in
+        guard let self, let tool = self.activeGate, let service = self.peer(), let data = try? (edits.count == 1 ? JSONEncoder().encode(edits[0]) : JSONEncoder().encode(edits)) else { completion("Approval service unavailable."); return }
         service.editToolGate(data, tool: tool) { failure in Task { @MainActor in completion(failure) } }
     }
     let touchID = NSButton(checkboxWithTitle: "Require Touch ID for approvals on this Mac when available", target: nil, action: nil)
@@ -56,10 +76,17 @@ import IrnBruAuthorization
         addLauncher.setAccessibilityLabel("Add Verified Launcher")
         addLauncher.toolTip = "Add Verified Launcher"
         addLauncher.target = self; addLauncher.action = #selector(showLauncherMenu)
-        if listsCredentials || tool == "aws" {
-            let scope = NSTextField(wrappingLabelWithString: "These controls apply to all credentials for this tool.")
-            scope.textColor = .secondaryLabelColor
-            view.addArrangedSubview(scope)
+        if scoped {
+            policyTable.isHidden = true
+            addLauncher.isHidden = true
+            selectionNotice.textColor = .secondaryLabelColor
+            view.addArrangedSubview(selectionNotice)
+        } else if tool == "az" || tool == "firebase" {
+            let scope = tool == "az" ? "These rules apply to all accounts and tenants in the AzureCloud cache. Selecting a subscription does not limit launcher access." : "These rules apply to all Firebase accounts, including additional logins."
+            let label = NSTextField(wrappingLabelWithString: scope)
+            label.textColor = .secondaryLabelColor
+            view.addArrangedSubview(label)
+            label.widthAnchor.constraint(equalTo: view.widthAnchor).isActive = true
         }
         if !isGPG {
             view.addArrangedSubview(policyTable)
@@ -78,12 +105,12 @@ import IrnBruAuthorization
     }
 
     @objc private func showLauncherMenu() {
-        guard let peer = peer() else { showFailure("Connect to the menu helper to add a launcher."); return }
+        guard let target = activeGate, let peer = peer() else { showFailure("Connect to the menu helper to add a launcher."); return }
         addLauncher.isEnabled = false
         peer.launcherSettings { [weak self] data, failure in Task { @MainActor in
             guard let self else { return }
             self.addLauncher.isEnabled = true
-            guard self.addLauncher.window != nil else { return }
+            guard self.activeGate == target, self.addLauncher.window != nil else { return }
             guard let data, let snapshot = try? JSONDecoder().decode(LauncherSettingsSnapshot.self, from: data) else {
                 self.showFailure(failure ?? "Launcher settings unavailable.")
                 return
@@ -96,7 +123,7 @@ import IrnBruAuthorization
     }
 
     @objc private func addSelectedLauncher(_ item: NSMenuItem) {
-        guard let snapshot = launcherMenuSnapshot, let window = view.window, let service = peer() else { return }
+        guard let target = activeGate, let snapshot = launcherMenuSnapshot, let window = view.window, let service = peer() else { return }
         addLauncher.isEnabled = false
         Task {
             defer { addLauncher.isEnabled = true }
@@ -130,7 +157,10 @@ import IrnBruAuthorization
                 if isGPG {
                     guard let slot = newSigningAssignmentSlot else { return }
                     if next.launchers[id]?.automaticSigningSlot == nil { next.launchers[id]?.automaticSigningSlot = slot }
-                } else { next.addReference(id, to: tool) }
+                } else {
+                    guard target == activeGate else { return }
+                    next.addReference(id, to: target)
+                }
                 if next != snapshot.settings {
                     let data = try JSONEncoder().encode(next)
                     let failure: String? = await withCheckedContinuation { continuation in
@@ -165,7 +195,7 @@ import IrnBruAuthorization
     func refresh() {
         guard fetch == nil, let peer = peer() else { return }
         let token = UUID(); fetch = token
-        peer.toolApprovalState(tool) { [weak self] data, _ in
+        peer.toolApprovalState(activeGate ?? tool) { [weak self] data, _ in
             Task { @MainActor in
                 guard let self, self.fetch == token else { return }; self.fetch = nil
                 guard let data, data.count <= 1024 * 1024, let snapshot = try? JSONDecoder().decode(ApprovalSnapshot.self, from: data) else {
@@ -217,7 +247,8 @@ import IrnBruAuthorization
     }
 
     func render(_ snapshot: ApprovalSnapshot) {
-        if let revision = editingRevision, revision != snapshot.policy.revision || editingRequest.map({ id in !snapshot.requests.contains { $0.id == id } }) == true {
+        if let revision = editingRevision, let id = editingRequest,
+           revision != (snapshot.requestPolicies[id] ?? snapshot.policy).revision || !snapshot.requests.contains(where: { $0.id == id }) {
             editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
             showFailure("Request handled or gate changed. The draft was not saved.")
         }
@@ -240,7 +271,12 @@ import IrnBruAuthorization
         }
         openGrantCountChanged?(snapshot.grants.count)
         state = snapshot
-        if !isGPG { policyTable.update(snapshot) }
+        if !isGPG, !scoped || (selectedGate != nil && snapshot.selectedGate == selectedGate) {
+            selectionNotice.isHidden = true
+            policyTable.isHidden = false
+            addLauncher.isHidden = false
+            policyTable.update(snapshot)
+        }
         touchID.isEnabled = true
         touchID.state = snapshot.policy.requireTouchID ? .on : .off
         let events = snapshot.history ?? []
@@ -284,8 +320,9 @@ import IrnBruAuthorization
     private func showEditor(for request: ApprovalSummary) {
         guard let state, let window = view.window, window.attachedSheet == nil else { return }
         guard let parents = request.configurableParents, !parents.isEmpty else { return }
-        editingRequest = request.id; editingRevision = state.policy.revision
-        editor = GateEditor(policy: state.policy, tool: GatePolicyTool(rawValue: tool) ?? .ssh, parents: parents) { [weak self] edit in
+        guard let policy = scoped ? state.requestPolicies[request.id] : state.policy else { return }
+        editingRequest = request.id; editingRevision = policy.revision
+        editor = GateEditor(policy: policy, tool: GatePolicyTool(rawValue: tool) ?? .ssh, parents: parents) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
             self.sendDecision(request.id, action: "configureAndAllow", configuration: data)
@@ -294,7 +331,7 @@ import IrnBruAuthorization
     }
     @objc private func setTouchID() {
         guard let state else { return }
-        peer()?.setApprovalTouchID(touchID.state == .on, revision: state.policy.revision.uuidString, reply: completion)
+        peer()?.setApprovalTouchID(touchID.state == .on, revision: (state.authenticationRevision ?? state.policy.revision).uuidString, reply: completion)
     }
     private func sendDecision(_ id: UUID, action: String, configuration: Data?) {
         guard history.rootView.actionsEnabled, let service = peer(), submitting.insert(id).inserted else { return }

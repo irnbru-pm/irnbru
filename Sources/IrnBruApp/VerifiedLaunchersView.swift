@@ -101,7 +101,7 @@ import IrnBruUI
         allowShells.isEnabled = true
         snapshot = next; reload.isEnabled = true; choose.isEnabled = true
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: next)
-        let ids = Set(next.launcherNames.keys.filter { !next.references(for: $0).isEmpty })
+        let ids = Set(next.launcherNames.keys.filter { next.isListed($0) })
         for (id, row) in rows where !ids.contains(id) && (!row.hasEdits || previous?.references(for: id).isEmpty == false) {
             row.removeFromSuperview(); rows[id] = nil
         }
@@ -177,7 +177,7 @@ import IrnBruUI
 
     static func fillMenu(_ menu: NSMenu, target: AnyObject, action: Selector, snapshot: LauncherSettingsSnapshot?) {
         menu.removeAllItems()
-        let saved = snapshot.map { state in state.settings.launchers.filter { !state.references(for: $0.key).isEmpty } } ?? [:]
+        let saved = snapshot.map { state in state.settings.launchers.filter { state.isListed($0.key) } } ?? [:]
         let recent = UserDefaults.standard.stringArray(forKey: "recentVerifiedLauncherIDs") ?? []
         let ordered = recent.filter { saved[$0] != nil }
         func add(_ title: String, id: String? = nil) {
@@ -406,8 +406,6 @@ import IrnBruUI
     private var locationScan: Task<Void, Never>?
     private var scanned: LauncherPreferences?
     private let add = NSButton(title: "Add Helper…", target: nil, action: nil)
-    private static let packageTools = CredentialTool.allCases.filter { $0.packageName != nil }
-    private let initialGate = NSPopUpButton()
     var rescanURL: URL? { appURL?.pathExtension == "app" ? appURL : nil }
     private var appURL: URL?
     private let icon = NSImageView()
@@ -428,7 +426,7 @@ import IrnBruUI
     var isEditable = true {
         didSet {
             guard oldValue != isEditable else { return }
-            for control in [disclosure, detached, add, initialGate, includeClaudeCode, allowApplePython] { control.isEnabled = isEditable }
+            for control in [disclosure, detached, add, includeClaudeCode, allowApplePython] { control.isEnabled = isEditable }
             renderHelpers()
         }
     }
@@ -476,17 +474,12 @@ import IrnBruUI
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detached.setContentHuggingPriority(.required, for: .horizontal)
         add.target = self; add.action = #selector(chooseHelper)
-        initialGate.addItems(withTitles: Self.packageTools.map(\.title))
-        if references.isEmpty { draft.listedTools = [Self.packageTools[initialGate.indexOfSelectedItem].rawValue] }
-        initialGate.setAccessibilityLabel("Initial tool gate")
-        initialGate.target = self; initialGate.action = #selector(changeGate)
-        let gateRow = NSStackView(views: [NSTextField(labelWithString: "List in gate"), initialGate])
-        gateRow.isHidden = !references.isEmpty
-        let usage = NSTextField(wrappingLabelWithString: "Used by " + references.joined(separator: ", "))
+        let usage = NSTextField(wrappingLabelWithString: references.isEmpty
+            ? "To assign this launcher, open a tool and add it under Execution Control."
+            : "Used by " + references.joined(separator: ", "))
         usage.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         usage.textColor = .secondaryLabelColor
-        usage.isHidden = references.isEmpty
-        for item in [header, identity, usage, gateRow, includeClaudeCode, allowApplePython, applePythonHelp, disclosure, helperList, add] { details.addArrangedSubview(item) }
+        for item in [header, identity, usage, includeClaudeCode, allowApplePython, applePythonHelp, disclosure, helperList, add] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -523,10 +516,6 @@ import IrnBruUI
         }
     }
 
-    @objc private func changeGate() {
-        draft.listedTools = [Self.packageTools[initialGate.indexOfSelectedItem].rawValue]
-        updateControls()
-    }
     func show(_ scanned: LauncherPreferences, preset: String? = nil) {
         draft.name = VerifiedLaunchersView.isClaudeCode(scanned.parentSigner) ? "Claude Code" : scanned.name
         if let path = scanned.protectedToolPath { draft.protectedToolPath = path }

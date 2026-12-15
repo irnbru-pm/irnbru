@@ -155,7 +155,7 @@ import ServiceManagement
             credentials: [cfView.accountTable, cfView.oauthAccounts], loginCommand: "cf auth login", execution: cfView)
         for (gate, page) in [(githubView!, githubPage), (gcloudView!, gcloudPage), (cfView!, cfPage),
                              (vercelView!, vercelPage), (doctlView!, doctlPage), (supabaseView!, supabasePage)] {
-            gate.accountTable.selectionChanged = { [weak page] in page?.setExecutionProfile($0) }
+            gate.accountTable.selectionChanged = { [weak page] in page?.setExecutionProfile($0?.id, title: $0?.title) }
         }
         awsCredentialView.selectionChanged = { [weak awsPage] in awsPage?.setExecutionProfile($0) }
 
@@ -165,6 +165,7 @@ import ServiceManagement
                           "Checks the exact entry before releasing a value to a launcher or Blessed Script."],
             credentials: [keyringCredentials.view], execution: keyringView,
             additionalToolbarItems: [keyringCredentials.addItem, keyringCredentials.refreshItem])
+        keyringCredentials.selectionChanged = { [weak keyringPage] in keyringPage?.setExecutionProfile($0) }
         let hardenedTools: [(title: String, symbol: String, views: [NSView])] = [
             (CredentialTool.keyring.title, "key.horizontal", [keyringPage]),
             (CredentialTool.gh.title, "terminal", [githubPage]),
