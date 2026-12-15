@@ -60,6 +60,7 @@ import Testing
         evidence.settings = settings
         let request = try CredentialRequest(operation: .use, key: source, credentialRevision: UUID(),
             evidence: evidence, tool: .aws, awsChain: chain)
+        #expect(request.awsProfileDisplayName == "\(profile) (source: default)")
         let id = try request.tool.credentialGate(key: request.key, awsChain: chain)
         let gate = policy.includingEnrollments(in: settings, gate: id)
         #expect(gate.decision(for: request) == (profile == "dev" ? .allow : .approvalRequired))

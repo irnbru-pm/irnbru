@@ -269,7 +269,7 @@ extension AWSInvocation {
         return parts.joined(separator: " ")
     }
 
-    static func diagnosticCommand(_ arguments: [String]) -> String? {
+    package static func diagnosticCommand(_ arguments: [String]) -> String? {
         let words = words(arguments)
         guard let service = words.first else { return nil }
         if ["login", "logout"].contains(service) { return "aws " + service }

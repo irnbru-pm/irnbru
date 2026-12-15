@@ -49,6 +49,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
 
     public let gitSSH: GitSSHOperation?
     public private(set) var safeFlyCommand: String?
+    package private(set) var awsProfileDisplayName: String?
 
     /// A reviewed command path suitable for the error channel and in-memory history.
     /// Keep arbitrary arguments, credential values, and resource names out of both.
@@ -112,6 +113,9 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
                   key == (try AWSProfiles.key(chain.profiles[0].name)) else {
                 throw AuthorizationFailure("AWS credential does not match its source profile.")
             }
+            let source = chain.profiles[0].name
+            let selected = chain.selected.name
+            awsProfileDisplayName = selected == source ? selected : "\(selected) (source: \(source))"
         }
         guard gitSSH == nil || tool == .ssh else { throw AuthorizationFailure("Git transport requires an SSH key gate.") }
         guard tool != .ssh || (operation == .use && evidence.kind == .sshClient && sshContext != nil) else { throw AuthorizationFailure("Invalid SSH signing request.") }

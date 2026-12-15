@@ -8,6 +8,39 @@ import Testing
 
 // These panels share three process-wide slots, including while a test awaits.
 @Suite(.serialized, AppKitTestLoop()) @MainActor struct ApprovalCardTests {
+    @Test func deviceFarmApprovalShowsProfileAndUploadRiskWithoutArgumentValues() throws {
+        _ = NSApplication.shared
+        let evidence = ExecutionEvidence(kind: .aws, target: try ProcessExecution.capture(getpid()), targetCodeHash: Data(),
+            ancestors: [], launchers: [], arguments: ["--profile", "axexo", "devicefarm", "create-upload",
+                "--project-arn", "private-project", "--name", "private.apk", "--type", "ANDROID_APP"], workingDirectory: "/")
+        let chain = try AWSProfileChain.parse("", selectedProfile: "axexo", storedProfiles: ["axexo"])
+        let request = try CredentialRequest(operation: .use, key: AWSProfiles.key("axexo"), credentialRevision: nil,
+            evidence: evidence, tool: .aws, awsChain: chain)
+        #expect(request.classification == .secretDump)
+        var summary = ApprovalSummary(id: request.id, title: "Use elevated AWS authority?",
+            credential: try #require(request.awsProfileDisplayName), launcher: "Unverified Launcher",
+            classification: operationClassificationTitle(request.classification), details: "",
+            remembersApproval: false, canDenyTwoMinutes: false)
+        summary.approvalReason = "IrnBru could not verify a launcher for this request."
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+            details: {}, decide: { _ in })
+        defer { card.close() }
+        func labels(_ view: NSView) -> [String] {
+            if let field = view as? NSTextField { return [field.stringValue] }
+            return view.subviews.flatMap { labels($0) }
+        }
+        let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+        let fields = labels(layout)
+        #expect(fields.contains("axexo"))
+        #expect(fields.contains("aws devicefarm create-upload"))
+        #expect(!fields.joined().contains("private"))
+        let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+        let body = try #require(scroll.documentView as? NSTextView)
+        #expect(body.string.contains("presigned URL"))
+        #expect(body.string.contains("could not verify a launcher"))
+        #expect(!scroll.hasVerticalScroller)
+    }
+
     @Test func scriptApprovalCardShowsTheCallerAndRoutesConfigureGate() throws {
         _ = NSApplication.shared
         let target = try ProcessExecution.capture(getpid())

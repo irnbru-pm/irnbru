@@ -513,7 +513,7 @@ struct GateHistory {
         let command = r.safeFlyCommand.map { String($0.dropFirst("flyctl ".count)) } ?? (tool == .cf ? "(see verified command below)" : redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " "))
         let effect = tool == .gpg ? "Each approval permits a detached OpenPGP signature. A matching window can authorize signatures for other payloads. Git receives the signature, never the private key." : tool == .ssh ? "Each matching request permits an SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
         let title = tool == .keyring ? "Allow Keyring credential " + r.operation.rawValue + "?" : tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
-        let credential = CloudSessionContext.profile(forKey: r.key) ?? r.key
+        let credential = r.awsProfileDisplayName ?? CloudSessionContext.profile(forKey: r.key) ?? r.key
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + credential
         let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice
         var summary = ApprovalSummary(id: r.id, title: r.gitSSH.map { "Allow " + $0.title + " over SSH?" } ?? title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
@@ -1079,11 +1079,16 @@ struct GateHistory {
             return row
         }
         var overview: [NSView] = [heading, attribute("shield.lefthalf.filled", "Access", summary.classification)]
+        let awsCommand = evidence.kind == .aws ? AWSInvocation.diagnosticCommand(evidence.arguments) : nil
+        if let awsCommand {
+            overview.append(attribute("terminal", "Command", awsCommand))
+        }
         if let key = summary.signingKeyName {
             overview.append(attribute("key", "Signing key", key))
         } else if !summary.credential.isEmpty {
             let script = evidence.kind == .scriptRunner || evidence.kind == .managementApp
-            overview.append(attribute(script ? "terminal" : "key", script ? "Script" : "Credential", summary.credential))
+            let label = evidence.kind == .aws ? "Profile" : (script ? "Script" : "Credential")
+            overview.append(attribute(script ? "terminal" : "key", label, summary.credential))
         }
         let overviewStack = ApprovalLayout.stack(overview, spacing: 5)
         overviewStack.setCustomSpacing(8, after: heading)
@@ -1124,6 +1129,9 @@ struct GateHistory {
                 .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.labelColor,
                 .paragraphStyle: paragraph
             ]))
+        }
+        if awsCommand == "aws devicefarm create-upload" {
+            body.append(NSAttributedString(string: "Device Farm returns a presigned URL. Anyone with the URL can upload a file until it expires.\n", attributes: prose))
         }
         for disclosure in [summary.gitSSHDetails, summary.windowNotice].compactMap({ $0 }) {
             body.append(NSAttributedString(string: disclosure + "\n", attributes: prose))
