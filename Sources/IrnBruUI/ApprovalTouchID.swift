@@ -22,7 +22,7 @@ import LocalAuthenticationEmbeddedUI
               let index = actions.arrangedSubviews.firstIndex(of: button),
               context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return }
         Self.listening = self
-        let icon = LAAuthenticationView(context: context, controlSize: .small)
+        let icon = ApprovalAuthenticationView(context: context, controlSize: .small)
         sensor = icon
         icon.toolTip = "Use Touch ID to confirm “" + action + "”"
         actions.insertArrangedSubview(icon, at: index)
@@ -63,7 +63,7 @@ import LocalAuthenticationEmbeddedUI
         window.defaultButtonCell = nil
         let visible = actions.arrangedSubviews.filter { !$0.isHidden }
         for view in visible { view.isHidden = true }
-        let icon = LAAuthenticationView(context: context, controlSize: .small)
+        let icon = ApprovalAuthenticationView(context: context, controlSize: .small)
         let prompt = NSTextField(labelWithString: "Touch ID · " + action)
         prompt.font = .systemFont(ofSize: 13, weight: .medium)
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelAuthentication))
@@ -90,5 +90,39 @@ import LocalAuthenticationEmbeddedUI
         stopListening()
         confirmed = nil
         context?.invalidate()
+    }
+}
+
+/// On macOS 27.3 the active fingerprint briefly dims to 50% about once a second.
+/// Delay just that transition so a sustained change still takes effect. Leave the
+/// system view's model opacity, scan feedback and authentication lifecycle alone.
+private final class ApprovalAuthenticationView: LAAuthenticationView {
+    private var observations: [NSKeyValueObservation] = []
+
+    override func layout() {
+        super.layout()
+        // LocalAuthentication adds its views asynchronously after evaluation starts.
+        observations = subviews.flatMap(observeBrightness)
+    }
+
+    private func observeBrightness(_ view: NSView) -> [NSKeyValueObservation] {
+        var result = view.subviews.flatMap(observeBrightness)
+        guard let layer = view.layer else { return result }
+        result.append(layer.observe(\.opacity, options: [.old, .new]) { [weak self] layer, change in
+            guard Thread.isMainThread else { return }
+            let active = MainActor.assumeIsolated { self?.window?.isKeyWindow == true }
+            let key = "IrnBru.touchIDBrightness"
+            guard change.oldValue == 1, change.newValue == 0.5, active else {
+                layer.removeAnimation(forKey: key)
+                return
+            }
+            let hold = CABasicAnimation(keyPath: "opacity")
+            hold.fromValue = 1
+            hold.toValue = 1
+            hold.duration = 0.1
+            hold.fillMode = .backwards
+            layer.add(hold, forKey: key)
+        })
+        return result
     }
 }

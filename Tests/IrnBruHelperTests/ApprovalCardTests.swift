@@ -322,6 +322,23 @@ import Testing
     let icon = try #require(row.arrangedSubviews.first as? LAAuthenticationView)
     #expect(icon.context === context)
     #expect(icon.window === card)
+    // Simulate the transient full-to-half opacity change of the system glyph.
+    card.makeKeyAndOrderFront(nil)
+    let glyph = NSView(frame: icon.bounds)
+    glyph.wantsLayer = true
+    icon.addSubview(glyph)
+    icon.needsLayout = true
+    icon.layoutSubtreeIfNeeded()
+    let layer = try #require(glyph.layer)
+    layer.opacity = 0.5
+    let hold = try #require(layer.animation(forKey: "IrnBru.touchIDBrightness") as? CABasicAnimation)
+    #expect(hold.keyPath == "opacity")
+    #expect(hold.fillMode == .backwards)
+    #expect(hold.duration > 0 && hold.duration <= 0.15)
+    #expect(layer.opacity == 0.5)
+    layer.opacity = 1
+    #expect(layer.animation(forKey: "IrnBru.touchIDBrightness") == nil)
+    glyph.removeFromSuperview()
     #expect(icon.frame.width > 0 && icon.frame.height > 0)
     #expect(buttons.allSatisfy { $0.isHidden })
     #expect(throws: CancellationError.self) { try prompt.begin(LAContext(), action: "Allow once") }
