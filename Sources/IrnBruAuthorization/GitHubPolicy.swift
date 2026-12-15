@@ -277,6 +277,7 @@ private let githubREST = CloudCommandPolicy(read: """
     POST repos <id> <id> labels, PATCH repos <id> <id> labels <id>, DELETE repos <id> <id> labels <id>
     POST repos <id> <id> milestones, PATCH repos <id> <id> milestones <number>, DELETE repos <id> <id> milestones <number>
     POST repos <id> <id> releases, PATCH repos <id> <id> releases <number>, DELETE repos <id> <id> releases <number>
+    PUT repos <id> <id> private-vulnerability-reporting
     """, disclosure: """
     POST app installations <number> access_tokens, POST repos <id> <id> actions runners registration-token
     POST orgs <id> actions runners registration-token, POST repos <id> <id> actions runners remove-token

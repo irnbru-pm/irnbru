@@ -37,6 +37,12 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     #expect(ghRequestClassification(["api", "graphql", "-f", "query=mutation { deleteIssue(input:{id:\"x\"}) { clientMutationId } }"]) == .mutating)
 }
 
+@Test func enablingPrivateVulnerabilityReportingRequiresWriteAccess() {
+    let endpoint = "repos/atomic-vault/atomic-vault/private-vulnerability-reporting"
+    #expect(ghRequestClassification(["api", "--method", "PUT", endpoint, "--include"]) == .mutating)
+    #expect(ghRequestClassification(["api", "-XDELETE", endpoint]) == .unknown)
+}
+
 @Test func githubRESTReleaseReadsSupportStandardHeadersAndPagination() {
     let releases = "repos/acme/project/releases"
     for args in [
