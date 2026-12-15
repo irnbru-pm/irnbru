@@ -3,6 +3,7 @@ private protocol ReviewedAWSLauncherPin {}
 enum AWSLauncherPin: ReviewedAWSLauncherPin {}
 
 extension ReviewedAWSLauncherPin {
+    static var version: Int { 6 }
     static var digest: String { "a5ee052f6bb8dd87b881984918d57d48599c2c1faf69438ea5903e42b9a19ba1" }
     static var size: Int { 6375840 }
 }
