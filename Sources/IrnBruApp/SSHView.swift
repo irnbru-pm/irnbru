@@ -40,6 +40,8 @@ import IrnBruAuthorization
         gateContent.orientation = .vertical; gateContent.alignment = .leading
         gateContent.addArrangedSubview(emptyPolicy)
         gateContent.addArrangedSubview(gateMessage)
+        gateMessage.widthAnchor.constraint(equalTo: gateContent.widthAnchor).isActive = true
+        gateMessage.isSelectable = true
         enabled.setAccessibilityLabel("Use IrnBru as your SSH agent")
         enabled.isEnabled = false
         enabled.controlSize = .regular
@@ -166,7 +168,8 @@ import IrnBruAuthorization
         emptyPolicy.isHidden = id != nil
         gateMessage.isHidden = id != nil
         if let row, id == nil {
-            gateMessage.stringValue = row.supported ? "Import this key’s passphrase to configure execution control." : row.status
+            gateMessage.stringValue = row.supported ? "Import this key’s passphrase to configure execution control." :
+                "\(row.status). Choose an encrypted Ed25519 or ECDSA OpenSSH private key directly in ~/.ssh, then click Import Passphrase. To create one, run ssh-keygen -t ed25519 and choose an unused filename and a passphrase."
         }
         guard gateID != id else { return }
         gate?.stopRefreshing()

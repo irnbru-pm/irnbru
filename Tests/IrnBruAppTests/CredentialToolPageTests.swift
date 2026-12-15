@@ -347,6 +347,7 @@ import Testing
         socketPath: "/tmp/agent.sock", error: nil, keys: [
             SSHKeyRow(path: "/keys/personal", status: "Supported", supported: true),
             SSHKeyRow(path: "work", status: "Enrolled", credentialID: credential.id),
+            SSHKeyRow(path: "/keys/id_rsa", status: "Unsupported algorithm", supported: false),
         ])
     let pendingSSH = SSHView { nil }
     pendingSSH.selectGate(credential.gateID)
@@ -362,6 +363,14 @@ import Testing
     let emptyTable = try #require(content.arrangedSubviews.first as? GatePolicyTable)
     #expect(ssh.table.selectedRow == 0)
     #expect(!emptyTable.isHiddenOrHasHiddenAncestor)
+    ssh.table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+    let guidance = try #require(content.arrangedSubviews.last as? NSTextField)
+    #expect(!guidance.isHiddenOrHasHiddenAncestor)
+    for phrase in ["Unsupported algorithm", "encrypted Ed25519 or ECDSA OpenSSH", "~/.ssh", "Import Passphrase", "ssh-keygen -t ed25519"] {
+        #expect(guidance.stringValue.contains(phrase))
+    }
+    ssh.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+    #expect(!guidance.stringValue.contains("Unsupported"))
     ssh.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
     #expect(!section.isHidden)
     #expect(heading.stringValue == "Execution Control (work)")

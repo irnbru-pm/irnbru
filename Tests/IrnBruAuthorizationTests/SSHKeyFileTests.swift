@@ -3,16 +3,27 @@ import Darwin
 import Testing
 @testable import IrnBruAuthorization
 
-private func fixture(_ directory: URL, name: String, passphrase: String) throws -> String {
+private func fixture(_ directory: URL, name: String, passphrase: String, algorithm: String = "ed25519") throws -> String {
     let path = directory.appendingPathComponent(name).path
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
     // Disposable test values only; production passphrases never travel in argv.
-    process.arguments = ["-q", "-t", "ed25519", "-a", "1", "-N", passphrase, "-f", path]
+    process.arguments = ["-q", "-t", algorithm, "-a", "1", "-N", passphrase, "-f", path]
     process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
     try process.run(); process.waitUntilExit()
     #expect(process.terminationStatus == 0)
     return path
+}
+
+@Test func sshKeyFileRejectsEncryptedRSA() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = try fixture(directory, name: "id_rsa", passphrase: "disposable", algorithm: "rsa")
+    let file = try SSHKeyFile.read(path, directory: directory.path)
+    #expect(!file.supported)
+    #expect(file.status == "Unsupported algorithm")
+    #expect(throws: (any Error).self) { try file.credential(passphrase: "disposable") }
 }
 
 @Test func sshKeyFileBindsEncryptedBytesPathAndPublicKey() throws {
