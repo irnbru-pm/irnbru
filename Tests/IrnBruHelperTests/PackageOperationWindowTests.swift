@@ -156,6 +156,23 @@ extension PackageReviewDetailsTests {
         #expect(icon.window == nil)
     }
 
+    @Test func canceledScanCannotApproveAReplacementRequest() async throws {
+        _ = NSApplication.shared
+        let panel = ApprovalConfirmation(title: "Install hyperfine?", details: "2.0.0", confirm: "Install")
+        panel.orderFrontRegardless()
+        defer { panel.close() }
+        let prompt = try #require(panel.touchID)
+        let first = TestSensor(), next = TestSensor()
+        prompt.listen(first, beside: panel.approveButton, action: "Install")
+        let stale = try #require(first.reply)
+        prompt.cancelAuthentication()
+        prompt.listen(next, beside: panel.approveButton, action: "Install")
+        #expect(next.reply != nil)
+        stale(true, nil)
+        await Task.yield()
+        #expect(!prompt.consumeConfirmation(for: "Install"))
+    }
+
     @Test func cliShowsOnlyCompactFloatingApproval() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true, cancel: {})
