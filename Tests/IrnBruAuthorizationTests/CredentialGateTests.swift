@@ -50,4 +50,18 @@ import Testing
     let policy = GateConfiguration()
     #expect(policy.includingEnrollments(in: settings, gate: dev).launchers["editor"] == rule)
     #expect(policy.includingEnrollments(in: settings, gate: prod).launchers.isEmpty)
+
+    let process = try ProcessExecution.capture(getpid())
+    let editor = VerifiedLauncher(execution: process, identifier: "editor", requirement: "editor", runtime: .hardened, name: "Editor")
+    for profile in ["dev", "prod"] {
+        let chain = try AWSProfileChain.parse(config, selectedProfile: profile, storedProfiles: ["default"])
+        var evidence = ExecutionEvidence(kind: .aws, target: process, targetCodeHash: Data(), ancestors: [],
+            launchers: [editor], arguments: ["s3", "rm", "s3://bucket/key"], workingDirectory: "/")
+        evidence.settings = settings
+        let request = try CredentialRequest(operation: .use, key: source, credentialRevision: UUID(),
+            evidence: evidence, tool: .aws, awsChain: chain)
+        let id = try request.tool.credentialGate(key: request.key, awsChain: chain)
+        let gate = policy.includingEnrollments(in: settings, gate: id)
+        #expect(gate.decision(for: request) == (profile == "dev" ? .allow : .approvalRequired))
+    }
 }

@@ -5,7 +5,7 @@ struct GitHubAccount: Hashable {
     let login: String?
 }
 
-/// Presentation metadata. Both underlying slots retain their own authorization and history.
+/// A unique host-default match shares the account’s standing rules. Each slot retains its own revision and history.
 public struct GitHubAccountRow: Codable, Sendable {
     public let key: String
     public private(set) var title: String

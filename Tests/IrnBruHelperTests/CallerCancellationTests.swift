@@ -15,7 +15,7 @@ import Testing
             processes: [], revisions: [], validatePending: {}, controllers: [], validateControllers: { _ in })
         let scope = try CredentialTool.gh.credentialGate(key: request.key)
         gate.enqueue(.init(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false, signingKeyName: nil,
-            request: request, cancellation: connection, machineRevision: nil, policyRevision: gate.policy(for: scope).revision,
+            request: request, cancellation: connection, machineRevision: gate.currentRevision, policyRevision: gate.policy(for: scope).revision,
             performOAuth: nil, script: script, validateContext: {}, finish: finish), notify: {})
         return request.id
     }

@@ -153,6 +153,10 @@ package struct ApprovalWindows {
         windows[id]?.scope.credentialRevision = revision
     }
 
+    package mutating func end(gate: String) {
+        windows = windows.filter { $0.value.scope.gate != gate }
+    }
+
     package mutating func end(_ id: UUID) { windows.removeValue(forKey: id) }
 
     package mutating func summaries(now: ContinuousClock.Instant = .now) -> [GrantSummary] {

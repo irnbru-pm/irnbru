@@ -76,6 +76,7 @@ struct GateHistory {
     var machineTouchID: (() -> Bool)?
     var requiresTouchID: Bool { machineTouchID?() ?? policy.requireTouchID }
     var currentRevision: UUID { policy.revision }
+    private var authenticationRevision: UUID? { tool == .gh ? currentRevision : machineRevision?() }
     let consoleLogin = AWSConsoleLogin()
     func credentialRevision(_ key: String) throws -> UUID? {
         if tool == .keyring {
@@ -169,7 +170,7 @@ struct GateHistory {
         return result
     }
 
-    private func gatePolicy(_ id: String, in settings: LauncherSettings) -> GateConfiguration {
+    func gatePolicy(_ id: String, in settings: LauncherSettings) -> GateConfiguration {
         policy(for: id).includingEnrollments(in: settings, gate: id)
     }
 
@@ -179,8 +180,8 @@ struct GateHistory {
         if tool == .gh {
             // The host default follows the named slot only while the two
             // tokens still match uniquely. Never authorize from cached UI labels.
-            let keys = try credentials.names().filter { $0.hasPrefix("GH_TOKEN_") }
-            if keys.contains(where: { $0.hasPrefix(key + "_") }) {
+            let keys = try credentials.names().filter { $0 == key || $0.hasPrefix(key + "_") }
+            if keys.count > 1 {
                 let rows = GitHubAccountRow.inventory(keys: keys) { try? self.load($0)?.value }
                 identity = rows.first { $0.credentialKeys.contains(key) }?.key ?? key
             }
@@ -198,7 +199,7 @@ struct GateHistory {
         provenance.remember(evidence, launchers: resolvedLaunchers(evidence))
     }
     private var provenance = RetainedProvenance()
-    private var denials = LauncherDenials()
+    private var denials: [String: LauncherDenials] = [:]
     private var windows = ApprovalWindows()
     private var reviewWindows = ApprovalWindows()
 
@@ -276,7 +277,7 @@ struct GateHistory {
         if tool == .ssh || tool == .gpg || tool == .keyring { policy = GateConfiguration(defaultAccess: .noAccess) }
         do {
             let settings = try LauncherSettings.loadUpgradingSelections()
-            if tool != .gpg, let data = try policyStore.read(policyAccount) {
+            if tool != .gpg, !tool.hasCredentialGates || tool == .gh, let data = try policyStore.read(policyAccount) {
                 policy = try JSONDecoder().decode(GateConfiguration.self, from: data)
                 let old = policy
                 policy.upgradeLauncherKeys(in: settings)
@@ -366,9 +367,9 @@ struct GateHistory {
                 ? evaluation.reason ?? "Review the denial under " + tool.title + " → Execution Control in IrnBru."
                 : nil
             var entry = Pending(gate: scopeID, gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
-                cancellation: cancellation, machineRevision: machineRevision?(), policyRevision: effectivePolicy.revision, performOAuth: performOAuth,
+                cancellation: cancellation, machineRevision: authenticationRevision, policyRevision: effectivePolicy.revision, performOAuth: performOAuth,
                 script: script, validateContext: validateContext, finish: finish)
-            let timedDenial = denials.matching(launchers: entry.denialLaunchers, classification: request.classification)
+            let timedDenial = denials[entry.gate]?.matching(launchers: entry.denialLaunchers, classification: request.classification)
             let intermediaryDenial: String?
             if tool != .gpg, launchers.isEmpty, let launcher = entry.displayLauncher {
                 let review = effectivePolicy.evaluation(for: request, launchers: [launcher])
@@ -413,7 +414,7 @@ struct GateHistory {
                     finish(.success(result), false); return
                 }
             }
-            entry.denialOffered = tool != .gpg && (launchers.first.map { denials.presented($0.requirement) } ?? false)
+            entry.denialOffered = tool != .gpg && (launchers.first.map { denials[scopeID, default: LauncherDenials()].presented($0.requirement) } ?? false)
             entry.approvalReason = sshApprovalReason ?? evaluation.reason
             if sshApprovalReason == nil, scriptDecision == .approvalRequired {
                 entry.approvalReason = operation == .use && request.classification == .unknown
@@ -460,7 +461,8 @@ struct GateHistory {
         } else { names = try github?.map(\.name) ?? credentials.names().filter { tool == .aws ? AWSProfiles.name(forKey: $0) != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: $0) != nil : $0 == credentialKey } }
         let settings = try LauncherSettings.load()
         let selected = selection ?? gateID
-        var presented = gatePolicy(selected, in: settings)
+        var presented = tool.hasCredentialGates && selected == gateID
+            ? policy(for: gateID) : gatePolicy(selected, in: settings)
         presented.requireTouchID = requiresTouchID
         var snapshot = ApprovalSnapshot(requests: summaries, credentials: names, policy: presented, error: startupError?.localizedDescription)
         snapshot.selectedGate = selected
@@ -483,7 +485,7 @@ struct GateHistory {
             snapshot.githubTokenReturns = githubTokenReturns.filter { names.contains($0.key) }
         }
         snapshot.grants = windows.summaries()
-        snapshot.denials = denials.active(); snapshot.launcherNames = launcherNames
+        snapshot.denials = denials[selected]?.active() ?? []; snapshot.launcherNames = launcherNames
         let listed = settings.launchers.filter { $0.value.toolReferences.contains(selected) }
         snapshot.launcherSettingsRevision = settings.revision
         snapshot.listedLaunchers = Set(listed.keys)
@@ -633,7 +635,7 @@ struct GateHistory {
             if action == "denyTwoMinutes" {
                 try validate(entry, verification: verification)
                 guard entry.denialOffered, let launcher = entry.launchers.first else { throw AuthorizationFailure("Timed denial is unavailable.") }
-                denials.deny(launcher: launcher.requirement, name: launcher.name, classification: entry.request.classification)
+                denials[entry.gate, default: LauncherDenials()].deny(launcher: launcher.requirement, name: launcher.name, classification: entry.request.classification)
                 expire()
                 failure = .denied
                 throw AuthorizationFailure("You denied requests at this level and above for two minutes. Retry after the denial expires, or choose End under \(tool.title) → Execution Control in IrnBru.")
@@ -715,12 +717,12 @@ struct GateHistory {
         try entry.cancellation.validate()
         try entry.validateContext()
         try entry.script.validate(using: verification?.controllers)
-        if let denial = denials.matching(launchers: entry.denialLaunchers, classification: entry.request.classification) {
+        if let denial = denials[entry.gate]?.matching(launchers: entry.denialLaunchers, classification: entry.request.classification) {
             throw AuthorizationFailure(denial.message(for: tool))
         }
         if let verification { try verification.request.validateCurrent(entry.request.evidence) }
         else { try entry.request.evidence.validate() }
-        guard machineRevision?() == entry.machineRevision, policy(for: entry.gate).revision == entry.policyRevision,
+        guard authenticationRevision == entry.machineRevision, policy(for: entry.gate).revision == entry.policyRevision,
               try (tool != .gh || requestGate(key: entry.request.key, chain: nil) == entry.gate),
               resolvedLaunchers(entry.request.evidence, gate: entry.gate) == entry.launchers,
               try agentTaskContext(for: entry.request.evidence.target) == entry.task else {
@@ -767,13 +769,13 @@ struct GateHistory {
         return result
     }
     func validateAWSRelease(evidence: ExecutionEvidence, chain: AWSProfileChain) throws {
-        guard !stopped, !denials.denies(launchers: provenance.resolve(evidence), classification: AWSInvocation.classification(evidence.arguments, chain: chain)) else { throw AuthorizationFailure("AWS authority was revoked during issuance.") }
+        guard !stopped, denials[tool.gateID(profile: chain.selected.name)]?.denies(launchers: provenance.resolve(evidence), classification: AWSInvocation.classification(evidence.arguments, chain: chain)) != true else { throw AuthorizationFailure("AWS authority was revoked during issuance.") }
         try evidence.validate()
     }
     func validateSSHRelease(evidence: ExecutionEvidence, validation: ExecutionEvidence.Verification, revision: UUID, credentialRevision: UUID?) throws {
         guard tool == .ssh, !stopped, policy.revision == revision, let credentialKey,
               try self.credentialRevision(credentialKey) == credentialRevision,
-              !denials.denies(launchers: evidence.launchers, classification: .mutating) else {
+              denials[gateID]?.denies(launchers: evidence.launchers, classification: .mutating) != true else {
             throw AuthorizationFailure("SSH authorization changed during signing.")
         }
         try validation.validateCurrent(evidence)
@@ -781,7 +783,7 @@ struct GateHistory {
     func validateGPGRelease(evidence: ExecutionEvidence, revision: UUID, key: String, credentialRevision: UUID?) throws {
         guard tool == .gpg, !stopped, policy.revision == revision,
               try self.credentialRevision(key) == credentialRevision,
-              !denials.denies(launchers: provenance.resolve(evidence), classification: .localWrite) else {
+              denials[gateID]?.denies(launchers: provenance.resolve(evidence), classification: .localWrite) != true else {
             throw AuthorizationFailure("GPG authorization changed during signing.")
         }
         try evidence.validate()
@@ -794,7 +796,8 @@ struct GateHistory {
             try policyStore.write(JSONEncoder().encode(next), account: credentialAccount)
             credentialPolicies = next
             initialPolicies[id] = nil
-            closeApprovalWindows()
+            windows.end(gate: id)
+            publishWindows()
             return
         }
         if tool == .ssh {
@@ -814,8 +817,9 @@ struct GateHistory {
         let policy = policy(for: gateID)
         let replacement = try edits.applying(to: gatePolicy(gateID, in: before))
         let revision = policy.revision
+        let authentication = authenticationRevision
         try await authenticate()
-        guard !stopped, self.policy(for: gateID).revision == revision else { throw AuthorizationFailure("The gate changed before saving.") }
+        guard !stopped, authentication == authenticationRevision, self.policy(for: gateID).revision == revision else { throw AuthorizationFailure("The gate changed before saving.") }
         let settings = try LauncherSettings.load()
         guard settings.revision == before.revision else { throw AuthorizationFailure("Launcher settings changed before saving.") }
         for id in edits.compactMap(\.launcher) {
@@ -851,7 +855,7 @@ struct GateHistory {
         guard action == "end" else { throw AuthorizationFailure("Unknown temporary access action.") }
         reviewWindows.end(id)
         windows.end(id)
-        denials.cancel(id)
+        for gate in denials.keys { denials[gate]?.cancel(id) }
         publishWindows()
     }
     func disconnected(_ connection: RequestCancellation) {
@@ -896,7 +900,7 @@ struct GateHistory {
                 cancel(id, message: "Requester exited or changed.", callerCanceled: callerCanceled(entry, error: error))
                 continue
             }
-            if let denial = denials.matching(launchers: entry.launchers, classification: entry.request.classification) {
+            if let denial = denials[entry.gate]?.matching(launchers: entry.launchers, classification: entry.request.classification) {
                 cancel(id, outcome: .denied, message: denial.message(for: tool))
             }
         }
