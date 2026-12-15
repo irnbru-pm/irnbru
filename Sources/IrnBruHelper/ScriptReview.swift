@@ -15,10 +15,11 @@ import IrnBruUI
     private let requesterPopover = NSPopover()
     private(set) var touchID: ApprovalTouchID!
     private var confirmButton: NSButton!
+    private var timedButton: NSButton?
     private var complete: ((Bool) -> Void)?
     init(title: String, details: String, caller: String, invocation: String?, requesterName: String,
          verifiedLauncher: VerifiedLauncher?, blessing: ScriptBlessing, previous: Data?,
-         confirm: String, offersWindowChoice: Bool, complete: @escaping (Bool) -> Void) {
+         confirm: String, offersWindowChoice: Bool, requiresTouchID: Bool = false, complete: @escaping (Bool) -> Void) {
         self.offersWindowChoice = offersWindowChoice
         reviewText = details; confirmTitle = confirm
         self.blessing = blessing; self.previous = previous; self.caller = caller; self.complete = complete
@@ -30,18 +31,19 @@ import IrnBruUI
         ApprovalLayout.style(self)
         hidesOnDeactivate = false; level = .floating; delegate = self
         contentMinSize = NSSize(width: ApprovalLayout.reviewWidth, height: 320)
-        installReview()
+        installReview(requiresTouchID: requiresTouchID)
         center()
     }
     func present(using authentication: ToolApprovals, action: String) {
         NSApp.activate(); makeKeyAndOrderFront(nil)
-        touchID.listen(authentication.makeTouchIDContext(), beside: confirmButton, action: action)
+        touchID.listen(authentication.makeTouchIDContext, beside: confirmButton, action: action,
+                       required: authentication.requiresTouchID, timedButton: timedButton)
     }
     override func close() {
         touchID.cancelAuthentication()
         super.close()
     }
-    private func installReview() {
+    private func installReview(requiresTouchID: Bool) {
         let heading = ApprovalLayout.title(URL(fileURLWithPath: blessing.path).lastPathComponent, monospaced: true)
         let subtitle = NSTextField(wrappingLabelWithString: reviewText)
         subtitle.textColor = .secondaryLabelColor
@@ -87,12 +89,18 @@ import IrnBruUI
         }
         let footer = ApprovalLayout.actions(leading: [cancel], trailing: approvalButtons)
         touchID = ApprovalTouchID(actions: footer)
-        let views = [scroll, ApprovalLayout.divider(), footer]
+        var views: [NSView] = [scroll]
+        if offersWindowChoice && requiresTouchID {
+            timedButton = approvalButtons.last
+            views.append(touchID.duration)
+        }
+        views += [ApprovalLayout.divider(), footer]
         let stack = vertical(views, spacing: ApprovalLayout.spacing)
         ApprovalLayout.install(stack, in: contentView!, fillsHeight: true)
         scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
         contentView?.layoutSubtreeIfNeeded()
-        let desiredHeight = ceil(body.fittingSize.height + footer.fittingSize.height) +
+        let desiredHeight = ceil(body.fittingSize.height + footer.fittingSize.height +
+                                 (timedButton == nil ? 0 : touchID.duration.fittingSize.height + ApprovalLayout.spacing)) +
             ApprovalLayout.verticalInsets + 2 * ApprovalLayout.spacing + 1
         let maxHeight = (NSScreen.main?.visibleFrame.height ?? 700) - 32
         setContentSize(NSSize(width: ApprovalLayout.reviewWidth,

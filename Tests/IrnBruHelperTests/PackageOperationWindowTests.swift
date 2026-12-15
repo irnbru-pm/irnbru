@@ -6,7 +6,7 @@ import IrnBruInstallation
 import Testing
 @testable import IrnBruHelper
 
-private final class TestSensor: LAContext, @unchecked Sendable {
+final class TestSensor: LAContext, @unchecked Sendable {
     var reply: (@Sendable (Bool, Error?) -> Void)?
     override func canEvaluatePolicy(_ policy: LAPolicy, error: NSErrorPointer) -> Bool {
         policy == .deviceOwnerAuthenticationWithBiometrics
@@ -129,24 +129,28 @@ extension PackageReviewDetailsTests {
         }
     }
 
-    @Test func fingerprintApprovesCompactInstallWithoutClickingInstall() async throws {
+    @Test(arguments: [false, true]) func fingerprintApprovesCompactInstallWithoutClickingInstall(required: Bool) async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "hyperfine", action: "Install", approvalOnly: true, cancel: {})
         defer { operation.complete() }
         let sensor = TestSensor()
         let gate = ToolApprovals()
         gate.makeTouchIDContext = { sensor }
+        gate.machineTouchID = { required }
         gate.machineAuthentication = { _, _ in Issue.record("Unexpected second authentication") }
         let manifest = try review(names: ["hyperfine"])
         let request = Task { try await operation.review(manifest, authentication: gate, willPresent: {}) }
-        while operation.confirmButton.isHidden { await Task.yield() }
-        let footer = try #require(operation.confirmButton.superview as? NSStackView)
+        while sensor.reply == nil { await Task.yield() }
+        let footer = try #require(operation.cancelButton.superview as? NSStackView)
         let icon = try #require(footer.arrangedSubviews.compactMap { $0 as? LAAuthenticationView }.first)
         #expect(icon.context === sensor)
         #expect(icon.window === operation.window)
         #expect(!icon.isHiddenOrHasHiddenAncestor && icon.frame.width > 0)
         #expect(footer.bounds.contains(icon.frame))
-        #expect(!operation.cancelButton.isHidden && !operation.confirmButton.isHidden)
+        #expect(!operation.cancelButton.isHidden)
+        #expect(operation.confirmButton.isHidden == required)
+        let labels = footer.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }
+        #expect(labels.contains("Authorize with Touch ID") == required)
         let reply = try #require(sensor.reply)
         reply(true, nil)
         for _ in 0..<50 where operation.window.isVisible { try await Task.sleep(for: .milliseconds(10)) }
@@ -163,10 +167,10 @@ extension PackageReviewDetailsTests {
         defer { panel.close() }
         let prompt = try #require(panel.touchID)
         let first = TestSensor(), next = TestSensor()
-        prompt.listen(first, beside: panel.approveButton, action: "Install")
+        prompt.listen({ first }, beside: panel.approveButton, action: "Install")
         let stale = try #require(first.reply)
         prompt.cancelAuthentication()
-        prompt.listen(next, beside: panel.approveButton, action: "Install")
+        prompt.listen({ next }, beside: panel.approveButton, action: "Install")
         #expect(next.reply != nil)
         stale(true, nil)
         await Task.yield()

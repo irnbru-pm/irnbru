@@ -66,7 +66,8 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
                     guard NSApp.modalWindow === window else { return }
                     positionApproval(window, within: screen)
                     if let authentication, isCurrent() {
-                        window.touchID.listen(authentication.makeTouchIDContext(), beside: window.approveButton, action: window.actionTitle)
+                        window.touchID.listen(authentication.makeTouchIDContext, beside: window.approveButton,
+                                              action: window.actionTitle, required: authentication.requiresTouchID)
                     }
                 }
                 RunLoop.main.perform(inModes: [.modalPanel]) { MainActor.assumeIsolated(reposition) }

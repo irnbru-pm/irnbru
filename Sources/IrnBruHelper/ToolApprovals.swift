@@ -73,7 +73,7 @@ struct GateHistory {
     var machineAuthentication: ((ApprovalTouchID?, String) async throws -> Void)?
     var machineRevision: (() -> UUID)?
     var machineTouchID: (() -> Bool)?
-    var requiresTouchID: Bool { policy.requireTouchID }
+    var requiresTouchID: Bool { machineTouchID?() ?? policy.requireTouchID }
     var currentRevision: UUID { policy.revision }
     let consoleLogin = AWSConsoleLogin()
     func credentialRevision(_ key: String) throws -> UUID? {
@@ -851,13 +851,15 @@ struct GateHistory {
         for id in order where cards[id] == nil {
             guard let slot = ApprovalCard.availableSlot, let entry = pending[id] else { break }
             let evidence = entry.request.evidence
-            let card = ApprovalCard(summary: summary(entry), evidence: evidence, slot: slot, launcher: entry.launchers.first, details: { [weak self] in self?.openDetails(id) }, decide: { [weak self] action in
+            let request = summary(entry)
+            let card = ApprovalCard(summary: request, evidence: evidence, slot: slot, launcher: entry.launchers.first,
+                                    requiresTouchID: requiresTouchID, details: { [weak self] in self?.openDetails(id) }, decide: { [weak self] action in
                 if action == "configure" { self?.configure(id, evidence: evidence) }
                 else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
             })
             cards[id] = card
             card.present()
-            card.listenForTouchID(using: self, action: summary(entry).opensWindowByDefault ? "Allow for 2 minutes" : "Allow once")
+            card.listenForTouchID(using: self, action: request.opensWindowByDefault ? "Allow for 2 minutes" : "Allow once")
         }
     }
 }
@@ -885,6 +887,7 @@ struct GateHistory {
     }
     private let evidence: ExecutionEvidence
     private let primaryButton: NSButton
+    private var timedButton: NSButton?
     private var keyboardDecisionsEnabled = false
 
     private func matchesRequester(_ pid: pid_t?) -> Bool {
@@ -908,7 +911,8 @@ struct GateHistory {
         ApprovalChime.play()
     }
     func listenForTouchID(using approvals: ToolApprovals, action: String) {
-        touchID.listen(approvals.makeTouchIDContext(), beside: primaryButton, action: action)
+        touchID.listen(approvals.makeTouchIDContext, beside: primaryButton, action: action,
+                       required: approvals.requiresTouchID, timedButton: timedButton)
     }
 
     override func sendEvent(_ event: NSEvent) {
@@ -917,7 +921,7 @@ struct GateHistory {
            let key = event.charactersIgnoringModifiers, ["\r", "\u{3}", "\u{1b}"].contains(key) {
             if !event.isARepeat {
                 if key == "\u{1b}" { denyRequest() }
-                else { primaryButton.performClick(nil) }
+                else if !primaryButton.isHidden { primaryButton.performClick(nil) }
             }
             return
         }
@@ -936,7 +940,7 @@ struct GateHistory {
     private let onDetails: () -> Void
     private let onDecide: (String) -> Void
     init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, launcher verifiedLauncher: VerifiedLauncher? = nil,
-         allowTitle: String? = nil,
+         requiresTouchID: Bool = false, allowTitle: String? = nil,
          canConfigure: Bool = false, showsDetails: Bool = true,
          details: @escaping () -> Void, decide: @escaping (String) -> Void) {
         self.evidence = evidence
@@ -1060,7 +1064,12 @@ struct GateHistory {
         let trailing = summary.offersWindowChoice ? [allow, timed] : [allow]
         let actions = ApprovalLayout.actions(leading: [deny, more], trailing: trailing)
         touchID = ApprovalTouchID(actions: actions)
-        let fullWidth: [NSView] = [request, identity, scroll, ApprovalLayout.divider(), actions]
+        var fullWidth: [NSView] = [request, identity, scroll]
+        if requiresTouchID && summary.offersWindowChoice {
+            timedButton = timed
+            fullWidth.append(touchID.duration)
+        }
+        fullWidth += [ApprovalLayout.divider(), actions]
         let stack = ApprovalLayout.stack(fullWidth, spacing: 9)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(fullWidth, in: stack)

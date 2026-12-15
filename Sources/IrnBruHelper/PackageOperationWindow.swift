@@ -72,7 +72,8 @@ import IrnBruUI
         for section in sections { body.addArrangedSubview(section) }
         ApprovalLayout.fill(sections, in: body)
         bodyHeight.isActive = true
-        let views = [viewport, buttons]
+        touchID.duration.isHidden = true
+        let views = [viewport, touchID.duration, buttons]
         for view in views { stack.addArrangedSubview(view) }
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = ApprovalLayout.spacing
         ApprovalLayout.install(stack, in: window.contentView!)
@@ -225,8 +226,10 @@ import IrnBruUI
             confirmButton.isHidden = false
             showApprovalPanel()
             if let authentication {
-                touchID.listen(authentication.makeTouchIDContext(), beside: confirmButton,
-                               action: rememberApproval ? "Allow for 2 minutes" : confirmButton.title)
+                touchID.listen(authentication.makeTouchIDContext, beside: confirmButton,
+                               action: rememberApproval ? "Allow for 2 minutes" : confirmButton.title,
+                               required: authentication.requiresTouchID, timedButton: timedButton.isHidden ? nil : timedButton)
+                if !touchID.duration.isHidden { fitApprovalPanel() }
             }
             ApprovalChime.play()
             willPresent()

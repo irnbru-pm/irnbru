@@ -428,7 +428,8 @@ private final class ScriptPeer: @unchecked Sendable {
             if window == nil {
                 window = ScriptReview(title: title, details: [details, ticket?.summary.windowNotice].compactMap { $0 }.joined(separator: "\n\n"),
                                       caller: caller, invocation: invocation, requesterName: summary.launcher, verifiedLauncher: requester,
-                                      blessing: blessing, previous: previous, confirm: confirm, offersWindowChoice: ticket?.summary.offersWindowChoice == true) { timed in
+                                      blessing: blessing, previous: previous, confirm: confirm, offersWindowChoice: ticket?.summary.offersWindowChoice == true,
+                                      requiresTouchID: authentication.requiresTouchID) { timed in
                     guard finish != nil else { return }
                     approvedInReview = true
                     if let ticket, timed || ticket.summary.opensWindowByDefault { resolve(.timed(ticket)) }
@@ -438,7 +439,8 @@ private final class ScriptPeer: @unchecked Sendable {
             compactCard?.touchID.cancelAuthentication()
             window?.present(using: authentication, action: primaryAction)
         }
-        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: requester, allowTitle: needsReview ? "Review…" : nil,
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: requester,
+                                requiresTouchID: authentication.requiresTouchID, allowTitle: needsReview ? "Review…" : nil,
                                 canConfigure: true, showsDetails: !needsReview, details: showReview) { action in
             switch action {
             case "allow": if needsReview { showReview() } else { resolve(.allowed) }

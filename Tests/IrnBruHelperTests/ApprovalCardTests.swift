@@ -319,7 +319,7 @@ import Testing
     let buttons = actions.arrangedSubviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
     try prompt.begin(context, action: "Allow once")
     let row = try #require(actions.arrangedSubviews.last as? NSStackView)
-    let icon = try #require(row.arrangedSubviews.first as? LAAuthenticationView)
+    let icon = try #require(row.arrangedSubviews.last as? LAAuthenticationView)
     #expect(icon.context === context)
     #expect(icon.window === card)
     // Simulate the transient full-to-half opacity change of the system glyph.
@@ -345,4 +345,50 @@ import Testing
     prompt.end()
     #expect(icon.window == nil)
     #expect(buttons.allSatisfy { !$0.isHidden })
+}
+
+@Test @MainActor func requiredTouchIDBindsTheScanToTheSelectedDuration() async throws {
+    _ = NSApplication.shared
+    let target = try ProcessExecution.capture(getpid())
+    let terminal = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal"))
+    var launcher = VerifiedLauncher(execution: target, identifier: "com.apple.Terminal", requirement: "sample",
+                                    runtime: .hardened, name: "Terminal")
+    launcher.bundlePath = terminal.path
+    let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(), ancestors: [],
+                                     launchers: [launcher], arguments: [], workingDirectory: "/work")
+    var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?", credential: "GitHub SSH Key",
+        launcher: "Terminal", classification: "SSH Authentication", details: "", remembersApproval: true, canDenyTwoMinutes: true)
+    summary.launcherRequirement = launcher.requirement
+    summary.signingKeyName = summary.credential
+    var decisions = [String]()
+    let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+                            launcher: launcher, requiresTouchID: true, details: {}, decide: { decisions.append($0) })
+    defer { card.close() }
+    let gate = ToolApprovals()
+    let once = TestSensor(), timed = TestSensor()
+    gate.machineTouchID = { true }
+    gate.makeTouchIDContext = { once.reply == nil ? once : timed }
+    card.present(focus: .always)
+    card.listenForTouchID(using: gate, action: "Allow once")
+    let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+    let footer = try #require(layout.arrangedSubviews.last as? NSStackView)
+    let visible = footer.arrangedSubviews.filter { !$0.isHidden }
+    #expect(visible.last is LAAuthenticationView)
+    let labels = visible.compactMap { ($0 as? NSTextField)?.stringValue }
+    #expect(labels.contains("Authorize with Touch ID"))
+    #expect(visible.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty } == ["Deny"])
+    #expect(card.defaultButtonCell == nil)
+    let choice = card.touchID.duration
+    #expect(choice.window === card && choice.state == .off)
+    let first = try #require(once.reply)
+    choice.performClick(nil)
+    #expect(choice.state == .on)
+    let second = try #require(timed.reply)
+    first(true, nil)
+    await Task.yield()
+    #expect(decisions.isEmpty)
+    second(true, nil)
+    for _ in 0..<20 where decisions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(decisions == ["allowTwoMinutes"])
+    #expect(card.touchID.consumeConfirmation(for: "Allow for 2 minutes"))
 }
