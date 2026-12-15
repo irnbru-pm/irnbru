@@ -61,7 +61,14 @@ def write_rule(service, command, operation, shapes):
     # Execute APIs include arbitrary SQL and queries. Keep the reviewed
     # CloudFormation operation without accepting the whole verb family.
     change_set = (service, command) == ("cloudformation", "execute-change-set")
-    if (service in {"iam", "sts", "sso", "sso-oidc", "signin"}
+    # These return the same Run/Job records as the reviewed GetRun/GetJob
+    # reads. Do not extend this exception to operations issuing upload URLs.
+    if service == "devicefarm" and command in {"schedule-run", "stop-run", "stop-job"}:
+        record = "job" if command == "stop-job" else "run"
+        members = shapes[operation["output"]["shape"]]["members"]
+        if list(members) != [record] or members[record]["shape"] != record.title():
+            raise ValueError(f"review changed Device Farm response: {command}")
+    elif (service in {"iam", "sts", "sso", "sso-oidc", "signin"}
             or (not change_set and command.split("-")[0] not in write_verbs)
             or command in reads.get(service, ()) or operation.get("readonly")
             or operation.get("http", {}).get("method") in {"GET", "HEAD"}

@@ -144,7 +144,7 @@ import Testing
     for args in [
         ["devicefarm", "create-future-pool"], ["devicefarm", "list-device-pools", "--rules=[]"],
         ["ssm", "create-activation"], ["rds-data", "execute-statement"],
-        ["devicefarm", "create-upload"], ["ec2", "create-key-pair"], ["sagemaker", "create-presigned-notebook-instance-url"],
+        ["ec2", "create-key-pair"], ["sagemaker", "create-presigned-notebook-instance-url"],
         ["cognito-idp", "create-user-pool-client"], ["secretsmanager", "create-secret"],
         ["s3api", "get-object"], ["lambda", "get-function"], ["ssm", "start-session"],
     ] {
@@ -179,5 +179,22 @@ import Testing
         ["list-artifacts", "--type", "FILE", "--endpoint-url", "https://example.org"],
     ] {
         #expect(AWSInvocation.classification(["devicefarm"] + args, chain: chain) == .unknown)
+    }
+}
+
+@Test func deviceFarmUploadAndRunAccess() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    let globals = ["--profile", "work", "--region", "us-west-2", "--project-arn", "project", "--name", "example"]
+    let upload = ["devicefarm", "create-upload"] + globals + ["--type", "ANDROID_APP", "--output", "json"]
+    let run = ["devicefarm", "schedule-run"] + globals + ["--app-arn", "app", "--device-pool-arn", "pool",
+        "--test", "type=APPIUM_NODE", "--execution-configuration", "jobTimeoutMinutes=10", "--query", "run.arn", "--output", "text"]
+    for command in [["devicefarm", "create-upload"], upload] {
+        #expect(AWSInvocation.classification(command, chain: chain) == .secretDump)
+    }
+    for command in [["devicefarm", "schedule-run"], run] {
+        #expect(AWSInvocation.classification(command, chain: chain) == .mutating)
+    }
+    for command in [upload + ["--test", "x"], run + ["--type", "x"], run + ["--test=file://input"], upload + ["--debug"]] {
+        #expect(AWSInvocation.classification(command, chain: chain) == .unknown)
     }
 }

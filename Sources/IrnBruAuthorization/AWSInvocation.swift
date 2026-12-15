@@ -132,6 +132,11 @@ public enum AWSInvocation {
             allowedFlags = booleanOptions
         }
         switch Array(command.prefix(2)) {
+        case ["devicefarm", "create-upload"]:
+            // The result grants PUT access via a presigned URL.
+            allowedValues = ["--profile", "--region", "--output", "--query", "--color",
+                             "--project-arn", "--name", "--type", "--content-type"]
+            allowedFlags = ["--no-cli-auto-prompt", "--no-cli-pager", "--no-paginate"]
         case ["s3", "cp"], ["s3", "sync"]:
             allowedValues.formUnion(["--content-type", "--cache-control", "--include", "--exclude"])
             allowedFlags.insert("--no-progress")
@@ -191,6 +196,7 @@ public enum AWSInvocation {
     // Reviewed service/operation pairs. Unlisted vendor operations require review.
     private static let disclosureOperations: [String: Set<String>] = [
         "configure": ["export-credentials"],
+        "devicefarm": ["create-upload"],
         "secretsmanager": ["get-secret-value", "batch-get-secret-value"],
         "ssm": ["get-parameter", "get-parameters", "get-parameters-by-path", "get-parameter-history"],
         "ecr": ["get-login-password", "get-authorization-token"],

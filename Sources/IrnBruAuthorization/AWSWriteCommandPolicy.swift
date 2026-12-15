@@ -2848,6 +2848,9 @@ func awsWriteRules(service: String) -> String {
         delete-test-grid-project project-arn
         delete-upload arn
         delete-vpce-configuration arn
+        schedule-run app-arn configuration device-pool-arn device-selection-configuration execution-configuration name project-arn test
+        stop-job arn
+        stop-run arn
         tag-resource resource-arn tags
         untag-resource resource-arn tag-keys
         update-device-instance arn labels profile-arn
