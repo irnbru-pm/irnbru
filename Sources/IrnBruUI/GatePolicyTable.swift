@@ -17,6 +17,7 @@ import IrnBruAuthorization
     private let save: ([GateEdit], @escaping @MainActor (String?) -> Void) -> Void
     private var snapshot: ApprovalSnapshot?
     private var drafts: [Draft] = []
+    private var pausedDrafts: [String: (policy: GateConfiguration, edits: [Draft])] = [:]
     private var expected: GateConfiguration?
     private var rowActions: [NSStackView] = []
     private weak var hoveredActions: NSStackView?
@@ -31,6 +32,9 @@ import IrnBruAuthorization
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     public func clearSelection() {
+        if let snapshot, let id = snapshot.selectedGate, !busy, !drafts.isEmpty {
+            pausedDrafts[id] = (snapshot.policy, drafts)
+        }
         snapshot = nil
         drafts.removeAll()
         expected = nil
@@ -49,6 +53,13 @@ import IrnBruAuthorization
             } else {
                 if busy || !drafts.isEmpty { showFailure("The gate changed. Review its current policy before making further changes.") }
                 drafts.removeAll(); expected = nil; busy = false
+            }
+        }
+        if snapshot == nil, let id = value.selectedGate, let paused = pausedDrafts.removeValue(forKey: id) {
+            if paused.policy == value.policy {
+                drafts = paused.edits
+            } else {
+                showFailure("This credential’s rules changed. Review them before editing again.")
             }
         }
         snapshot = value; render()

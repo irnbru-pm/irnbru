@@ -832,7 +832,10 @@ struct GateHistory {
             guard let removeReference else { throw AuthorizationFailure("Use the tool’s gate settings to remove a launcher.") }
             guard settings.launchers[id]?.toolReferences.contains(gateID) == true || policy.launchers[id] != nil else { throw AuthorizationFailure("The launcher is no longer referenced by this gate.") }
             try removeReference(id, edit.launcherSettingsRevision) { try self.persist(replacement, for: gateID) }
-            launcherNames.removeValue(forKey: id); launcherPaths.removeValue(forKey: id)
+            if !policies(in: settings).contains(where: { $0.key != gateID && $0.value.launchers[id] != nil }) {
+                launcherNames.removeValue(forKey: id)
+                launcherPaths.removeValue(forKey: id)
+            }
         } else { try persist(replacement, for: gateID) }
     }
     func setTouchID(_ enabled: Bool, revision: UUID, beforeSave: @MainActor () throws -> Void = {}) async throws {

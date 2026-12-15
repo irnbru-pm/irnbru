@@ -20,6 +20,7 @@ import IrnBruAuthorization
         selectedGate = next
         fetch = nil
         launcherMenuSnapshot = nil
+        for item in temporary.arrangedSubviews { item.removeFromSuperview() }
         policyTable.clearSelection()
         policyTable.isHidden = true
         addLauncher.isHidden = true
@@ -188,6 +189,12 @@ import IrnBruAuthorization
         editor?.dismiss(); editor = nil; editingRevision = nil; editingRequest = nil
     }
     private func disableApprovalActions() {
+        if scoped, selectedGate != nil {
+            policyTable.isHidden = true
+            addLauncher.isHidden = true
+            selectionNotice.isHidden = false
+            selectionNotice.stringValue = "Launcher access unavailable. Reconnecting…"
+        }
         history.rootView.actionsEnabled = false
         openGrantCountChanged?(0)
     }
@@ -298,6 +305,7 @@ import IrnBruAuthorization
             }
         }
         for item in temporary.arrangedSubviews { temporary.removeArrangedSubview(item); item.removeFromSuperview() }
+        guard !scoped || snapshot.selectedGate == selectedGate else { return }
         for denial in snapshot.denials {
             temporary.addArrangedSubview(NSStackView(views: [NSTextField(labelWithString: "Temporary denial · " + denial.name), control("End", id: denial.id, action: "end")]))
         }

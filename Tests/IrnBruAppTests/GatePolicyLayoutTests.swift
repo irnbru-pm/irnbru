@@ -350,3 +350,31 @@ import Testing
     #expect(!toolbar.items.contains { GatePolicyTable.draftItemIDs.contains($0.itemIdentifier) })
 
 }
+
+@Test @MainActor func launcherDraftStaysWithItsCredentialAcrossSelectionChanges() throws {
+    _ = NSApplication.shared
+    var submitted: [GateEdit] = []
+    let table = GatePolicyTable(tool: .aws) { edits, done in submitted = edits; done(nil) }
+    func snapshot(_ id: String) -> ApprovalSnapshot {
+        var value = ApprovalSnapshot(requests: [], credentials: [], policy: GateConfiguration(), error: nil)
+        value.selectedGate = id
+        return value
+    }
+    func handle(in view: NSView) -> NSView? {
+        if view.accessibilityLabel() == "Allow through" { return view }
+        return view.subviews.lazy.compactMap { handle(in: $0) }.first
+    }
+    let dev = snapshot("aws/dev"), prod = snapshot("aws/prod")
+    table.update(dev)
+    #expect(try #require(handle(in: table)).accessibilityPerformIncrement())
+    #expect(!table.draftToolbarItems.isEmpty)
+    table.clearSelection()
+    table.update(prod)
+    #expect(table.draftToolbarItems.isEmpty)
+    table.clearSelection()
+    table.update(dev)
+    let save = try #require(table.draftToolbarItems.last)
+    #expect(NSApp.sendAction(try #require(save.action), to: save.target, from: save))
+    #expect(submitted.map(\.revision) == [dev.policy.revision])
+    #expect(submitted.first?.rule.access == .fullExceptSecretDumps)
+}
