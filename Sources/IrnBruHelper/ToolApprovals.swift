@@ -69,7 +69,7 @@ struct GateHistory {
     private let sshKeyName: String?
     let credentialKey: String?
     private let credentials = VaultStore()
-    var machineAuthentication: (() async throws -> Void)?
+    var machineAuthentication: ((ApprovalTouchID?, String) async throws -> Void)?
     var machineRevision: (() -> UUID)?
     var machineTouchID: (() -> Bool)?
     var requiresTouchID: Bool { policy.requireTouchID }
@@ -542,8 +542,7 @@ struct GateHistory {
         // Claim the decision, but keep the request reachable by disconnect and exit handlers
         // until all asynchronous checks finish.
         order.remove(at: position)
-        closeCard(id)
-        refreshCards()
+        defer { refreshCards() }
         let reviewedGeneration = windowGeneration
         let verification: ExecutionVerification?
         do {
@@ -553,7 +552,13 @@ struct GateHistory {
             case "deny": verification = nil
             case "denyTwoMinutes": verification = try await verifyDecision(entry)
             case "allow", "allowOnce", "allowTwoMinutes", "configureAndAllow":
-                try await authenticate()
+                let title = switch action {
+                case "allowTwoMinutes": "Allow for 2 minutes"
+                case "configureAndAllow": "Configure and allow"
+                default: "Allow once"
+                }
+                try await authenticate(in: cards[id]?.touchID, action: title)
+                closeCard(id)
                 try entry.cancellation.validate()
                 verification = try await verifyDecision(entry)
             default: throw AuthorizationFailure("Unsupported approval action.")
@@ -623,12 +628,14 @@ struct GateHistory {
         catch { return false }
     }
 
-    func authenticate() async throws {
-        if let machineAuthentication { try await machineAuthentication(); return }
+    func authenticate(in prompt: ApprovalTouchID? = nil, action: String = "Approve request") async throws {
+        if let machineAuthentication { try await machineAuthentication(prompt, action); return }
         if policy.requireTouchID {
             let context = LAContext()
             var failure: NSError?
             if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &failure) {
+                try prompt?.begin(context, action: action)
+                defer { prompt?.end() }
                 guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Approve this IrnBru request") else { throw AuthorizationFailure("Authentication failed.") }
             } else if context.biometryType != .none || failure?.code != LAError.biometryNotAvailable.rawValue {
                 throw AuthorizationFailure("Biometric authentication could not be completed.")
@@ -827,7 +834,7 @@ struct GateHistory {
         return try JSONDecoder().decode(CredentialValue.self, from: data)
     }
     private func configure(_ id: UUID, evidence: ExecutionEvidence) {
-        guard let card = cards[id], card.attachedSheet == nil else { return }
+        guard let card = cards[id], !card.touchID.isActive, card.attachedSheet == nil else { return }
         let parents = evidence.configurableParents
         guard !parents.isEmpty, let editableTool = GatePolicyTool(rawValue: tool.rawValue) else { return }
         let editor = GateEditor(policy: gatePolicy(in: evidence.settings), tool: editableTool, parents: parents) { [weak self] edit in
@@ -855,6 +862,7 @@ struct GateHistory {
     private static let occupied = NSMapTable<NSNumber, ApprovalCard>.strongToWeakObjects()
     static var availableSlot: Int? { (0..<3).first { occupied.object(forKey: NSNumber(value: $0)) == nil } }
     let slot: Int
+    private(set) var touchID: ApprovalTouchID!
     private var closed = false
     private var trackingMoreMenu = false
     var isConfiguring: Bool { trackingMoreMenu || attachedSheet != nil }
@@ -866,6 +874,7 @@ struct GateHistory {
     override func close() {
         guard !closed else { return }
         closed = true
+        touchID.cancelAuthentication()
         Self.occupied.removeObject(forKey: NSNumber(value: slot))
         if let sheet = attachedSheet { endSheet(sheet, returnCode: .cancel) }
         super.close()
@@ -895,7 +904,7 @@ struct GateHistory {
         ApprovalChime.play()
     }
     override func sendEvent(_ event: NSEvent) {
-        if keyboardDecisionsEnabled, isKeyWindow, attachedSheet == nil, event.type == .keyDown,
+        if !touchID.isActive, keyboardDecisionsEnabled, isKeyWindow, attachedSheet == nil, event.type == .keyDown,
            event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
            let key = event.charactersIgnoringModifiers, ["\r", "\u{3}", "\u{1b}"].contains(key) {
             if !event.isARepeat {
@@ -1042,6 +1051,7 @@ struct GateHistory {
         identity.addArrangedSubview(detail)
         let trailing = summary.offersWindowChoice ? [allow, timed] : [allow]
         let actions = ApprovalLayout.actions(leading: [deny, more], trailing: trailing)
+        touchID = ApprovalTouchID(actions: actions)
         let fullWidth: [NSView] = [request, identity, scroll, ApprovalLayout.divider(), actions]
         let stack = ApprovalLayout.stack(fullWidth, spacing: 9)
         ApprovalLayout.install(stack, in: contentView!)

@@ -56,7 +56,7 @@ import Security
         let flyApprovals = ToolApprovals(tool: .fly)
         let cfApprovals = ToolApprovals(tool: .cf)
         for gate in [awsApprovals, gcloudApprovals, cfApprovals, flyApprovals] + cloud {
-            gate.machineAuthentication = { try await approvals.authenticate() }
+            gate.machineAuthentication = { try await approvals.authenticate(in: $0, action: $1) }
             gate.machineRevision = { approvals.currentRevision }
             gate.machineTouchID = { approvals.requiresTouchID }
         }

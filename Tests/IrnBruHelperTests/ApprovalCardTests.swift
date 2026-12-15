@@ -297,3 +297,36 @@ import Testing
     }
     #expect(scroll.documentVisibleRect.maxY < document.bounds.maxY - 1)
 }
+
+import LocalAuthentication
+import LocalAuthenticationEmbeddedUI
+
+@Test @MainActor func touchIDUsesTheApprovalCardsContextAndRestoresActions() throws {
+    _ = NSApplication.shared
+    let evidence = ExecutionEvidence(kind: .scriptRunner, target: try ProcessExecution.capture(getpid()),
+        targetCodeHash: Data(), ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
+    let summary = ApprovalSummary(id: UUID(), title: "Run script?", credential: "/work/test.sh",
+        launcher: "Unverified Launcher", classification: "Script execution", details: "",
+        remembersApproval: false, canDenyTwoMinutes: false)
+    let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+                            details: {}, decide: { _ in Issue.record("Unexpected decision") })
+    defer { card.close() }
+    let context = LAContext()
+    let prompt = try #require(card.touchID)
+    #expect(throws: CancellationError.self) { try prompt.begin(context, action: "Allow once") }
+    card.orderFrontRegardless()
+    let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+    let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
+    let buttons = actions.arrangedSubviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
+    try prompt.begin(context, action: "Allow once")
+    let row = try #require(actions.arrangedSubviews.last as? NSStackView)
+    let icon = try #require(row.arrangedSubviews.first as? LAAuthenticationView)
+    #expect(icon.context === context)
+    #expect(icon.window === card)
+    #expect(icon.frame.width > 0 && icon.frame.height > 0)
+    #expect(buttons.allSatisfy { $0.isHidden })
+    #expect(throws: CancellationError.self) { try prompt.begin(LAContext(), action: "Allow once") }
+    prompt.end()
+    #expect(icon.window == nil)
+    #expect(buttons.allSatisfy { !$0.isHidden })
+}

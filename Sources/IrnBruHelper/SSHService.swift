@@ -78,9 +78,9 @@ import IrnBruAuthorization
         for gate in gates.values { gate.cancelAll() }; gates.removeAll()
         for credential in configuration.credentials {
             let gate = ToolApprovals(tool: .ssh, sshCredential: credential)
-            gate.machineAuthentication = { [weak self] in
+            gate.machineAuthentication = { [weak self] prompt, action in
                 guard let self else { throw AuthorizationFailure("SSH service stopped.") }
-                try await self.authentication.authenticate()
+                try await self.authentication.authenticate(in: prompt, action: action)
             }
             gate.machineRevision = { [weak self] in self?.authentication.currentRevision ?? UUID() }
             gate.machineTouchID = { [weak self] in self?.authentication.requiresTouchID ?? true }

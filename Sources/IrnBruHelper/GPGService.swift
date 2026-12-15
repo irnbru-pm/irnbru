@@ -32,7 +32,7 @@ private final class GPGPeer: @unchecked Sendable {
     init(authentication: ToolApprovals, appURL: URL) {
         signerPath = appURL.appendingPathComponent("Contents/MacOS/bru-gpg").path
         self.authentication = authentication
-        approvals.machineAuthentication = { try await authentication.authenticate() }
+        approvals.machineAuthentication = { try await authentication.authenticate(in: $0, action: $1) }
         approvals.machineRevision = { authentication.currentRevision }
         approvals.machineTouchID = { authentication.requiresTouchID }
         do {

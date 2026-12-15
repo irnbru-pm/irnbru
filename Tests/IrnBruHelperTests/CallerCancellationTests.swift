@@ -87,7 +87,7 @@ import Testing
             #expect(throws: RequesterDisconnected.self) { try result.get() }
             replies += 1
         }
-        gate.machineAuthentication = {
+        gate.machineAuthentication = { _, _ in
             gate.disconnected(connection)
             #expect(replies == 1 && counts.canceled == 1)
         }
