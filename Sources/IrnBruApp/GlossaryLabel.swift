@@ -90,6 +90,8 @@ import AppKit
         let stack = NSStackView(views: [label])
         stack.edgeInsets = NSEdgeInsets(top: 9, left: 12, bottom: 9, right: 12)
         label.widthAnchor.constraint(equalToConstant: 245).isActive = true
+        // Resolve the wrapped text height before measuring the stack with its insets.
+        stack.layoutSubtreeIfNeeded()
         controller.view = stack
         popup.contentViewController = controller
         popup.contentSize = stack.fittingSize
