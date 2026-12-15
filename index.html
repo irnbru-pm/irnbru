@@ -109,7 +109,11 @@
         next.click()
       }
     })
-    select(tabs.find(tab => tab.hash === location.hash) || tabs[0])
+    function showExample() {
+      select(tabs.find(tab => tab.hash === location.hash) || tabs[0])
+    }
+    window.addEventListener("hashchange", showExample)
+    showExample()
   </script>
   <script>
     // The release page stays usable without JavaScript or if GitHub rate-limits the request.
