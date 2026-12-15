@@ -51,6 +51,15 @@ directories are root-owned and that only root can write to them. If a package
 upgrade points the command to a new versioned path, add the executable at the
 new path and save again. Root can replace an executable at an enrolled path.
 
+### Using herdr
+
+Choose **herdr** and check that the path matches the executable behind
+`/opt/bru/bin/herdr`. For commands started from a shell in a herdr pane,
+**Allow shell-like intermediaries** must be enabled. This setting applies
+to all launchers. Leave it off if you want the shell to break the chain
+of trust. After assigning a rule to a credential, run a managed command
+such as `gh pr list` in a pane and check the tool’s Authorization History.
+
 ## Approval window focus and keyboard shortcuts
 
 In **General**, set **Approval window focus** to **Only if the approval came

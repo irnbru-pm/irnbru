@@ -85,3 +85,37 @@ func terminalLoginRelayResolvesVerifiedLauncher() throws {
                                         evidence: evidence, tool: .fly, flyContext: context)
     #expect(GateConfiguration().decision(for: request) == .allow)
 }
+
+// Supply a live managed gh process launched by a shell in an isolated herdr session.
+// Exercise the saved policy format without changing the user's Keychain.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_HERDR_GH_PID"] != nil))
+func herdrShellUsesEnrolledReadRule() async throws {
+    let pid = try #require(Int32(ProcessInfo.processInfo.environment["IRNBRU_TEST_HERDR_GH_PID"] ?? ""))
+    let target = try ProcessExecution.capture(pid)
+    #expect(target.path == URL(fileURLWithPath: "/opt/bru/bin/gh").resolvingSymlinksInPath().path)
+    let bin = URL(fileURLWithPath: "/opt/bru/bin/herdr")
+    let scan = try await LauncherScan.inspect(bin)
+    #expect(scan.preferences.name.lowercased() == "herdr")
+    #expect(scan.preferences.path == bin.resolvingSymlinksInPath().path)
+    var settings = LauncherSettings()
+    settings.launchers[scan.requirement] = scan.preferences
+    let (_, disabled, _) = try ExecutionEvidence.ancestry(of: target, settings: settings)
+    #expect(!disabled.contains { $0.requirement == scan.requirement })
+    settings.allowShellIntermediaries = true
+    let (ancestors, launchers, _) = try ExecutionEvidence.ancestry(of: target, settings: settings)
+    let launcher = try #require(launchers.first)
+    #expect(launcher.requirement == scan.requirement)
+    #expect(launcher.runtime == .protectedInstallation)
+    let arguments = try processArguments(pid)
+    try #require(arguments.starts(with: ["pr", "list"]))
+    var evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(), ancestors: ancestors,
+                                     launchers: launchers, arguments: arguments, workingDirectory: "/")
+    evidence.settings = settings
+    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+    var policy = GateConfiguration(defaultAccess: .noAccess)
+    #expect(policy.decision(for: request) == .approvalRequired)
+    policy.launchers[scan.requirement] = LauncherRule(access: .readOnly, runtime: .protectedInstallation)
+    let saved = try JSONDecoder().decode(GateConfiguration.self, from: JSONEncoder().encode(policy))
+    try saved.validate()
+    #expect(saved.decision(for: request) == .allow)
+}

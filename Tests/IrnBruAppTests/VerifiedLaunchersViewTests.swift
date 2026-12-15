@@ -337,3 +337,11 @@ import Testing
     let pending = try #require(page.pendingSettings)
     #expect(pending.launchers.isEmpty)
 }
+
+@Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/bru/bin/herdr")))
+@MainActor func herdrPresetAcceptsInstalledExecutable() async throws {
+    let bin = URL(fileURLWithPath: "/opt/bru/bin/herdr")
+    let scan = try await VerifiedLaunchersView.scanLauncher(bin, preset: "herdr")
+    #expect(scan.preferences.path == bin.resolvingSymlinksInPath().path)
+    #expect(scan.preferences.parentSigner == nil)
+}
