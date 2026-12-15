@@ -1,4 +1,4 @@
-// Ported from av4 main.swift; preserve classification semantics.
+// Builtins follow Automic Vault. Direct API calls also check the operation and response.
 import Foundation
 
 private func ghRequestIsSecretDump(_ args: [String]) -> Bool {
@@ -223,27 +223,69 @@ private func ghApiRequestClassification(_ args: [String], onIndirectInput: () ->
         return .unknown
     }
     let verb = method ?? (hasFields ? "POST" : "GET")
-    let parts = endpoints[0].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
-    guard let pathPart = parts.first else { return .unknown }
-    if parts.count == 2 {
-        guard verb == "GET", pathPart != "graphql",
-              parts[1].wholeMatch(of: /(?:per_page|page)=[0-9]{1,6}(?:&(?:per_page|page)=[0-9]{1,6})*/) != nil
-        else { return .unknown }
-    }
-    let endpoint = String(pathPart)
+    let endpoint = endpoints[0]
     if endpoint == "graphql" {
         guard method == nil || method == "POST" else { return .unknown }
         return ghAPILevel(graphQLArguments.classification, cachesResponse: cachesResponse)
     }
-    // Only relative GitHub API paths go through this method classifier.
-    guard endpoint.wholeMatch(of: #/\/?[a-zA-Z0-9_{][a-zA-Z0-9_{}@./-]*/#) != nil,
-          !endpoint.split(separator: "/").contains("..") else { return .unknown }
-    let path = endpoint.split(separator: "/").map { part in
-        // gh expands these placeholders from repository context.
-        ["{owner}", "{repo}", "{branch}"].contains(part) ? "placeholder" : String(part)
+    guard let path = ghRESTPath(endpoint) else { return .unknown }
+    // Download redirects can carry temporary signed credentials.
+    if verb == "GET" || verb == "HEAD",
+       path.contains(#//actions/artifacts/[^/]+/[^/]+$/#)
+        || path.contains(#//actions/(jobs|runs)/[^/]+(/(steps|attempts)/[^/]+)?/logs$/#)
+        || path.contains(#//migrations/[^/]+/archive$/#) { return .unknown }
+    if verb != "DELETE", ghReturnsCredential(path) { return .secretDump }
+
+    // As in Automic Vault, new REST routes inherit their HTTP method's gate.
+    // Fields imply POST unless the caller explicitly selects a method.
+    switch verb {
+    case "GET", "HEAD": return ghAPILevel(.readOnly, cachesResponse: cachesResponse)
+    case "POST", "PUT", "PATCH", "DELETE": return .mutating
+    default: return .unknown
     }
-    let level = githubREST.classify([verb == "HEAD" ? "GET" : verb] + path)
-    return ghAPILevel(level, cachesResponse: cachesResponse)
+}
+
+private func ghRESTPath(_ endpoint: String) -> String? {
+    // Never apply the fallback to a different origin or an ambiguous path.
+    guard !endpoint.isEmpty, !endpoint.contains("#"),
+          !endpoint.contains(where: { $0.isNewline }) else { return nil }
+    let parts = endpoint.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+    if parts.count == 2 {
+        for pair in parts[1].split(separator: "&") {
+            guard let key = pair.prefix(while: { $0 != "=" }).removingPercentEncoding,
+                  !["access_token", "client_secret", "token"].contains(key.lowercased()) else { return nil }
+        }
+    }
+    guard let path = parts[0].removingPercentEncoding?.lowercased(),
+          path.wholeMatch(of: #/[a-z0-9_{}@.+~/-]+/#) != nil, !path.contains("//") else { return nil }
+    let segments = path.split(separator: "/")
+    guard !segments.contains("."), !segments.contains(".."), segments.first != "graphql" else { return nil }
+    // gh expands placeholders after authorization. A dynamic route name
+    // could otherwise turn an ordinary request into a token request.
+    for (index, segment) in segments.enumerated() where segment.contains("{") || segment.contains("}") {
+        switch (index, segment) {
+        case (1, "{owner}") where segments[0] == "repos" || segments[0] == "orgs",
+             (2, "{repo}") where segments[0] == "repos":
+            continue
+        case (_, "{branch}") where index >= 4 && segments[0] == "repos"
+            && ["branches", "commits", "compare", "git"].contains(segments[3]):
+            continue
+        default: return nil
+        }
+    }
+    return "/" + segments.joined(separator: "/")
+}
+
+private func ghReturnsCredential(_ path: String) -> Bool {
+    // Match suffixes so repository IDs and alternate prefixes get the same protection.
+    if path.hasSuffix("/actions/runners/registration-token")
+        || path.hasSuffix("/actions/runners/remove-token")
+        || path.hasSuffix("/actions/runners/generate-jitconfig")
+        || path.contains("/secret-scanning/alerts")
+        || path.contains("/copilot/metrics/reports/") { return true }
+    return path.contains(#//app/installations/[^/]+/access_tokens$/#)
+        || path.contains(#//app-manifests/[^/]+/conversions$/#)
+        || path.contains(#//applications/[^/]+/token(/scoped)?$/#)
 }
 
 private func ghAPILevel(_ level: SecretGateRequestClassification, cachesResponse: Bool) -> SecretGateRequestClassification {
@@ -258,31 +300,6 @@ private func ghStandardAPIHeader(_ header: String) -> Bool {
     header.lowercased().wholeMatch(of: /x-github-api-version:[ ]*[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
         || header.lowercased().wholeMatch(of: /accept:[ ]*application\/vnd\.github\+json/) != nil
 }
-
-// Resource and method both matter: some successful POSTs return a new credential.
-private let githubREST = CloudCommandPolicy(read: """
-    GET user, GET user repos, GET user orgs, GET notifications, GET issues, GET rate_limit, GET search issues
-    GET users <id>, GET users <id> repos, GET orgs <id>, GET orgs <id> repos, GET orgs <id> members
-    GET repos <id> <id>, GET repos <id> <id> branches, GET repos <id> <id> commits
-    GET repos <id> <id> branches <id>, GET repos <id> <id> commits <id>
-    GET repos <id> <id> releases latest, GET repos <id> <id> releases tags <release-tag>
-    GET repos <id> <id> issues, GET repos <id> <id> issues <number>, GET repos <id> <id> issues <number> comments
-    GET repos <id> <id> pulls, GET repos <id> <id> pulls <number>, GET repos <id> <id> pulls <number> files
-    GET repos <id> <id> labels, GET repos <id> <id> milestones, GET repos <id> <id> releases
-    GET repos <id> <id> actions runs, GET repos <id> <id> actions workflows
-    GET repos <id> <id> immutable-releases
-    """, write: """
-    POST repos <id> <id> dispatches, POST repos <id> <id> issues, PATCH repos <id> <id> issues <number>, POST repos <id> <id> issues <number> comments
-    POST repos <id> <id> pulls, PATCH repos <id> <id> pulls <number>, PUT repos <id> <id> pulls <number> merge
-    POST repos <id> <id> labels, PATCH repos <id> <id> labels <id>, DELETE repos <id> <id> labels <id>
-    POST repos <id> <id> milestones, PATCH repos <id> <id> milestones <number>, DELETE repos <id> <id> milestones <number>
-    POST repos <id> <id> releases, PATCH repos <id> <id> releases <number>, DELETE repos <id> <id> releases <number>
-    PUT repos <id> <id> private-vulnerability-reporting
-    """, disclosure: """
-    POST app installations <number> access_tokens, POST repos <id> <id> actions runners registration-token
-    POST orgs <id> actions runners registration-token, POST repos <id> <id> actions runners remove-token
-    POST orgs <id> actions runners remove-token
-    """)
 
 private struct GhGraphQLArguments {
     private var queries: [String] = []

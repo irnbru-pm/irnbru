@@ -25,22 +25,22 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
 @Test func incompleteAndUnsupportedAPIRequestsRequireReview() {
     for args in [["api"], ["api", "--unknown", "repos/o/r"], ["api", "repos/o/r", "--input", "body"],
                  ["api", "repos/o/r/issues", "-X", "INVALID"], ["api", "graphql", "-f", "query=broken"],
-                 ["api", "graphql", "-F", "query=@body"], ["api", "repos/o/r/issues", "-XPOST", "-XGET"], ["api", "future/unreviewed"],
-                 ["api", "graphql", "-f", "query=mutation { createUnknown(input:{}) { id } }"]] {
+                 ["api", "graphql", "-F", "query=@body"], ["api", "repos/o/r/issues", "-XPOST", "-XGET"],
+                 ["api", "/graphql?query=other"]] {
         #expect(ghRequestClassification(args) == .unknown)
     }
     #expect(ghRequestClassification(["api", "repos/o/r/actions/runners/registration-token", "-XPOST"]) == .secretDump)
     #expect(ghRequestClassification(["api", "repos/o/r/issues", "-f", "title=demo"]) == .mutating)
     #expect(ghRequestClassification(["api", "repos/o/r/issues", "-XGET"]) == .readOnly)
     #expect(ghRequestClassification(["api", "repos/o/r/immutable-releases", "-XGET"]) == .readOnly)
-    #expect(ghRequestClassification(["api", "repos/o/r/immutable-releases", "-XPUT"]) == .unknown)
+    #expect(ghRequestClassification(["api", "repos/o/r/immutable-releases", "-XPUT"]) == .mutating)
     #expect(ghRequestClassification(["api", "graphql", "-f", "query=mutation { deleteIssue(input:{id:\"x\"}) { clientMutationId } }"]) == .mutating)
 }
 
 @Test func enablingPrivateVulnerabilityReportingRequiresWriteAccess() {
     let endpoint = "repos/atomic-vault/atomic-vault/private-vulnerability-reporting"
     #expect(ghRequestClassification(["api", "--method", "PUT", endpoint, "--include"]) == .mutating)
-    #expect(ghRequestClassification(["api", "-XDELETE", endpoint]) == .unknown)
+    #expect(ghRequestClassification(["api", "-XDELETE", endpoint]) == .mutating)
 }
 
 @Test func githubRESTReleaseReadsSupportStandardHeadersAndPagination() {
@@ -57,8 +57,7 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
         ["api", "-H", "Authorization: other", releases],
         ["api", "-H", "X-GitHub-Api-Version: 2026-03-10\r\nHost: other", releases],
         ["api", releases + "?page=1&access_token=other"],
-        ["api", "-XPOST", releases + "?page=1"],
-        ["api", "repos/acme/project/unreviewed?page=1"],
+        ["api", "https://other.example/path"],
     ] {
         #expect(ghRequestClassification(args) == .unknown)
     }
@@ -80,7 +79,7 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     #expect(ghRequestClassification(["api", "--cache=60s"] + query) == .localWrite)
     #expect(ghRequestClassification(["api", "--cache=60s", "-XPOST", repo + "/actions/runners/registration-token"]) == .secretDump)
     for args in [
-        ["api", "--cache", "--verbose", repo], ["api", "--cache=1h", "future/route"],
+        ["api", "--cache", "--verbose", repo],
         ["api", "--header=Authorization: other", repo], ["api", "--hostname=other.example", repo],
         ["--hostname", "other.example", "api", repo],
     ] {
@@ -88,19 +87,44 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     }
 }
 
-@Test func githubRESTReleaseTagAllowsAtSignOnlyInReviewedReads() {
-    let endpoint = "repos/cloudflare/cf/releases/tags/cf@1.0.0-rc.7"
-    #expect(ghRequestClassification(["api", endpoint]) == .readOnly)
-    #expect(ghRequestClassification(["api", "-XHEAD", "/" + endpoint]) == .readOnly)
-    #expect(ghRequestClassification(["api", "--cache=60s", endpoint]) == .localWrite)
-    for args in [
-        ["api", "-XPOST", endpoint],
-        ["api", endpoint, "-f", "name=demo"],
-        ["api", "repos/cloudflare@other/cf/releases/tags/v1"],
-        ["api", "repos/cloudflare/cf/commits/cf@1.0.0"],
-        ["api", "repos/cloudflare/cf/releases/tags/cf%401.0.0"],
-        ["api", "//" + endpoint],
-    ] {
-        #expect(ghRequestClassification(args) == .unknown)
+@Test func arbitraryRoutesFollowAutomicVaultMethodInference() {
+    for endpoint in ["future/route", "/repos/o/r/future?page=1", "repos/cloudflare/cf/releases/tags/cf@1.0.0-rc.7",
+                     "repos/cloudflare/cf/releases/tags/cf%401.0.0"] {
+        #expect(ghRequestClassification(["api", endpoint]) == .readOnly)
+        #expect(ghRequestClassification(["api", "-XHEAD", endpoint]) == .readOnly)
+        #expect(ghRequestClassification(["api", "--cache=60s", endpoint]) == .localWrite)
+        #expect(ghRequestClassification(["api", "-f", "name=demo", endpoint]) == .mutating)
+        #expect(ghRequestClassification(["api", "-XGET", "-f", "name=demo", endpoint]) == .readOnly)
+        for method in ["POST", "PUT", "PATCH", "DELETE"] {
+            #expect(ghRequestClassification(["api", "--method", method, endpoint, "--include"]) == .mutating)
+        }
     }
+    let mutation = "query=mutation { addStar(input: {}) { clientMutationId } }"
+    #expect(ghRequestClassification(["api", "graphql", "-f", mutation]) == .mutating)
+}
+
+@Test func githubRESTFiltersAndRefs() {
+    let repo = "repos/{owner}/{repo}"
+    #expect(ghRequestClassification(["api", repo + "/pulls?state=open&head=org:feature&per_page=50"]) == .readOnly)
+    #expect(ghRequestClassification(["api", "search/issues?q=repo%3Aorg%2Fproject+is%3Aopen"]) == .readOnly)
+    #expect(ghRequestClassification(["api", repo + "/branches/{branch}"]) == .readOnly)
+    #expect(ghRequestClassification(["api", "-XPOST", repo + "/actions/runners/{branch}"]) == .unknown)
+    #expect(ghRequestClassification(["api", repo + "/git/ref/heads/main"]) == .readOnly)
+    #expect(ghRequestClassification(["api", "-XPATCH", repo + "/git/refs/heads/main"]) == .mutating)
+    for path in ["/pulls?access_token=other", "/git/ref/heads/../main", "/pulls//1", "/%2e%2e/other"] {
+        #expect(ghRequestClassification(["api", repo + path]) == .unknown)
+    }
+}
+
+@Test func githubRESTSensitiveResponsesOverrideMethodDefaults() {
+    for endpoint in ["app/installations/1/access_tokens", "app-manifests/code/conversions",
+                     "orgs/acme/actions/runners/generate-jitconfig",
+                     "/repositories/123/actions/runners/REGISTRATION%2Dtoken/?foo=1",
+                     "applications/client/token/scoped", "repos/o/r/actions/runners/remove-token"] {
+        #expect(ghRequestClassification(["api", "-XPOST", endpoint]) == .secretDump)
+    }
+    #expect(ghRequestClassification(["api", "repos/o/r/secret-scanning/alerts"]) == .secretDump)
+    #expect(ghRequestClassification(["api", "repos/o/r/actions/artifacts/123/zip"]) == .unknown)
+    #expect(ghRequestClassification(["api", "-XDELETE", "repos/o/r/actions/runs/123/logs"]) == .mutating)
+    #expect(ghRequestClassification(["api", "-XDELETE", "applications/client/token"]) == .mutating)
 }
