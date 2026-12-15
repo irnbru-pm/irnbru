@@ -1,4 +1,5 @@
 import AppKit
+import LocalAuthentication
 import Testing
 @testable import IrnBruAuthorization
 @testable import IrnBruHelper
@@ -87,8 +88,17 @@ import Testing
             #expect(throws: RequesterDisconnected.self) { try result.get() }
             replies += 1
         }
-        gate.machineAuthentication = { _, _ in
+        gate.machineAuthentication = { prompt, action in
+            let prompt = try #require(prompt)
+            #expect(action == "Allow once")
+            let context = LAContext()
+            try prompt.begin(context, action: action)
+            defer { prompt.end() }
             gate.disconnected(connection)
+            var failure: NSError?
+            let available = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &failure)
+            #expect(!available)
+            #expect(failure?.code == LAError.invalidContext.rawValue)
             #expect(replies == 1 && counts.canceled == 1)
         }
         await #expect(throws: RequesterDisconnected.self) { try await gate.decide(id: id, action: "allowOnce", configuration: nil) }

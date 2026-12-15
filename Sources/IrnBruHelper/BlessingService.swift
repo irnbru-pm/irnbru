@@ -421,6 +421,7 @@ private final class ScriptPeer: @unchecked Sendable {
         var window: ScriptReview?
         var approvedInReview = false
         let showReview = {
+            guard finish != nil else { return }
             let caller = ApprovalCard.callerDetails(evidence, launcher: requester)
             if window == nil {
                 window = ScriptReview(title: title, details: [details, ticket?.summary.windowNotice].compactMap { $0 }.joined(separator: "\n\n"),

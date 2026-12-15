@@ -1,4 +1,6 @@
 import AppKit
+import LocalAuthentication
+import LocalAuthenticationEmbeddedUI
 import IrnBruCore
 @testable import IrnBruAuthorization
 @testable import IrnBruHelper
@@ -297,9 +299,6 @@ import Testing
     }
     #expect(scroll.documentVisibleRect.maxY < document.bounds.maxY - 1)
 }
-
-import LocalAuthentication
-import LocalAuthenticationEmbeddedUI
 
 @Test @MainActor func touchIDUsesTheApprovalCardsContextAndRestoresActions() throws {
     _ = NSApplication.shared
