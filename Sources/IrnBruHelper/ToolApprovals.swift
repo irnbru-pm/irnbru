@@ -52,7 +52,8 @@ struct GateHistory {
 
     private func record(_ outcome: GateEvent.Outcome, operation: String, evidence: ExecutionEvidence,
                         launcher: VerifiedLauncher?, message: String, id: UUID = UUID()) {
-        let details = message + "\n\n" + ApprovalCard.callerDetails(evidence, launcher: launcher)
+        let command = evidence.kind == .aws ? "\n" + AWSInvocation.historySummary(evidence.arguments) : ""
+        let details = message + command + "\n\n" + ApprovalCard.callerDetails(evidence, launcher: launcher)
         let event = GateEvent(id: id, gate: gateID, outcome: outcome, operation: operation,
             launcher: launcher?.name ?? evidence.launcherBehindIntermediary?.name ?? "Unverified Launcher", details: details)
         Self.history.record(event)
@@ -497,9 +498,11 @@ struct GateHistory {
     }
 
     private func record(_ outcome: GateEvent.Outcome, entry: Pending, message: String) {
-        let details = outcome == .denied
-            ? [message, entry.request.classificationExplanation, entry.approvalReason].compactMap { $0 }.joined(separator: "\n")
-            : message
+        var details = message
+        if outcome == .denied || (entry.request.tool == .aws && entry.request.classification == .unknown) {
+            details += "\n" + entry.request.classificationExplanation
+            if outcome == .denied, let reason = entry.approvalReason { details += "\n" + reason }
+        }
         record(outcome, operation: Self.operationTitle(entry.request), evidence: entry.request.evidence,
             launcher: entry.launchers.first, message: details, id: entry.request.id)
     }

@@ -198,3 +198,15 @@ import Testing
         #expect(AWSInvocation.classification(command, chain: chain) == .unknown)
     }
 }
+
+@Test func awsHistoryShowsOnlyKnownNamesWithoutChangingAccess() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    let unknown = ["devicefarm", "create-test-grid-url", "--project-arn=private", "--expires-in-seconds", "123"]
+    #expect(AWSInvocation.classification(unknown, chain: chain) == .unknown)
+    #expect(AWSInvocation.historySummary(unknown) == "aws devicefarm create-test-grid-url --project-arn --expires-in-seconds")
+    let run = ["--profile", "private", "devicefarm", "schedule-run", "--test=private", "--execution-configuration",
+               "private", "--private-flag=private", "private", "--query", "private"]
+    #expect(AWSInvocation.historySummary(run) == "aws devicefarm schedule-run --profile --test --execution-configuration <unrecognized option> --query")
+    #expect(AWSInvocation.historySummary(["devicefarm", "private", "--private", "private"]) == "aws <unrecognized command> <unrecognized option>")
+    #expect(AWSInvocation.historySummary(["devicefarm", "list-artifacts", "--arn", "private", "--type=FILE"]) == "aws devicefarm list-artifacts --arn --type")
+}

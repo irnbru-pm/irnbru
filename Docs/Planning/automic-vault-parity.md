@@ -50,7 +50,9 @@ Keep the stronger credential boundary where AV’s prefix or default classificat
 
 AWS write rules use selected mutation verbs from the same pinned models. Each generated command has its own value options and boolean flags. IAM, STS, credential-related names and sensitive responses are excluded from automatic write classification. Sensitive inputs and blob options are omitted. The helper keeps explicit rules for disclosure, elevated operations and CLI customizations. Review the generated diff on vendor updates, especially operations returning credentials or signed URLs that lack sensitivity annotations.
 
-To regenerate the AWS read selectors and write rules, run `python3 Scripts/internal/aws-command-policy.py /path/to/aws/vendor` using the pinned vendor tree. Run `swift test` to verify the resulting gates. [Policy generator](../../Scripts/internal/aws-command-policy.py) · [AWS tests](../../Tests/IrnBruAuthorizationTests/AWSInvocationTests.swift)
+AWS authorization history shows known command and option names without their values. The display-only catalogue covers pinned operations without read or write rules and grants no access. Device Farm scheduling uses Write Access. Creating an upload issues a presigned PUT URL and requires the disclosure gate.
+
+To regenerate the AWS read selectors, write rules and history names, run `python3 Scripts/internal/aws-command-policy.py /path/to/aws/vendor` using the pinned vendor tree. Run `swift test` to verify the resulting gates. [Policy generator](../../Scripts/internal/aws-command-policy.py) · [AWS tests](../../Tests/IrnBruAuthorizationTests/AWSInvocationTests.swift)
 
 ## Other differences across the shipped integrations
 

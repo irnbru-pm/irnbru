@@ -110,7 +110,8 @@ public enum AWSInvocation {
         }
     }
 
-    private static func optionReviewIssue(_ arguments: [String], command: [String], write: Substring?) -> String? {
+    private static func reviewedOptions(_ command: [String], write: Substring?)
+        -> (values: Set<String>, flags: Set<String>, selectors: Set<String>) {
         let selectors: Set<String>
         var allowedValues: Set<String>
         var allowedFlags: Set<String>
@@ -160,6 +161,11 @@ public enum AWSInvocation {
         default:
             break
         }
+        return (allowedValues, allowedFlags, selectors)
+    }
+
+    private static func optionReviewIssue(_ arguments: [String], command: [String], write: Substring?) -> String? {
+        let (allowedValues, allowedFlags, selectors) = reviewedOptions(command, write: write)
         let indirectInput = "The invocation reads an argument from a file. IrnBru cannot verify the file contents from the command line."
         var args = arguments.makeIterator()
         while let arg = args.next() {
@@ -241,6 +247,28 @@ public enum AWSInvocation {
 }
 
 extension AWSInvocation {
+    // History outlives the approval prompt. Never copy arbitrary words,
+    // positional arguments, inline values or unrecognized flag names into it.
+    package static func historySummary(_ arguments: [String]) -> String {
+        let command = words(arguments)
+        var path = diagnosticCommand(arguments)
+        let options = reviewedOptions(command, write: writeRule(command))
+        var known = options.values.union(options.flags).union(values).union(flags)
+        if command.count >= 2, let row = awsHistoryNames(service: command[0]).split(separator: "\n").first(where: {
+            $0.prefix(while: { $0 != " " }) == command[1]
+        }) {
+            path = "aws " + command[0] + " " + command[1]
+            known.formUnion(row.split(separator: " ").dropFirst().map { "--" + $0 })
+        }
+        var parts = [path ?? "aws <unrecognized command>"]
+        for arg in arguments where arg.hasPrefix("-") {
+            if parts.count > 48 { parts.append("…"); break }
+            let name = String(arg.prefix(while: { $0 != "=" }))
+            parts.append(known.contains(name) ? name : "<unrecognized option>")
+        }
+        return parts.joined(separator: " ")
+    }
+
     static func diagnosticCommand(_ arguments: [String]) -> String? {
         let words = words(arguments)
         guard let service = words.first else { return nil }
