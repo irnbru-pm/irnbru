@@ -76,7 +76,11 @@ import IrnBruUI
                     guard active != rect || !popup.isShown else { return }
                     dismiss()
                     active = rect
-                    let anchor = text.convert(window.convertFromScreen(rect), from: nil)
+                    // Keep the arrow on the first glyph of the hovered line, including
+                    // when the pointer is over the PID at the other end of the step.
+                    let first = (text.string as NSString).rangeOfComposedCharacterSequence(at: remaining.location)
+                    let glyph = text.firstRect(forCharacterRange: first, actualRange: nil)
+                    let anchor = text.convert(window.convertFromScreen(glyph), from: nil)
                     show(entry.command(), at: anchor, in: text)
                     return
                 }
@@ -89,7 +93,6 @@ import IrnBruUI
     }
 
     private func show(_ command: String, at anchor: NSRect, in text: NSTextView) {
-        guard let content = text.window?.contentView else { return }
         let scroll = ApprovalTextScrollView(frame: .zero)
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -105,17 +108,8 @@ import IrnBruUI
         track(scroll)
         popup.contentViewController = controller
 
-        // Anchor on the card so the arrow can sit below the text view. Leave
-        // room for the popover chrome above the vertically centered arrow.
-        let step = text.convert(anchor, to: content)
-        let below = content.isFlipped ? content.bounds.maxY - step.maxY : step.minY - content.bounds.minY
-        let inset: CGFloat = 14
-        let visibleHeight = min(height, 220, max(44, 2 * (below - inset - 1)))
-        popup.contentSize = NSSize(width: width, height: visibleHeight)
-        let offset = min(visibleHeight / 2 + inset, below - 1)
-        let y = content.isFlipped ? step.maxY + offset : step.minY - offset
-        let position = NSRect(x: step.minX, y: y, width: 1, height: 1)
-        popup.show(relativeTo: position, of: content, preferredEdge: .minX)
+        popup.contentSize = NSSize(width: width, height: min(height, 220))
+        popup.show(relativeTo: anchor, of: text, preferredEdge: .maxY)
     }
 
     override func mouseExited(with event: NSEvent) { scheduleClose() }
