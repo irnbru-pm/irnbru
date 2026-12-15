@@ -13,6 +13,7 @@ import IrnBruUI
     private let requesterName: String
     private let verifiedLauncher: VerifiedLauncher?
     private let requesterPopover = NSPopover()
+    private(set) var touchID: ApprovalTouchID!
     private var complete: ((Bool) -> Void)?
     init(title: String, details: String, caller: String, invocation: String?, requesterName: String,
          verifiedLauncher: VerifiedLauncher?, blessing: ScriptBlessing, previous: Data?,
@@ -78,6 +79,7 @@ import IrnBruUI
             approvalButtons.append(NSButton(title: "Allow for 2 minutes", target: self, action: #selector(approveTimed)))
         }
         let footer = ApprovalLayout.actions(leading: [cancel], trailing: approvalButtons)
+        touchID = ApprovalTouchID(actions: footer)
         let views = [scroll, ApprovalLayout.divider(), footer]
         let stack = vertical(views, spacing: ApprovalLayout.spacing)
         ApprovalLayout.install(stack, in: contentView!, fillsHeight: true)
@@ -157,7 +159,10 @@ import IrnBruUI
         box.heightAnchor.constraint(equalToConstant: height + horizontalBar + 4).isActive = true
         return box
     }
-    @objc private func dismiss() { orderOut(nil) }
+    @objc private func dismiss() {
+        if touchID.isActive { touchID.cancelAuthentication() }
+        else { orderOut(nil) }
+    }
     @objc private func approve() { complete?(false) }
     @objc private func approveTimed() { complete?(true) }
     func windowShouldClose(_ sender: NSWindow) -> Bool { dismiss(); return false }

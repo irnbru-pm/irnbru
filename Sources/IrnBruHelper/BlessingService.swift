@@ -114,7 +114,6 @@ private final class ScriptPeer: @unchecked Sendable {
             guard !stopped, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
         }
         let decision = try await review(title: "Revoke Blessed Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, evidence: evidence, confirm: "Revoke Blessed Script", revision: revision, caller: caller, validate: check)
-        if !decision.isAutomatic { try await authentication.authenticate() }
         try check()
         try caller.accept()
         try store.delete(account(path))
@@ -151,7 +150,6 @@ private final class ScriptPeer: @unchecked Sendable {
         let decision = try await review(title: runtime == nil ? "Remove Launcher Endorsement?" : "Endorse Verified Launcher?",
             details: details, blessing: updated, evidence: evidence, confirm: runtime == nil ? "Remove Endorsement" : "Endorse Launcher",
             revision: revision, caller: caller, validate: check)
-        if !decision.isAutomatic { try await authentication.authenticate() }
         try check()
         try caller.accept()
         try store.write(encoded, account: account(path))
@@ -355,7 +353,7 @@ private final class ScriptPeer: @unchecked Sendable {
                 : "The Verified Launchers listed below will be able to run this reviewed version automatically."
             let decision = try await review(title: old == nil ? "Bless Script?" : "Review Blessed Script Changes?", details: details, blessing: blessing, evidence: evidence,
                              previous: old?.contents, confirm: request.endorse ? "Bless and Endorse Launcher" : "Bless Script", revision: old?.revision, caller: caller, validate: check)
-            if !decision.isAutomatic { try await authentication.authenticate() }; try check(); try blessing.validateFile()
+            try check(); try blessing.validateFile()
             try caller.accept()
             try store.write(encoded, account: account(request.path))
             decision.record(using: authentication)
@@ -371,7 +369,6 @@ private final class ScriptPeer: @unchecked Sendable {
             let invocation = "bru run \(request.path)\nArguments: \(request.arguments.count)"
             decision = try await review(title: "Run Blessed Script?", details: details, blessing: old, evidence: evidence,
                                         confirm: "Run Blessed Script", revision: old.revision, invocation: invocation, arguments: request.arguments, caller: caller, validate: check)
-            if !decision.isAutomatic { try await authentication.authenticate() }
         }
         try check(); try validate(old)
         try caller.accept()
@@ -392,16 +389,18 @@ private final class ScriptPeer: @unchecked Sendable {
         guard reviews.count < 8 else { throw AuthorizationFailure("Too many pending script approvals.") }
         try validate()
         let endorsements = blessing.endorsedLaunchers.sorted { $0.key < $1.key }.flatMap { [$0.key, $0.value.rawValue] }
-        let ticket = try authentication?.reviewWindow(evidence: evidence, action: confirm, subject: blessing.path,
+        guard let authentication else { throw AuthorizationFailure("Script service unavailable.") }
+        let ticket = try authentication.reviewWindow(evidence: evidence, action: confirm, subject: blessing.path,
             revision: revision, binding: [blessing.digest, evidence.workingDirectory] + endorsements + arguments)
-        if let window = authentication?.matchingReview(ticket) { return .automatic(window: window) }
+        if let window = authentication.matchingReview(ticket) { return .automatic(window: window) }
         caller.begin(confirm + " · " + URL(fileURLWithPath: blessing.path).lastPathComponent)
         let id = UUID()
         var finish: ((ReviewDecision) -> Void)?
         let resolve: (ReviewDecision) -> Void = { decision in
             let callback = finish; finish = nil; callback?(decision)
         }
-        reviews[id] = { resolve(.denied) }
+        var prompt: ApprovalTouchID?
+        reviews[id] = { prompt?.cancelAuthentication(); resolve(.denied) }
         defer { reviews.removeValue(forKey: id) }
         while ApprovalCard.availableSlot == nil {
             try validate()
@@ -420,12 +419,15 @@ private final class ScriptPeer: @unchecked Sendable {
         summary.launcherRequirement = requester?.requirement
         summary.approvalReason = (warning.map { $0 + "\n\n" } ?? "") + "\(URL(fileURLWithPath: blessing.path).lastPathComponent)\n\(details)"
         var window: ScriptReview?
+        var approvedInReview = false
         let showReview = {
             let caller = ApprovalCard.callerDetails(evidence, launcher: requester)
             if window == nil {
                 window = ScriptReview(title: title, details: [details, ticket?.summary.windowNotice].compactMap { $0 }.joined(separator: "\n\n"),
                                       caller: caller, invocation: invocation, requesterName: summary.launcher, verifiedLauncher: requester,
                                       blessing: blessing, previous: previous, confirm: confirm, offersWindowChoice: ticket?.summary.offersWindowChoice == true) { timed in
+                    guard finish != nil else { return }
+                    approvedInReview = true
                     if let ticket, timed || ticket.summary.opensWindowByDefault { resolve(.timed(ticket)) }
                     else { resolve(.allowed) }
                 }
@@ -463,7 +465,8 @@ private final class ScriptPeer: @unchecked Sendable {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)); try validate() }
                 catch {
-                    guard !Task.isCancelled, finish != nil else { return }
+                    guard !Task.isCancelled else { return }
+                    prompt?.cancelAuthentication()
                     try? caller.validate()
                     requesterCancelled = true; resolve(.denied); return
                 }
@@ -479,6 +482,19 @@ private final class ScriptPeer: @unchecked Sendable {
         }
         if case .denied = decision { throw AuthorizationFailure("Denied or script review cancelled.") }
         try validate()
+        if approvedInReview, let window {
+            card.orderOut(nil)
+            prompt = window.touchID
+        } else {
+            window?.orderOut(nil)
+            prompt = card.touchID
+        }
+        let action = switch decision {
+        case .endorse: "Endorse and Run"
+        case .timed: "Allow for 2 minutes"
+        default: confirm
+        }
+        try await authentication.authenticate(in: prompt, action: action)
         return decision
     }
 }
