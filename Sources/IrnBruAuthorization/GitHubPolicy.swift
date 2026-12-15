@@ -52,13 +52,13 @@ private func ghRequestIsReadOnly(_ args: [String]) -> Bool {
     }
 }
 
-public func ghRequestClassification(_ args: [String]) -> SecretGateRequestClassification {
+public func ghRequestClassification(_ args: [String], redactsRedirects: Bool = false) -> SecretGateRequestClassification {
     if ghRequestIsSecretDump(args) { return .secretDump }
     if ghRequestIsReadOnly(args) { return .readOnly }
     if ghRequestIsLocalWrite(args) { return .localWrite }
     let words = ghCommandWords(args)
     guard let command = words.first.map(ghCanonicalCommand) else { return .unknown }
-    if command == "api" { return ghApiRequestClassification(Array(words.dropFirst())) }
+    if command == "api" { return ghApiRequestClassification(Array(words.dropFirst()), redactsRedirects: redactsRedirects) }
     guard words.count >= 2,
           ghWriteCommands[command]?.contains(words[1]) == true
     else { return .unknown }
@@ -137,7 +137,7 @@ func ghAPIReviewExplanation(_ arguments: [String]) -> String? {
         : nil
 }
 
-private func ghApiRequestClassification(_ args: [String], onIndirectInput: () -> Void = {}) -> SecretGateRequestClassification {
+private func ghApiRequestClassification(_ args: [String], redactsRedirects: Bool = false, onIndirectInput: () -> Void = {}) -> SecretGateRequestClassification {
     var index = 0
     var endpoints: [String] = []
     var method: String?
@@ -174,7 +174,7 @@ private func ghApiRequestClassification(_ args: [String], onIndirectInput: () ->
         case "-p", "--preview", "-q", "--jq", "-t", "--template":
             guard index + 1 < args.count else { return .unknown }
             index += 2
-        case "-i", "--include", "--paginate", "--slurp", "--silent":
+        case "-i", "--include", "--paginate", "--slurp", "--silent", "--allow-escape-sequences":
             index += 1
         default:
             if let value = arg.value(afterOption: "--method=") {
@@ -229,11 +229,13 @@ private func ghApiRequestClassification(_ args: [String], onIndirectInput: () ->
         return ghAPILevel(graphQLArguments.classification, cachesResponse: cachesResponse)
     }
     guard let path = ghRESTPath(endpoint) else { return .unknown }
-    // Download redirects can carry temporary signed credentials.
-    if verb == "GET" || verb == "HEAD",
-       path.contains(#//actions/artifacts/[^/]+/[^/]+$/#)
-        || path.contains(#//actions/(jobs|runs)/[^/]+(/(steps|attempts)/[^/]+)?/logs$/#)
-        || path.contains(#//migrations/[^/]+/archive$/#) { return .unknown }
+    if verb == "GET" || verb == "HEAD" {
+        // Older clients and debug traces can print signed log download URLs.
+        if path.contains(#//actions/(jobs|runs)/[^/]+(/(steps|attempts)/[^/]+)?/logs$/#),
+           !redactsRedirects || cachesResponse { return .unknown }
+        if path.contains(#//actions/artifacts/[^/]+/[^/]+$/#)
+            || path.contains(#//migrations/[^/]+/archive$/#) { return .unknown }
+    }
     if verb != "DELETE", ghReturnsCredential(path) { return .secretDump }
 
     // As in Automic Vault, new REST routes inherit their HTTP method's gate.

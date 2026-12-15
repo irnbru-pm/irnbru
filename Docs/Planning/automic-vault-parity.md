@@ -21,6 +21,8 @@ The [AV dispatcher and parser](https://github.com/automic-vault/automic-vault/bl
 
 An offline comparison ran both classifiers on all 112 built-in write table entries and 1,301 operations in [GitHub’s REST description](https://github.com/github/rest-api-description/blob/b773c8cab42a20659b8aa3a5f26704a23e7bebb2/descriptions/api.github.com/api.github.com.json). Each REST case used an explicit method, numeric sample path parameters and `--include`. All 112 built-in writes matched. Of the REST cases, 651 reads and 615 writes matched. IrnBru required Secret Disclosure for 28 operations involving tokens, runner configuration, secret scanning or signed report links. Seven Actions and migration downloads remained Unknown because redirects can expose temporary credentials.
 
+The REST audit checks both generations of the signed CLI. The helper treats a missing `redacts_api_redirects` XPC field as false. When the client reports redaction, the four Actions log downloads move to Read Only for untraced, uncached GET and HEAD requests. Artifact and migration archive downloads still require review.
+
 The regular tests exercise invented routes, method inference, query strings, placeholders and disclosure exceptions. To repeat the full REST comparison against AV’s method rule, run the [offline audit](../../Tests/IrnBruAuthorizationTests/GitHubRESTParityTests.swift) with the pinned description. No authenticated API calls are made.
 
 ```sh

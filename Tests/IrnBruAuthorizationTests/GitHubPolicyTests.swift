@@ -128,3 +128,18 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     #expect(ghRequestClassification(["api", "-XDELETE", "repos/o/r/actions/runs/123/logs"]) == .mutating)
     #expect(ghRequestClassification(["api", "-XDELETE", "applications/client/token"]) == .mutating)
 }
+
+@Test func actionsLogsRequireRedirectRedaction() {
+    for suffix in ["jobs/123", "jobs/123/steps/1", "runs/123", "runs/123/attempts/2"] {
+        let args = ["api", "repos/o/r/actions/" + suffix + "/logs"]
+        for flags in [[], ["--allow-escape-sequences"], ["--include"]] {
+            #expect(ghRequestClassification(args + flags) == .unknown)
+            #expect(ghRequestClassification(args + flags, redactsRedirects: true) == .readOnly)
+        }
+        for flags in [["--verbose"], ["--cache=1h"]] {
+            #expect(ghRequestClassification(args + flags, redactsRedirects: true) == .unknown)
+        }
+    }
+    #expect(ghRequestClassification(["api", "repos/o/r/actions/artifacts/1/zip"], redactsRedirects: true) == .unknown)
+    #expect(ghRequestClassification(["api", "repos/o/r/issues", "--allow-escape-sequences", "-f", "title=x"]) == .mutating)
+}

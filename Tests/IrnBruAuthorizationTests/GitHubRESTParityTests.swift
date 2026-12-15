@@ -14,7 +14,10 @@ func githubRESTParityWithAutomicVault() throws {
     let api = try JSONDecoder().decode(Description.self, from: Data(contentsOf: file))
     let review: Set<String> = [
         "migrations/download-archive-for-org", "migrations/get-archive-for-authenticated-user",
-        "actions/download-artifact", "actions/download-job-logs-for-workflow-run",
+        "actions/download-artifact",
+    ]
+    let logs: Set<String> = [
+        "actions/download-job-logs-for-workflow-run",
         "actions/download-step-logs-for-workflow-run-job", "actions/download-workflow-run-attempt-logs",
         "actions/download-workflow-run-logs",
     ]
@@ -32,7 +35,7 @@ func githubRESTParityWithAutomicVault() throws {
         let endpoint = route.replacing(/\{[^}]+\}/, with: "123")
         for (method, operation) in methods {
             let expected: SecretGateRequestClassification
-            if review.contains(operation.operationId) {
+            if review.contains(operation.operationId) || logs.contains(operation.operationId) {
                 expected = .unknown
             } else if disclosures.contains(operation.operationId) || route.contains("/copilot/metrics/reports/") {
                 expected = .secretDump
@@ -41,6 +44,8 @@ func githubRESTParityWithAutomicVault() throws {
             }
             let args = ["api", "--method", method.uppercased(), endpoint, "--include"]
             #expect(ghRequestClassification(args) == expected, "\(operation.operationId)")
+            let redacted: SecretGateRequestClassification = logs.contains(operation.operationId) ? .readOnly : expected
+            #expect(ghRequestClassification(args, redactsRedirects: true) == redacted, "\(operation.operationId)")
             count += 1
         }
     }

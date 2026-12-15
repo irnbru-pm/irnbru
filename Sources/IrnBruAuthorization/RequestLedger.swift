@@ -98,7 +98,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         }
     }
 
-    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, gitSSH: GitSSHOperation? = nil, sshContext: String? = nil) throws {
+    public init(operation: CredentialOperation, key: String, credentialRevision: UUID?, evidence: ExecutionEvidence, proposedValue: String? = nil, tool: CredentialTool = .gh, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, gitSSH: GitSSHOperation? = nil, sshContext: String? = nil, redactsGitHubRedirects: Bool = false) throws {
         self.gitSSH = gitSSH
         let keyringEntry = tool == .keyring ? KeyringEntry(key: key) : nil
         guard (tool == .keyring ? keyringEntry != nil : tool == .gh ? key.hasPrefix("GH_TOKEN_") : tool == .aws ? AWSProfiles.name(forKey: key) != nil : tool.usesCloudSession ? (try cloudContext?.key(for: tool)) == key : tool == .fly ? flyContext?.key == key : tool == .cf ? cfContext?.key == key : tool == .gcloud ? gcloudContext != nil : tool == .gpg ? GPGConfiguration.slot(forAccount: key) != nil : (key == sshCredentialSecretName || key.hasPrefix(sshCredentialSecretName + "_"))), key.count <= 512,
@@ -162,7 +162,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         else if tool == .gcloud { classification = GcloudContext.classification(evidence.arguments) }
         else if tool == .gpg { classification = .localWrite }
         else if tool == .ssh { classification = .mutating }
-        else if tool == .gh { classification = ghRequestClassification(evidence.arguments) }
+        else if tool == .gh { classification = ghRequestClassification(evidence.arguments, redactsRedirects: redactsGitHubRedirects) }
         else {
             guard let awsChain else { throw AuthorizationFailure("Missing AWS profile context.") }
             classification = AWSInvocation.classification(evidence.arguments, chain: awsChain)

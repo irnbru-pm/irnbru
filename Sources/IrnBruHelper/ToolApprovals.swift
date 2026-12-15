@@ -24,6 +24,7 @@ struct GateHistory {
         let controllers: [ExecutionEvidence.Verification]?
     }
     struct PreparedGitHubRequest {
+        let redactsRedirects: Bool
         fileprivate let script: BlessingService.Context
         fileprivate let verification: ExecutionVerification
     }
@@ -304,10 +305,10 @@ struct GateHistory {
         timer = expiryTimer
         RunLoop.main.add(expiryTimer, forMode: .common)
     }
-    func prepareGitHubRequest(_ request: ExecutionEvidence.Verification) async throws -> PreparedGitHubRequest {
+    func prepareGitHubRequest(_ request: ExecutionEvidence.Verification, redactsRedirects: Bool) async throws -> PreparedGitHubRequest {
         let script = try BlessingService.shared.captureContext(for: request.evidence)
         let controllers = try await script.verifyControllers()
-        return PreparedGitHubRequest(script: script, verification: ExecutionVerification(request: request, controllers: controllers))
+        return PreparedGitHubRequest(redactsRedirects: redactsRedirects, script: script, verification: ExecutionVerification(request: request, controllers: controllers))
     }
 
     func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, sshValidation: ExecutionEvidence.Verification? = nil, preparedGitHub: PreparedGitHubRequest? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
@@ -321,7 +322,7 @@ struct GateHistory {
             guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
             guard [.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
             let revision = try credentialRevision(key)
-            let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext)
+            let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext, redactsGitHubRedirects: preparedGitHub?.redactsRedirects == true)
             operationTitle = Self.operationTitle(request)
             try cancellation.validate()
             if ![.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }

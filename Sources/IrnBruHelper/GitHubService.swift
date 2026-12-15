@@ -123,7 +123,9 @@ private final class GitHubPeer: @unchecked Sendable {
                     }
                 }
             }
-            let prepared = try await approvals.prepareGitHubRequest(verification)
+            let prepared = try await approvals.prepareGitHubRequest(
+                verification, redactsRedirects: xpc_dictionary_get_bool(message, "redacts_api_redirects")
+            )
             try approvals.submit(operation: operation, key: key, evidence: evidence, proposed: proposed,
                                  cancellation: peer.cancellation, preparedGitHub: prepared, notify: {
                 let event = xpc_dictionary_create_empty()

@@ -68,4 +68,6 @@ For relative REST routes, `gh api` uses **Read Only** for GET and HEAD and **Wri
 
 These defaults also apply to new routes. Known credential responses require **Secret Disclosure**, but a new endpoint that returns a credential can inherit ordinary read or write access until IrnBru adds an exception.
 
+Actions job, step, run and attempt logs qualify for **Read Only** when the signed CLI reports redirect redaction and tracing is off. This includes `--allow-escape-sequences`, which changes terminal output. On a failed redirect the CLI shows the origin and replaces the rest with `/<REDACTED>`. Older clients, verbose output and cached log downloads still require review.
+
 File-backed API input, custom hosts, unsupported options and certain download redirects use **Unknown** and require review unless denied. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/GitHubPolicy.swift)
