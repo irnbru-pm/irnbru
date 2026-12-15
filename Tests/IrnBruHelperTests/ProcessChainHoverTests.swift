@@ -6,7 +6,7 @@ import Testing
 
 @Test @MainActor func processHoverShowsOnlyThePointedCommand() async throws {
     _ = NSApplication.shared
-    let window = NSPanel(contentRect: NSRect(x: 200, y: 450, width: 132, height: 140),
+    let window = NSPanel(contentRect: NSRect(x: 510, y: 450, width: 132, height: 140),
                          styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     let text = NSTextView(usingTextLayoutManager: true)
@@ -36,10 +36,14 @@ import Testing
     #expect((scroll.documentView as? NSTextView)?.string == "portal-sessiond")
     let frame = try #require(scroll.window?.frame)
     #expect(frame.maxY <= first.y)
+    #expect(frame.maxX <= first.x)
     #expect(NSApp.keyWindow === key)
     hover.update(at: point("92308"))
     let next = try #require(hover.popup.contentViewController?.view as? NSScrollView)
     #expect((next.documentView as? NSTextView)?.string == long)
+    let longFrame = try #require(next.window?.frame)
+    #expect(longFrame.maxX <= point("92308").x)
+    #expect(longFrame.maxY <= point("92308").y)
     #expect(next.hasVerticalScroller)
     #expect((next.documentView?.frame.height ?? 0) > next.bounds.height)
     hover.update(at: point("Process"))
@@ -88,6 +92,9 @@ import Testing
     _ = owner.perform(moved, with: event)
     let popover = try #require(hover.popup.contentViewController?.view as? NSScrollView)
     let command = try #require(popover.documentView as? NSTextView)
+    let frame = try #require(popover.window?.frame)
+    #expect(frame.maxX <= rect.midX)
+    #expect(frame.maxY <= rect.midY)
     #expect(command.string.hasSuffix(#" s3 ls "a path""#))
     card.close()
     #expect(!hover.popup.isShown)
