@@ -9,9 +9,30 @@ whether to allow it, deny it, or ask for approval.
 1. Open **Verified Launchers** in the IrnBru sidebar and click **Add Launcher**.
 2. Choose the app or executable you want IrnBru to recognize. Review the identity
    IrnBru shows.
-3. Click **Save Changes**. To grant access, set a rule in the relevant tool’s
-   approval gate. For example, you can allow a launcher to read GitHub pull
-   requests and still require approval to create one. [GitHub CLI](../Isotopes/gh.md)
+3. Click **Save Changes**. Open the hardened tool, select a credential and
+   use **+** under **Execution Control** to add the saved launcher. Review
+   its access levels and save any changes.
+
+## Which credential a rule covers
+
+Each AWS profile, GitHub account, Google Cloud account, Cloudflare profile,
+DigitalOcean context, Supabase profile, Vercel configuration and Keyring
+service/account pair has its own launcher list and **Default Policy**.
+New launcher rows start with that credential’s default settings. A launcher
+without an explicit rule follows the default for the requested credential.
+Removing its row restores that behavior.
+
+For example, you can allow writes from a terminal in the AWS development
+profile and require approval in production, even when both roles use the
+same source keys. The command selects the profile at runtime. Selecting a
+row in IrnBru only changes which rules you edit.
+
+Azure CLI shares one cache across accounts and tenants. Firebase CLI shares
+one record across logins. Their rules cover all accounts in that store.
+Fly.io and Railway each have one managed login.
+
+Launcher identity, helper endorsements and runtime exceptions are shared
+across tools. Authorization History shows requests for the whole tool.
 
 ## Code signatures
 

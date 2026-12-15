@@ -317,3 +317,23 @@ import Testing
     remove.performClick(nil)
     #expect(row.storageDraft.selectedHelpers?.isEmpty == true)
 }
+
+@Test @MainActor func unassignedLauncherCanBeEnrolledOrRemovedWithoutGrantingGitHubAccess() throws {
+    _ = NSApplication.shared
+    let page = VerifiedLaunchersView { nil }
+    var settings = LauncherSettings()
+    settings.launchers["editor"] = LauncherPreferences(name: "Editor", path: "/Editor")
+    var snapshot = LauncherSettingsSnapshot(settings: settings, known: [:], legacyDetached: [])
+    snapshot.gateNamesByLauncher = [:]
+    page.present(snapshot)
+    #expect(settings.launchers["editor"]?.toolReferences.isEmpty == true)
+    let menu = try #require(page.toolbarItems.compactMap { $0 as? NSMenuToolbarItem }.first?.menu)
+    #expect(menu.items.contains { $0.representedObject as? String == "editor" })
+    func buttons(_ view: NSView) -> [NSButton] {
+        view.subviews.compactMap { $0 as? NSButton } + view.subviews.flatMap(buttons)
+    }
+    let remove = try #require(buttons(page.view).first { $0.title == "Remove on save" })
+    remove.performClick(nil)
+    let pending = try #require(page.pendingSettings)
+    #expect(pending.launchers.isEmpty)
+}

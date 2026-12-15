@@ -102,7 +102,7 @@ import IrnBruUI
         snapshot = next; reload.isEnabled = true; choose.isEnabled = true
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: next)
         let ids = Set(next.launcherNames.keys.filter { next.isListed($0) })
-        for (id, row) in rows where !ids.contains(id) && (!row.hasEdits || previous?.references(for: id).isEmpty == false) {
+        for (id, row) in rows where !ids.contains(id) && (!row.hasEdits || previous?.isListed(id) == true) {
             row.removeFromSuperview(); rows[id] = nil
         }
         for id in ids {
@@ -363,7 +363,7 @@ import IrnBruUI
         let shellsChanged = shellsEnabled != (next.allowShellIntermediaries == true)
         guard shellsChanged || !edits.isEmpty else { return nil }
         if shellsChanged { next.allowShellIntermediaries = shellsEnabled }
-        for (id, row) in edits { next.launchers[id] = row.storageDraft }
+        for (id, row) in edits { next.launchers[id] = row.pendingRemoval ? nil : row.storageDraft }
         return next
     }
 
@@ -379,7 +379,7 @@ import IrnBruUI
     @objc private func saveChanges() {
         guard !saving, let next = pendingSettings, let peer = peer() else { return }
         guard let data = try? JSONEncoder().encode(next) else { return }
-        let ids = rows.filter { $0.value.hasEdits }.keys.sorted()
+        let ids = rows.filter { $0.value.hasEdits && !$0.value.pendingRemoval }.keys.sorted()
         saving = true; loading = false; generation = UUID()
         let token = generation
         save.isEnabled = false; reload.isEnabled = false; choose.isEnabled = false; scan?.cancel()
@@ -405,6 +405,9 @@ import IrnBruUI
     private(set) var draft: LauncherPreferences
     private var locationScan: Task<Void, Never>?
     private var scanned: LauncherPreferences?
+    private let remove = NSButton(checkboxWithTitle: "Remove on save", target: nil, action: nil)
+    var pendingRemoval: Bool { remove.state == .on }
+    @objc private func toggleRemoval() { didEdit?() }
     private let add = NSButton(title: "Add Helper…", target: nil, action: nil)
     var rescanURL: URL? { appURL?.pathExtension == "app" ? appURL : nil }
     private var appURL: URL?
@@ -426,12 +429,12 @@ import IrnBruUI
     var isEditable = true {
         didSet {
             guard oldValue != isEditable else { return }
-            for control in [disclosure, detached, add, includeClaudeCode, allowApplePython] { control.isEnabled = isEditable }
+            for control in [disclosure, detached, add, remove, includeClaudeCode, allowApplePython] { control.isEnabled = isEditable }
             renderHelpers()
         }
     }
     var storageDraft: LauncherPreferences { draft.path.isEmpty || scanned == nil ? draft : draft.forStorage() }
-    var hasEdits: Bool { storageDraft != baseline }
+    var hasEdits: Bool { pendingRemoval || storageDraft != baseline }
     var name: String { draft.name }
 
     init(id: String, preferences: LauncherPreferences, references: [String], legacy: Bool, observedPath: String?) {
@@ -474,12 +477,15 @@ import IrnBruUI
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         detached.setContentHuggingPriority(.required, for: .horizontal)
         add.target = self; add.action = #selector(chooseHelper)
+        remove.target = self
+        remove.action = #selector(toggleRemoval)
+        remove.isHidden = !references.isEmpty
         let usage = NSTextField(wrappingLabelWithString: references.isEmpty
             ? "To assign this launcher, open a tool and add it under Execution Control."
             : "Used by " + references.joined(separator: ", "))
         usage.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         usage.textColor = .secondaryLabelColor
-        for item in [header, identity, usage, includeClaudeCode, allowApplePython, applePythonHelp, disclosure, helperList, add] { details.addArrangedSubview(item) }
+        for item in [header, identity, usage, remove, includeClaudeCode, allowApplePython, applePythonHelp, disclosure, helperList, add] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }

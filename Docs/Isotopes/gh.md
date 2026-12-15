@@ -39,7 +39,9 @@ disclosure cannot use this window. [Approval windows](../ADR/0057-two-minute-app
 The GitHub Credentials table shows each account, when its credential was first
 saved, and how often a token was returned to `gh auth token` on this Mac.
 When a host’s default token matches exactly one account, **Host Default** shows
-the hostname on that account’s row. The row uses the earliest save date and
+the hostname on that account’s row. Both use that account’s launcher rules
+while the match holds. A separate host-default row has its own rules.
+The row uses the earliest save date and
 sums the disclosure counts for both entries. **Mixed** means their Keychain
 settings differ for that column.
 To remove a local login, run `gh auth logout` and select the account. To

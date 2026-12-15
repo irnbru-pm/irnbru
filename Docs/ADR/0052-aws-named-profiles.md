@@ -30,7 +30,8 @@ Each credential-use request binds the selected profile, full resolved role chain
 and source profile's Keychain account. Authorization caching and final release
 revalidate that account's revision. Vendor AWS CLI still receives only the
 helper-generated config and the approved credentials; ambient plaintext keys
-are never used as a fallback. Standing gates apply tool-wide. A remembered approval binds the resolved profile chain.
+are never used as a fallback. Standing launcher rules and the default policy belong to the
+selected profile. A remembered approval also binds the resolved profile chain.
 
 The Credentials table shows direct profiles, role sources, protected status,
 and unsupported configurations. Existing protected names remain discoverable
