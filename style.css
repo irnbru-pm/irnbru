@@ -37,8 +37,7 @@ article div + div { padding-left: 7%; border-left: var(--rule) }
 code, kbd { font-family: ui-monospace, Menlo, monospace }
 code { display: block; margin: 36px 0 22px; font-size: clamp(19px, 2.2vw, 28px); font-weight: 550 }
 code::before { content: "$ "; color: var(--orange) }
-article img { display: block; width: min(100%, 480px); height: auto; margin: 20px 0 }
-#install img { width: 100% }
+article img { display: block; max-width: 100%; height: auto; margin: 20px 0 }
 article p { max-width: 48ch; text-wrap: pretty }
 .note, article img + p { font-size: .875rem }
 .note { margin-top: 12px; color: #808089 }
