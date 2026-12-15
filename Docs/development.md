@@ -187,6 +187,36 @@ The release builder uses the `# --- irnbru` script header. Automic Vault’s
 script changes its reviewed bytes and requires blessing it again.
 
 
+## Release checks for v0.3
+
+### [herdr launcher attribution](https://github.com/irnbru-pm/irnbru/issues/50)
+
+On December 15, 2026, the preset and ancestry tests passed against both
+the v0.2.0 source (`2f89ef7c`) and the v0.3 development tree (`b2c652df`).
+The machine had bru 0.2.0, herdr 0.9.5 at
+`/opt/bru/pkg/herdr/0.9.5/bin/herdr` and the gh 2.103.3-irnbru.4 Isotope.
+
+To repeat the check, start a disposable herdr session with `/bin/zsh`.
+In a fresh, empty directory in a pane, run the following commands. The
+named pipe keeps gh waiting for configuration before it can contact a server.
+
+```sh
+mkdir fixture
+mkfifo fixture/config.yml
+GH_CONFIG_DIR="$PWD/fixture" GH_HOST=localhost /opt/bru/bin/gh pr list --repo localhost/fixture/repo
+```
+
+From the checkout in another terminal, run
+`IRNBRU_TEST_HERDR_GH_PID=<pid> swift test --filter herdr` with the PID of
+that gh process. Stop the disposable session afterward.
+
+With shell intermediaries disabled, the test found no herdr attribution.
+Enabling them in the fixture matched the enrolled path. The read required
+approval before the test added a read-only rule and passed automatically
+after the rule was encoded and decoded. The remaining release check is to
+save the rule in the signed app and confirm the actual credential decision
+in Authorization History.
+
 ## Publishing IrnBru
 
 From a clean `main` that matches GitHub, bless the publisher and run
