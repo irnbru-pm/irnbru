@@ -20,8 +20,8 @@
   <main>
     <section class="hero">
       <h1>Irn<em>Bru</em></h1>
-      <p>The Mac package manager for you<br>and your AI agents.</p>
-      <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/download/v0.2.0/IrnBru-0.2.0.dmg">
+      <p>The Mac package manager for you<br> and your AI agents.</p>
+      <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/latest">
         <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
         Download for Mac
       </a>
@@ -31,7 +31,7 @@
       <h2>What does IrnBru do?</h2>
       <article>
         <div>
-          <h3>Your agent asks. You install.</h3>
+          <h3>Your agent asks.<br> You install.</h3>
           <p>When your agent runs <code>bru install hyperfine</code>, you see what’s about to change. Touch ID gives the go-ahead.</p>
           <p>It works the same way when you run <code>npm install -g</code> yourself.</p>
         </div>
@@ -39,7 +39,7 @@
       </article>
       <article>
         <div>
-          <h3>Let it use GitHub.<br>Keep your token.</h3>
+          <h3>Let it use GitHub.<br> Keep your token.</h3>
           <p>Your agent can open a pull request with <code>gh</code> without seeing your token.</p>
           <p>You can even let it list your AWS buckets and still have it ask before deleting one.</p>
         </div>
@@ -58,5 +58,15 @@
     <span>Made by <a href="https://mxcl.dev/">Max Howell</a></span>
     <a href="https://github.com/irnbru-pm/irnbru/releases/latest">Latest release ↗</a>
   </footer>
+  <script>
+    // The release page stays usable without JavaScript or if GitHub rate-limits the request.
+    fetch('https://api.github.com/repos/irnbru-pm/irnbru/releases/latest')
+      .then(response => response.ok ? response.json() : null)
+      .then(release => {
+        const dmg = release?.assets.find(asset => asset.name.endsWith('.dmg'))
+        if (dmg) document.querySelector('.download').href = dmg.browser_download_url
+      })
+      .catch(() => {})
+  </script>
 </body>
 </html>
