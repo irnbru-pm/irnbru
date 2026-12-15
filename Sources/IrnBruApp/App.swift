@@ -307,6 +307,7 @@ import ServiceManagement
             self.packagesView.majorUpgradePreferenceChanged(enabled: deferMajorUpgrades)
             self.flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
             self.keychainSettings.refresh()
+            self.githubView.refresh()
             self.packagesView.refresh()
             self.presentHelperSetupIfNeeded()
         }

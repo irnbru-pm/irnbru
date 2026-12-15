@@ -243,19 +243,29 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         } catch { reply(error.localizedDescription) } }
     }
 
-    func keychainDefaults(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { @MainActor in do { reply(try JSONEncoder().encode(KeychainDefaults.load()), nil) } catch { reply(nil, error.localizedDescription) } }
+    func keychainDefaults(reply: @escaping @Sendable (Data?, String?, String?) -> Void) {
+        Task { @MainActor in do { reply(try JSONEncoder().encode(KeychainDefaults.load()), approvals.currentRevision.uuidString, nil) } catch { reply(nil, nil, error.localizedDescription) } }
     }
-    func setKeychainDefaults(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
+    func setKeychainDefaults(_ data: Data, requireTouchID: Bool, approvalRevision: String?, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in do {
             guard data.count <= 4096 else { throw IPCError.invalidSnapshot }
             var next = try JSONDecoder().decode(KeychainDefaults.self, from: data)
             let current = try KeychainDefaults.load()
             guard next.revision == current.revision else { throw AuthorizationFailure("Keychain defaults changed. Refresh and try again.") }
             let authenticationRevision = approvals.currentRevision
-            try await approvals.authenticate()
-            guard connected.withLock({ $0 }), approvals.currentRevision == authenticationRevision,
-                  try KeychainDefaults.load() == current else { throw AuthorizationFailure("Keychain defaults or authentication settings changed.") }
+            @MainActor func validateSave() throws {
+                guard connected.withLock({ $0 }), approvals.currentRevision == authenticationRevision,
+                      try KeychainDefaults.load() == current else { throw AuthorizationFailure("Keychain defaults or authentication settings changed.") }
+            }
+            if let approvalRevision, UUID(uuidString: approvalRevision) != authenticationRevision {
+                throw AuthorizationFailure("Approval settings changed. Try again.")
+            }
+            if approvalRevision != nil, requireTouchID != approvals.requiresTouchID {
+                try await approvals.setTouchID(requireTouchID, revision: authenticationRevision, beforeSave: validateSave)
+            } else {
+                try await approvals.authenticate()
+                try validateSave()
+            }
             next.revision = UUID()
             try KeychainDefaults.store.write(JSONEncoder().encode(next), account: "defaults")
             for gate in launcherGates + [gpg.approvals] { gate.setRememberApprovals(next.rememberApprovals) }

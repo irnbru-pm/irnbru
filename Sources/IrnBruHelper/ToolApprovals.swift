@@ -761,7 +761,7 @@ struct GateHistory {
             launcherNames.removeValue(forKey: id); launcherPaths.removeValue(forKey: id)
         } else { try persist(replacement) }
     }
-    func setTouchID(_ enabled: Bool, revision: UUID) async throws {
+    func setTouchID(_ enabled: Bool, revision: UUID, beforeSave: @MainActor () throws -> Void = {}) async throws {
         if let startupError { throw startupError }
         guard policy.revision == revision else { throw AuthorizationFailure("Settings changed.") }
         // Authenticate under the old policy before disabling it, and prove biometric
@@ -772,6 +772,7 @@ struct GateHistory {
                   try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Require Touch ID for IrnBru approvals") else { throw AuthorizationFailure("Biometric authentication is unavailable.") }
         } else { try await authenticate() }
         guard !stopped, policy.revision == revision else { throw AuthorizationFailure("Settings changed during authentication.") }
+        try beforeSave()
         try persist(GateConfiguration(defaultAccess: policy.defaultAccess, defaultDenial: policy.defaultDenial,
             launchers: policy.launchers, requireTouchID: enabled, legacyLauncherKeys: policy.legacyLauncherKeys ?? []))
     }

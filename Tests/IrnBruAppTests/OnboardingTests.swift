@@ -461,10 +461,12 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     if let alert = wizard.window.attachedSheet { wizard.window.endSheet(alert) }
 }
 
-@Test(arguments: [true, false]) @MainActor func onboardingSettingsDraftPreservesRevisionAndExplainsEachChoice(deferMajorUpgrades: Bool) {
+@Test(arguments: [true, false], [true, false]) @MainActor func onboardingSettingsDraftPreservesRevisionAndExplainsEachChoice(deferMajorUpgrades: Bool, touchIDAvailable: Bool) {
     _ = NSApplication.shared
     let revision = UUID()
-    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), deferMajorUpgrades: deferMajorUpgrades)
+    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), deferMajorUpgrades: deferMajorUpgrades, touchIDAvailable: touchIDAvailable)
+    #expect(view.touchID.state == (touchIDAvailable ? .on : .off))
+    #expect(view.arrangedSubviews.contains(view.touchID) == touchIDAvailable)
     #expect(view.sync.state == .off)
     #expect(view.unlocked.state == .off)
     #expect(view.deferMajors.state == (deferMajorUpgrades ? .on : .off))
@@ -472,7 +474,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     view.remember.state = .off
     view.sync.state = .on
     #expect(view.configuration == KeychainDefaults(syncEnabled: true, accessibleAfterFirstUnlock: false, rememberApprovals: false, revision: revision))
-    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == 5)
+    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == (touchIDAvailable ? 6 : 5))
 }
 
 @Test @MainActor func onboardingSettingsRestoresOldStepAndRequiresSuccessfulSave() throws {

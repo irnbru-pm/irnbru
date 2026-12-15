@@ -54,8 +54,9 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func keyringSummaries(reply: @escaping @Sendable (Data?, String?) -> Void)
     func launcherSettings(reply: @escaping @Sendable (Data?, String?) -> Void)
     func setLauncherSettings(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
-    func keychainDefaults(reply: @escaping @Sendable (Data?, String?) -> Void)
-    func setKeychainDefaults(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
+    func keychainDefaults(reply: @escaping @Sendable (Data?, String?, String?) -> Void)
+    /// A nil approval revision leaves the machine’s Touch ID policy unchanged.
+    func setKeychainDefaults(_ data: Data, requireTouchID: Bool, approvalRevision: String?, reply: @escaping @Sendable (String?) -> Void)
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void)
     func importAWSProfile(_ profile: String, digest: String, reply: @escaping @Sendable (String?) -> Void)
     func deleteAWSCredential(_ profile: String, reply: @escaping @Sendable (String?) -> Void)

@@ -31,7 +31,7 @@ import IrnBruAuthorization
     func refresh() {
         guard !busy, let peer = peer() else { return }
         let id = UUID(); request = id; busy = true
-        peer.keychainDefaults { [weak self] data, error in
+        peer.keychainDefaults { [weak self] data, _, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 self.busy = false
@@ -54,7 +54,7 @@ import IrnBruAuthorization
         guard let data = try? JSONEncoder().encode(next) else { return }
         let id = UUID(); request = id; busy = true
         remember.isEnabled = false; sync.isEnabled = false; unlocked.isEnabled = false; status.stringValue = "Saving…"
-        peer.setKeychainDefaults(data) { [weak self] error in
+        peer.setKeychainDefaults(data, requireTouchID: false, approvalRevision: nil) { [weak self] error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 self.busy = false; self.status.stringValue = ""

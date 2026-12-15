@@ -3,6 +3,7 @@ import IrnBruCore
 import IrnBruAuthorization
 import IrnBruInstallation
 import ServiceManagement
+import LocalAuthentication
 
 struct OnboardingProgress {
     enum Step: String, CaseIterable {
@@ -229,6 +230,7 @@ struct OnboardingDiscovery {
     private var helperBusy = false
     private let helperStatus = NSTextField(wrappingLabelWithString: "Connecting to the menu helper…")
     private let configure = NSButton(title: "Configure…", target: nil, action: nil)
+    private var touchIDAvailable = false
     private var settingsBusy = false
     private var settingsRequest = UUID()
     let migrationProgress = MigrationProgressView()
@@ -390,13 +392,16 @@ struct OnboardingDiscovery {
             add(helperStatus)
             helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
         case .keychain:
-            for (title, description) in [
+            touchIDAvailable = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+            var options = [
                 (OnboardingSettingsView.rememberTitle, OnboardingSettingsView.rememberExplanation),
                 (OnboardingSettingsView.flashTitle, OnboardingSettingsView.flashExplanation),
                 ("Sync with iCloud Keychain", "Save credentials and tokens once and use them on your other Macs."),
                 ("Allow access while locked", "After the first unlock, tools can keep using saved credentials when you lock your Mac."),
                 (OnboardingSettingsView.majorUpgradeTitle, OnboardingSettingsView.majorUpgradeExplanation)
-            ] {
+            ]
+            if touchIDAvailable { options.insert((OnboardingSettingsView.touchIDTitle, OnboardingSettingsView.touchIDExplanation), at: 0) }
+            for (title, description) in options {
                 let title = GlossaryLabel(title, font: .boldSystemFont(ofSize: NSFont.systemFontSize))
                 add(title)
                 content.setCustomSpacing(4, after: title)
@@ -692,16 +697,17 @@ struct OnboardingDiscovery {
         guard let peer = peer() else { settingsFailed("Reconnect to the helper to save your settings."); return }
         settingsBusy = true; settingsRequest = UUID(); updateMigrationControls()
         let id = settingsRequest
-        peer.keychainDefaults { [weak self] data, error in
+        peer.keychainDefaults { [weak self] data, revision, error in
             Task { @MainActor in
                 guard let self, self.settingsRequest == id else { return }
-                guard let data, data.count <= 4096, let current = try? JSONDecoder().decode(KeychainDefaults.self, from: data) else {
+                guard let revision, let data, data.count <= 4096, let current = try? JSONDecoder().decode(KeychainDefaults.self, from: data) else {
                     self.settingsFailed(error ?? "Could not load Keychain settings."); return
                 }
+                let approvalRevision = self.touchIDAvailable ? revision : nil
                 if configuring {
                     self.settingsBusy = false; self.updateMigrationControls()
                     let choices = OnboardingSettingsView(current: current,
-                        deferMajorUpgrades: MajorUpgradePolicy.enabled)
+                        deferMajorUpgrades: MajorUpgradePolicy.enabled, touchIDAvailable: self.touchIDAvailable)
                     let alert = NSAlert()
                     alert.messageText = "Customize IrnBru"
                     alert.informativeText = "Choose how IrnBru handles approvals, stores credentials and manages packages."
@@ -709,22 +715,24 @@ struct OnboardingDiscovery {
                     alert.addButton(withTitle: "Save and Continue"); alert.addButton(withTitle: "Cancel")
                     alert.beginSheetModal(for: self.window) { [weak self] response in
                         guard let self, response == .alertFirstButtonReturn, self.settingsRequest == id else { return }
-                        self.saveSettings(choices.configuration,
+                        self.saveSettings(choices.configuration, requireTouchID: choices.touchID.state == .on, approvalRevision: approvalRevision,
                                           deferMajorUpgrades: choices.deferMajors.state == .on, flash: choices.flash.state == .on)
                     }
                 } else {
-                    self.saveSettings(KeychainDefaults(revision: current.revision), deferMajorUpgrades: true, flash: true)
+                    self.saveSettings(KeychainDefaults(revision: current.revision), requireTouchID: self.touchIDAvailable,
+                                      approvalRevision: approvalRevision, deferMajorUpgrades: true, flash: true)
                 }
             }
         }
     }
-    private func saveSettings(_ settings: KeychainDefaults, deferMajorUpgrades: Bool, flash: Bool) {
+    private func saveSettings(_ settings: KeychainDefaults, requireTouchID: Bool, approvalRevision: String?,
+                              deferMajorUpgrades: Bool, flash: Bool) {
         guard let peer = peer(), let data = try? JSONEncoder().encode(settings) else {
             settingsFailed("Reconnect to the helper to save your settings."); return
         }
         settingsBusy = true; updateMigrationControls()
         let id = settingsRequest
-        peer.setKeychainDefaults(data) { [weak self] error in
+        peer.setKeychainDefaults(data, requireTouchID: requireTouchID, approvalRevision: approvalRevision) { [weak self] error in
             Task { @MainActor in
                 guard let self, self.settingsRequest == id else { return }
                 if let error { self.settingsFailed(error); return }

@@ -3,6 +3,9 @@ import IrnBruCore
 import IrnBruAuthorization
 
 @MainActor final class OnboardingSettingsView: NSStackView {
+    static let touchIDTitle = "Require Touch ID for approvals"
+    static let touchIDExplanation = "Confirm approvals with Touch ID when available on this Mac."
+    let touchID = NSButton(checkboxWithTitle: OnboardingSettingsView.touchIDTitle, target: nil, action: nil)
     static let rememberTitle = "Sustain approvals for a short window"
     static let rememberExplanation = "Remember matching requests for the same Hardened Tool and Verified Launcher. Each successful use restarts the 2-minute timer."
     static let flashTitle = "Flash the menu bar icon on auto-approval"
@@ -16,23 +19,26 @@ import IrnBruAuthorization
     let unlocked = NSButton(checkboxWithTitle: "Allow access while locked", target: nil, action: nil)
     private let current: KeychainDefaults
 
-    init(current: KeychainDefaults, deferMajorUpgrades: Bool) {
+    init(current: KeychainDefaults, deferMajorUpgrades: Bool, touchIDAvailable: Bool) {
         self.current = current
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 0))
         orientation = .vertical; alignment = .leading; spacing = 4
         edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        touchID.state = touchIDAvailable ? .on : .off
         remember.state = current.rememberApprovals ? .on : .off
         flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
         sync.state = current.syncEnabled ? .on : .off
         unlocked.state = current.accessibleAfterFirstUnlock ? .on : .off
         deferMajors.state = deferMajorUpgrades ? .on : .off
-        for (button, text) in [
+        var options = [
             (remember, Self.rememberExplanation),
             (flash, Self.flashExplanation),
             (sync, "Sync new credentials across your devices using iCloud Keychain."),
             (unlocked, "Keeps Hardened Tools working behind the lock screen. If you use Agents you probably want this."),
             (deferMajors, Self.majorUpgradeExplanation)
-        ] {
+        ]
+        if touchIDAvailable { options.insert((touchID, Self.touchIDExplanation), at: 0) }
+        for (button, text) in options {
             addArrangedSubview(button)
             let note = GlossaryLabel(text, font: .systemFont(ofSize: NSFont.smallSystemFontSize), color: .secondaryLabelColor, indent: 22)
             note.preferredMaxLayoutWidth = frame.width - edgeInsets.left - edgeInsets.right
