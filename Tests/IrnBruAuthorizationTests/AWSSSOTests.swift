@@ -155,6 +155,24 @@ sso_registration_scopes = sso:account:access
     #expect(g.storage == before && g.opened == 0)
 }
 
+@Test(arguments: [true, false])
+@MainActor func awsSSOReportsFailedOperationWithoutClearingSession(expired: Bool) async throws {
+    let fixture = SSOFixture()
+    try fixture.seed(expired: expired)
+    let before = fixture.storage
+    fixture.onRequest = { _ in throw AWSSSOServiceError(code: "HTTP400") }
+
+    do {
+        _ = try await fixture.provider.credentials(fixture.profile(), validate: {})
+        Issue.record("Expected an IAM Identity Center error.")
+    } catch let error as AWSSSOServiceError {
+        let operation = expired ? "token refresh" : "role credential retrieval"
+        #expect(error.localizedDescription == "IAM Identity Center \(operation) failed (HTTP400).")
+    }
+
+    #expect(fixture.storage == before && fixture.opened == 0)
+}
+
 @Test @MainActor func awsSSORevocationAndStorageFailurePreventRelease() async throws {
     let f = SSOFixture(); try f.seed(); let before = f.storage
     var revoked = false

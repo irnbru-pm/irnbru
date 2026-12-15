@@ -2,7 +2,11 @@ import Foundation
 
 public struct AWSSSOServiceError: Error, LocalizedError, Sendable {
     public let code: String
-    public var errorDescription: String? { "IAM Identity Center request failed (\(code))." }
+    var operation: String? = nil
+    public var errorDescription: String? {
+        let action = operation ?? "request"
+        return "IAM Identity Center \(action) failed (\(code))."
+    }
 }
 
 // The only persistent copy lives behind the helper's Keychain entitlement.
@@ -65,7 +69,7 @@ struct AWSSSOSession: Codable {
             let roleCredentials: Credentials
         }
         let data: Data
-        do { data = try await transport(request) }
+        do { data = try await send(request, operation: "role credential retrieval") }
         catch let error as AWSSSOServiceError where error.code == "UnauthorizedException" {
             try check()
             try write(profile.sessionKey, nil)
@@ -87,7 +91,7 @@ struct AWSSSOSession: Codable {
             if session.expiration.timeIntervalSince(now()) > 300 { return session.accessToken }
             if let refresh = session.refreshToken, session.clientSecretExpiresAt > now() {
                 do {
-                    let token: Token = try await post(profile, path: "token", body: ["grantType": "refresh_token", "clientId": session.clientId, "clientSecret": session.clientSecret, "refreshToken": refresh])
+                    let token: Token = try await post(profile, path: "token", operation: "token refresh", body: ["grantType": "refresh_token", "clientId": session.clientId, "clientSecret": session.clientSecret, "refreshToken": refresh])
                     try validate()
                     try apply(token, to: &session)
                     try write(profile.sessionKey, JSONEncoder().encode(session))
@@ -100,11 +104,11 @@ struct AWSSSOSession: Codable {
         }
         try validate()
         struct Client: Decodable { let clientId: String; let clientSecret: String; let clientSecretExpiresAt: Double }
-        let client: Client = try await post(profile, path: "client/register", body: ["clientName": "IrnBru", "clientType": "public", "scopes": ["sso:account:access"], "grantTypes": ["urn:ietf:params:oauth:grant-type:device_code", "refresh_token"]])
+        let client: Client = try await post(profile, path: "client/register", operation: "client registration", body: ["clientName": "IrnBru", "clientType": "public", "scopes": ["sso:account:access"], "grantTypes": ["urn:ietf:params:oauth:grant-type:device_code", "refresh_token"]])
         try validate()
         guard !client.clientId.isEmpty, !client.clientSecret.isEmpty, Date(timeIntervalSince1970: client.clientSecretExpiresAt) > now() else { throw AWSCredentialError.invalidResponse("invalid SSO client registration") }
         struct Device: Decodable { let deviceCode: String; let userCode: String; let verificationUriComplete: String; let expiresIn: Int; let interval: Int? }
-        let device: Device = try await post(profile, path: "device_authorization", body: ["clientId": client.clientId, "clientSecret": client.clientSecret, "startUrl": profile.startURL])
+        let device: Device = try await post(profile, path: "device_authorization", operation: "device authorization", body: ["clientId": client.clientId, "clientSecret": client.clientSecret, "startUrl": profile.startURL])
         try validate()
         guard let url = URL(string: device.verificationUriComplete), url.scheme == "https", url.host != nil,
               url.user == nil, url.password == nil, !device.deviceCode.isEmpty, !device.userCode.isEmpty,
@@ -119,7 +123,7 @@ struct AWSSSOSession: Codable {
             try validate()
             guard now() < deadline else { break }
             do {
-                let token: Token = try await post(profile, path: "token", body: ["grantType": "urn:ietf:params:oauth:grant-type:device_code", "clientId": client.clientId, "clientSecret": client.clientSecret, "deviceCode": device.deviceCode])
+                let token: Token = try await post(profile, path: "token", operation: "device token exchange", body: ["grantType": "urn:ietf:params:oauth:grant-type:device_code", "clientId": client.clientId, "clientSecret": client.clientSecret, "deviceCode": device.deviceCode])
                 try validate()
                 var session = AWSSSOSession(accessToken: "", expiration: now(), clientId: client.clientId, clientSecret: client.clientSecret, clientSecretExpiresAt: Date(timeIntervalSince1970: client.clientSecretExpiresAt))
                 try apply(token, to: &session)
@@ -142,11 +146,18 @@ struct AWSSSOSession: Codable {
         session.refreshToken = token.refreshToken ?? session.refreshToken
         session.expiration = now().addingTimeInterval(TimeInterval(token.expiresIn))
     }
-    private func post<T: Decodable>(_ profile: AWSSSOProfile, path: String, body: [String: Any]) async throws -> T {
+    private func post<T: Decodable>(_ profile: AWSSSOProfile, path: String, operation: String, body: [String: Any]) async throws -> T {
         var request = URLRequest(url: URL(string: "https://oidc.\(profile.region).amazonaws.com/\(path)")!)
         request.httpMethod = "POST"; request.httpBody = try JSONSerialization.data(withJSONObject: body)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        return try JSONDecoder().decode(T.self, from: await transport(request))
+        return try JSONDecoder().decode(T.self, from: await send(request, operation: operation))
+    }
+    private func send(_ request: URLRequest, operation: String) async throws -> Data {
+        do { return try await transport(request) }
+        catch var error as AWSSSOServiceError {
+            error.operation = operation
+            throw error
+        }
     }
     public static func send(_ input: URLRequest) async throws -> Data {
         var request = input; request.timeoutInterval = 30
@@ -166,8 +177,15 @@ struct AWSSSOSession: Codable {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let raw = (object?["error"] as? String) ?? (object?["__type"] as? String) ?? http.value(forHTTPHeaderField: "x-amzn-errortype") ?? "HTTP\(http.statusCode)"
             let code = raw.split(separator: "#").last?.split(separator: ":").first.map(String.init) ?? "Unknown"
-            let allowed: Set<String> = ["AuthorizationPendingException", "SlowDownException", "InvalidGrantException", "InvalidClientException", "UnauthorizedClientException", "ExpiredTokenException", "AccessDeniedException", "UnauthorizedException"]
-            let oauth = ["authorization_pending": "AuthorizationPendingException", "slow_down": "SlowDownException", "invalid_grant": "InvalidGrantException", "invalid_client": "InvalidClientException", "unauthorized_client": "UnauthorizedClientException", "expired_token": "ExpiredTokenException", "access_denied": "AccessDeniedException"]
+            let oauth = [
+                "authorization_pending": "AuthorizationPendingException", "slow_down": "SlowDownException",
+                "invalid_grant": "InvalidGrantException", "invalid_client": "InvalidClientException",
+                "unauthorized_client": "UnauthorizedClientException", "expired_token": "ExpiredTokenException",
+                "access_denied": "AccessDeniedException", "invalid_request": "InvalidRequestException",
+                "invalid_scope": "InvalidScopeException", "unsupported_grant_type": "UnsupportedGrantTypeException",
+                "invalid_client_metadata": "InvalidClientMetadataException",
+            ]
+            let allowed = Set(oauth.values).union(["UnauthorizedException", "ResourceNotFoundException", "TooManyRequestsException"])
             throw AWSSSOServiceError(code: oauth[code] ?? (allowed.contains(code) ? code : "HTTP\(http.statusCode)"))
         }
         return data
