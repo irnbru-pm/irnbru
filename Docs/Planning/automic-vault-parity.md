@@ -15,7 +15,20 @@ IrnBru’s credential classifiers are tested against command fixtures from Autom
 
 The public GitHub hostname is recognized in both option positions. Explicit custom hostnames on direct API calls go to review in either position. Enterprise-host parity would need a check against the authenticated host for the selected credential. [IrnBru parser](../../Sources/IrnBruAuthorization/GitHubPolicy.swift) · [Regression tests](../../Tests/IrnBruAuthorizationTests/GitHubPolicyTests.swift)
 
-**Why the fallback differs.** Automic Vault inferred a GET when there were no fields or explicit method, then generally accepted a single REST endpoint as read-only. Its outer classifier treated remaining `gh api` requests as mutations. For example, that grants ordinary Write Access to a POST that creates an Actions runner registration token. IrnBru classifies the token as disclosure. Method alone also tells us little about what a GET returns. GitHub’s artifact download GET returns a temporary URL for the archive. IrnBru keeps route checks, arbitrary headers, verbose tracing, and unreviewed requests behind the applicable review boundary. Ordinary REST filters beyond the reviewed pagination parameters can still reach Unknown when expressed in the URL. [Automic Vault dispatcher and parser](https://github.com/automic-vault/automic-vault/blob/b5c492d68cb0dc6b4b8315bf6416c7d5bf97cf09/src/menu-helper/Sources/MenubarHelper/main.swift#L11480-L11630) · [GitHub artifact download response](https://docs.github.com/en/rest/actions/artifacts#download-an-artifact)
+### December 15 comparison with Automic Vault 5.0.0
+
+The [AV dispatcher and parser](https://github.com/automic-vault/automic-vault/blob/988aa3a3f9dfd77bcc4fdfb8ff9b453192a4fa04/src/menu-helper/Sources/MenubarHelper/main.swift#L11480-L11630) still use method inference. The original fixtures passed even with a route allowlist because they contained only a few REST endpoints. IrnBru now applies the method default to unfamiliar relative routes, including filtered URLs. Fields imply POST unless the caller selects a method. Parsed GraphQL mutations take Write Access regardless of field name.
+
+An offline comparison ran both classifiers on all 112 built-in write table entries and 1,301 operations in [GitHub’s REST description](https://github.com/github/rest-api-description/blob/b773c8cab42a20659b8aa3a5f26704a23e7bebb2/descriptions/api.github.com/api.github.com.json). Each REST case used an explicit method, numeric sample path parameters and `--include`. All 112 built-in writes matched. Of the REST cases, 651 reads and 615 writes matched. IrnBru required Secret Disclosure for 28 operations involving tokens, runner configuration, secret scanning or signed report links. Seven Actions and migration downloads remained Unknown because redirects can expose temporary credentials.
+
+The regular tests exercise invented routes, method inference, query strings, placeholders and disclosure exceptions. To repeat the full REST comparison against AV’s method rule, run the [offline audit](../../Tests/IrnBruAuthorizationTests/GitHubRESTParityTests.swift) with the pinned description. No authenticated API calls are made.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/github/rest-api-description/b773c8cab42a20659b8aa3a5f26704a23e7bebb2/descriptions/api.github.com/api.github.com.json -o /tmp/github-rest.json
+IRNBRU_GITHUB_OPENAPI=/tmp/github-rest.json swift test --filter githubRESTParityWithAutomicVault
+```
+
+When updating the snapshot, review added operations for credential-bearing responses and signed links before changing the expected count. The method fallback cannot identify new disclosures by itself. IrnBru retains HEAD as a read, caching as a local write for reads, and review for indirect input, unsupported headers, tracing, malformed requests and custom hosts.
 
 ## December 3 gate verification
 

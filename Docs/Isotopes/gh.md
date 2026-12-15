@@ -59,9 +59,13 @@ details](../../Isotopes/README.md) and [release maintenance guide](isotope-build
 
 | Level | Examples |
 | --- | --- |
-| Read Only | View issues and pull requests, or issue a recognized read through `gh api`. |
+| Read Only | View issues and pull requests, or make a GET request through `gh api`. |
 | Local Write | Clone a repository, check out a pull request, or download release assets. |
 | Write Access | Change repository state, such as opening a pull request or updating an issue. |
 | Secret Disclosure | Print the login token or request a runner registration token via the API. |
 
-Unclassified requests use **Unknown** and require review unless denied. File-backed API input and unrecognized REST routes require review. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/GitHubPolicy.swift)
+For relative REST routes, `gh api` uses **Read Only** for GET and HEAD and **Write Access** for POST, PUT, PATCH and DELETE. Adding fields implies POST unless you specify the method. Caching a read requires **Local Write**. Inline GraphQL queries and mutations use read and write access respectively.
+
+These defaults also apply to new routes. Known credential responses require **Secret Disclosure**, but a new endpoint that returns a credential can inherit ordinary read or write access until IrnBru adds an exception.
+
+File-backed API input, custom hosts, unsupported options and certain download redirects use **Unknown** and require review unless denied. If a command is denied, select the tool in IrnBru and expand the denied entry in **Authorization History** to see the reason and recovery steps. [Reviewed command forms](../../Sources/IrnBruAuthorization/GitHubPolicy.swift)
