@@ -270,6 +270,8 @@ import AppKit
         return divider
     }
 
+    static let actionFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+
     package static func actions(leading: [NSView], trailing: [NSButton]) -> NSStackView {
         for button in leading.compactMap({ $0 as? NSButton }) + trailing {
             if button.imagePosition == .imageOnly || button is NSPopUpButton {
@@ -278,7 +280,7 @@ import AppKit
             } else {
                 button.bezelStyle = .push
                 button.controlSize = .large
-                button.font = .systemFont(ofSize: 13, weight: .medium)
+                button.font = actionFont
             }
         }
         if let primary = trailing.first, !primary.hasDestructiveAction, primary.imagePosition != .imageOnly {

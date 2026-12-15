@@ -996,14 +996,19 @@ struct GateHistory {
         host.lineBreakMode = .byTruncatingMiddle
         host.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let processes = evidence.ancestors.reversed() + [evidence.target]
-        let chainSteps = processes.map { process in
+        let chainFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        func chainPart(_ text: String, color: NSColor = .labelColor) -> NSAttributedString {
+            NSAttributedString(string: text, attributes: [.font: chainFont, .foregroundColor: color])
+        }
+        let chainSteps = processes.map { process -> NSAttributedString in
             let name = process.path.isEmpty ? "Executable unavailable" : URL(fileURLWithPath: process.path).lastPathComponent
-            return "\(name) (\(process.pid))"
+            let step = NSMutableAttributedString(attributedString: chainPart(name))
+            step.append(chainPart(" \(process.pid)", color: .tertiaryLabelColor))
+            return step
         }
         let visibleSteps = chainSteps.count > 4
-            ? [chainSteps[0], "…"] + Array(chainSteps.suffix(2))
+            ? [chainSteps[0], chainPart("…")] + Array(chainSteps.suffix(2))
             : chainSteps
-        let chainText = visibleSteps.joined(separator: " → ")
         let body = NSMutableAttributedString()
         let paragraph = NSMutableParagraphStyle()
         paragraph.paragraphSpacing = 6
@@ -1018,19 +1023,20 @@ struct GateHistory {
         for disclosure in [summary.gitSSHDetails, summary.windowNotice].compactMap({ $0 }) {
             body.append(NSAttributedString(string: disclosure + "\n", attributes: prose))
         }
-        body.append(NSAttributedString(string: "Process chain\n", attributes: [
+        body.append(NSAttributedString(string: "Process Chain\n", attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor
         ]))
-        body.append(NSAttributedString(string: chainText, attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.labelColor
-        ]))
+        for (index, step) in visibleSteps.enumerated() {
+            if index > 0 { body.append(chainPart(" → ", color: .secondaryLabelColor)) }
+            body.append(step)
+        }
         let scroll = ApprovalTextScrollView(frame: .zero)
         let chain = scroll.text
         chain.textContainerInset = .zero
         chain.textContainer?.lineFragmentPadding = 0
         chain.textStorage?.setAttributedString(body)
         chain.setAccessibilityLabel("Approval reason and process chain")
-        if visibleSteps.count < chainSteps.count { chain.toolTip = chainSteps.joined(separator: " → ") }
+        if visibleSteps.count < chainSteps.count { chain.toolTip = chainSteps.map(\.string).joined(separator: " → ") }
         let primaryAction = summary.opensWindowByDefault ? #selector(allowTimed) : #selector(allowOnce)
         let allow = primaryButton
         allow.target = self

@@ -10,7 +10,7 @@ import Testing
     _ = NSApplication.shared
     let target = try ProcessExecution.capture(getpid())
     let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
-        ancestors: [], launchers: [], arguments: [], workingDirectory: "/work")
+        ancestors: [try ProcessExecution.capture(getppid())], launchers: [], arguments: [], workingDirectory: "/work")
     var summary = ApprovalSummary(id: UUID(), title: "Run Blessed Script?", credential: "/work/release.sh",
         launcher: "Unverified Launcher", classification: "Script execution", details: "",
         remembersApproval: false, canDenyTwoMinutes: false)
@@ -26,8 +26,12 @@ import Testing
     let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
     let chain = try #require(scroll.documentView as? NSTextView)
     #expect(chain.string.contains("Allow this invocation."))
-    #expect(chain.string.contains("Process chain"))
-    #expect(chain.string.contains(String(target.pid)))
+    #expect(chain.string.contains("Process Chain\n"))
+    try #require(chain.string.hasSuffix(" → " + URL(fileURLWithPath: target.path).lastPathComponent + " \(target.pid)"))
+    let storage = try #require(chain.textStorage)
+    let arrow = (chain.string as NSString).range(of: "→", options: .backwards).location
+    #expect(storage.attribute(.foregroundColor, at: arrow, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
+    #expect(storage.attribute(.foregroundColor, at: storage.length - 1, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
     #expect(!scroll.hasVerticalScroller)
     #expect(card.contentView?.subviews.compactMap { $0 as? NSTextField }.contains { $0.stringValue == "IRNBRU" } == true)
     #expect(ApprovalCard.callerDetails(evidence, launcher: nil).contains("Working directory: /work"))
@@ -377,6 +381,8 @@ import Testing
     let fingerprint = try #require(visible.last as? LAAuthenticationView)
     let instruction = try #require(visible.dropLast().last as? NSTextField)
     #expect(instruction.stringValue == "Authorize with Touch ID")
+    let deny = try #require(visible.compactMap { $0 as? NSButton }.first { $0.title == "Deny" })
+    #expect(instruction.font == deny.font)
     #expect(instruction.frame.maxX <= fingerprint.frame.minX)
     #expect(fingerprint.frame.width > 0 && footer.bounds.contains(fingerprint.frame))
     #expect(visible.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty } == ["Deny"])

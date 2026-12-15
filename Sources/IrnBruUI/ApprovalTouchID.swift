@@ -21,9 +21,9 @@ import LocalAuthenticationEmbeddedUI
     }
 
     private func instruction(_ verb: String) -> NSTextField {
-        let text = NSMutableAttributedString(string: verb + " with ", attributes: [.font: NSFont.systemFont(ofSize: 15)])
-        text.append(NSAttributedString(string: "Touch ID", attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .semibold)]))
-        return NSTextField(labelWithAttributedString: text)
+        let label = NSTextField(labelWithString: verb + " with Touch ID")
+        label.font = ApprovalLayout.actionFont
+        return label
     }
 
     @objc private func changeDuration() {
