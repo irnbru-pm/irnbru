@@ -5,7 +5,6 @@ import AppUpdater
 final class AppUpdates: NSObject, NSMenuItemValidation {
     private static let releases = URL(string: "https://github.com/irnbru-pm/irnbru/releases")!
     private static let releaseTags = URL(string: "https://api.github.com/repos/irnbru-pm/irnbru/releases/tags")!
-    private let isReleaseBuild = Bundle.main.object(forInfoDictionaryKey: "IrnBruReleaseBuild") as? Bool == true
     private lazy var updater = AppUpdater(owner: "irnbru-pm", repo: "irnbru", sessionConfiguration: .ephemeral)
     private weak var window: NSWindow?
     private var available: Update?
@@ -38,16 +37,6 @@ final class AppUpdates: NSObject, NSMenuItemValidation {
             refreshMenu()
         }
         do {
-            guard isReleaseBuild else {
-                let alert = NSAlert()
-                alert.messageText = "Install an IrnBru release to receive updates"
-                alert.addButton(withTitle: "View Releases")
-                alert.addButton(withTitle: "Cancel")
-                if await alert.beginSheetModal(for: window) == .alertFirstButtonReturn {
-                    NSWorkspace.shared.open(Self.releases)
-                }
-                return
-            }
             let update: Update?
             if let available { update = available }
             else { update = try await updater.check() }
