@@ -45,7 +45,8 @@ article img { display: block; width: min(100%, 480px); height: auto; margin: 20p
 #install img { width: 100% }
 article p { max-width: 48ch; text-wrap: pretty }
 section { padding: 30px 0 }
-section a { white-space: nowrap }
+section a { display: block; margin-top: 24px; cursor: zoom-in }
+section img { display: block; width: 100%; height: auto; border-radius: 12px }
 section p { margin-top: 10px }
 footer { padding: 24px 0; justify-content: space-between; gap: 12px; font-size: .86rem }
 @media (max-width: 1120px) {
