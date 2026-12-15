@@ -76,12 +76,7 @@ import IrnBruUI
                     guard active != rect || !popup.isShown else { return }
                     dismiss()
                     active = rect
-                    // Keep the arrow on the first glyph of the hovered line, including
-                    // when the pointer is over the PID at the other end of the step.
-                    let first = (text.string as NSString).rangeOfComposedCharacterSequence(at: remaining.location)
-                    let glyph = text.firstRect(forCharacterRange: first, actualRange: nil)
-                    let anchor = text.convert(window.convertFromScreen(glyph), from: nil)
-                    show(entry.command(), at: anchor, in: text)
+                    show(entry.command(), below: rect, in: window)
                     return
                 }
                 let next = NSMaxRange(fragment)
@@ -92,7 +87,14 @@ import IrnBruUI
         scheduleClose()
     }
 
-    private func show(_ command: String, at anchor: NSRect, in text: NSTextView) {
+    private func show(_ command: String, below line: NSRect, in window: NSWindow) {
+        guard let content = window.contentView, let screen = window.screen else { return }
+        let card = window.convertToScreen(content.convert(content.bounds, to: nil))
+        let left = card.minX - screen.visibleFrame.minX
+        let right = screen.visibleFrame.maxX - card.maxX
+        // Reserve space for the system popover border and arrow.
+        let chrome: CGFloat = 32
+        let available = max(left, right) - chrome
         let scroll = ApprovalTextScrollView(frame: .zero)
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -101,15 +103,32 @@ import IrnBruUI
         let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         label.font = font
         label.string = command
-        let width = min(440, ceil((command as NSString).size(withAttributes: [.font: font]).width) + 30)
+        let naturalWidth = ceil((command as NSString).size(withAttributes: [.font: font]).width) + 30
+        let width = min(440, max(100, available), naturalWidth)
         let height = ApprovalLayout.textHeight(label, width: width)
         let controller = NSViewController()
         controller.view = scroll
         track(scroll)
         popup.contentViewController = controller
 
-        popup.contentSize = NSSize(width: width, height: min(height, 220))
-        popup.show(relativeTo: anchor, of: text, preferredEdge: .maxY)
+        // If neither side can fit even a narrow command, stay above the footer.
+        if width > available, let text {
+            popup.contentSize = NSSize(width: width, height: min(height, 220))
+            let anchor = text.convert(window.convertFromScreen(line), from: nil)
+            popup.show(relativeTo: anchor, of: text, preferredEdge: .minY)
+            return
+        }
+
+        // A side arrow is vertically centered. Keep its tip inside the card
+        // and let long commands scroll instead of extending above the line.
+        let below = line.minY - card.minY
+        let visibleHeight = min(220, height, max(44, 2 * (below - 15)))
+        popup.contentSize = NSSize(width: width, height: visibleHeight)
+        let y = max(card.minY + 1, line.minY - visibleHeight / 2 - 14)
+        let strip = NSRect(x: card.minX, y: y, width: card.width, height: 1)
+        let anchor = content.convert(window.convertFromScreen(strip), from: nil)
+        let edge: NSRectEdge = left >= width + chrome ? .minX : .maxX
+        popup.show(relativeTo: anchor, of: content, preferredEdge: edge)
     }
 
     override func mouseExited(with event: NSEvent) { scheduleClose() }

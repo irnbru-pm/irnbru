@@ -36,14 +36,13 @@ import Testing
     #expect((scroll.documentView as? NSTextView)?.string == "portal-sessiond")
     let frame = try #require(scroll.window?.frame)
     #expect(frame.maxY <= first.y)
-    #expect(frame.midX < first.x)
-    #expect(abs(frame.maxY - text.firstRect(forCharacterRange: source.range(of: "92260"), actualRange: nil).minY) <= 2)
+    #expect(frame.maxX <= first.x)
     #expect(NSApp.keyWindow === key)
     hover.update(at: point("92308"))
     let next = try #require(hover.popup.contentViewController?.view as? NSScrollView)
     #expect((next.documentView as? NSTextView)?.string == long)
     let longFrame = try #require(next.window?.frame)
-    #expect(longFrame.midX < point("92308").x)
+    #expect(longFrame.maxX <= point("92308").x)
     #expect(longFrame.maxY <= point("92308").y)
     #expect(next.hasVerticalScroller)
     #expect((next.documentView?.frame.height ?? 0) > next.bounds.height)
@@ -61,10 +60,10 @@ import Testing
 }
 
 
-@Test @MainActor func approvalCardTracksTargetAndDismissesCommandOnClose() throws {
+@Test(arguments: [false, true]) @MainActor func approvalCardTracksTargetAndDismissesCommandOnClose(leftEdge: Bool) throws {
     _ = NSApplication.shared
     let target = try ProcessExecution.capture(getpid())
-    let args = ["s3", "ls", "a path"]
+    let args = ["run", String(repeating: "argument ", count: 300), "s3", "ls", "a path"]
     let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
         ancestors: [], launchers: [], arguments: args, workingDirectory: "/work")
     let summary = ApprovalSummary(id: UUID(), title: "Run Blessed Script?", credential: "/work/release.sh",
@@ -73,6 +72,9 @@ import Testing
     let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
                             details: {}, decide: { _ in })
     defer { card.close() }
+    let screen = try #require(card.screen ?? NSScreen.main).visibleFrame
+    let x = leftEdge ? screen.minX + 8 : screen.maxX - card.frame.width - 8
+    card.setFrameTopLeftPoint(NSPoint(x: x, y: screen.maxY - 8))
     card.orderFrontRegardless()
     let layout = try #require(card.contentView?.subviews.first as? NSStackView)
     let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
@@ -94,13 +96,25 @@ import Testing
     let popover = try #require(hover.popup.contentViewController?.view as? NSScrollView)
     let command = try #require(popover.documentView as? NSTextView)
     let frame = try #require(popover.window?.frame)
-    let name = URL(fileURLWithPath: target.path).lastPathComponent
-    let nameRect = chain.firstRect(forCharacterRange: (chain.string as NSString).range(of: name), actualRange: nil)
-    let anchor = card.convertToScreen(chain.convert(hover.popup.positioningRect, to: nil))
-    #expect(nameRect.contains(NSPoint(x: anchor.midX, y: anchor.midY)))
-    #expect(abs(frame.maxY - nameRect.minY) <= 2)
-    #expect(frame.midX < nameRect.midX)
-    #expect(frame.maxY <= rect.midY)
+    let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
+    let buttons = actions.arrangedSubviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
+    #expect(buttons.count >= 2)
+    for button in buttons {
+        let bounds = card.convertToScreen(button.convert(button.bounds, to: nil))
+        #expect(!frame.intersects(bounds))
+    }
+    #expect(command.isSelectable)
+    let last = (command.string as NSString).range(of: "a path", options: .backwards)
+    command.setSelectedRange(last)
+    command.scrollRangeToVisible(last)
+    #expect(command.selectedRange() == last)
+    #expect(popover.contentView.bounds.minY > 0)
+    #expect(frame.maxY <= rect.minY)
+    if leftEdge {
+        #expect(frame.minX >= rect.maxX)
+    } else {
+        #expect(frame.maxX <= rect.minX)
+    }
     #expect(command.string.hasSuffix(#" s3 ls "a path""#))
     card.close()
     #expect(!hover.popup.isShown)
