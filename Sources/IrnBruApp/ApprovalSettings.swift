@@ -4,14 +4,22 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ApprovalSettings: View {
-    @State var focus = AppPreferences.approvalWindowFocus
+    @State private var focus: ApprovalWindowFocus
     @State private var shortcut = AppPreferences.approvalShortcut
-    @State var associations = AppPreferences.focusAssociations
-    @State var expanded = false
+    @State private var associations: [FocusAssociation]
+    @State private var expanded: Bool
     @State private var choosingApp = false
     @State private var scanning = false
     @State private var candidate: Candidate?
     @State private var failure: String?
+
+    init(focus: ApprovalWindowFocus = AppPreferences.approvalWindowFocus,
+         associations: [FocusAssociation] = AppPreferences.focusAssociations,
+         expanded: Bool = false) {
+        _focus = State(initialValue: focus)
+        _associations = State(initialValue: associations)
+        _expanded = State(initialValue: expanded)
+    }
 
     private struct Candidate: Identifiable {
         let scan: LauncherScan
@@ -33,12 +41,17 @@ struct ApprovalSettings: View {
                 }
             }
 
-            Picker("Keyboard shortcut to approve", selection: $shortcut) {
-                Text("No keyboard shortcut").tag(ApprovalShortcut.none)
-                Text("Enter").tag(ApprovalShortcut.enter)
-                Text("⌘ Enter").tag(ApprovalShortcut.commandEnter)
+            VStack(alignment: .leading, spacing: 4) {
+                Picker("Keyboard shortcut to approve", selection: $shortcut) {
+                    Text("No keyboard shortcut").tag(ApprovalShortcut.none)
+                    Text("Enter").tag(ApprovalShortcut.enter)
+                    Text("⌘ Enter").tag(ApprovalShortcut.commandEnter)
+                }
+                .onChange(of: shortcut) { AppPreferences.approvalShortcut = shortcut }
+                Text("The shortcut is unavailable while Touch ID is required and listening.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            .onChange(of: shortcut) { AppPreferences.approvalShortcut = shortcut }
         }
         .fixedSize()
         .onChange(of: associations) { AppPreferences.focusAssociations = associations }
