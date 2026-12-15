@@ -190,6 +190,25 @@ import Testing
     #expect(!windows.allows(scope, now: expiry + .seconds(120)))
 }
 
+@Test func approvalLabelsExpandOnlyForDistinctTasksThatCollide() throws {
+    func grant(_ uuid: String) throws -> ActiveGrant {
+        let task = AgentTaskContext(provider: .codex, id: try #require(UUID(uuidString: uuid)))
+        return ActiveGrant(id: UUID(), title: "GitHub", task: task, remaining: 60)
+    }
+    let first = try grant("01A27A71-5A86-7A62-A3A8-C09176EDEFE7")
+    let second = try grant("01A27A71-6E8C-7E02-9745-9C060AA1ABAB")
+    let collision = try grant("01A27A71-8205-7610-B906-923E59CDEFE7")
+    var active = [first, second, first, collision]
+    #expect(active.summaries().map(\.name) == [
+        "GitHub · Codex task 01A2…EDEFE7",
+        "GitHub · Codex task 01A2…ABAB",
+        "GitHub · Codex task 01A2…EDEFE7",
+        "GitHub · Codex task 01A2…CDEFE7",
+    ])
+    active.removeLast()
+    #expect(active.summaries().first?.name == "GitHub · Codex task 01A2…EFE7")
+}
+
 @Test func missingAndUnverifiableTaskLabelsAreDistinct() {
     #expect(AgentTaskIdentity(environment: [:]) == .absent)
     #expect(AgentTaskIdentity(environment: ["CODEX_THREAD_ID": "invalid"]) == .unavailable)

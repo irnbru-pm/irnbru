@@ -248,7 +248,7 @@ struct GateHistory {
     }
 
     private func publishWindows() {
-        grantsChanged(windows.summaries() + reviewWindows.summaries())
+        grantsChanged(windows.activeGrants() + reviewWindows.activeGrants())
     }
 
     private var windowGeneration = UUID()
@@ -256,7 +256,7 @@ struct GateHistory {
     private(set) var launcherPaths: [String: String] = [:]
     var launcherNames: [String: String] = [:]
     private var stopped = false
-    var grantsChanged: ([GrantSummary]) -> Void = { _ in }
+    var grantsChanged: ([ActiveGrant]) -> Void = { _ in }
     private(set) var policy = GateConfiguration()
     private var startupError: Error?
     private var pending: [UUID: Pending] = [:]
@@ -544,7 +544,7 @@ struct GateHistory {
             let origin = entry.script.scoped ? " · Blessed Script" : ""
             return tool.title + " approval · " + Self.operationTitle(entry.request) + origin
         }
-        return requests + (windows.summaries() + reviewWindows.summaries()).map { "Approval window · " + $0.name }
+        return requests + (windows.activeGrants() + reviewWindows.activeGrants()).summaries().map { "Approval window · " + $0.name }
     }
 
     func enqueue(_ entry: Pending, notify: () -> Void) {
@@ -660,7 +660,6 @@ struct GateHistory {
                 let access = entry.request.gitSSH?.title ?? (tool == .gpg ? "GPG signing" : reviewed.classification)
                 var parts = [launcher, tool.title, profile, access]
                 if tool == .ssh, scope.gitSSH == nil { parts.append("Any host") }
-                if let task = scope.task { parts.append(task.provider.taskLabel + " " + task.abbreviatedID) }
                 openedWindow = windows.open(scope, title: parts.joined(separator: " · "), id: entry.request.id)
                 publishWindows()
                 if openedWindow, tool == .ssh || tool == .gpg {

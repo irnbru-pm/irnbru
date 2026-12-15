@@ -40,7 +40,22 @@ public struct AgentTaskContext: Hashable, Sendable {
         self = Self(provider: present[0].0, id: id)
     }
 
-    public var abbreviatedID: String { String(id.uuidString.prefix(8)) }
+    public var abbreviatedID: String { abbreviatedID(among: []) }
+
+    package func abbreviatedID(among tasks: Set<AgentTaskContext>) -> String {
+        let uuid = id.uuidString
+        let prefix = uuid.prefix(4)
+        var length = 4
+        for other in tasks where other.provider == provider && other.id != id {
+            let peer = other.id.uuidString
+            guard peer.hasPrefix(prefix) else { continue }
+            while uuid.suffix(length) == peer.suffix(length) {
+                length += 1
+            }
+        }
+        guard prefix.count + length + 1 < uuid.count else { return uuid }
+        return "\(prefix)…\(uuid.suffix(length))"
+    }
 }
 
 extension AgentProvider: CaseIterable {}
@@ -113,6 +128,24 @@ package struct ApprovalWindowScope: Equatable {
     }
 }
 
+// Keep task identities local to the helper until all visible grants are known.
+package struct ActiveGrant: Equatable, Sendable {
+    package let id: UUID
+    let title: String
+    let task: AgentTaskContext?
+    let remaining: Int
+}
+
+extension Array where Element == ActiveGrant {
+    package func summaries() -> [GrantSummary] {
+        let tasks = Set(compactMap(\.task))
+        return map { grant in
+            let suffix = grant.task.map { " · \($0.provider.taskLabel) \($0.abbreviatedID(among: tasks))" } ?? ""
+            return GrantSummary(id: grant.id, name: grant.title + suffix, remaining: grant.remaining)
+        }
+    }
+}
+
 package struct ApprovalWindows {
     private struct Window {
         var scope: ApprovalWindowScope
@@ -160,10 +193,14 @@ package struct ApprovalWindows {
     package mutating func end(_ id: UUID) { windows.removeValue(forKey: id) }
 
     package mutating func summaries(now: ContinuousClock.Instant = .now) -> [GrantSummary] {
+        activeGrants(now: now).summaries()
+    }
+
+    package mutating func activeGrants(now: ContinuousClock.Instant = .now) -> [ActiveGrant] {
         windows = windows.filter { $0.value.deadline > now && (try? $0.value.scope.launcher.execution.validate()) != nil }
         return windows.map { id, window in
             let remaining = now.duration(to: window.deadline).components
-            return GrantSummary(id: id, name: window.title, remaining: Int(remaining.seconds) + (remaining.attoseconds > 0 ? 1 : 0))
-        }.sorted { ($0.remaining, $0.name, $0.id.uuidString) < ($1.remaining, $1.name, $1.id.uuidString) }
+            return ActiveGrant(id: id, title: window.title, task: window.scope.task, remaining: Int(remaining.seconds) + (remaining.attoseconds > 0 ? 1 : 0))
+        }.sorted { ($0.remaining, $0.title, $0.id.uuidString) < ($1.remaining, $1.title, $1.id.uuidString) }
     }
 }

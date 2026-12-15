@@ -111,7 +111,7 @@ import Security
             self?.flashIcon(statusImage)
         }
         let gates = [approvals, awsApprovals, gcloudApprovals, cfApprovals, flyApprovals, gpg.approvals] + cloud
-        var grantsByTool: [String: [IrnBruAuthorization.GrantSummary]] = [:]
+        var grantsByTool: [String: [IrnBruAuthorization.ActiveGrant]] = [:]
         let observe: (ToolApprovals) -> Void = { [weak self] gate in
             let tool = gate.gateID
             gate.openDetails = { [weak self] id in
@@ -122,7 +122,7 @@ import Security
                 guard grants != grantsByTool[tool, default: []] else { return }
                 grantsByTool[tool] = grants
                 let active = grantsByTool.keys.sorted().flatMap { grantsByTool[$0] ?? [] }
-                self?.activeWindows = active
+                self?.activeWindows = active.summaries()
                 self?.statusItem.button?.title = active.isEmpty ? "" : " \(active.count)"
                 self?.statusItem.button?.setAccessibilityLabel(active.isEmpty ? "IrnBru" : "IrnBru, \(active.count) open approval windows")
                 self?.updateWindowItems()
