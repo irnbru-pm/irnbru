@@ -132,7 +132,11 @@ extension PackageReviewDetailsTests {
         defer { window.close() }
         let stack = try #require(window.contentView?.subviews.first as? NSStackView)
         let footer = try #require(stack.arrangedSubviews.last as? NSStackView)
-        let disclosure = try #require(footer.arrangedSubviews.first as? NSButton)
+        #expect((footer.arrangedSubviews.first as? NSButton)?.title == "Cancel")
+        let header = try #require(stack.arrangedSubviews.first as? NSStackView)
+        let text = try #require(header.arrangedSubviews.last as? NSStackView)
+        let disclosure = try #require(text.arrangedSubviews.last as? NSButton)
+        #expect(disclosure.title == "Details")
         let frame = window.frame
         disclosure.performClick(nil)
         #expect(window.frame.height > frame.height)
@@ -176,7 +180,7 @@ extension PackageReviewDetailsTests {
         gate.makeTouchIDContext = { sensor }
         gate.machineTouchID = { required }
         gate.machineAuthentication = { _, _ in Issue.record("Unexpected second authentication") }
-        let manifest = try review(names: ["hyperfine"])
+        let manifest = try review(names: ["hyperfine"], requested: "hyperfine", upgrading: false)
         let request = Task { try await operation.review(manifest, authentication: gate, willPresent: {}) }
         for _ in 0..<50 where sensor.reply == nil { try await Task.sleep(for: .milliseconds(10)) }
         guard sensor.reply != nil else {
@@ -186,6 +190,12 @@ extension PackageReviewDetailsTests {
             return
         }
         let footer = try #require(operation.cancelButton.superview as? NSStackView)
+        #expect(footer.arrangedSubviews.first === operation.cancelButton)
+        let status = operation.status.convert(operation.status.bounds, to: nil)
+        let disclosure = operation.disclosure.convert(operation.disclosure.bounds, to: nil)
+        #expect(disclosure.maxY <= status.minY)
+        #expect(!operation.disclosure.isHiddenOrHasHiddenAncestor)
+        #expect(abs(disclosure.minX - status.minX) <= 2) // NSTextField includes a two-point inset.
         let icon = try #require(footer.arrangedSubviews.compactMap { $0 as? LAAuthenticationView }.first)
         #expect(icon.context === sensor)
         #expect(icon.window === operation.window)

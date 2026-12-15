@@ -69,7 +69,8 @@ import AppKit
         let amount = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .binary)
         let subtitle = NSTextField(wrappingLabelWithString: change + "   ·   " + amount + " download")
         subtitle.textColor = .secondaryLabelColor
-        let header = ApprovalLayout.packageHeading(ApprovalLayout.title(title), subtitle: subtitle)
+        let disclosure = NSButton(title: "", target: self, action: #selector(togglePackageDetails))
+        let header = ApprovalLayout.packageHeading(ApprovalLayout.title(title), subtitle: subtitle, disclosure: disclosure)
         let evidence = NSTextField(wrappingLabelWithString: verification)
         evidence.isSelectable = true
         evidence.font = .systemFont(ofSize: 12)
@@ -88,8 +89,7 @@ import AppKit
         cancel.keyEquivalent = "\u{1b}"
         let approve = NSButton(title: action, target: self, action: #selector(accept))
         defaultButtonCell = approve.cell as? NSButtonCell
-        let disclosure = NSButton(title: "", target: self, action: #selector(togglePackageDetails))
-        let buttons = ApprovalLayout.packageActions(disclosure: disclosure, cancel: cancel, approve: approve)
+        let buttons = ApprovalLayout.actions(leading: [cancel], trailing: [approve])
         touchID = ApprovalTouchID(actions: buttons)
         approveButton = approve
         let views = [header, card, buttons]

@@ -63,10 +63,9 @@ import IrnBruUI
         disclosure.isHidden = true
         disclosure.target = self
         disclosure.action = #selector(toggleDetails)
-        let buttons = ApprovalLayout.packageActions(disclosure: disclosure, cancel: cancelButton,
-                                                    approve: confirmButton, timed: timedButton)
+        let buttons = ApprovalLayout.actions(leading: [cancelButton], trailing: [confirmButton, timedButton])
         touchID = ApprovalTouchID(actions: buttons)
-        let header = ApprovalLayout.packageHeading(title, subtitle: progress)
+        let header = ApprovalLayout.packageHeading(title, subtitle: progress, disclosure: disclosure)
         let sections = [header, details]
         body.orientation = .vertical; body.alignment = .leading; body.spacing = ApprovalLayout.spacing
         for section in sections { body.addArrangedSubview(section) }

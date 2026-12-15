@@ -86,27 +86,11 @@ import AppKit
         return row
     }
 
-    package static func packageHeading(_ title: NSTextField, subtitle: NSView) -> NSStackView {
+    package static func packageHeading(_ title: NSTextField, subtitle: NSView, disclosure: NSButton) -> NSStackView {
         let icon = symbol("shippingbox", size: 30)
         icon.contentTintColor = verifiedColor
         icon.widthAnchor.constraint(equalToConstant: 38).isActive = true
         title.font = .systemFont(ofSize: 17, weight: .semibold)
-        let text = stack([title, subtitle], spacing: 4)
-        fill([title, subtitle], in: text)
-        let row = NSStackView(views: [icon, text])
-        row.spacing = 12
-        row.alignment = .centerY
-        row.edgeInsets = NSEdgeInsets(top: 6, left: 4, bottom: 6, right: 4)
-        return row
-    }
-
-    package static func packageActions(disclosure: NSButton, cancel: NSButton, approve: NSButton,
-                                       timed: NSButton? = nil) -> NSStackView {
-        let row = actions(leading: [], trailing: [approve] + [timed].compactMap { $0 })
-        cancel.bezelStyle = .push
-        cancel.controlSize = .large
-        cancel.font = .systemFont(ofSize: 13, weight: .medium)
-        row.insertArrangedSubview(cancel, at: 1)
         disclosure.title = "Details"
         disclosure.setButtonType(.toggle)
         disclosure.alternateTitle = "Details"
@@ -118,7 +102,12 @@ import AppKit
         disclosure.font = .systemFont(ofSize: 12, weight: .medium)
         disclosure.contentTintColor = .secondaryLabelColor
         disclosure.setAccessibilityLabel("Package details")
-        row.insertArrangedSubview(disclosure, at: 0)
+        let text = stack([title, subtitle, disclosure], spacing: 4)
+        fill([title, subtitle], in: text)
+        let row = NSStackView(views: [icon, text])
+        row.spacing = 12
+        row.alignment = .centerY
+        row.edgeInsets = NSEdgeInsets(top: 6, left: 4, bottom: 6, right: 4)
         return row
     }
 
