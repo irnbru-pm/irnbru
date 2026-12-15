@@ -61,11 +61,19 @@ import Darwin
                    "../cli/" + String(repeating: "b", count: 64) + "/bru"] {
         try FileManager.default.removeItem(at: installed)
         try FileManager.default.createSymbolicLink(atPath: installed.path, withDestinationPath: target)
-        try store.installCLI(source: source) { staged in
-            #expect(staged != source && staged != installed)
-            try verify(staged)
+        var verified: [URL] = []
+        try store.installCLI(source: source) { candidate in
+            try verify(candidate)
+            verified.append(candidate)
+            // The installer verifies the source before staging and checks the
+            // staged inode again before publication. Race only the latter.
+            guard candidate != source else { return }
+            try #require(candidate != installed)
             try Data("untrusted".utf8).write(to: source, options: .atomic)
         }
+        #expect(verified.count == 2)
+        #expect(verified.first == source)
+        #expect(try Data(contentsOf: source) == Data("untrusted".utf8))
         #expect(try Data(contentsOf: installed) == original)
         try original.write(to: source, options: .atomic)
         try #require(chmod(source.path, 0o755) == 0)
@@ -83,6 +91,8 @@ import Darwin
     #expect(throws: (any Error).self) { try store.installCLI(source: source, verify: verify) }
     #expect(try inode(installed) == copied)
     #expect(try Data(contentsOf: installed) == updated)
+    // Exercise the destination checks with a valid source.
+    try original.write(to: source, options: .atomic)
     #expect(try FileManager.default.contentsOfDirectory(atPath: installed.deletingLastPathComponent().path) == ["bru"])
     try FileManager.default.removeItem(at: installed)
     try FileManager.default.createSymbolicLink(atPath: installed.path, withDestinationPath: "/bin/sh")
