@@ -9,16 +9,24 @@ use std::{
     env,
     ffi::OsString,
     fs,
+    io::ErrorKind,
     os::unix::{fs::symlink, process::CommandExt},
     path::{Path, PathBuf},
     process::Command,
 };
 
 fn installed() -> Result<Vec<String>> {
+    installed_in(Path::new("/opt/bru/opt"))
+}
+
+fn installed_in(opt: &Path) -> Result<Vec<String>> {
     let mut channels = Vec::new();
-    for entry in fs::read_dir("/opt/bru/opt")? {
-        let name = entry?.file_name();
-        if let Some(channel) = name.to_str().and_then(|n| n.strip_prefix("rustup.")) {
+    for entry in fs::read_dir(opt)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if let Some(channel) = name.to_str().and_then(|n| n.strip_prefix("rustup."))
+            && entry.path().try_exists()?
+        {
             channels.push(rustup::channel(channel)?);
         }
     }
@@ -59,21 +67,7 @@ fn set_default(channel: &str, only_if_unset: bool) -> Result<()> {
 fn manager() -> Result<Command> {
     let home = settings_home()?;
     let view = home.join("toolchains");
-    fs::create_dir_all(&view)?;
-    for channel in installed()? {
-        let link = view.join(format!("{channel}-{}", rustup::host()));
-        let target = rustup::root(&channel);
-        match symlink(&target, &link) {
-            Ok(()) => (),
-            Err(e)
-                if e.kind() == std::io::ErrorKind::AlreadyExists
-                    && fs::read_link(link)? == target =>
-            {
-                ()
-            }
-            Err(e) => return Err(e.into()),
-        }
-    }
+    sync_toolchain_view(&view, Path::new("/opt/bru/opt"))?;
     let mut cmd = Command::new(rustup::MANAGER);
     cmd.env("RUSTUP_HOME", home)
         .env("RUSTUP_AUTO_INSTALL", "0")
@@ -81,13 +75,64 @@ fn manager() -> Result<Command> {
     Ok(cmd)
 }
 
+fn sync_toolchain_view(view: &Path, opt: &Path) -> Result<()> {
+    fs::create_dir_all(view)?;
+    // Only remove the exact links we publish. Rustup settings and foreign entries are user-owned.
+    for entry in fs::read_dir(view)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(channel) = name
+            .to_str()
+            .and_then(|name| name.strip_suffix(&format!("-{}", rustup::host())))
+            .and_then(|channel| rustup::channel(channel).ok())
+        else {
+            continue;
+        };
+        let target = opt.join(format!("rustup.{channel}"));
+        if fs::read_link(entry.path()).is_ok_and(|path| path == target) && !target.try_exists()? {
+            match fs::remove_file(entry.path()) {
+                Ok(()) => (),
+                Err(error) if error.kind() == ErrorKind::NotFound => (),
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    for channel in installed_in(opt)? {
+        let link = view.join(format!("{channel}-{}", rustup::host()));
+        let target = opt.join(format!("rustup.{channel}"));
+        match symlink(&target, &link) {
+            Ok(()) => (),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists && fs::read_link(link)? == target => (),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(())
+}
+
+fn configured_default() -> Option<String> {
+    // Directory and environment overrides do not change rustup's configured default.
+    let output = manager().ok()?.arg("default").output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let name = std::str::from_utf8(&output.stdout)
+        .ok()?
+        .split_whitespace()
+        .next()?;
+    rustup::channel(name).ok()
+}
+
 fn selection() -> Result<(String, Option<PathBuf>)> {
     let output = manager()?.args(["show", "active-toolchain"]).output()?;
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr)
-            .trim()
-            .to_owned()
-            .into());
+        let message = String::from_utf8_lossy(&output.stderr);
+        let message = message.trim();
+        if message.ends_with("the default toolchain does not describe an installed toolchain") {
+            return Err(format!(
+                "{message}\nRun rustup toolchain list and rustup default <toolchain> to choose an installed default."
+            ).into());
+        }
+        return Err(message.to_owned().into());
     }
     let text = std::str::from_utf8(&output.stdout)?;
     let channel = rustup::channel(
@@ -164,7 +209,9 @@ fn execute(tool: &str, explicit: Option<String>, args: Vec<OsString>) -> Result<
         )
         .into());
     }
-    if tool == "cargo" && super::cargo::dispatch(&channel, &args)? { return Ok(()); }
+    if tool == "cargo" && super::cargo::dispatch(&channel, &args)? {
+        return Ok(());
+    }
     let path = env::join_paths(
         std::iter::once(bin).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
     )?;
@@ -236,6 +283,11 @@ fn change(action: &str, args: &[String], kind: Option<&str>) -> Result<()> {
         }
     }
     let select_default = action == "install" || (action == "update" && !args.is_empty());
+    if action == "uninstall" && configured_default().is_some_and(|name| channels.contains(&name)) {
+        eprintln!(
+            "warning: removing the default Rust toolchain; use rustup default <toolchain> to choose another"
+        );
+    }
     for channel in channels {
         req.channel = channel;
         let (operation, subject) = if action == "uninstall" {
@@ -255,6 +307,10 @@ fn change(action: &str, args: &[String], kind: Option<&str>) -> Result<()> {
         );
         if select_default {
             set_default(&req.channel, true)?;
+        } else if action == "uninstall"
+            && let Err(error) = manager()
+        {
+            eprintln!("warning: could not refresh the local Rust toolchain list: {error}");
         }
     }
     Ok(())
@@ -333,6 +389,42 @@ pub fn run(tool: &str, mut argv: Vec<OsString>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn view_drops_removed_channels_without_touching_other_entries() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let opt = dir.path().join("opt");
+        let view = dir.path().join("toolchains");
+        fs::create_dir(&opt)?;
+        let pinned = opt.join("rustup.1.100.1");
+        let floating = opt.join("rustup.1.100");
+        fs::create_dir(&pinned)?;
+        fs::create_dir(&floating)?;
+        sync_toolchain_view(&view, &opt)?;
+
+        let pinned_link = view.join(format!("1.100.1-{}", rustup::host()));
+        let floating_link = view.join(format!("1.100-{}", rustup::host()));
+        let foreign = view.join(format!("stable-{}", rustup::host()));
+        let custom = view.join(format!("beta-{}", rustup::host()));
+        symlink(dir.path().join("elsewhere"), &foreign)?;
+        fs::create_dir(&custom)?;
+        assert_eq!(fs::read_link(&pinned_link)?, pinned);
+        fs::remove_dir(&pinned)?;
+
+        sync_toolchain_view(&view, &opt)?;
+        assert_eq!(
+            fs::read_link(&pinned_link).unwrap_err().kind(),
+            ErrorKind::NotFound
+        );
+        assert_eq!(fs::read_link(&floating_link)?, floating);
+        assert_eq!(fs::read_link(&foreign)?, dir.path().join("elsewhere"));
+        assert!(custom.is_dir());
+
+        fs::create_dir(&pinned)?;
+        sync_toolchain_view(&view, &opt)?;
+        assert_eq!(fs::read_link(&pinned_link)?, pinned);
+        Ok(())
+    }
 
     #[test]
     fn project_requires_approved_components_and_targets() -> Result<()> {
