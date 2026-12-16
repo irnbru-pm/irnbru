@@ -251,6 +251,8 @@ import IrnBruAuthorization
         let alert = NSAlert()
         alert.messageText = "Remove \(name(launcher)) from this gate?"
         alert.informativeText = "The gate’s remaining rules will apply. Removing the last reference also removes this launcher’s saved helper settings."
+        let added = GatePolicyRegions.addedAuthority(tool: tool, from: edit.rule, to: snapshot.policy.defaultRule)
+        if !added.isEmpty { alert.informativeText += "\n\n" + added.joined(separator: "\n") }
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Remove Rule").hasDestructiveAction = true
         alert.beginSheetModal(for: window) { [weak self] response in
@@ -263,7 +265,15 @@ import IrnBruAuthorization
         let edits = Set(drafts.map(\.launcher)).map { launcher in
             GateEdit(revision: snapshot.policy.revision, launcher: launcher, rule: effectiveRule(launcher))
         }
-        submit(edits)
+        let changes = edits.compactMap { edit -> String? in
+            let added = GatePolicyRegions.addedAuthority(tool: tool, from: baseRule(edit.launcher), to: edit.rule)
+            return added.isEmpty ? nil : ([name(edit.launcher)] + added).joined(separator: "\n")
+        }
+        GatePolicyRegions.confirmExpansion(changes.sorted(), tool: tool, in: window) { [weak self] in
+            guard self?.snapshot?.selectedGate == snapshot.selectedGate,
+                  self?.snapshot?.policy.revision == snapshot.policy.revision else { return }
+            self?.submit(edits)
+        }
     }
     private func showFailure(_ message: String) {
         guard let window else { return }

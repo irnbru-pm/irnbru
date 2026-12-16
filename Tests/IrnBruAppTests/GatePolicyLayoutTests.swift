@@ -254,7 +254,7 @@ import Testing
 
 }
 
-@Test @MainActor func configureGateLoadsAndSavesTheSelectedParentsRule() throws {
+@Test @MainActor func configureGateLoadsAndSavesTheSelectedParentsRule() async throws {
     _ = NSApplication.shared
     let parents = [ApprovalLauncher(requirement: "git", name: "git", pid: 2),
                    ApprovalLauncher(requirement: "fork", name: "Fork", pid: 1)]
@@ -282,13 +282,17 @@ import Testing
     let save = try #require(controls.compactMap { $0 as? NSButton }.first { $0.title == "Save Settings and Approve" })
     content.layoutSubtreeIfNeeded()
     #expect(content.bounds.contains(save.convert(save.bounds, to: content)))
+    editor.window.orderFrontRegardless()
+    defer { editor.dismiss() }
     save.clickForTest()
+    #expect(saved == nil)
+    try await confirmExpansion(editor.window)
     #expect(saved?.launcher == "fork")
     #expect(saved?.rule.access == .fullExceptSecretDumps)
     #expect(saved?.rule.denial == nil)
 }
 
-@Test @MainActor func savingGitPushAccessPreservesOtherSSHDenial() throws {
+@Test @MainActor func savingGitPushAccessPreservesOtherSSHDenial() async throws {
     _ = NSApplication.shared
     let rule = LauncherRule(access: .noAccess, denial: .noAccess, runtime: .hardened)
     let policy = GateConfiguration(defaultAccess: .noAccess, launchers: ["editor": rule])
@@ -305,8 +309,14 @@ import Testing
         #expect(try #require(handle("Allow through", in: table)).accessibilityPerformIncrement())
         #expect(try #require(handle("Deny from", in: table)).accessibilityPerformIncrement())
     }
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = table
+    window.orderFrontRegardless()
+    defer { window.close() }
     let save = try #require(table.draftToolbarItems.last)
     #expect(NSApp.sendAction(try #require(save.action), to: save.target, from: save))
+    try await confirmExpansion(window)
     let edit = try #require(saved.first)
     #expect(edit.launcher == "editor")
     #expect(edit.rule.access == .fullExceptSecretDumps)
@@ -351,7 +361,7 @@ import Testing
 
 }
 
-@Test @MainActor func launcherDraftStaysWithItsCredentialAcrossSelectionChanges() throws {
+@Test @MainActor func launcherDraftStaysWithItsCredentialAcrossSelectionChanges() async throws {
     _ = NSApplication.shared
     var submitted: [GateEdit] = []
     let table = GatePolicyTable(tool: .aws) { edits, done in submitted = edits; done(nil) }
@@ -373,8 +383,37 @@ import Testing
     #expect(table.draftToolbarItems.isEmpty)
     table.clearSelection()
     table.update(dev)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = table
+    window.orderFrontRegardless()
+    defer { window.close() }
     let save = try #require(table.draftToolbarItems.last)
     #expect(NSApp.sendAction(try #require(save.action), to: save.target, from: save))
+    try await confirmExpansion(window)
     #expect(submitted.map(\.revision) == [dev.policy.revision])
     #expect(submitted.first?.rule.access == .fullExceptSecretDumps)
+}
+
+@MainActor private func confirmExpansion(_ window: NSWindow) async throws {
+    let sheet = try #require(window.attachedSheet)
+    window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+    for _ in 0..<100 where window.attachedSheet != nil {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    await Task.yield()
+}
+
+@Test func expansionNamesOnlyOperationsThatGainAccess() {
+    let denied = LauncherRule(access: .fullExceptSecretDumps, denial: .noAccess, runtime: .hardened)
+    let expanded = LauncherRule(access: .fullExceptSecretDumps, denial: nil, runtime: .hardened)
+    #expect(GatePolicyRegions.addedAuthority(tool: .ssh, from: denied, to: expanded) == [
+        "Allow automatically — Git reads, Git pushes",
+        "Ask instead of denying — Other SSH",
+    ])
+    #expect(GatePolicyRegions.addedAuthority(tool: .ssh, from: expanded, to: denied).isEmpty)
+    let unknown = LauncherRule(access: .fullExceptSecretDumps, denial: .unknownOnly, runtime: .hardened)
+    #expect(GatePolicyRegions.addedAuthority(tool: .gh, from: unknown, to: expanded) == [
+        "Ask instead of denying — Unknown",
+    ])
 }
