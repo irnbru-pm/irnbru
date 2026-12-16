@@ -74,7 +74,7 @@ enum ClaudeGitSSH {
     }
 
     static func launchers(ancestors: [ProcessExecution], ssh: ProcessExecution, arguments: [String],
-                          settings: LauncherSettings) throws -> [VerifiedLauncher]? {
+                          settings: LauncherSettings, seals: RequestSeals?) throws -> [VerifiedLauncher]? {
         guard ancestors.count >= 3, ancestors[0].path == "/bin/bash", ssh.path == "/usr/bin/ssh" else { return nil }
         let shell = ancestors[0], git = ancestors[1], app = ancestors[2]
         let identifier = "com.anthropic.claudefordesktop"
@@ -84,7 +84,7 @@ enum ClaudeGitSSH {
               let signed = processSigningInformation(pid: app.pid, requirement: try requirement(
                 "anchor apple generic and identifier \"" + identifier + "\" and certificate leaf[subject.OU] = Q6L2SF6YDW"
               ), mode: .launcher), signed.matchesRequirement else { return nil }
-        let candidates = try verifiedLaunchers(app, settings: settings)
+        let candidates = try verifiedLaunchers(app, settings: settings, seals: seals)
         guard candidates.contains(where: { $0.identifier == identifier && $0.bundlePath != nil && $0.endorsedHelperRequirement == nil }) else { return nil }
         try app.validate()
         return candidates

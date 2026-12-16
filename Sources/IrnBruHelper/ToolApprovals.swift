@@ -21,11 +21,12 @@ struct GateHistory {
 @MainActor final class ToolApprovals {
     fileprivate struct ExecutionVerification {
         let request: ExecutionEvidence.Verification
-        let controllers: [ExecutionEvidence.Verification]?
+        let controllers: [ExecutionEvidence.Verification]
     }
-    struct PreparedGitHubRequest {
+    struct PreparedRequest {
+        var evidence: ExecutionEvidence { verification.request.evidence }
         let redactsRedirects: Bool
-        fileprivate let script: BlessingService.Context
+        let script: BlessingService.Context
         fileprivate let verification: ExecutionVerification
     }
     struct Pending {
@@ -305,14 +306,16 @@ struct GateHistory {
         timer = expiryTimer
         RunLoop.main.add(expiryTimer, forMode: .common)
     }
-    func prepareGitHubRequest(_ request: ExecutionEvidence.Verification, redactsRedirects: Bool) async throws -> PreparedGitHubRequest {
-        let script = try BlessingService.shared.captureContext(for: request.evidence)
+    func prepareRequest(_ request: ExecutionEvidence.Verification, redactsRedirects: Bool = false, gitSSH: GitSSHOperation? = nil) async throws -> PreparedRequest {
+        let script = try await BlessingService.shared.captureContext(for: request.evidence, gitSSH: gitSSH, seals: request.seals)
         let controllers = try await script.verifyControllers()
-        return PreparedGitHubRequest(redactsRedirects: redactsRedirects, script: script, verification: ExecutionVerification(request: request, controllers: controllers))
+        return PreparedRequest(redactsRedirects: redactsRedirects, script: script, verification: ExecutionVerification(request: request, controllers: controllers))
     }
 
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, awsScript: BlessingService.Context? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, executionValidation: ExecutionEvidence.Verification? = nil, preparedGitHub: PreparedGitHubRequest? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, prepared: PreparedRequest, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
+        let verification = prepared.verification
+        let evidence = verification.request.evidence
         var launchers: [VerifiedLauncher] = []
         var operationTitle = "Credential " + operation.rawValue
         var failure: GateEvent.Outcome?
@@ -322,7 +325,7 @@ struct GateHistory {
             guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
             guard [.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
             let revision = try credentialRevision(key)
-            let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext, redactsGitHubRedirects: preparedGitHub?.redactsRedirects == true)
+            let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext, redactsGitHubRedirects: prepared.redactsRedirects)
             operationTitle = Self.operationTitle(request)
             try cancellation.validate()
             if ![.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
@@ -336,15 +339,9 @@ struct GateHistory {
                 launcherPaths[launcher.requirement] = launcher.bundlePath ?? launcher.execution.path
             }
             let task = try agentTaskContext(for: evidence.target)
-            let script: BlessingService.Context
-            if let preparedGitHub {
-                script = preparedGitHub.script
-                try preparedGitHub.verification.request.validateCurrent(evidence)
-                try script.validate(using: preparedGitHub.verification.controllers)
-            } else {
-                script = try awsScript ?? BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
-            }
-            let verification = preparedGitHub?.verification ?? executionValidation.map { ExecutionVerification(request: $0, controllers: nil) }
+            let script = prepared.script
+            try verification.request.validateCurrent(evidence)
+            try script.validate(using: verification.controllers)
             let scriptDecision = operation == .use ? script.decision(tool == .keyring ? "keyring/" + key : gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
             let evaluation: (decision: GateDecision, reason: String?)
             if tool == .gpg {
@@ -706,8 +703,7 @@ struct GateHistory {
             }
         }
     }
-    private func verifyDecision(_ entry: Pending) async throws -> ExecutionVerification? {
-        guard tool == .gh || tool == .ssh || tool == .aws else { return nil }
+    private func verifyDecision(_ entry: Pending) async throws -> ExecutionVerification {
         let evidence = entry.request.evidence
         let seals = entry.script.seals
         async let request = evidence.verify(seals: seals)
@@ -719,12 +715,12 @@ struct GateHistory {
         guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
         try entry.cancellation.validate()
         try entry.validateContext()
-        try entry.script.validate(using: verification?.controllers)
+        guard let verification else { throw AuthorizationFailure("Missing execution verification.") }
+        try entry.script.validate(using: verification.controllers)
         if let denial = denials[entry.gate]?.matching(launchers: entry.denialLaunchers, classification: entry.request.classification) {
             throw AuthorizationFailure(denial.message(for: tool))
         }
-        if let verification { try verification.request.validateCurrent(entry.request.evidence) }
-        else { try entry.request.evidence.validate() }
+        try verification.request.validateCurrent(entry.request.evidence)
         guard authenticationRevision == entry.machineRevision, policy(for: entry.gate).revision == entry.policyRevision,
               try (tool != .gh || requestGate(key: entry.request.key, chain: nil) == entry.gate),
               resolvedLaunchers(entry.request.evidence, gate: entry.gate) == entry.launchers,
@@ -783,13 +779,13 @@ struct GateHistory {
         }
         try validation.validateCurrent(evidence)
     }
-    func validateGPGRelease(evidence: ExecutionEvidence, revision: UUID, key: String, credentialRevision: UUID?) throws {
+    func validateGPGRelease(evidence: ExecutionEvidence, verification: ExecutionEvidence.Verification, revision: UUID, key: String, credentialRevision: UUID?) throws {
         guard tool == .gpg, !stopped, policy.revision == revision,
               try self.credentialRevision(key) == credentialRevision,
               denials[gateID]?.denies(launchers: provenance.resolve(evidence), classification: .localWrite) != true else {
             throw AuthorizationFailure("GPG authorization changed during signing.")
         }
-        try evidence.validate()
+        try verification.validateCurrent(evidence)
     }
     private func persist(_ replacement: GateConfiguration, for id: String? = nil) throws {
         if let id, tool.hasCredentialGates {

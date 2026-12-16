@@ -94,11 +94,6 @@ public struct ExecutionEvidence: Equatable, Sendable {
         try capture(process: ProcessExecution.capture(pid), requiredTarget: requiredTarget, kind: kind, authenticated: false)
     }
 
-    // Call only after the listener requirement and the message audit token matched this execution.
-    package static func captureAuthenticated(peer: ProcessExecution, requiredTarget: String, kind: ManagedTarget) throws -> Self {
-        try capture(process: peer, requiredTarget: requiredTarget, kind: kind, authenticated: true)
-    }
-
     private(set) var claudeGitShell: ProcessExecution?
     private(set) var authenticatedPeer = false
     public internal(set) var launcherVerificationFailure: String?
@@ -111,7 +106,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         return ancestors[..<index].map(\.path)
     }
 
-    private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool, seals: AWSInvocationSeals? = nil) throws -> Self {
+    private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool, seals: RequestSeals? = nil) throws -> Self {
         try target.validate()
         let pid = target.pid
         let hash: Data
@@ -143,7 +138,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
         let cwd = try workingDirectory(of: pid)
         var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
-                          launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings, onFailure: record) + launchers : launchers, arguments: arguments,
+                          launchers: launchers, arguments: arguments,
                           workingDirectory: cwd)
         result.claudeGitShell = claudeShell
         result.launcherVerificationFailure = failure
@@ -155,7 +150,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         return result
     }
 
-    private static func parentApplication(in ancestors: ArraySlice<ProcessExecution>, settings: LauncherSettings, seals: AWSInvocationSeals?) throws -> VerifiedLauncher? {
+    private static func parentApplication(in ancestors: ArraySlice<ProcessExecution>, settings: LauncherSettings, seals: RequestSeals?) throws -> VerifiedLauncher? {
         for execution in ancestors.reversed() where execution.path.contains(".app/Contents/MacOS/") {
             if let candidate = try verifiedLaunchers(execution, settings: settings, seals: seals).first(where: {
                 guard let bundle = $0.bundlePath else { return false }
@@ -168,7 +163,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
 
     static func ancestry(of target: ProcessExecution, kind: ManagedTarget = .github, settings: LauncherSettings,
-                         arguments: [String] = [], seals: AWSInvocationSeals? = nil, onClaudeGitShell: (ProcessExecution) -> Void = { _ in },
+                         arguments: [String] = [], seals: RequestSeals? = nil, onClaudeGitShell: (ProcessExecution) -> Void = { _ in },
                          onFailure: (String) -> Void = { _ in },
                          onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher], VerifiedLauncher?) {
         var launchers: [VerifiedLauncher] = []
@@ -184,7 +179,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         var remaining = ancestors[...]
         // Only this exact transport can cross a shell without enabling general shell inheritance.
         if kind == .sshClient,
-           let claude = try? ClaudeGitSSH.launchers(ancestors: ancestors, ssh: target, arguments: arguments, settings: settings) {
+           let claude = try? ClaudeGitSSH.launchers(ancestors: ancestors, ssh: target, arguments: arguments, settings: settings, seals: seals) {
             launchers = claude
             onClaudeGitShell(ancestors[0])
             remaining = ancestors.dropFirst(3) // Bash, Git and Claude were verified together.
@@ -242,6 +237,9 @@ public struct ExecutionEvidence: Equatable, Sendable {
         if launchers.isEmpty, let blocked, let index = ancestors.firstIndex(of: blocked) {
             application = try parentApplication(in: ancestors[(index + 1)...], settings: settings, seals: seals)
         } else { application = nil }
+        if kind == .managementApp {
+            launchers = try verifiedLaunchers(target, settings: settings, seals: seals, onFailure: onFailure) + launchers
+        }
         return (ancestors, launchers, application)
     }
 
@@ -279,6 +277,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     // mutable inputs synchronously when the helper resumes on its policy actor.
     package struct Verification: Sendable {
         package let evidence: ExecutionEvidence
+        package let seals: RequestSeals
         fileprivate let signingStates: [SigningState?]
 
         fileprivate struct SigningState: Equatable, Sendable {
@@ -295,6 +294,11 @@ public struct ExecutionEvidence: Equatable, Sendable {
             }
         }
 
+        @MainActor package func revalidate() async throws {
+            let current = try await evidence.verify(seals: seals)
+            try current.validateCurrent(evidence)
+        }
+
         package func validateCurrent(_ request: ExecutionEvidence) throws {
             guard evidence == request, try LauncherSettings.load() == evidence.settings,
                   signingStates == ([request.target] + request.ancestors).map(SigningState.init) else {
@@ -304,22 +308,23 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
     }
 
-    package static func captureVerified(peer target: ProcessExecution, kind: ManagedTarget = .github, seals: AWSInvocationSeals? = nil) throws -> Verification {
+    // Call only after the listener requirement and message audit token matched this execution.
+    package static func captureVerified(peer target: ProcessExecution, kind: ManagedTarget = .github, seals: RequestSeals = RequestSeals()) throws -> Verification {
         try captureVerified(target, requiredTarget: target.path, kind: kind, authenticated: true, seals: seals)
     }
 
-    @concurrent package static func captureAWS(_ target: ProcessExecution, requiredTarget: String, seals: AWSInvocationSeals) async throws -> Verification {
-        try captureVerified(target, requiredTarget: requiredTarget, kind: .aws, authenticated: false, seals: seals)
+    @concurrent package static func inspect(_ target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, seals: RequestSeals = RequestSeals()) async throws -> Verification {
+        try captureVerified(target, requiredTarget: requiredTarget, kind: kind, authenticated: false, seals: seals)
     }
 
-    private static func captureVerified(_ target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool, seals: AWSInvocationSeals?) throws -> Verification {
+    private static func captureVerified(_ target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool, seals: RequestSeals) throws -> Verification {
         let ancestors = try originalAncestors(of: target)
         let states = ([target] + ancestors).map(Verification.SigningState.init)
         let evidence = try capture(process: target, requiredTarget: requiredTarget, kind: kind, authenticated: authenticated, seals: seals)
         guard evidence.target == target, evidence.ancestors == ancestors else {
             throw AuthorizationFailure("The execution or launch chain changed during verification.")
         }
-        return Verification(evidence: evidence, signingStates: states)
+        return Verification(evidence: evidence, seals: seals, signingStates: states)
     }
 
     package func validateProcess() throws {
@@ -334,15 +339,15 @@ public struct ExecutionEvidence: Equatable, Sendable {
         try target.validate()
     }
 
-    @concurrent package func verify(seals: AWSInvocationSeals? = nil) async throws -> Verification {
+    @concurrent package func verify(seals: RequestSeals) async throws -> Verification {
         let states = ([target] + ancestors).map(Verification.SigningState.init)
         try validate(seals: seals)
-        return Verification(evidence: self, signingStates: states)
+        return Verification(evidence: self, seals: seals, signingStates: states)
     }
 
     public func validate() throws { try validate(seals: nil) }
 
-    package func validate(seals: AWSInvocationSeals?) throws {
+    package func validate(seals: RequestSeals?) throws {
         let current = try Self.capture(process: target, requiredTarget: target.path, kind: kind, authenticated: authenticatedPeer, seals: seals)
         guard current == self else { throw AuthorizationFailure("The reviewed execution or launch chain changed.") }
     }
@@ -406,7 +411,7 @@ let excludedLauncherIdentifiers: Set<String> = [
     "com.apple.zsh", "com.apple.bash", "com.apple.sh", "com.apple.login",
 ]
 
-func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings, seals: AWSInvocationSeals? = nil, onFailure: (String) -> Void = { _ in }) throws -> [VerifiedLauncher] {
+func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings, seals: RequestSeals? = nil, onFailure: (String) -> Void = { _ in }) throws -> [VerifiedLauncher] {
     // An interpreter or arbitrary nested helper does not gain the containing app's identity.
     var name = [CChar](repeating: 0, count: 1024)
     let id = av_process_signing_identifier(execution.pid, &name, name.count) ? String(cString: name) : nil

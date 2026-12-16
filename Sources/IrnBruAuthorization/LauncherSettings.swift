@@ -19,9 +19,9 @@ private let validateSealedResource: ValidateSealedResource? = {
     return unsafeBitCast(symbol, to: ValidateSealedResource.self)
 }()
 
-// Owned by one AWS registration. Only the parent/resource seal is reusable.
+// Owned by one approval request (one registration for AWS). Only the parent/resource seal is reusable.
 // Each caller must still verify the live process, CDHash and current policy.
-package final class AWSInvocationSeals: Sendable {
+package final class RequestSeals: Sendable {
     package init() {}
     @TaskLocal static var observeCall: (@Sendable (URL) -> Void)?
 
@@ -85,10 +85,10 @@ package final class AWSInvocationSeals: Sendable {
     }
 }
 
-func sealed(_ code: SecStaticCode, resource: URL, seals: AWSInvocationSeals? = nil) -> Bool {
+func sealed(_ code: SecStaticCode, resource: URL, seals: RequestSeals? = nil) -> Bool {
     guard let validateSealedResource else { return false }
     func validate() -> Bool {
-        AWSInvocationSeals.observeCall?(resource)
+        RequestSeals.observeCall?(resource)
         return validateSealedResource(code, resource as CFURL, kSecCSStrictValidate, nil) == errSecSuccess
     }
     return seals?.check(code, resource: resource, validate: validate) ?? validate()
@@ -355,7 +355,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         revision = UUID()
     }
 
-    func parent(for execution: ProcessExecution, identity: SignedLauncherIdentity, signer: HelperSigner, liveHash: Data, runtime: LauncherRuntimeProtection, seals: AWSInvocationSeals? = nil, onFailure: (String) -> Void) throws -> VerifiedLauncher? {
+    func parent(for execution: ProcessExecution, identity: SignedLauncherIdentity, signer: HelperSigner, liveHash: Data, runtime: LauncherRuntimeProtection, seals: RequestSeals? = nil, onFailure: (String) -> Void) throws -> VerifiedLauncher? {
         let helper = identity.key
         guard launchers.values.contains(where: { $0.selectedHelpers?[helper] != nil }) else { return nil }
         guard validateSealedResource != nil else {
@@ -507,7 +507,7 @@ public struct LauncherScan: Sendable {
         return Self(requirement: parent.requirement, preferences: preferences, designatedRequirement: parent.identity.designated, designatedRequirements: designated)
     }
 
-    static func mainSealFailure(bundle: URL, executable: URL, liveHash: Data, execution: ProcessExecution, seals: AWSInvocationSeals? = nil) -> String? {
+    static func mainSealFailure(bundle: URL, executable: URL, liveHash: Data, execution: ProcessExecution, seals: RequestSeals? = nil) -> String? {
         guard validateSealedResource != nil else {
             return "The macOS API for verifying a single sealed launcher resource is unavailable."
         }

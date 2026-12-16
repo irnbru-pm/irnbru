@@ -49,23 +49,25 @@ import IrnBruInstallation
             MainActor.assumeIsolated {
                 guard xpc_get_type(message) == XPC_TYPE_DICTIONARY else { self?.approvals.disconnected(cancellation); return }
                 guard let response = xpc_dictionary_create_reply(message) else { return }
-                do {
-                    guard let self, av_xpc_message_matches_execution(message, execution.pid, execution.version, execution.uid, execution.session) else {
-                        throw AuthorizationFailure("The OAuth caller changed.")
+                Task { @MainActor in
+                    do {
+                        guard let self, av_xpc_message_matches_execution(message, execution.pid, execution.version, execution.uid, execution.session) else {
+                            throw AuthorizationFailure("The OAuth caller changed.")
+                        }
+                        if self.package != .gcloud {
+                            try await self.handleFramed(message, peer: peer, response: response, execution: execution, cancellation: cancellation)
+                            return
+                        }
+                        try await self.handle(message, peer: peer, response: response, execution: execution, cancellation: cancellation)
+                    } catch {
+                        if let self, self.package != .gcloud {
+                            self.replyFramed(["ok": false, "error": error.localizedDescription], peer: peer, response: response)
+                            return
+                        }
+                        xpc_dictionary_set_bool(response, "ok", false)
+                        xpc_dictionary_set_string(response, "error", error.localizedDescription)
+                        xpc_connection_send_message(peer, response)
                     }
-                    if self.package != .gcloud {
-                        try self.handleFramed(message, peer: peer, response: response, execution: execution, cancellation: cancellation)
-                        return
-                    }
-                    try self.handle(message, peer: peer, response: response, execution: execution, cancellation: cancellation)
-                } catch {
-                    if let self, self.package != .gcloud {
-                        self.replyFramed(["ok": false, "error": error.localizedDescription], peer: peer, response: response)
-                        return
-                    }
-                    xpc_dictionary_set_bool(response, "ok", false)
-                    xpc_dictionary_set_string(response, "error", error.localizedDescription)
-                    xpc_connection_send_message(peer, response)
                 }
             }
         }
@@ -84,25 +86,40 @@ import IrnBruInstallation
         xpc_connection_send_message(peer, response)
     }
 
-    private func handleFramed(_ message: xpc_object_t, peer: xpc_connection_t, response: xpc_object_t, execution: ProcessExecution, cancellation: RequestCancellation) throws {
+    @concurrent private static func inspect(_ execution: ProcessExecution, package: SignedCLIPackage) async throws -> ExecutionEvidence.Verification {
+        guard let target = ManagedTarget(rawValue: package.rawValue), execution.path == (try package.executable) else {
+            throw AuthorizationFailure("The managed installation changed.")
+        }
+        return try ExecutionEvidence.captureVerified(peer: execution, kind: target)
+    }
+
+    private func prepare(_ execution: ProcessExecution, cancellation: RequestCancellation) async throws -> ToolApprovals.PreparedRequest {
+        try cancellation.validate()
+        let verification = try await Self.inspect(execution, package: package)
+        try cancellation.validate()
+        let prepared = try await approvals.prepareRequest(verification)
+        try cancellation.validate()
+        guard approvals.isAvailable, verification.evidence.targetCodeHash.hexString == package.codeHash,
+              try package.isActive() else { throw AuthorizationFailure("The managed installation changed.") }
+        return prepared
+    }
+
+    private func handleFramed(_ message: xpc_object_t, peer: xpc_connection_t, response: xpc_object_t, execution: ProcessExecution, cancellation: RequestCancellation) async throws {
         var count = 0
         guard let bytes = xpc_dictionary_get_data(message, "request", &count), (1...262144).contains(count), approvals.isAvailable else {
             throw AuthorizationFailure("Invalid credential request or approval service unavailable.")
         }
         let data = Data(bytes: bytes, count: count)
         if package == .keyring {
-            try handleKeyring(data, peer: peer, response: response, execution: execution, cancellation: cancellation)
+            try await handleKeyring(data, peer: peer, response: response, execution: execution, cancellation: cancellation)
             return
         }
         let cf = package == .cf ? try JSONDecoder().decode(CloudflareContext.self, from: data) : nil
         let fly = package == .fly ? try JSONDecoder().decode(FlyContext.self, from: data) : nil
         let cloud = approvals.tool.usesCloudSession ? try JSONDecoder().decode(CloudSessionContext.self, from: data) : nil
         let request = try JSONDecoder().decode(FramedMessage.self, from: data)
-        guard let target = ManagedTarget(rawValue: package.rawValue) else { throw AuthorizationFailure("Unknown cloud client.") }
-        let evidence = try ExecutionEvidence.captureAuthenticated(peer: execution, requiredTarget: package.executable, kind: target)
-        guard execution == evidence.target, evidence.targetCodeHash.hexString == package.codeHash, try package.isActive() else {
-            throw AuthorizationFailure("The managed installation changed.")
-        }
+        let prepared = try await prepare(execution, cancellation: cancellation)
+        let evidence = prepared.evidence
         try cf?.validate(arguments: evidence.arguments)
         try fly?.validate(request.op, arguments: evidence.arguments)
         let cloudKey = try cloud?.key(for: approvals.tool)
@@ -125,7 +142,7 @@ import IrnBruInstallation
         } else if package == .fly { validateValue = { try FlyContext.validateToken($0) } }
         else { validateValue = { try CloudflareContext.validateCredential($0) } }
         if let proposed = request.value { try validateValue(proposed) }
-        try approvals.submit(operation: request.op, key: key, evidence: evidence, proposed: request.value,
+        try approvals.submit(operation: request.op, key: key, prepared: prepared, proposed: request.value,
             cancellation: cancellation, cfContext: cf, flyContext: fly, cloudContext: cloud, performOAuth: { [store] in
                 switch request.op {
                 case .use:
@@ -162,18 +179,18 @@ import IrnBruInstallation
     }
 
     private func handleKeyring(_ data: Data, peer: xpc_connection_t, response: xpc_object_t,
-                               execution: ProcessExecution, cancellation: RequestCancellation) throws {
+                               execution: ProcessExecution, cancellation: RequestCancellation) async throws {
         let message = try JSONDecoder().decode(KeyringMessage.self, from: data)
         guard message.version == 1, let entry = KeyringEntry(service: message.service, account: message.account) else {
             throw AuthorizationFailure("Invalid keyring protocol version or entry.")
         }
-        let evidence = try ExecutionEvidence.captureAuthenticated(peer: execution, requiredTarget: package.executable, kind: .keyring)
-        guard execution == evidence.target, evidence.targetCodeHash.hexString == package.codeHash,
-              try package.isActive(), entry.matches(message.op, arguments: evidence.arguments) else {
+        let prepared = try await prepare(execution, cancellation: cancellation)
+        let evidence = prepared.evidence
+        guard entry.matches(message.op, arguments: evidence.arguments) else {
             throw AuthorizationFailure("Keyring request differs from the active signed invocation.")
         }
         let original = try store.read(entry.key)
-        try approvals.submit(operation: message.op, key: entry.key, evidence: evidence, proposed: message.value,
+        try approvals.submit(operation: message.op, key: entry.key, prepared: prepared, proposed: message.value,
             cancellation: cancellation, performOAuth: { [store] in
                 switch message.op {
                 case .use: return try original.map { try JSONDecoder().decode(CredentialValue.self, from: $0).value }
@@ -201,7 +218,7 @@ import IrnBruInstallation
             })
     }
 
-    private func handle(_ message: xpc_object_t, peer: xpc_object_t, response: xpc_object_t, execution: ProcessExecution, cancellation: RequestCancellation) throws {
+    private func handle(_ message: xpc_object_t, peer: xpc_object_t, response: xpc_object_t, execution: ProcessExecution, cancellation: RequestCancellation) async throws {
         func string(_ field: String, limit: Int) throws -> String {
             guard let item = xpc_dictionary_get_value(message, field), xpc_get_type(item) == XPC_TYPE_STRING,
                   xpc_string_get_length(item) <= limit, let bytes = xpc_string_get_string_ptr(item),
@@ -214,9 +231,9 @@ import IrnBruInstallation
         let key = try string("key", limit: 492)
         let context = try JSONDecoder().decode(GcloudContext.self, from: Data(string("gcloud_context", limit: 8192).utf8))
         try context.validate(key: key)
-        let evidence = try ExecutionEvidence.captureAuthenticated(peer: execution, requiredTarget: SignedCLIPackage.gcloud.executable, kind: .gcloud)
-        guard evidence.target == execution, evidence.targetCodeHash.hexString == SignedCLIPackage.gcloud.codeHash,
-              try string("target", limit: 4096) == execution.path,
+        let prepared = try await prepare(execution, cancellation: cancellation)
+        let evidence = prepared.evidence
+        guard try string("target", limit: 4096) == execution.path,
               try string("cwd", limit: 4096) == evidence.workingDirectory,
               let args = xpc_dictionary_get_value(message, "args"), xpc_get_type(args) == XPC_TYPE_ARRAY,
               xpc_array_get_count(args) == evidence.arguments.count,
@@ -238,7 +255,7 @@ import IrnBruInstallation
             guard expected == original else { throw AuthorizationFailure("The gcloud credential has changed.") }
         }
         let operation: CredentialOperation = op == "keys" ? .use : op == "gcloud-save" ? .save : .delete
-        try approvals.submit(operation: operation, key: key, evidence: evidence, proposed: proposed,
+        try approvals.submit(operation: operation, key: key, prepared: prepared, proposed: proposed,
             cancellation: cancellation, gcloudContext: context, performOAuth: { [store] in
                 switch operation {
                 case .save:

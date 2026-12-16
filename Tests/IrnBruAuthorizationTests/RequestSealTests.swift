@@ -5,14 +5,14 @@ import Testing
 @testable import IrnBruAuthorization
 
 // Use real Apple-signed apps and count calls immediately before entering Security.
-@Test func awsChecksEachSealedExecutableOncePerInvocation() async throws {
+@Test func checksEachSealedExecutableOncePerRequest() async throws {
     let calls = Mutex<[String: Int]>([:])
     let apps = ["Calculator", "TextEdit"]
-    try await AWSInvocationSeals.$observeCall.withValue({ file in
+    try await RequestSeals.$observeCall.withValue({ file in
         calls.withLock { $0[file.lastPathComponent, default: 0] += 1 }
     }) {
         for invocation in 1...2 {
-            let seals = AWSInvocationSeals()
+            let seals = RequestSeals()
             try await withThrowingTaskGroup(of: Void.self) { group in
                 for _ in 0..<6 {
                     for name in apps {
@@ -45,14 +45,14 @@ func awsLiveInvocationSealCount() async throws {
     try #require(ProcessExecution.isManagedAWSLauncherPath(launcher.path, for: target.path))
     try #require(client.path == launcher.path)
     let calls = Mutex<[URL: Int]>([:])
-    try await AWSInvocationSeals.$observeCall.withValue({ file in
+    try await RequestSeals.$observeCall.withValue({ file in
         calls.withLock { $0[file, default: 0] += 1 }
     }) {
         // The test runner has no helper Keychain entitlement. Exercise the
         // real ancestry and seal code with isolated launcher settings.
         let settings = LauncherSettings(allowShellIntermediaries: true)
         for invocation in 1...2 {
-            let seals = AWSInvocationSeals()
+            let seals = RequestSeals()
             for process in [launcher, client] {
                 _ = try ExecutionEvidence.ancestry(of: process, kind: .awsLauncher, settings: settings, seals: seals)
             }
@@ -68,7 +68,7 @@ func awsLiveInvocationSealCount() async throws {
     }
 }
 
-@Test func awsRejectsReplacedExecutableWithinInvocation() throws {
+@Test func rejectsReplacedExecutableWithinRequest() throws {
     let manager = FileManager.default
     let folder = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try manager.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -79,12 +79,43 @@ func awsLiveInvocationSealCount() async throws {
     var code: SecStaticCode?
     try #require(SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess)
     let parent = try #require(code)
-    let seals = AWSInvocationSeals()
+    let seals = RequestSeals()
     let calls = Mutex(0)
-    try AWSInvocationSeals.$observeCall.withValue({ _ in calls.withLock { $0 += 1 } }) {
+    try RequestSeals.$observeCall.withValue({ _ in calls.withLock { $0 += 1 } }) {
         try #require(sealed(parent, resource: file, seals: seals))
         try Data("changed".utf8).write(to: file, options: .atomic)
         #expect(!sealed(parent, resource: file, seals: seals))
         #expect(calls.withLock { $0 } == 1)
+    }
+}
+
+// Point at a live child of a signed application. Exercise the same ancestry code
+// used at capture and revalidation, without reading credentials or submitting requests.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_LAUNCHER_CHILD_PID"] != nil))
+func approvalServiceSealCounts() async throws {
+    let pid = try #require(ProcessInfo.processInfo.environment["IRNBRU_TEST_LAUNCHER_CHILD_PID"].flatMap(Int32.init))
+    let child = try ProcessExecution.capture(pid)
+    let settings = LauncherSettings(allowShellIntermediaries: true)
+    let kinds: [ManagedTarget] = [.github, .gpg, .sshClient, .scriptRunner, .managementApp, .awsLauncher, .aws,
+                                  .keyring, .gcloud, .cf, .fly, .az, .doctl, .vercel, .firebase, .supabase, .railway]
+    for kind in kinds {
+        let calls = Mutex<[URL: Int]>([:])
+        try await RequestSeals.$observeCall.withValue({ file in
+            #expect(!Thread.isMainThread)
+            calls.withLock { $0[file, default: 0] += 1 }
+        }) {
+            var first: Set<URL> = []
+            for request in 1...2 {
+                let seals = RequestSeals()
+                for _ in 0..<3 {
+                    _ = try ExecutionEvidence.ancestry(of: child, kind: kind, settings: settings, seals: seals)
+                }
+                let counts = calls.withLock { $0 }
+                if request == 1 { first = Set(counts.keys) }
+                #expect(!first.isEmpty && Set(counts.keys) == first)
+                #expect(counts.values.allSatisfy { $0 == request })
+                print("\(kind) seal counts after request \(request): \(counts.values.sorted())")
+            }
+        }
     }
 }

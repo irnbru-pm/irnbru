@@ -13,7 +13,7 @@ extension ApprovalCardTests {
                 ancestors: [], launchers: [], arguments: ["pr", "create"], workingDirectory: "/")
             let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
             let script = BlessingService.Context(decision: { _, _ in .ordinaryPolicy }, scoped: false,
-                processes: [], revisions: [], validatePending: {}, controllers: [], seals: nil, validateControllers: { _ in })
+                processes: [], revisions: [], validatePending: {}, controllers: [], seals: RequestSeals(), validateControllers: { _ in })
             let scope = try CredentialTool.gh.credentialGate(key: request.key)
             gate.enqueue(.init(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false, signingKeyName: nil,
                 request: request, cancellation: connection, machineRevision: gate.currentRevision, policyRevision: gate.policy(for: scope).revision,

@@ -43,15 +43,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func scriptBlessings(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try await BlessingService.shared.snapshot(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    private func scriptRequester(kind: ManagedTarget = .managementApp) throws -> ExecutionEvidence {
+    private func scriptRequester() throws -> ProcessExecution {
         guard let connection = NSXPCConnection.current(), connected.withLock({ $0 }) else {
             throw AuthorizationFailure("IrnBru settings disconnected.")
         }
-        let process = try ProcessExecution.capture(connection.processIdentifier)
-        let evidence = try ExecutionEvidence.capture(pid: process.pid, requiredTarget: process.path, kind: kind)
-        guard evidence.target == process else { throw AuthorizationFailure("Settings requester changed.") }
-        return evidence
+        return try ProcessExecution.capture(connection.processIdentifier)
     }
+
+    private static func inspectRequester(_ process: ProcessExecution, kind: ManagedTarget = .managementApp, seals: RequestSeals = RequestSeals()) async throws -> ExecutionEvidence.Verification {
+        try await ExecutionEvidence.inspect(process, requiredTarget: process.path, kind: kind, seals: seals)
+    }
+
     @MainActor private func callerReview(_ evidence: ExecutionEvidence? = nil) -> CallerReview {
         CallerReview {
             guard self.connected.withLock({ $0 }) else { return false }
@@ -64,8 +66,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         let requester = Result { try scriptRequester() }
         Task { @MainActor in do {
             guard path.utf8.count < 4096, let revision = UUID(uuidString: revision) else { throw IPCError.invalidSnapshot }
-            let evidence = try requester.get()
-            try await BlessingService.shared.revoke(path: path, revision: revision, evidence: evidence, caller: callerReview(evidence)) {
+            let verification = try await Self.inspectRequester(requester.get())
+            let evidence = verification.evidence
+            try await BlessingService.shared.revoke(path: path, revision: revision, verification: verification, caller: callerReview(evidence)) {
                 guard self.connected.withLock({ $0 }) else { throw AuthorizationFailure("IrnBru settings disconnected.") }
             }
             reply(nil)
@@ -196,9 +199,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         let requester = Result { try scriptRequester() }
         Task { @MainActor in do {
             guard path.utf8.count < 4096, let revision = UUID(uuidString: revision) else { throw IPCError.invalidSnapshot }
-            let evidence = try requester.get()
+            let verification = try await Self.inspectRequester(requester.get())
+            let evidence = verification.evidence
             try await BlessingService.shared.updateEndorsement(path: path, revision: revision, launcher: launcher, name: launcher,
-                                                              runtime: nil, evidence: evidence, caller: callerReview(evidence)) {
+                                                              runtime: nil, verification: verification, caller: callerReview(evidence)) {
                 guard self.connected.withLock({ $0 }) else { throw AuthorizationFailure("IrnBru settings disconnected.") }
             }
             reply(nil)
@@ -214,8 +218,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             guard let name = snapshot.launcherNames[launcher], snapshot.scriptRuntime(for: launcher) == runtime else {
                 throw AuthorizationFailure("Choose an available Verified Launcher.")
             }
-            let evidence = try requester.get()
-            try await BlessingService.shared.updateEndorsement(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime, evidence: evidence, caller: callerReview(evidence)) {
+            let verification = try await Self.inspectRequester(requester.get())
+            let evidence = verification.evidence
+            try await BlessingService.shared.updateEndorsement(path: path, revision: revision, launcher: launcher, name: name, runtime: runtime, verification: verification, caller: callerReview(evidence)) {
                 let current = try self.launcherSnapshot()
                 guard self.connected.withLock({ $0 }), current.settings.revision == snapshot.settings.revision,
                       current.launcherNames[launcher] == name, current.scriptRuntime(for: launcher) == runtime else {
@@ -538,7 +543,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:],
                               migration: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
-        let requester = removing ? ((try? scriptRequester()) ?? (try? scriptRequester(kind: .scriptRunner))) : nil
+        let requesterProcess = removing ? try? scriptRequester() : nil
         var seen = Set<String>()
         let items = name.isEmpty && !toolUpgrades.isEmpty ? [] : name.components(separatedBy: "\n")
         let installing = !upgrading && !removing
@@ -559,6 +564,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
         Task { @MainActor in
             defer { installingPackage.withLock { $0 = false } }
+            let requester: ExecutionEvidence.Verification?
+            if let requesterProcess {
+                let seals = RequestSeals()
+                if let app = try? await Self.inspectRequester(requesterProcess, seals: seals) { requester = app }
+                else { requester = try? await Self.inspectRequester(requesterProcess, kind: .scriptRunner, seals: seals) }
+            } else { requester = nil }
             let client = BottleInstallationClient()
             let operation: PackageOperationWindow
             do {
@@ -654,8 +665,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     try checkRunning(review)
                     let pending = review?.current == false ? review : nil
                     if removing, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("go.") || $0.hasPrefix("cargo.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
-                        try requester.validate()
-                        ticket = try approvals.reviewWindow(evidence: requester, action: "Uninstall", subject: pending.requested,
+                        try await requester.revalidate()
+                        ticket = try approvals.reviewWindow(evidence: requester.evidence, action: "Uninstall", subject: pending.requested,
                             revision: nil, binding: [digest])
                     }
                     matchedWindow = approvals.matchingReview(ticket)
@@ -667,7 +678,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         try await operation.review(pending, managed: pendingTools, requested: requested,
                                                    windowSummary: ticket?.summary, authentication: approvals, willPresent: packageApprovalNotice)
                     }
-                    if ticket != nil { try requester?.validate() }
+                    if ticket != nil { try await requester?.revalidate() }
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                         throw InstallError.message("Approval settings changed or requester disconnected.")
                     }

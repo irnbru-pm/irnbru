@@ -216,6 +216,10 @@ private final class GPGPeer: @unchecked Sendable {
             xpc_connection_activate(event)
         } catch { xpc_connection_cancel(event) }
     }
+    @concurrent private static func digest(_ payload: Data) async -> String {
+        SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+    }
+
     private func handle(_ message: xpc_object_t, peer: GPGPeer) {
         guard xpc_get_type(message) == XPC_TYPE_DICTIONARY, let response = xpc_dictionary_create_reply(message) else { return }
         let finish: (Result<Data, Error>) -> Void = { result in
@@ -233,17 +237,19 @@ private final class GPGPeer: @unchecked Sendable {
                   let value = xpc_dictionary_get_value(message, "payload"), xpc_get_type(value) == XPC_TYPE_DATA,
                   xpc_data_get_length(value) <= 16 * 1024 * 1024,
                   let bytes = xpc_data_get_bytes_ptr(value) else { throw AuthorizationFailure("Invalid or excessive GPG request.") }
-            let evidence = try ExecutionEvidence.capture(pid: peer.execution.pid, requiredTarget: signerPath, kind: .gpg)
-            guard evidence.target == peer.execution, isGPGSigningInvocation(evidence.arguments) else { throw AuthorizationFailure("Invalid GPG client.") }
             let payload = Data(bytes: bytes, count: xpc_data_get_length(value))
             let generation = configuration.generation, revision = authentication.currentRevision
-            let script = try BlessingService.shared.context(for: evidence)
             try validate(generation, revision)
-            let requested = try GPGConfiguration.requestedFingerprint(evidence.arguments)
             peer.active = true; active += 1
             Task { @MainActor in
                 defer { peer.active = false; active -= 1 }
                 do {
+                    async let digest = Self.digest(payload)
+                    let verification = try await ExecutionEvidence.inspect(peer.execution, requiredTarget: signerPath, kind: .gpg)
+                    let evidence = verification.evidence
+                    guard isGPGSigningInvocation(evidence.arguments) else { throw AuthorizationFailure("Invalid GPG client.") }
+                    try peer.cancellation.validate()
+                    let requested = try GPGConfiguration.requestedFingerprint(evidence.arguments)
                     let requestedSlot: Int?
                     if let requested { requestedSlot = try await resolve(requested) }
                     else { requestedSlot = nil }
@@ -253,6 +259,10 @@ private final class GPGPeer: @unchecked Sendable {
                         }
                         return GPGSigningSelection(requestedSlot: requestedSlot, launcherIDs: candidates.map(\.requirement), settings: evidence.settings, defaultSlot: configuration.keySlots.first ?? 1)
                     }
+                    let payloadDigest = await digest
+                    let prepared = try await approvals.prepareRequest(verification)
+                    let script = prepared.script
+                    try peer.cancellation.validate()
                     let selected = selection()
                     let slot = selected.slot
                     let keyName = configuration.displayName(for: slot)
@@ -261,27 +271,32 @@ private final class GPGPeer: @unchecked Sendable {
                     guard hasSigningKey(slot) else { throw AuthorizationFailure("Unknown GPG key.") }
                     let key = GPGConfiguration.account(slot)
                     let check = { [self] in
-                        try validate(generation, revision); try peer.cancellation.validate(); try evidence.validate(); try script.validate()
+                        try validate(generation, revision); try peer.cancellation.validate(); try evidence.validateProcess()
                         guard selection() == selected else { throw AuthorizationFailure("GPG signing assignment changed.") }
                     }
-                    let digest = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
                     let keyRevision = try approvals.credentialRevision(key)
                     let value: String = try await withCheckedThrowingContinuation { continuation in
                         do {
-                            try approvals.submit(operation: .use, key: key, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
-                                sshContext: "Signing key: \(keyLabel)\nPayload: \(payload.count) bytes\nSHA256: \(digest)", signingKeyName: keyLabel,
+                            try approvals.submit(operation: .use, key: key, prepared: prepared, proposed: nil, cancellation: peer.cancellation,
+                                sshContext: "Signing key: \(keyLabel)\nPayload: \(payload.count) bytes\nSHA256: \(payloadDigest)", signingKeyName: keyLabel,
                                 automaticSigner: selected.automaticSigner, serviceGeneration: generation,
                                 validateContext: check, notify: {}, finish: { result, _ in
                                     continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("GPG credential unavailable.")) })
                                 })
                         } catch { continuation.resume(throwing: error) }
                     }
-                    try check()
                     let gateRevision = approvals.currentRevision
+                    @MainActor func checkRelease() async throws {
+                        let current = try await evidence.verify(seals: verification.seals)
+                        let controllers = try await script.verifyControllers()
+                        try check()
+                        try script.validate(using: controllers)
+                        try approvals.validateGPGRelease(evidence: evidence, verification: current, revision: gateRevision, key: key, credentialRevision: keyRevision)
+                    }
+                    try await checkRelease()
                     let credential = try JSONDecoder().decode(GPGCredential.self, from: Data(value.utf8))
                     let signature = try await GPGKeyTool.run("sign", credential: credential, payload: payload)
-                    try check()
-                    try approvals.validateGPGRelease(evidence: evidence, revision: gateRevision, key: key, credentialRevision: keyRevision)
+                    try await checkRelease()
                     approvals.rememberSigningLauncher(evidence)
                     finish(.success(signature))
                 } catch { finish(.failure(error)) }
