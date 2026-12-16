@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import IrnBruAuthorization
 
@@ -144,7 +145,16 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     #expect(ghRequestClassification(["api", "repos/o/r/issues", "--allow-escape-sequences", "-f", "title=x"]) == .mutating)
 }
 
-@Test func deploymentEnvironmentUpdatesUseTheWriteGateAndShowTheirTarget() {
+@Test func deploymentEnvironmentUpdatesUseTheWriteGateAndShowTheirTarget() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let launcher = VerifiedLauncher(execution: process, identifier: "test", requirement: "test",
+                                    runtime: .hardened, name: "Test")
+    func decision(_ args: [String], policy: GateConfiguration = GateConfiguration()) throws -> GateDecision {
+        let evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(),
+            ancestors: [], launchers: [launcher], arguments: args, workingDirectory: "/")
+        let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
+        return policy.decision(for: request)
+    }
     let target = "repos/acme/widgets/environments/production"
     for args in [
         ["api", "--method", "PUT", target],
@@ -153,10 +163,13 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     ] {
         #expect(ghRequestClassification(args) == .mutating)
         #expect(redactedAuthorizationArguments(tool: "gh", arguments: args).contains(target))
+        #expect(try decision(args) == .approvalRequired)
     }
     #expect(ghRequestClassification(["api", target]) == .readOnly)
     #expect(ghRequestClassification(["api", "-XPUT", "repos/acme/widgets/topics"]) == .mutating)
     for input in [["--input", "-"], ["-F", "reviewers=@reviewers.json"], ["--input=policy.json"]] {
-        #expect(ghRequestClassification(["api", "-XPUT", target] + input) == .unknown)
+        let args = ["api", "-XPUT", target] + input
+        #expect(ghRequestClassification(args) == .unknown)
+        #expect(try decision(args, policy: GateConfiguration(defaultAccess: .fullIncludingSecretDumps)) == .approvalRequired)
     }
 }
