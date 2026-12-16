@@ -87,7 +87,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
                 RunLoop.main.perform(inModes: [.modalPanel]) { MainActor.assumeIsolated(reposition) }
                 NSApp.activate()
                 willPresent()
-                ApprovalChime.play()
+                ApprovalChime.play(takesFocus: true)
                 continuation.resume(returning: NSApp.runModal(for: window))
             }
             // A nested modal loop inside a main-queue Task starves queued UI and scrolling work.

@@ -235,7 +235,7 @@ import IrnBruUI
                                required: authentication.requiresTouchID, timedButton: timedButton.isHidden ? nil : timedButton)
                 if !touchID.duration.isHidden { fitApprovalPanel() }
             }
-            ApprovalChime.play()
+            ApprovalChime.play(takesFocus: window.isKeyWindow)
             willPresent()
         }
         guard !finished, !canceled else { throw InstallError.canceled }

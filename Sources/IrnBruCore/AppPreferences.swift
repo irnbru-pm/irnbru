@@ -52,6 +52,11 @@ public enum AppPreferences {
         set { defaults.set(newValue.rawValue, forKey: "approvalWindowFocus") }
     }
 
+    public static var varyApprovalSoundByFocus: Bool {
+        get { defaults.object(forKey: "varyApprovalSoundByFocus") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "varyApprovalSoundByFocus") }
+    }
+
     private static let approvalSoundKey = "playApprovalSound"
 
     public static var playApprovalSound: Bool {

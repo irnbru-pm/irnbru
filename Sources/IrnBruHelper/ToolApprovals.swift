@@ -1006,7 +1006,7 @@ struct GateHistory {
         } else {
             orderFrontRegardless()
         }
-        ApprovalChime.play()
+        ApprovalChime.play(takesFocus: keyboardDecisionsEnabled)
     }
     func listenForTouchID(using approvals: ToolApprovals, action: String) {
         touchID.listen(approvals.makeTouchIDContext, beside: primaryButton, action: action,

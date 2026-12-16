@@ -58,10 +58,8 @@ import ServiceManagement
         login.target = self
         login.action = #selector(changeLogin)
         login.isEnabled = false
-        let approvalSound = NSButton(checkboxWithTitle: "Play a sound for approval requests", target: self, action: #selector(changeApprovalSound))
         flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
         flash.target = self; flash.action = #selector(changeFlash)
-        approvalSound.state = AppPreferences.playApprovalSound ? .on : .off
         let approvalSettings = NSHostingView(rootView: ApprovalSettings())
         deferMajors.state = MajorUpgradePolicy.enabled ? .on : .off
         deferMajors.target = self
@@ -191,7 +189,7 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("SETTINGS", "", []),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSound, approvalSettings]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSettings]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages
@@ -407,9 +405,6 @@ import ServiceManagement
 
     @objc private func showSettings() { navigation.selectGeneral(); window.makeKeyAndOrderFront(nil) }
     @objc private func changeFlash() { AppPreferences.flashAutomaticApprovals = flash.state == .on }
-    @objc private func changeApprovalSound(_ sender: NSButton) {
-        AppPreferences.playApprovalSound = sender.state == .on
-    }
     @objc private func changeMajorUpgradePreference() {
         MajorUpgradePolicy.enabled = deferMajors.state == .on
         packagesView.majorUpgradePreferenceChanged(enabled: deferMajors.state == .on)

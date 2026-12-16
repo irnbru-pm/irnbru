@@ -4,6 +4,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ApprovalSettings: View {
+    @State private var playSound = AppPreferences.playApprovalSound
+    @State private var varySound = AppPreferences.varyApprovalSoundByFocus
     @State private var focus: ApprovalWindowFocus
     @State private var shortcut = AppPreferences.approvalShortcut
     @State private var associations: [FocusAssociation]
@@ -28,6 +30,16 @@ struct ApprovalSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle("Play a sound for approval requests", isOn: $playSound)
+                    .onChange(of: playSound) { AppPreferences.playApprovalSound = playSound }
+                Toggle("Use a softer, lower sound when the window doesn’t take focus", isOn: $varySound)
+                    .padding(.leading, 20)
+                    .disabled(!playSound)
+                    .onChange(of: varySound) { AppPreferences.varyApprovalSoundByFocus = varySound }
+            }
+            .toggleStyle(.checkbox)
+
             Picker("Approval window focus", selection: $focus) {
                 Text("Never make window active").tag(ApprovalWindowFocus.never)
                 Text("Only if the approval came from the active app").tag(ApprovalWindowFocus.activeApp)

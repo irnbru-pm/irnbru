@@ -53,7 +53,7 @@ cp LICENSE Build/Icons/AppIcon.icns "$component_catalog" "$app/Contents/Resource
 ln -f "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/AppIcon.icns"
 ditto "$bin/IrnBru_IrnBruApp.bundle" "$app/Contents/Resources/IrnBru_IrnBruApp.bundle"
 ditto "$bin/AppUpdater_AppUpdater.bundle" "$app/Contents/Resources/AppUpdater_AppUpdater.bundle"
-cp Resources/ApprovalChime.m4a Build/Icons/NSMenuItem.png Build/Icons/NSMenuItem@2x.png "$helper/Contents/Resources/"
+cp Resources/ApprovalChime.m4a Resources/BackgroundApprovalChime.wav Build/Icons/NSMenuItem.png Build/Icons/NSMenuItem@2x.png "$helper/Contents/Resources/"
 cp "$bin/IrnBru" "$app/Contents/MacOS/IrnBru"
 cp "$rust_bin/bru" "$app/Contents/MacOS/bru"
 cp "$bin/IrnBruHelper" "$helper/Contents/MacOS/IrnBruHelper"
