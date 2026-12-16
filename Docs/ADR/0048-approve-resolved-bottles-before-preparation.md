@@ -98,3 +98,28 @@ retrying.
 passed with simulated clock readings for a day-long approval delay, preparation
 past ten minutes, exact expiry and disconnect. The recovery fixture replayed
 the committed links. These checks do not simulate a live XPC interruption.
+
+### Live installer checks in Tart, 16 December 2026
+
+A fresh Apple Silicon macOS 27.2 guest ran the signed v0.4.0 preparation
+worker. A test build from 8dde4cd1 used a separate launchd service with
+mutually pinned test binaries. A command-line probe used the helper’s
+BottleInstallationClient over XPC. Only the test copies included fault
+injection and clock adjustments. The checks exercised the installer, worker,
+client messages, inventory and command links. They did not exercise the GUI
+or wait twelve or thirteen hours in real time.
+
+| Test | Observed result |
+| --- | --- |
+| Advance the preparation clock by eleven minutes while installing tree | The worker continued and installed tree 2.3.2. |
+| Withhold the worker’s start message after approval, then advance elapsed time to 43,201 seconds | The client reported the twelve-hour preparation timeout. The worker exited, the jobs directory emptied, inventory stayed unchanged and the next request acquired the lock. Repeated with ed, pv and an upgrade of hello. |
+| Terminate the client immediately before the final connection check | The installer observed disconnection. The hello 1.0 fixture stayed linked and runnable. Neither ed nor pv appeared during equivalent first-install trials. |
+| Exit the installer after syncing the journal and before activation | The journal remained on disk with hello 1.0 still linked. Reconnecting and reading inventory recovered hello 2.12.3, cleared the journal and switched the public command. A second read returned the same version. |
+| Exit after activation and before sending the reply | The client warned that changes might already be active and advised refreshing Packages. Two inventory reads and the public command confirmed watch 4.0.8 replaced the 1.0 fixture without a retry. The pv installation also survived. |
+| Delay approval eighteen seconds, allow fifteen seconds for the approval reply, and hold that reply for thirty seconds after activation | Approval succeeded after the delay. The client reported an uncertain outcome at its shortened reply deadline. Inventory and xxhsum showed xxhash 0.8.4 before the late reply. Inventory still showed it afterward. |
+
+The first attempt to simulate a stall with a stop signal produced worker
+status 9 before the deadline. The blocked-pipe test above exercised the
+deadline instead. Final consecutive inventory responses were byte-identical,
+with no pending activation journal or preparation jobs. The production
+deadlines and signing requirements are unchanged.
