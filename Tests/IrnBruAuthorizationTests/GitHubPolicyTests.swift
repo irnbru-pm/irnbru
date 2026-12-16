@@ -143,3 +143,20 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     #expect(ghRequestClassification(["api", "repos/o/r/actions/artifacts/1/zip"], redactsRedirects: true) == .unknown)
     #expect(ghRequestClassification(["api", "repos/o/r/issues", "--allow-escape-sequences", "-f", "title=x"]) == .mutating)
 }
+
+@Test func deploymentEnvironmentUpdatesUseTheWriteGateAndShowTheirTarget() {
+    let target = "repos/acme/widgets/environments/production"
+    for args in [
+        ["api", "--method", "PUT", target],
+        ["api", target, "-XPUT", "-F", "wait_timer=5"],
+        ["api", "--method=PUT", "-f", "prevent_self_review=true", target],
+    ] {
+        #expect(ghRequestClassification(args) == .mutating)
+        #expect(redactedAuthorizationArguments(tool: "gh", arguments: args).contains(target))
+    }
+    #expect(ghRequestClassification(["api", target]) == .readOnly)
+    #expect(ghRequestClassification(["api", "-XPUT", "repos/acme/widgets/topics"]) == .mutating)
+    for input in [["--input", "-"], ["-F", "reviewers=@reviewers.json"], ["--input=policy.json"]] {
+        #expect(ghRequestClassification(["api", "-XPUT", target] + input) == .unknown)
+    }
+}
