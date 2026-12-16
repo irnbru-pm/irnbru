@@ -12,7 +12,7 @@ import IrnBruUI
     private let entries: [Entry]
     let popup = NSPopover()
     private var active: NSRect?
-    private var pendingClose: Task<Void, Never>?
+    private(set) var pendingClose: Task<Void, Never>?
 
     init(text: NSTextView, entries: [Entry]) {
         self.text = text
@@ -136,8 +136,9 @@ import IrnBruUI
     private func scheduleClose() {
         guard active != nil, pendingClose == nil else { return }
         // Allow crossing the popover arrow to scroll or select a long command.
+        let deadline = ContinuousClock.now + .milliseconds(200)
         pendingClose = Task {
-            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
             dismiss()
         }
     }

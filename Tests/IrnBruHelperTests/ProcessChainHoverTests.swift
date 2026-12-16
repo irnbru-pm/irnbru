@@ -47,10 +47,8 @@ import Testing
     #expect(next.hasVerticalScroller)
     #expect((next.documentView?.frame.height ?? 0) > next.bounds.height)
     hover.update(at: point("Process"))
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-    while hover.popup.isShown && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(20))
-    }
+    let close = try #require(hover.pendingClose)
+    await close.value
     #expect(!hover.popup.isShown)
 }
 
