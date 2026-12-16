@@ -3,43 +3,51 @@
 Proposal for [vendor packages](https://github.com/irnbru-pm/irnbru/issues/43)
 and [Python delegation](https://github.com/irnbru-pm/irnbru/issues/44).
 
-Keep Astral’s release binaries intact. Let uv resolve, download and lay out
-Python in a private job. Let the IrnBru helper publish approved interpreters
-under `/opt/bru/var/uv/python/<uv-installation-key>`. Only root can change
-that tree or any parent. Each exact key stays fixed for its lifetime. Keep
-virtual environments, caches and installed project packages user-writable.
+Require both explicit and implicit Python installs to land in a protected
+store. A fresh checkout with a missing interpreter must still work on the
+first invocation after approval. Keep virtual environments, caches and
+installed project packages user-writable. Preserve formula dependencies
+on their original resolved kegs.
 
-## Which executable runs?
+## Dispatch and automatic downloads
 
-If `/opt/bru/bin/uv` must itself resolve to the signed binary, use a direct
-symlink. Offer protected installs through `bru i python@3.13` with delegation
-enabled. Show uv as the source and bru as the update and removal command.
-Expose versioned Python commands on PATH subject to normal conflict checks.
-Stock uv can find these as system interpreters, but may prefer a user's
-existing managed Python. Leave ordinary `uv python install` per-user in
-this mode. Keep formula dependencies on their original resolved kegs.
+Use the [Cargo dispatch pattern](../../Native/bru/src/integrated/rustup.rs).
+Bru owns the public stub and uses `exec` for ordinary commands. The hard
+part is that uv can decide it needs Python **after** that handoff. It never
+calls the stub again. Do not disable downloads, infer requirements from argv,
+or retry a failed command. A retry could run user code twice.
 
-If typing `uv python install 3.13` must produce a protected install, use a
-Bru launcher like [rustup](rustup-toolchains.md). The public command then
-resolves to Bru. The actual uv process still runs the untouched vendor binary.
-Route explicit install, upgrade and uninstall requests through approval.
-Reuse matching installs before starting a job. Explain unsupported mutations
-instead of silently changing stores. For normal commands, exec the vendor
-binary with the original arguments and these defaults in delegated mode:
+Prefer an upstream hook so the interactive process can retain its vendor
+signature. Until one ships, prototype a small IrnBru-signed Isotope for the
+interactive client. Keep the untouched vendor release as the preparation
+worker's installer. A patched client cannot claim the upstream signature.
+Verify the Isotope separately and cover uvx and blessed script invocation.
 
-```sh
-UV_PYTHON_INSTALL_DIR=/opt/bru/var/uv/python
-UV_PYTHON_DOWNLOADS=never
-```
+1. Point managed discovery at `/opt/bru/var/uv/python` in delegated mode.
+   Preserve uv's resolution of project pins, script metadata, active
+   environments, offline mode and user download policy.
+2. In [PythonInstallation::fetch](https://github.com/astral-sh/uv/blob/0.13.13/crates/uv-python-discovery/src/installation.rs#L312),
+   branch before `init()` and the store lock. Both ordinary discovery and
+   [batched discovery](https://github.com/astral-sh/uv/blob/0.13.13/crates/uv-python-discovery/src/discovery.rs#L1430)
+   reach this function with a resolved download. Request that exact key and
+   build from Bru. The helper independently verifies the selection against
+   pinned metadata. Never trust a client-provided URL, digest or path.
+3. After approval and publication, query the installed executable as the
+   user and return a managed interpreter in the same invocation. Skip all
+   client-side writes to the protected store. On denial, stop before running
+   project code. Concurrent requests for the same build should share a job.
+4. [Explicit installs](https://github.com/astral-sh/uv/blob/0.13.13/crates/uv-python-commands/src/install.rs#L328)
+   initialize and lock the store separately. Route mutations through Bru,
+   retaining uv's request parsing, multi-version selection and bin-link
+   behavior. Handle upgrade and uninstall too. Keep per-user executable
+   links separate from protected minor-version aliases.
 
-Apply the same defaults to uvx and direct script launches. Audit the blessed
-script path and launcher identity checks before shipping a proxy. Preserve
-project discovery and avoid changing unrelated uv installations globally.
-A missing interpreter during `uv run`, `sync` or `venv` needs an explicit
-install. A wrapper cannot intercept an internal download as a subcommand.
-These [environment variables](https://docs.astral.sh/uv/reference/environment/)
-control discovery and downloads. They grant no write access and do not
-guarantee which interpreter a user runs. Never infer Python identity from uv.
+Before shipping, compare against upstream on a clean machine for `uv run`,
+PEP 723 scripts, `uv sync`, `uv venv`, `uvx`, explicit installs, upgrades
+and removals. Test cold and warm runs, concurrent requests, refusal, offline
+mode and disabled downloads. Verify user code runs once. Custom install
+directories, mirrors, existing user installations and non-CPython builds
+need compatibility tests and defined behavior before enabling delegation.
 
 ## Publication
 
@@ -55,7 +63,8 @@ guarantee which interpreter a user runs. Never infer Python identity from uv.
    does not identify a standalone build.
 3. Import only the exact version directory into private helper-controlled
    staging. Reject escaping links and unexpected files. Exclude uv's lock,
-   scratch files and absolute minor-version symlinks. Correct staging paths
+   scratch files and absolute minor-version symlinks. Recreate minor links
+   against the published trees under helper control. Correct staging paths
    in Python build metadata before sealing the tree and computing its review
    digest. Reject unexpected residual references. Never execute Python as root.
 4. Show the exact build, destination and link changes for approval. Publish
@@ -88,3 +97,9 @@ allowed a C extension to compile and import in both environments. Repeat
 this check for each supported layout. The experiment simulated read-only
 access. Multi-user ownership, helper publication, upgrades and rollback
 still need integration tests.
+
+A writable managed directory with a symlink to a protected exact-version
+directory also failed. With the stock binary, `uv run --managed-python -p
+3.13 python -V` attempted to write `EXTERNALLY-MANAGED` through that link.
+A missing 3.12 downloaded successfully into the writable directory, leaving
+it mutable. This layout fails both the compatibility and protection goals.
