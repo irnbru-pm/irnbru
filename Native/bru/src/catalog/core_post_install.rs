@@ -438,13 +438,22 @@ async fn bottle_scripts(
 mod tests {
     use super::*;
 
+    #[test]
+    fn every_reviewed_recipe_passes_preflight() {
+        for name in core_pins::entries().keys() {
+            let mut package = core_pins::find(name).unwrap().unwrap();
+            crate::preparation::validate_package(&mut package)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        }
+    }
+
     #[tokio::test]
     async fn coverage_checks_each_target_including_versioned_and_hookless_repairs() {
         let pinned = core_pins::entries()["gcc"].clone();
         let mut variant = pinned.clone();
         variant["name"] = json!("gcc@999");
         let mut repair = pinned.clone();
-        repair["name"] = json!("hunspell");
+        repair["name"] = json!("bazel@999");
         repair["post_install_steps"] = json!([]);
         let mut generic = repair.clone();
         generic["name"] = json!("generic");
@@ -470,7 +479,7 @@ mod tests {
                 .keys()
                 .map(String::as_str)
                 .collect::<Vec<_>>(),
-            ["example-schemas", "gcc@999", "hunspell"]
+            ["bazel@999", "example-schemas", "gcc@999"]
         );
         assert_eq!(
             report.missing_pins["gcc@999"].target,

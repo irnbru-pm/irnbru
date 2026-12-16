@@ -1,11 +1,95 @@
 {
+  "aravis": {
+    "name": "aravis",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/a/aravis.rb",
+    "ruby_source_checksum": {
+      "sha256": "363d2a053749bddab6b3af6cb7eed35b0730e4b7bcaf47aefaef233bac50d245"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "0.8.37",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "glib",
+      "gstreamer",
+      "gtk+3",
+      "libusb",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "gobject-introspection",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "libxml2"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "glib",
+          "gstreamer",
+          "gtk+3",
+          "libusb",
+          "zlib-ng-compat"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "glib",
+          "gstreamer",
+          "gtk+3",
+          "libusb",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/aravis/blobs/sha256:e754299ca0333c6eabfcf76fa59d666c6473ce345b8635818b8c78b499738e2d",
+            "sha256": "e754299ca0333c6eabfcf76fa59d666c6473ce345b8635818b8c78b499738e2d"
+          }
+        }
+      }
+    }
+  },
   "baobab": {
     "name": "baobab",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/b/baobab.rb",
     "ruby_source_checksum": {
-      "sha256": "70c64213ddade833201ce3f0f61c51ceddac7fe0f09fc9173e5ca3126287e3f5"
+      "sha256": "1d6102f358ec705c8343c955e28dc3375a1075c833c0634c27a72ec8f6e34707"
     },
     "disabled": false,
     "versions": {
@@ -100,10 +184,10 @@
   "bazel": {
     "name": "bazel",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/b/bazel.rb",
     "ruby_source_checksum": {
-      "sha256": "fb8c4761aa222426bbb51f8f9f877655299a062930a7b21d8e98bd7b872c23e9"
+      "sha256": "5c50d8cd253a6d4c5232e41a797d9308d53112895a177a2cb557e1cd9b5e4bc4"
     },
     "disabled": false,
     "versions": {
@@ -172,10 +256,10 @@
   "bazel@7": {
     "name": "bazel@7",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/b/bazel@7.rb",
     "ruby_source_checksum": {
-      "sha256": "5a150b20a98b4dd63b7e945f12085c79356f7804c839de726cf79163cec796a5"
+      "sha256": "2720559e455f211b8500b52f783ac7436dea728943a1841443580136fd9b5faf"
     },
     "disabled": false,
     "versions": {
@@ -242,10 +326,10 @@
   "bazel@8": {
     "name": "bazel@8",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/b/bazel@8.rb",
     "ruby_source_checksum": {
-      "sha256": "f0b8d0e44e5d93479797cc1aede0932792d54ec73a236c88b32282f50beab3b6"
+      "sha256": "b95d51b527e644656be91382e8c6de1f3b1db3a16fa8add808ec1790d485cdcf"
     },
     "disabled": false,
     "versions": {
@@ -315,10 +399,10 @@
   "boring": {
     "name": "boring",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/b/boring.rb",
     "ruby_source_checksum": {
-      "sha256": "f3d8af2dc0b5ab30f9089d2070cb5721c110156d4b4825b5909edb0e15f834d1"
+      "sha256": "bfce4306fa99c0e4de6d83fd2dd4c1b878f10696839b87f4423501c785494c0e"
     },
     "disabled": false,
     "versions": {
@@ -424,10 +508,10 @@
   "cayley": {
     "name": "cayley",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/c/cayley.rb",
     "ruby_source_checksum": {
-      "sha256": "b893fe3fcd00612b9836a92ba38c6bfef04cc182aa86ffe7dfff0abfd284fca5"
+      "sha256": "5a19d859b3e26607384b5ed7eddeec65959205d489d8af26cba304c679d7595a"
     },
     "disabled": false,
     "versions": {
@@ -516,14 +600,14 @@
   "composer": {
     "name": "composer",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/c/composer.rb",
     "ruby_source_checksum": {
-      "sha256": "f9312fe8463cc6f20d92b77cc983205a452fb522055a14f756953eb7db7de6ee"
+      "sha256": "9be69bc6039e8d3a4b48133c8d13a53d3493d100c0cd10db63cc01ceb35185de"
     },
     "disabled": false,
     "versions": {
-      "stable": "2.11.3",
+      "stable": "2.11.4",
       "head": null,
       "bottle": true
     },
@@ -555,8 +639,109 @@
         "files": {
           "arm64_tahoe": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/composer/blobs/sha256:6c39fe505d8cd811977c12ddf0ab9c973a3a54d8e1330950b4b29069eeac4b8e",
-            "sha256": "6c39fe505d8cd811977c12ddf0ab9c973a3a54d8e1330950b4b29069eeac4b8e"
+            "url": "https://ghcr.io/v2/homebrew/core/composer/blobs/sha256:c4db4f6b0c271b39c4ff487c9b8993215ecb8cc2e7073233c42790dce2825550",
+            "sha256": "c4db4f6b0c271b39c4ff487c9b8993215ecb8cc2e7073233c42790dce2825550"
+          }
+        }
+      }
+    }
+  },
+  "czkawka": {
+    "name": "czkawka",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/c/czkawka.rb",
+    "ruby_source_checksum": {
+      "sha256": "44c99b918c07ee0cb1fd4e90ba5341c1c0e28b3706401b7e35627b473191a229"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "12.0.2",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "cairo",
+      "dav1d",
+      "ffmpeg",
+      "gdk-pixbuf",
+      "glib",
+      "gtk4",
+      "libheif",
+      "librsvg",
+      "pango",
+      "pkgconf",
+      "webp-pixbuf-loader",
+      "gettext",
+      "graphene",
+      "harfbuzz"
+    ],
+    "build_dependencies": [
+      "rust"
+    ],
+    "uses_from_macos": [
+      "bzip2"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "dav1d",
+          "ffmpeg",
+          "gdk-pixbuf",
+          "glib",
+          "gtk4",
+          "libheif",
+          "librsvg",
+          "pango",
+          "pkgconf",
+          "webp-pixbuf-loader"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "dav1d",
+          "ffmpeg",
+          "gdk-pixbuf",
+          "glib",
+          "gtk4",
+          "libheif",
+          "librsvg",
+          "pango",
+          "pkgconf",
+          "webp-pixbuf-loader"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/czkawka/blobs/sha256:513666a7487a0ab16a9818e1daa75cc045279ad7d742b4de45380e6871a84f9c",
+            "sha256": "513666a7487a0ab16a9818e1daa75cc045279ad7d742b4de45380e6871a84f9c"
           }
         }
       }
@@ -642,10 +827,10 @@
   "docbook": {
     "name": "docbook",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/d/docbook.rb",
     "ruby_source_checksum": {
-      "sha256": "326946357acf81a02382fbec9763d9f0c4bded96fe46d670d712ef0af6df4dc7"
+      "sha256": "22b4ce87a37ebd979d4d323b08c1c53a339ec7a98e2cddc9962ec250cba34769"
     },
     "disabled": false,
     "versions": {
@@ -695,10 +880,10 @@
   "docbook-xsl": {
     "name": "docbook-xsl",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/d/docbook-xsl.rb",
     "ruby_source_checksum": {
-      "sha256": "90d9fe439d6effef049e1f324e94c0e20b1dd27ed6864af422bb3a69e147ce25"
+      "sha256": "a5ef2fe7573cac81ffad5896afe4fdc302128ef590a9f32fdbb0d2f452616ad8"
     },
     "disabled": false,
     "versions": {
@@ -745,17 +930,568 @@
       "libexec/post-install": "18530983a35dcae19dc18217d0aa47d893acffa2c0cb537f86925a4d896ef6e5"
     }
   },
-  "fastlane": {
-    "name": "fastlane",
+  "easy-tag": {
+    "name": "easy-tag",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
-    "ruby_source_path": "Formula/f/fastlane.rb",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/e/easy-tag.rb",
     "ruby_source_checksum": {
-      "sha256": "f9ad9964fe358cfbad778bfe45537ab6733c4837f2e6286aee821e33b9ae53bd"
+      "sha256": "b5dbe4ec3a3d5eed97aa4a2c5c37e2f626d69d01774438704edc7bcc17e35078"
     },
     "disabled": false,
     "versions": {
-      "stable": "2.242.0",
+      "stable": "2.4.3",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 12,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "at-spi2-core",
+      "cairo",
+      "flac",
+      "gdk-pixbuf",
+      "glib",
+      "gtk+3",
+      "harfbuzz",
+      "hicolor-icon-theme",
+      "id3lib",
+      "libid3tag",
+      "libogg",
+      "libvorbis",
+      "pango",
+      "speex",
+      "taglib",
+      "wavpack",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "appstream-glib",
+      "autoconf",
+      "automake",
+      "gettext",
+      "intltool",
+      "itstool",
+      "libtool",
+      "pkgconf",
+      "yelp-tools"
+    ],
+    "uses_from_macos": [
+      {
+        "perl": "build"
+      }
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "build_dependencies": [
+          "appstream-glib",
+          "autoconf",
+          "automake",
+          "gettext",
+          "intltool",
+          "itstool",
+          "libtool",
+          "pkgconf",
+          "yelp-tools",
+          "perl-xml-parser"
+        ],
+        "dependencies": [
+          "adwaita-icon-theme",
+          "at-spi2-core",
+          "cairo",
+          "flac",
+          "gdk-pixbuf",
+          "glib",
+          "gtk+3",
+          "harfbuzz",
+          "hicolor-icon-theme",
+          "id3lib",
+          "libid3tag",
+          "libogg",
+          "libvorbis",
+          "pango",
+          "speex",
+          "taglib",
+          "wavpack",
+          "zlib-ng-compat"
+        ],
+        "test_dependencies": [
+          "xorg-server"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "appstream-glib",
+          "autoconf",
+          "automake",
+          "gettext",
+          "intltool",
+          "itstool",
+          "libtool",
+          "pkgconf",
+          "yelp-tools",
+          "perl-xml-parser"
+        ],
+        "dependencies": [
+          "adwaita-icon-theme",
+          "at-spi2-core",
+          "cairo",
+          "flac",
+          "gdk-pixbuf",
+          "glib",
+          "gtk+3",
+          "harfbuzz",
+          "hicolor-icon-theme",
+          "id3lib",
+          "libid3tag",
+          "libogg",
+          "libvorbis",
+          "pango",
+          "speex",
+          "taglib",
+          "wavpack",
+          "zlib-ng-compat"
+        ],
+        "test_dependencies": [
+          "xorg-server"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/easy-tag/blobs/sha256:fc83e82e1bf16cb52d433688b8c8b89374c2d09027a453745e57ca27ee5b3b4d",
+            "sha256": "fc83e82e1bf16cb52d433688b8c8b89374c2d09027a453745e57ca27ee5b3b4d"
+          }
+        }
+      }
+    }
+  },
+  "efl": {
+    "name": "efl",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/e/efl.rb",
+    "ruby_source_checksum": {
+      "sha256": "e4b756d606b830357410ac43ad728019a27dcca5c89b3173fd5f971a13e3f2b5"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "1.29.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "bullet",
+      "cairo",
+      "dbus",
+      "fontconfig",
+      "freetype",
+      "fribidi",
+      "gettext",
+      "giflib",
+      "glib",
+      "gstreamer",
+      "harfbuzz",
+      "jpeg-turbo",
+      "libpng",
+      "libraw",
+      "librsvg",
+      "libsndfile",
+      "libspectre",
+      "libtiff",
+      "luajit",
+      "lz4",
+      "openjpeg",
+      "openssl@4",
+      "poppler",
+      "pulseaudio",
+      "shared-mime-info",
+      "webp",
+      "gdk-pixbuf",
+      "little-cms2"
+    ],
+    "build_dependencies": [
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "bullet",
+          "cairo",
+          "dbus",
+          "fontconfig",
+          "freetype",
+          "fribidi",
+          "gettext",
+          "giflib",
+          "glib",
+          "gstreamer",
+          "harfbuzz",
+          "jpeg-turbo",
+          "libpng",
+          "libraw",
+          "librsvg",
+          "libsndfile",
+          "libspectre",
+          "libtiff",
+          "luajit",
+          "lz4",
+          "openjpeg",
+          "openssl@4",
+          "poppler",
+          "pulseaudio",
+          "shared-mime-info",
+          "webp",
+          "mesa",
+          "zlib-ng-compat"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "bullet",
+          "cairo",
+          "dbus",
+          "fontconfig",
+          "freetype",
+          "fribidi",
+          "gettext",
+          "giflib",
+          "glib",
+          "gstreamer",
+          "harfbuzz",
+          "jpeg-turbo",
+          "libpng",
+          "libraw",
+          "librsvg",
+          "libsndfile",
+          "libspectre",
+          "libtiff",
+          "luajit",
+          "lz4",
+          "openjpeg",
+          "openssl@4",
+          "poppler",
+          "pulseaudio",
+          "shared-mime-info",
+          "webp",
+          "mesa",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/mime"
+        },
+        "type": "update_mime_database"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/efl/blobs/sha256:02b4765b2d84f0b9c921c86754140ddc204d1fbdbabe32bade328d3a283661a3",
+            "sha256": "02b4765b2d84f0b9c921c86754140ddc204d1fbdbabe32bade328d3a283661a3"
+          }
+        }
+      }
+    }
+  },
+  "enter-tex": {
+    "name": "enter-tex",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/e/enter-tex.rb",
+    "ruby_source_checksum": {
+      "sha256": "76957a943e24a9f2843e1619871150e562f46947a69215ff7285c6ee98522a95"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "3.51.0",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "gdk-pixbuf",
+      "glib",
+      "gspell",
+      "gtk+3",
+      "libgedit-amtk",
+      "libgedit-gfls",
+      "libgedit-gtksourceview",
+      "libgedit-tepl",
+      "libgee",
+      "libhandy",
+      "pango",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "desktop-file-utils",
+      "gettext",
+      "gobject-introspection",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf",
+      "vala"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "gdk-pixbuf",
+          "glib",
+          "gspell",
+          "gtk+3",
+          "libgedit-amtk",
+          "libgedit-gfls",
+          "libgedit-gtksourceview",
+          "libgedit-tepl",
+          "libgee",
+          "libhandy",
+          "pango"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "gdk-pixbuf",
+          "glib",
+          "gspell",
+          "gtk+3",
+          "libgedit-amtk",
+          "libgedit-gfls",
+          "libgedit-gtksourceview",
+          "libgedit-tepl",
+          "libgee",
+          "libhandy",
+          "pango"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [
+      "gnome-latex"
+    ],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/enter-tex/blobs/sha256:75c234cc67340d64125d0028d52941f0322cd26586b5e8cbab4df971dc766ae0",
+            "sha256": "75c234cc67340d64125d0028d52941f0322cd26586b5e8cbab4df971dc766ae0"
+          }
+        }
+      }
+    }
+  },
+  "evince": {
+    "name": "evince",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/e/evince.rb",
+    "ruby_source_checksum": {
+      "sha256": "3a0d576bb2a6d7a9fd9130f6c1cae1c0f93527427965754948041470524c08a0"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "48.5",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "at-spi2-core",
+      "cairo",
+      "djvulibre",
+      "gdk-pixbuf",
+      "glib",
+      "gspell",
+      "gtk+3",
+      "hicolor-icon-theme",
+      "libarchive",
+      "libgxps",
+      "libhandy",
+      "libsecret",
+      "libspectre",
+      "libtiff",
+      "pango",
+      "poppler",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "desktop-file-utils",
+      "gettext",
+      "gobject-introspection",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "libxml2"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "at-spi2-core",
+          "cairo",
+          "djvulibre",
+          "gdk-pixbuf",
+          "glib",
+          "gspell",
+          "gtk+3",
+          "hicolor-icon-theme",
+          "libarchive",
+          "libgxps",
+          "libhandy",
+          "libsecret",
+          "libspectre",
+          "libtiff",
+          "pango",
+          "poppler",
+          "zlib-ng-compat"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "at-spi2-core",
+          "cairo",
+          "djvulibre",
+          "gdk-pixbuf",
+          "glib",
+          "gspell",
+          "gtk+3",
+          "hicolor-icon-theme",
+          "libarchive",
+          "libgxps",
+          "libhandy",
+          "libsecret",
+          "libspectre",
+          "libtiff",
+          "pango",
+          "poppler",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/evince/blobs/sha256:b1d5f9ad6fab5f058ad3940b413441692af461bcdaf44dc541af04cd49a8d4be",
+            "sha256": "b1d5f9ad6fab5f058ad3940b413441692af461bcdaf44dc541af04cd49a8d4be"
+          }
+        }
+      }
+    }
+  },
+  "fastlane": {
+    "name": "fastlane",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/f/fastlane.rb",
+    "ruby_source_checksum": {
+      "sha256": "c75603ca4a333a2759a4a39fe2e9fc083ba660013149eb773aa787324ea8dfa1"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "2.243.0",
       "head": "HEAD",
       "bottle": true
     },
@@ -792,8 +1528,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/fastlane/blobs/sha256:71882a3e1dc6bc8e149d1c13c896007be9c4462fd7dbe0cf3b2099adafc7911f",
-            "sha256": "71882a3e1dc6bc8e149d1c13c896007be9c4462fd7dbe0cf3b2099adafc7911f"
+            "url": "https://ghcr.io/v2/homebrew/core/fastlane/blobs/sha256:63e86887b0a006d69d808903c12ac891e7b0587fafc167a27fab48e1f7be95a0",
+            "sha256": "63e86887b0a006d69d808903c12ac891e7b0587fafc167a27fab48e1f7be95a0"
           }
         }
       }
@@ -802,10 +1538,10 @@
   "file-roller": {
     "name": "file-roller",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/f/file-roller.rb",
     "ruby_source_checksum": {
-      "sha256": "72a56ea6442a50646e24f03f8e86e266105ab6d2a5690d531e9a62e8b9d7e492"
+      "sha256": "79f82f7d8a0191f5ff83fdbc984684ca2ab6cae80faa81e512f1debabda07203"
     },
     "disabled": false,
     "versions": {
@@ -914,10 +1650,10 @@
   "fontconfig": {
     "name": "fontconfig",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/f/fontconfig.rb",
     "ruby_source_checksum": {
-      "sha256": "4b6e4cab1dba0182ed5aa9d556e20fa3d06071ec54473662bd332eb8b51b3dc4"
+      "sha256": "dd461c799fdc2b9c5986f0d369414c4047fbd21c0de483ebb5d1752adb1021e2"
     },
     "disabled": false,
     "versions": {
@@ -994,10 +1730,10 @@
   "gcc": {
     "name": "gcc",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gcc.rb",
     "ruby_source_checksum": {
-      "sha256": "fe4dcf423d2d5c3201c893f7a7a07d8040b50b87f665e3f98436976ce3189f20"
+      "sha256": "474a0d7f998346a17dd52bfea45c9c0fdde872c1112ddc2364ee7e8a0f4bde6b"
     },
     "disabled": false,
     "versions": {
@@ -1085,10 +1821,10 @@
   "gcc@11": {
     "name": "gcc@11",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gcc@11.rb",
     "ruby_source_checksum": {
-      "sha256": "2bd983234da62fed36b7818db8009af3af19d2583db1ba2ec59de7d73d91bca7"
+      "sha256": "2a57bf3b6f18acd7c5b649596bda3dac474a928bbf27bc91b9bec26d8357fb5c"
     },
     "disabled": false,
     "versions": {
@@ -1173,10 +1909,10 @@
   "gcc@12": {
     "name": "gcc@12",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gcc@12.rb",
     "ruby_source_checksum": {
-      "sha256": "c98159caf72819803aa6a16aae2f24d101a55455c63fd0b21acdd28775b1b57c"
+      "sha256": "358a7f12b6e2a85e90533a84292bd39c1946abb59eebeac11c7547d136c8c57e"
     },
     "disabled": false,
     "versions": {
@@ -1264,10 +2000,10 @@
   "gcc@13": {
     "name": "gcc@13",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gcc@13.rb",
     "ruby_source_checksum": {
-      "sha256": "1e1b4a99ecb24e527cb8123a47fcd10631bd75f07be02831afd4ad54597b630f"
+      "sha256": "c5bc2b380ea12273a95baccbe0fa2d3a0a25d724e221718ded2418b19b5c0195"
     },
     "disabled": false,
     "versions": {
@@ -1355,10 +2091,10 @@
   "gcc@14": {
     "name": "gcc@14",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gcc@14.rb",
     "ruby_source_checksum": {
-      "sha256": "a0a433146af25f63fadc1189e4eea5d77f6f052f9920642e75d1b4c48c021a2e"
+      "sha256": "d9dade76b782cb6f18df7df8ddfaf9dd719242807ba1e51c2aaaf65274eef796"
     },
     "disabled": false,
     "versions": {
@@ -1443,10 +2179,10 @@
   "gcc@15": {
     "name": "gcc@15",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gcc@15.rb",
     "ruby_source_checksum": {
-      "sha256": "8adea69510aadf8f807be2f940ea09bd718ba1f959bfde41091e96427f3f4a65"
+      "sha256": "0da152d645391e5b0fcc50839e6933ee37d14eb57d7258b51519e21f5e7502cb"
     },
     "disabled": false,
     "versions": {
@@ -1531,10 +2267,10 @@
   "gdk-pixbuf": {
     "name": "gdk-pixbuf",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gdk-pixbuf.rb",
     "ruby_source_checksum": {
-      "sha256": "ba12e8fae25e03a91a719401fc4dbc2beb55de18065fe7b132f141ead6c5ff15"
+      "sha256": "9211749d06cef4e36c826b53b5567362e67b08ba64243273bc6af058857ff1d8"
     },
     "disabled": false,
     "versions": {
@@ -1604,13 +2340,605 @@
       }
     }
   },
+  "gedit": {
+    "name": "gedit",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gedit.rb",
+    "ruby_source_checksum": {
+      "sha256": "8427ce443d5cacdedf42dabaed00d967c8ec1ab13b921823d133527660d04903"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "51.1",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "cairo",
+      "gdk-pixbuf",
+      "glib",
+      "gobject-introspection",
+      "gsettings-desktop-schemas",
+      "gspell",
+      "gtk+3",
+      "libgedit-amtk",
+      "libgedit-gfls",
+      "libgedit-gtksourceview",
+      "libgedit-tepl",
+      "libpeas@1",
+      "pango",
+      "gettext",
+      "gtk-mac-integration"
+    ],
+    "build_dependencies": [
+      "desktop-file-utils",
+      "docbook-xsl",
+      "gettext",
+      "gtk-doc",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gobject-introspection",
+          "gsettings-desktop-schemas",
+          "gspell",
+          "gtk+3",
+          "libgedit-amtk",
+          "libgedit-gfls",
+          "libgedit-gtksourceview",
+          "libgedit-tepl",
+          "libpeas@1",
+          "pango"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gobject-introspection",
+          "gsettings-desktop-schemas",
+          "gspell",
+          "gtk+3",
+          "libgedit-amtk",
+          "libgedit-gfls",
+          "libgedit-gtksourceview",
+          "libgedit-tepl",
+          "libpeas@1",
+          "pango"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gedit/blobs/sha256:28126b2fa23011ebad5c01a6d506b6fb4be2881864acff4f0e0a929353481cf2",
+            "sha256": "28126b2fa23011ebad5c01a6d506b6fb4be2881864acff4f0e0a929353481cf2"
+          }
+        }
+      }
+    }
+  },
+  "geocode-glib": {
+    "name": "geocode-glib",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/geocode-glib.rb",
+    "ruby_source_checksum": {
+      "sha256": "8a9af083b930c23f2f8265a7ff509ee8b1be81c785b55d34429e00de4379f90e"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "3.26.4",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 1,
+    "dependencies": [
+      "glib",
+      "gtk+3",
+      "json-glib",
+      "libsoup",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gobject-introspection",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "glib",
+          "gtk+3",
+          "json-glib",
+          "libsoup"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "glib",
+          "gtk+3",
+          "json-glib",
+          "libsoup"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/geocode-glib/blobs/sha256:099ca3555aed8dc105d24af84e64cbf301d1a825b27e439714253f01e4b46860",
+            "sha256": "099ca3555aed8dc105d24af84e64cbf301d1a825b27e439714253f01e4b46860"
+          }
+        }
+      }
+    }
+  },
+  "ghex": {
+    "name": "ghex",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/ghex.rb",
+    "ruby_source_checksum": {
+      "sha256": "66a0b1b00e67814faa6b42de81a7f1658ce0bfcc4d7ccb915729f761deb8f73a"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "50.4",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "cairo",
+      "glib",
+      "gtk4",
+      "hicolor-icon-theme",
+      "libadwaita",
+      "pango",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "desktop-file-utils",
+      "gettext",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "cairo",
+          "glib",
+          "gtk4",
+          "hicolor-icon-theme",
+          "libadwaita",
+          "pango"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "cairo",
+          "glib",
+          "gtk4",
+          "hicolor-icon-theme",
+          "libadwaita",
+          "pango"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/ghex/blobs/sha256:e2037a9096186b0478c1b8b7f1456dd314be795510fb0114d5b0ce69cf9d0789",
+            "sha256": "e2037a9096186b0478c1b8b7f1456dd314be795510fb0114d5b0ce69cf9d0789"
+          }
+        }
+      }
+    }
+  },
+  "gitg": {
+    "name": "gitg",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gitg.rb",
+    "ruby_source_checksum": {
+      "sha256": "05fcf57256f8ebb975361fd1b7c7752254662935aa7e3b80303e710ea689d2e9"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "50",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "cairo",
+      "gdk-pixbuf",
+      "glib",
+      "gobject-introspection",
+      "gpgme",
+      "gspell",
+      "gtk+3",
+      "gtksourceview4",
+      "hicolor-icon-theme",
+      "json-glib",
+      "libdazzle",
+      "libgee",
+      "libgit2",
+      "libgit2-glib",
+      "libhandy",
+      "libpeas@1",
+      "libsecret",
+      "pango",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "meson",
+      "ninja",
+      "pkgconf",
+      "vala"
+    ],
+    "uses_from_macos": [
+      "libxml2"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gobject-introspection",
+          "gpgme",
+          "gspell",
+          "gtk+3",
+          "gtksourceview4",
+          "hicolor-icon-theme",
+          "json-glib",
+          "libdazzle",
+          "libgee",
+          "libgit2",
+          "libgit2-glib",
+          "libhandy",
+          "libpeas@1",
+          "libsecret",
+          "pango"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gobject-introspection",
+          "gpgme",
+          "gspell",
+          "gtk+3",
+          "gtksourceview4",
+          "hicolor-icon-theme",
+          "json-glib",
+          "libdazzle",
+          "libgee",
+          "libgit2",
+          "libgit2-glib",
+          "libhandy",
+          "libpeas@1",
+          "libsecret",
+          "pango"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gitg/blobs/sha256:758cebd9f9840d9442de01e5a2bc5e81578a8c64e138f58b239059e886554328",
+            "sha256": "758cebd9f9840d9442de01e5a2bc5e81578a8c64e138f58b239059e886554328"
+          }
+        }
+      }
+    }
+  },
+  "gjs": {
+    "name": "gjs",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gjs.rb",
+    "ruby_source_checksum": {
+      "sha256": "d55e8cb3b58f9d81b052c8b8324f33f4fc14d08455a44d936598bfab85c3efe2"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "1.90.2",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "cairo",
+      "glib",
+      "libx11",
+      "readline",
+      "spidermonkey@140",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gobject-introspection",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "libffi"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "cairo",
+          "glib",
+          "libx11",
+          "readline",
+          "spidermonkey@140"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "cairo",
+          "glib",
+          "libx11",
+          "readline",
+          "spidermonkey@140"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gjs/blobs/sha256:d2e6167902aaaa5f76043f2b2852b22eb4f4d2302d490df0bd7ba4ac6eb4ac87",
+            "sha256": "d2e6167902aaaa5f76043f2b2852b22eb4f4d2302d490df0bd7ba4ac6eb4ac87"
+          }
+        }
+      }
+    }
+  },
+  "glade": {
+    "name": "glade",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/glade.rb",
+    "ruby_source_checksum": {
+      "sha256": "3ba8b40c3cf741b9e49fbcf5133cab1d92e57937e41f99fd037527ffcc071485"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "3.40.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 2,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "cairo",
+      "gdk-pixbuf",
+      "glib",
+      "gtk+3",
+      "hicolor-icon-theme",
+      "libxml2",
+      "pango",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "docbook-xsl",
+      "gettext",
+      "gobject-introspection",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "libxslt": "build"
+      }
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gtk+3",
+          "hicolor-icon-theme",
+          "libxml2",
+          "pango"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gtk+3",
+          "hicolor-icon-theme",
+          "libxml2",
+          "pango"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/glade/blobs/sha256:e0a5106b1b40c33b0637a7b713a544023d04aef3006600771947360bcfafe5bf",
+            "sha256": "e0a5106b1b40c33b0637a7b713a544023d04aef3006600771947360bcfafe5bf"
+          }
+        }
+      }
+    }
+  },
   "glib-networking": {
     "name": "glib-networking",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/glib-networking.rb",
     "ruby_source_checksum": {
-      "sha256": "90c98cb3a449e08b24ff3aa12cda9a1dbf7367ddf050b4d8c023a7a74972ee17"
+      "sha256": "e072903917c224709dc4c48f53b896300724ed71c54103e16a5865054697cc2b"
     },
     "disabled": false,
     "versions": {
@@ -1678,13 +3006,721 @@
       }
     }
   },
+  "gnome-autoar": {
+    "name": "gnome-autoar",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gnome-autoar.rb",
+    "ruby_source_checksum": {
+      "sha256": "93ce1da55cfe651053c5a32eb46e8f40dc5c9251b5a0921cc6ebc47c398d1179"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "0.5.2",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "glib",
+      "gtk+3",
+      "libarchive",
+      "at-spi2-core",
+      "cairo",
+      "gdk-pixbuf",
+      "gettext",
+      "harfbuzz",
+      "pango"
+    ],
+    "build_dependencies": [
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "glib",
+          "gtk+3",
+          "libarchive"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "glib",
+          "gtk+3",
+          "libarchive"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-autoar/blobs/sha256:e55340827c5750f4a79057710c350994b6e38a7aec2968ad72f2a0881ca4d931",
+            "sha256": "e55340827c5750f4a79057710c350994b6e38a7aec2968ad72f2a0881ca4d931"
+          }
+        }
+      }
+    }
+  },
+  "gnome-builder": {
+    "name": "gnome-builder",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gnome-builder.rb",
+    "ruby_source_checksum": {
+      "sha256": "68f8d5dc8f0edb06f2fee42889e941c3c2ee7377801fe877284e61610a3b329a"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "50.0",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "cairo",
+      "cmark",
+      "editorconfig",
+      "glib",
+      "gobject-introspection",
+      "gtk4",
+      "gtksourceview5",
+      "json-glib",
+      "jsonrpc-glib",
+      "libadwaita",
+      "libdex",
+      "libgit2",
+      "libgit2-glib",
+      "libpanel",
+      "libpeas",
+      "libspelling",
+      "libyaml",
+      "llvm",
+      "pango",
+      "template-glib",
+      "vte3",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "desktop-file-utils",
+      "gettext",
+      "meson",
+      "ninja"
+    ],
+    "uses_from_macos": [
+      "libxml2"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "cmark",
+          "editorconfig",
+          "glib",
+          "gobject-introspection",
+          "gtk4",
+          "gtksourceview5",
+          "json-glib",
+          "jsonrpc-glib",
+          "libadwaita",
+          "libdex",
+          "libgit2",
+          "libgit2-glib",
+          "libpanel",
+          "libpeas",
+          "libspelling",
+          "libyaml",
+          "llvm",
+          "pango",
+          "template-glib",
+          "vte3"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "cmark",
+          "editorconfig",
+          "glib",
+          "gobject-introspection",
+          "gtk4",
+          "gtksourceview5",
+          "json-glib",
+          "jsonrpc-glib",
+          "libadwaita",
+          "libdex",
+          "libgit2",
+          "libgit2-glib",
+          "libpanel",
+          "libpeas",
+          "libspelling",
+          "libyaml",
+          "llvm",
+          "pango",
+          "template-glib",
+          "vte3"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-builder/blobs/sha256:82adf89ed4bc89f83e846a4c12a47f3f99bf21ed637b6cc73686dea62a860b42",
+            "sha256": "82adf89ed4bc89f83e846a4c12a47f3f99bf21ed637b6cc73686dea62a860b42"
+          }
+        }
+      }
+    }
+  },
+  "gnome-online-accounts": {
+    "name": "gnome-online-accounts",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gnome-online-accounts.rb",
+    "ruby_source_checksum": {
+      "sha256": "9276f228286433f5c652fd5bce99fc12cd624323ceb78664e3fe0a93a00e7d8e"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "3.58.1",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "glib",
+      "gtk4",
+      "json-glib",
+      "libadwaita",
+      "libgoa",
+      "librest",
+      "libsecret",
+      "libsoup",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "dbus",
+      "docbook-xsl",
+      "gobject-introspection",
+      "meson",
+      "ninja",
+      "pkgconf",
+      "vala"
+    ],
+    "uses_from_macos": [
+      {
+        "libxslt": "build"
+      },
+      "libxml2"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "build_dependencies": [
+          "dbus",
+          "docbook-xsl",
+          "gobject-introspection",
+          "meson",
+          "ninja",
+          "pkgconf",
+          "vala",
+          "gettext"
+        ],
+        "dependencies": [
+          "glib",
+          "gtk4",
+          "json-glib",
+          "libadwaita",
+          "libgoa",
+          "librest",
+          "libsecret",
+          "libsoup",
+          "gcr",
+          "keyutils",
+          "krb5"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "dbus",
+          "docbook-xsl",
+          "gobject-introspection",
+          "meson",
+          "ninja",
+          "pkgconf",
+          "vala",
+          "gettext"
+        ],
+        "dependencies": [
+          "glib",
+          "gtk4",
+          "json-glib",
+          "libadwaita",
+          "libgoa",
+          "librest",
+          "libsecret",
+          "libsoup",
+          "gcr",
+          "keyutils",
+          "krb5"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-online-accounts/blobs/sha256:04cf13423a86157fcdea4e74c97705f0450c53afc44794a71d5833760db100af",
+            "sha256": "04cf13423a86157fcdea4e74c97705f0450c53afc44794a71d5833760db100af"
+          }
+        }
+      }
+    }
+  },
+  "gnome-papers": {
+    "name": "gnome-papers",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gnome-papers.rb",
+    "ruby_source_checksum": {
+      "sha256": "1baeceb7a6860e1ec13e54f08462b9d518f84d217cf46fc4bcd3c6fa50ba2e37"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "51.1",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "cairo",
+      "djvulibre",
+      "exempi",
+      "gdk-pixbuf",
+      "glib",
+      "graphene",
+      "gtk4",
+      "gtksourceview5",
+      "hicolor-icon-theme",
+      "libadwaita",
+      "libarchive",
+      "libspelling",
+      "libtiff",
+      "pango",
+      "poppler",
+      "gettext",
+      "harfbuzz"
+    ],
+    "build_dependencies": [
+      "appstream",
+      "blueprint-compiler",
+      "desktop-file-utils",
+      "gettext",
+      "gobject-introspection",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf",
+      "rust"
+    ],
+    "uses_from_macos": [
+      {
+        "python": "build"
+      }
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "djvulibre",
+          "exempi",
+          "gdk-pixbuf",
+          "glib",
+          "graphene",
+          "gtk4",
+          "gtksourceview5",
+          "hicolor-icon-theme",
+          "libadwaita",
+          "libarchive",
+          "libspelling",
+          "libtiff",
+          "pango",
+          "poppler"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "djvulibre",
+          "exempi",
+          "gdk-pixbuf",
+          "glib",
+          "graphene",
+          "gtk4",
+          "gtksourceview5",
+          "hicolor-icon-theme",
+          "libadwaita",
+          "libarchive",
+          "libspelling",
+          "libtiff",
+          "pango",
+          "poppler"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-papers/blobs/sha256:da53f4399ec5f490911694b5f646260278de69c9ff81499fca84a905409bdc56",
+            "sha256": "da53f4399ec5f490911694b5f646260278de69c9ff81499fca84a905409bdc56"
+          }
+        }
+      }
+    }
+  },
+  "gnome-recipes": {
+    "name": "gnome-recipes",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gnome-recipes.rb",
+    "ruby_source_checksum": {
+      "sha256": "f5dcd151b0c4117e76fd3737a9dba588d947e59dbe03eced5693d951f4a11766"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "2.0.4",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 3,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "cairo",
+      "gdk-pixbuf",
+      "glib",
+      "gnome-autoar",
+      "gspell",
+      "gtk+3",
+      "json-glib",
+      "libcanberra",
+      "libgoa",
+      "librest",
+      "libsoup",
+      "pango",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gnome-autoar",
+          "gspell",
+          "gtk+3",
+          "json-glib",
+          "libcanberra",
+          "libgoa",
+          "librest",
+          "libsoup",
+          "pango"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "adwaita-icon-theme",
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gnome-autoar",
+          "gspell",
+          "gtk+3",
+          "json-glib",
+          "libcanberra",
+          "libgoa",
+          "librest",
+          "libsoup",
+          "pango"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-recipes/blobs/sha256:c3d2fe01ea97827e715cb29583797418cb4d71b00e6ee97d9f8dfaeb96bcf4e2",
+            "sha256": "c3d2fe01ea97827e715cb29583797418cb4d71b00e6ee97d9f8dfaeb96bcf4e2"
+          }
+        }
+      }
+    }
+  },
+  "gnumeric": {
+    "name": "gnumeric",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gnumeric.rb",
+    "ruby_source_checksum": {
+      "sha256": "288b3c195bfdd66bd4fdf533d5bb285ba5396c9cb8771114c9fcdd854d7785a5"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "1.12.62",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "at-spi2-core",
+      "cairo",
+      "fribidi",
+      "gdk-pixbuf",
+      "glib",
+      "goffice",
+      "gtk+3",
+      "libgsf",
+      "libxml2",
+      "pango",
+      "gettext",
+      "harfbuzz"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "intltool",
+      "itstool",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "bison": "build"
+      },
+      {
+        "python": "build"
+      },
+      "perl"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "build_dependencies": [
+          "gettext",
+          "intltool",
+          "itstool",
+          "pkgconf",
+          "perl-xml-parser"
+        ],
+        "dependencies": [
+          "adwaita-icon-theme",
+          "at-spi2-core",
+          "cairo",
+          "fribidi",
+          "gdk-pixbuf",
+          "glib",
+          "goffice",
+          "gtk+3",
+          "libgsf",
+          "libxml2",
+          "pango",
+          "zlib-ng-compat"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "gettext",
+          "intltool",
+          "itstool",
+          "pkgconf",
+          "perl-xml-parser"
+        ],
+        "dependencies": [
+          "adwaita-icon-theme",
+          "at-spi2-core",
+          "cairo",
+          "fribidi",
+          "gdk-pixbuf",
+          "glib",
+          "goffice",
+          "gtk+3",
+          "libgsf",
+          "libxml2",
+          "pango",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gnumeric/blobs/sha256:d52dd5b83933ebf27018a2dbf28ef48692b1df0be7bb5f091725a64da534191b",
+            "sha256": "d52dd5b83933ebf27018a2dbf28ef48692b1df0be7bb5f091725a64da534191b"
+          }
+        }
+      }
+    }
+  },
   "gnupg": {
     "name": "gnupg",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gnupg.rb",
     "ruby_source_checksum": {
-      "sha256": "8a26f91ff56cf186dd00e1d558f5dc174be14196b16da4333fe3971087a80b3b"
+      "sha256": "030f6430fe051f3c5502a03f6ccd4e964050b7cc3f05dccc1921682be0cea6bd"
     },
     "disabled": false,
     "versions": {
@@ -1783,10 +3819,10 @@
   "gsettings-desktop-schemas": {
     "name": "gsettings-desktop-schemas",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gsettings-desktop-schemas.rb",
     "ruby_source_checksum": {
-      "sha256": "eb06cea4dba82e0515843429cbfb8bee63dc89736320f2588d26d129d71e7c30"
+      "sha256": "8628bf961df1396d7bca159cfea7e1ca017c6f372174c1839ca0e3e7667de4f9"
     },
     "disabled": false,
     "versions": {
@@ -1839,10 +3875,10 @@
   "gtk+3": {
     "name": "gtk+3",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/g/gtk+3.rb",
     "ruby_source_checksum": {
-      "sha256": "003d0f0d4a238b19ca0df7a142a5eb9b207cb7196912a4a6d485638c458b0764"
+      "sha256": "db258cdcc0c692ebc85912fb9d5b13f7283d68e37148fd3d98abc41cc93aa41c"
     },
     "disabled": false,
     "versions": {
@@ -2005,13 +4041,429 @@
       }
     }
   },
+  "gtk4": {
+    "name": "gtk4",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gtk4.rb",
+    "ruby_source_checksum": {
+      "sha256": "798f5259a01ae19c580c866a5b9ed6f109a84e0f7073ec62bffda4cc2f869ceb"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "4.24.2",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "cairo",
+      "fontconfig",
+      "fribidi",
+      "gdk-pixbuf",
+      "glib",
+      "graphene",
+      "harfbuzz",
+      "hicolor-icon-theme",
+      "jpeg-turbo",
+      "libepoxy",
+      "libpng",
+      "librsvg",
+      "libtiff",
+      "pango",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "dart-sass",
+      "docbook",
+      "docbook-xsl",
+      "docutils",
+      "gettext",
+      "gobject-introspection",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "libxslt": "build"
+      },
+      "cups"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "build_dependencies": [
+          "dart-sass",
+          "docbook",
+          "docbook-xsl",
+          "docutils",
+          "gettext",
+          "gobject-introspection",
+          "meson",
+          "ninja",
+          "pkgconf",
+          "wayland-protocols"
+        ],
+        "dependencies": [
+          "cairo",
+          "fontconfig",
+          "fribidi",
+          "gdk-pixbuf",
+          "glib",
+          "graphene",
+          "harfbuzz",
+          "hicolor-icon-theme",
+          "jpeg-turbo",
+          "libepoxy",
+          "libpng",
+          "librsvg",
+          "libtiff",
+          "pango",
+          "libx11",
+          "libxcursor",
+          "libxdamage",
+          "libxext",
+          "libxfixes",
+          "libxi",
+          "libxinerama",
+          "libxkbcommon",
+          "libxrandr",
+          "wayland"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "dart-sass",
+          "docbook",
+          "docbook-xsl",
+          "docutils",
+          "gettext",
+          "gobject-introspection",
+          "meson",
+          "ninja",
+          "pkgconf",
+          "wayland-protocols"
+        ],
+        "dependencies": [
+          "cairo",
+          "fontconfig",
+          "fribidi",
+          "gdk-pixbuf",
+          "glib",
+          "graphene",
+          "harfbuzz",
+          "hicolor-icon-theme",
+          "jpeg-turbo",
+          "libepoxy",
+          "libpng",
+          "librsvg",
+          "libtiff",
+          "pango",
+          "libx11",
+          "libxcursor",
+          "libxdamage",
+          "libxext",
+          "libxfixes",
+          "libxi",
+          "libxinerama",
+          "libxkbcommon",
+          "libxrandr",
+          "wayland"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gtk4/blobs/sha256:23bd4f24e87cb8570d7eebace333c63d15657edb9daa19f62bdd3470dc9628bf",
+            "sha256": "23bd4f24e87cb8570d7eebace333c63d15657edb9daa19f62bdd3470dc9628bf"
+          }
+        }
+      }
+    }
+  },
+  "gtranslator": {
+    "name": "gtranslator",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gtranslator.rb",
+    "ruby_source_checksum": {
+      "sha256": "b2aa826d8d1f8116a368170e9d779a137e68e0957ac5a3a3fb55bd82193f9633"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "51.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "cairo",
+      "gettext",
+      "glib",
+      "gtk4",
+      "gtksourceview5",
+      "json-glib",
+      "libadwaita",
+      "libsoup",
+      "libspelling",
+      "pango",
+      "sqlite"
+    ],
+    "build_dependencies": [
+      "desktop-file-utils",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "libxml2"
+    ],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gtranslator/blobs/sha256:a31efb66e77100c660097fdc464a80b0d2a0290cd66ccfab0ae57595ad874556",
+            "sha256": "a31efb66e77100c660097fdc464a80b0d2a0290cd66ccfab0ae57595ad874556"
+          }
+        }
+      }
+    }
+  },
+  "gucharmap": {
+    "name": "gucharmap",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/g/gucharmap.rb",
+    "ruby_source_checksum": {
+      "sha256": "86f0b1595b5c0392064e8f43390bd11ceada6219b1d3a6f7a9d36c262071d933"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "18.0.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "at-spi2-core",
+      "cairo",
+      "glib",
+      "gtk+3",
+      "pango",
+      "pcre2",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "desktop-file-utils",
+      "gobject-introspection",
+      "gtk-doc",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf",
+      "vala"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "build_dependencies": [
+          "desktop-file-utils",
+          "gobject-introspection",
+          "gtk-doc",
+          "itstool",
+          "meson",
+          "ninja",
+          "pkgconf",
+          "vala",
+          "gettext"
+        ],
+        "dependencies": [
+          "at-spi2-core",
+          "cairo",
+          "glib",
+          "gtk+3",
+          "pango",
+          "pcre2"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "desktop-file-utils",
+          "gobject-introspection",
+          "gtk-doc",
+          "itstool",
+          "meson",
+          "ninja",
+          "pkgconf",
+          "vala",
+          "gettext"
+        ],
+        "dependencies": [
+          "at-spi2-core",
+          "cairo",
+          "glib",
+          "gtk+3",
+          "pango",
+          "pcre2"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/gucharmap/blobs/sha256:768f8db2281a78643978397ac90f65cba1f869e4d13a9f709726c62f53e1efcf",
+            "sha256": "768f8db2281a78643978397ac90f65cba1f869e4d13a9f709726c62f53e1efcf"
+          }
+        }
+      }
+    }
+  },
+  "hunspell": {
+    "name": "hunspell",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/h/hunspell.rb",
+    "ruby_source_checksum": {
+      "sha256": "08cce91eadae6e753e0113b82a80f78ac46d7e16e192214a7f0c18113a45e82c"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "1.7.6",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "readline",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "coreutils"
+    ],
+    "uses_from_macos": [
+      "ncurses"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "build_dependencies": [
+          "gettext"
+        ],
+        "dependencies": [
+          "readline"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "gettext"
+        ],
+        "dependencies": [
+          "readline"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/hunspell/blobs/sha256:4d78ed9081b45b43e45abc361025acdf66eaa57b74825bf05a40196f0f145e08",
+            "sha256": "4d78ed9081b45b43e45abc361025acdf66eaa57b74825bf05a40196f0f145e08"
+          }
+        }
+      }
+    }
+  },
   "kafka": {
     "name": "kafka",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/k/kafka.rb",
     "ruby_source_checksum": {
-      "sha256": "b942d530b31003208cd4f5c1430bd37b05cc9b792ede569bc0ca654ef418be00"
+      "sha256": "7c122fbfc0607feac1214248748d59c9491a39c7bb171a02f5754699965443d2"
     },
     "disabled": false,
     "versions": {
@@ -2085,22 +4537,106 @@
       "libexec/post-install": "4e2bfba87ee2a3fe15ad9437ded268d5f4b06b7623baa5c50b0b05a3cc904de6"
     }
   },
-  "librsvg": {
-    "name": "librsvg",
+  "libgweather": {
+    "name": "libgweather",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
-    "ruby_source_path": "Formula/lib/librsvg.rb",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/lib/libgweather.rb",
     "ruby_source_checksum": {
-      "sha256": "3cb3c720ef8b8eb2f10760de83feb3f06528f43c6bd8f2f692197d8a5e3efbd3"
+      "sha256": "808fa5ed8af87ca42da617adf4cef4d674292dc9ece46140ab010dcab2eed1ad"
     },
     "disabled": false,
     "versions": {
-      "stable": "2.63.4",
+      "stable": "4.6.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 1,
+    "revision": 0,
+    "dependencies": [
+      "geocode-glib",
+      "glib",
+      "gtk+3",
+      "json-glib",
+      "libsoup",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "gobject-introspection",
+      "meson",
+      "ninja",
+      "pkgconf",
+      "pygobject3",
+      "python@3.15"
+    ],
+    "uses_from_macos": [
+      "libxml2"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "geocode-glib",
+          "glib",
+          "gtk+3",
+          "json-glib",
+          "libsoup"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "geocode-glib",
+          "glib",
+          "gtk+3",
+          "json-glib",
+          "libsoup"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/libgweather/blobs/sha256:9fd00f76cad9cad7c3458915abfd3c74822a820d0f742bd06136590ec3eb6f37",
+            "sha256": "9fd00f76cad9cad7c3458915abfd3c74822a820d0f742bd06136590ec3eb6f37"
+          }
+        }
+      }
+    }
+  },
+  "librsvg": {
+    "name": "librsvg",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/lib/librsvg.rb",
+    "ruby_source_checksum": {
+      "sha256": "fa0fefc2cb0cfeeafe454cf9a4b23352cb89092b4ae23d49ab19dbcab601bf74"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "2.63.5",
       "head": "HEAD",
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 1,
+    "revision": 0,
     "dependencies": [
       "cairo",
       "fontconfig",
@@ -2162,8 +4698,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/librsvg/blobs/sha256:9e66074a308d2245eb81886bc5648dc22acbb113d80a5076bf45dd5212034239",
-            "sha256": "9e66074a308d2245eb81886bc5648dc22acbb113d80a5076bf45dd5212034239"
+            "url": "https://ghcr.io/v2/homebrew/core/librsvg/blobs/sha256:ecb88f33c2e88536dc8d980655270c42826df05273271a844c9ab866b6d86bd1",
+            "sha256": "ecb88f33c2e88536dc8d980655270c42826df05273271a844c9ab866b6d86bd1"
           }
         }
       }
@@ -2172,10 +4708,10 @@
   "llvm@19": {
     "name": "llvm@19",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/l/llvm@19.rb",
     "ruby_source_checksum": {
-      "sha256": "6cac66df8176a10f316d305941094d1cfd984f6e9167487baaaab1a444d9f434"
+      "sha256": "34a35e1f214deaa1310d330470cb02f345a63bd54f294170f74ecf00be319192"
     },
     "disabled": false,
     "versions": {
@@ -2257,10 +4793,10 @@
   "llvm@20": {
     "name": "llvm@20",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/l/llvm@20.rb",
     "ruby_source_checksum": {
-      "sha256": "98a2415911e7e898006ebab4b0ac8a317d1bbdedcc9e91081a3a9a6334a4c9ba"
+      "sha256": "ed51704ff6dd3087ede1499c596a094c87626356a8fc90ad1cc3e36bd794d962"
     },
     "disabled": false,
     "versions": {
@@ -2342,10 +4878,10 @@
   "llvm@21": {
     "name": "llvm@21",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/l/llvm@21.rb",
     "ruby_source_checksum": {
-      "sha256": "2a99d089b657a3e1af279f741fe07d20b4d3eb4027a0705ac8ec9f857a0286db"
+      "sha256": "fc053d40927e978081871e945d6e6bebc59c4c5b7190690e183b4bf5eb2198b2"
     },
     "disabled": false,
     "versions": {
@@ -2427,10 +4963,10 @@
   "llvm@22": {
     "name": "llvm@22",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/l/llvm@22.rb",
     "ruby_source_checksum": {
-      "sha256": "1c4c883f81cdcfc68c7a69d911050ebee9437a656bdfc025c27e24c1304f6e04"
+      "sha256": "3f120e4b6d39dbc164b87507d04c5f07452bf47b91e2e0b97e8005a8becdd278"
     },
     "disabled": false,
     "versions": {
@@ -2509,13 +5045,126 @@
       }
     }
   },
+  "lxi-tools": {
+    "name": "lxi-tools",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/l/lxi-tools.rb",
+    "ruby_source_checksum": {
+      "sha256": "3edc5d80f1e3d6fea2bb5aae88358e039c9040346015dcc753c3330e60f32978"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "2.8",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 1,
+    "dependencies": [
+      "cairo",
+      "desktop-file-utils",
+      "gdk-pixbuf",
+      "glib",
+      "gtk4",
+      "gtksourceview5",
+      "hicolor-icon-theme",
+      "json-glib",
+      "libadwaita",
+      "liblxi",
+      "lua",
+      "readline",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "cairo",
+          "desktop-file-utils",
+          "gdk-pixbuf",
+          "glib",
+          "gtk4",
+          "gtksourceview5",
+          "hicolor-icon-theme",
+          "json-glib",
+          "libadwaita",
+          "liblxi",
+          "lua",
+          "readline"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "cairo",
+          "desktop-file-utils",
+          "gdk-pixbuf",
+          "glib",
+          "gtk4",
+          "gtksourceview5",
+          "hicolor-icon-theme",
+          "json-glib",
+          "libadwaita",
+          "liblxi",
+          "lua",
+          "readline"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/applications"
+        },
+        "type": "update_desktop_database"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/lxi-tools/blobs/sha256:5d9424421034893f420799c531a9732e9719d5f69798d656e40b155f276b9ff2",
+            "sha256": "5d9424421034893f420799c531a9732e9719d5f69798d656e40b155f276b9ff2"
+          }
+        }
+      }
+    }
+  },
   "mariadb": {
     "name": "mariadb",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mariadb.rb",
     "ruby_source_checksum": {
-      "sha256": "7039b33efd6bb02859b223ff0422fad522c04d3e6ac8047aaf4c76b68ffd05a3"
+      "sha256": "5419e2fe57f08fbd2727f0368faf757a0befe32b2fb526e99f25e50e9d67c3e1"
     },
     "disabled": false,
     "versions": {
@@ -2633,10 +5282,10 @@
   "mariadb@10.11": {
     "name": "mariadb@10.11",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mariadb@10.11.rb",
     "ruby_source_checksum": {
-      "sha256": "ee7d18ffe53c5a446962235759ab072dc52d5edd2a0c7b195d4187bbad90cfa6"
+      "sha256": "ab2d6540d5b1e63f431835b369a2b1e2e77a6512d96c8b53a0d95e23f65add4d"
     },
     "disabled": false,
     "versions": {
@@ -2743,10 +5392,10 @@
   "mariadb@10.6": {
     "name": "mariadb@10.6",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mariadb@10.6.rb",
     "ruby_source_checksum": {
-      "sha256": "11348ebc63d61c06e7a5e008005aa4128da1be22a4b5b751ea5db2612fe162e0"
+      "sha256": "8e817fe48f436e8f57e2914892fc39ebdf742d95f1eb8285700e89a79a51e77f"
     },
     "disabled": false,
     "versions": {
@@ -2853,10 +5502,10 @@
   "mariadb@11.4": {
     "name": "mariadb@11.4",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mariadb@11.4.rb",
     "ruby_source_checksum": {
-      "sha256": "438f964a0753000207c1f2636b08bb1c1a9db56dadc8111ce7d7fb606da8d32d"
+      "sha256": "0a8b620cb2126aeb6d1e8d73252034b719b35f40805856e2047c28eadf5fb8e4"
     },
     "disabled": false,
     "versions": {
@@ -2975,10 +5624,10 @@
   "mariadb@11.8": {
     "name": "mariadb@11.8",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mariadb@11.8.rb",
     "ruby_source_checksum": {
-      "sha256": "98e9c8e79c57ed700f2eed3f69808cb66e4fa062f067c765999363e3f6e9df18"
+      "sha256": "030b825763f1ddff536d5806978eb67caf3d782b12215101f47980077a21867c"
     },
     "disabled": false,
     "versions": {
@@ -3097,10 +5746,10 @@
   "mariadb@12.3": {
     "name": "mariadb@12.3",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mariadb@12.3.rb",
     "ruby_source_checksum": {
-      "sha256": "69edfcbdcb10566290e00cab75590dbb52a308fe436a1877e96213f16477cf35"
+      "sha256": "528a39a72bb7198df452da5504a28ca51c2b8e0706431ec6675fd306dd0c19cd"
     },
     "disabled": false,
     "versions": {
@@ -3219,10 +5868,10 @@
   "mysql": {
     "name": "mysql",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mysql.rb",
     "ruby_source_checksum": {
-      "sha256": "56df110e5dfa9263ce407da178de3619ad8cab0f8636cd7217b38e045a9b3666"
+      "sha256": "48d5a50047509dbb62b1df292f8ba00e8cfd4d8b50f2a808c0dccbe2089420a6"
     },
     "disabled": false,
     "versions": {
@@ -3231,7 +5880,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 0,
+    "revision": 1,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -3395,8 +6044,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/blobs/sha256:c262317d6f177f75204f34cd25972a3eabfed3e6f85353a07cdad6db26aca38d",
-            "sha256": "c262317d6f177f75204f34cd25972a3eabfed3e6f85353a07cdad6db26aca38d"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/blobs/sha256:b2f07b109614d0a226f268b9386d6f013a3e8190ede9d00f36fd9e45dabcfe99",
+            "sha256": "b2f07b109614d0a226f268b9386d6f013a3e8190ede9d00f36fd9e45dabcfe99"
           }
         }
       }
@@ -3405,10 +6054,10 @@
   "mysql@8.0": {
     "name": "mysql@8.0",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mysql@8.0.rb",
     "ruby_source_checksum": {
-      "sha256": "251bcc16f0398b870fe4f987632ece3b48a6b7fb9ac33d3a7ea866b77eb9a8fc"
+      "sha256": "b5d94dc62672746886081ddc5594e48f681df56dd096ae6f0d88e177e39f2a39"
     },
     "disabled": false,
     "versions": {
@@ -3417,7 +6066,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 6,
+    "revision": 7,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -3516,8 +6165,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.0/blobs/sha256:4a85d1976fe1daa64777c539b1059267e240de623a83879c0743b8ef90ac632a",
-            "sha256": "4a85d1976fe1daa64777c539b1059267e240de623a83879c0743b8ef90ac632a"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.0/blobs/sha256:5a31a5f4cfe7dca3105c1b07d1228b1f71e44b01a92e40e8113371e8f2aecc46",
+            "sha256": "5a31a5f4cfe7dca3105c1b07d1228b1f71e44b01a92e40e8113371e8f2aecc46"
           }
         }
       }
@@ -3526,10 +6175,10 @@
   "mysql@8.4": {
     "name": "mysql@8.4",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mysql@8.4.rb",
     "ruby_source_checksum": {
-      "sha256": "caebd2bed31ce054c4079444f6fc8e900a43c1ad4b58dced3000653590b0fbdf"
+      "sha256": "5ed16a89a829576f762ed90916f5a5c57842235c99146dd1f7f5cfa805c8584a"
     },
     "disabled": false,
     "versions": {
@@ -3538,7 +6187,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 0,
+    "revision": 1,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -3679,8 +6328,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.4/blobs/sha256:aeef9fe3e1bb61f2bd6bb557fe907aaf51716859ef24850c1ffdea938479e66e",
-            "sha256": "aeef9fe3e1bb61f2bd6bb557fe907aaf51716859ef24850c1ffdea938479e66e"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.4/blobs/sha256:1ffb361e61bdb939ac9e645ec183c284f6070d31c4c06ed320d833b0fc5faf3b",
+            "sha256": "1ffb361e61bdb939ac9e645ec183c284f6070d31c4c06ed320d833b0fc5faf3b"
           }
         }
       }
@@ -3689,10 +6338,10 @@
   "mysql@9.7": {
     "name": "mysql@9.7",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/m/mysql@9.7.rb",
     "ruby_source_checksum": {
-      "sha256": "2fe94df95fdfd5be8d105ddd3dd03f4018f3f4a2a49dedd70830c5ba9aa862ca"
+      "sha256": "9d7526a12812b620628842df2c5638b6b98ad7142027eeef63b399fa87ee13ad"
     },
     "disabled": false,
     "versions": {
@@ -3701,7 +6350,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 0,
+    "revision": 1,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -3876,8 +6525,110 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/9.7/blobs/sha256:537bf26c1d22db6cd7c861de49c0c45a205e5630288aed615d60d035d5ad87b1",
-            "sha256": "537bf26c1d22db6cd7c861de49c0c45a205e5630288aed615d60d035d5ad87b1"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/9.7/blobs/sha256:8bed673f2155857ad0183ce79842a8419caca58955727aec7dc973258124a6cf",
+            "sha256": "8bed673f2155857ad0183ce79842a8419caca58955727aec7dc973258124a6cf"
+          }
+        }
+      }
+    }
+  },
+  "nip4": {
+    "name": "nip4",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/n/nip4.rb",
+    "ruby_source_checksum": {
+      "sha256": "32c29bdacede60ca9746d47d760a86063272cdfd073a1cd42088dcb2de0e76a5"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "9.2.3",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "cairo",
+      "gdk-pixbuf",
+      "glib",
+      "graphene",
+      "gsl",
+      "gtk4",
+      "hicolor-icon-theme",
+      "libxml2",
+      "pango",
+      "vips",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "bison",
+      "flex",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "graphene",
+          "gsl",
+          "gtk4",
+          "hicolor-icon-theme",
+          "libxml2",
+          "pango",
+          "vips"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "graphene",
+          "gsl",
+          "gtk4",
+          "hicolor-icon-theme",
+          "libxml2",
+          "pango",
+          "vips"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/nip4/blobs/sha256:f025cae2de742d2ecd0c58a782b31795e4f6b1c496afb0caf09d9cacd124fdb5",
+            "sha256": "f025cae2de742d2ecd0c58a782b31795e4f6b1c496afb0caf09d9cacd124fdb5"
           }
         }
       }
@@ -3886,10 +6637,10 @@
   "opensearch": {
     "name": "opensearch",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/o/opensearch.rb",
     "ruby_source_checksum": {
-      "sha256": "26cc3866c88794466682b19897f88de8dbd3fbacabb7c5ada22c0900da2d73e5"
+      "sha256": "32e8e88fad866f8bbc35b467ca0f08eb8220387aec0c9f1ad0c25d6915af71db"
     },
     "disabled": false,
     "versions": {
@@ -3956,10 +6707,10 @@
   "openssh": {
     "name": "openssh",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/o/openssh.rb",
     "ruby_source_checksum": {
-      "sha256": "805ef385f7786857e03c69d0a5bafba33ce240eb2d43fd66166b616b207f431a"
+      "sha256": "907bde022b968601a3e362715a537388a7877fbfac7e68a0f0179770289da66f"
     },
     "disabled": false,
     "versions": {
@@ -4351,10 +7102,10 @@
   "orientdb": {
     "name": "orientdb",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/o/orientdb.rb",
     "ruby_source_checksum": {
-      "sha256": "cab3080e47b3b2fcec9587374b48bf2cd6ae06cd86edd126c774d7054bfeaf76"
+      "sha256": "cbbc530b6e5416bf0a4eaac890226e3bb88900957730e75bdfc6af63cc13cfda"
     },
     "disabled": false,
     "versions": {
@@ -4427,10 +7178,10 @@
   "percona-server": {
     "name": "percona-server",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/percona-server.rb",
     "ruby_source_checksum": {
-      "sha256": "261638ef46bfdb5829acee41a698e6761c65e8d8b09f3140dcb07175ddd1fbf8"
+      "sha256": "17ad22b22070fdba4a21d4a73c78003cebdd6b95f5f5a968713afe193ba98811"
     },
     "disabled": false,
     "versions": {
@@ -4439,7 +7190,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 0,
+    "revision": 1,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -4549,8 +7300,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/percona-server/blobs/sha256:9ed8565f305a814bf1c03e9cb7e29aeffbb22abc7c201c07ae203e0a1d2e985f",
-            "sha256": "9ed8565f305a814bf1c03e9cb7e29aeffbb22abc7c201c07ae203e0a1d2e985f"
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/blobs/sha256:0b95e2405b62eece62ca816d26c353dec73b79e5f217cec3b6ebb62e472f7ede",
+            "sha256": "0b95e2405b62eece62ca816d26c353dec73b79e5f217cec3b6ebb62e472f7ede"
           }
         }
       }
@@ -4559,10 +7310,10 @@
   "percona-server@8.0": {
     "name": "percona-server@8.0",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/percona-server@8.0.rb",
     "ruby_source_checksum": {
-      "sha256": "426d05a1913b4311c4f2963e6602968e2d5e114f9b9874e88145065e8ac4765b"
+      "sha256": "db8686c9b3449910390e14772ed50c0182ad0971a7b4d2e4314fe71cd57cc242"
     },
     "disabled": false,
     "versions": {
@@ -4571,7 +7322,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 2,
+    "revision": 3,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -4685,8 +7436,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.0/blobs/sha256:d7cc84f9508091a3b226ef4cd40065314a9c6eca67dc8babf6fbd6aafe8f74f3",
-            "sha256": "d7cc84f9508091a3b226ef4cd40065314a9c6eca67dc8babf6fbd6aafe8f74f3"
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.0/blobs/sha256:63658f76ea2a50908855081752abb5932350af4038979615860d900789ac18b1",
+            "sha256": "63658f76ea2a50908855081752abb5932350af4038979615860d900789ac18b1"
           }
         }
       }
@@ -4695,10 +7446,10 @@
   "percona-server@8.4": {
     "name": "percona-server@8.4",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/percona-server@8.4.rb",
     "ruby_source_checksum": {
-      "sha256": "34c061fb16894301ac85095a98c20cc8a0b1edb5b044c087275b8b8f238be394"
+      "sha256": "8b17cbb08f8a8b8136889585f27f3077257165a0f85d71247fd9031272659727"
     },
     "disabled": false,
     "versions": {
@@ -4707,7 +7458,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 0,
+    "revision": 1,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -4818,8 +7569,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.4/blobs/sha256:b75c2f4dec2c46252f80dd9c6c6a8c7acfe8b9c93bf43fb0dcea0e42ae406c9e",
-            "sha256": "b75c2f4dec2c46252f80dd9c6c6a8c7acfe8b9c93bf43fb0dcea0e42ae406c9e"
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.4/blobs/sha256:ac225d45a3e862e0aff628aeeb47ad5e7a5dad25e60092013272538032a8e0f7",
+            "sha256": "ac225d45a3e862e0aff628aeeb47ad5e7a5dad25e60092013272538032a8e0f7"
           }
         }
       }
@@ -4828,10 +7579,10 @@
   "php": {
     "name": "php",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/php.rb",
     "ruby_source_checksum": {
-      "sha256": "3f949c25efbba8700a689ab3ef2fe0a2c96f7fb555339959426785088144955e"
+      "sha256": "b027828c560e44000f1efacdb3e552f26a3b0c07f42a418190da0ddaed1712f0"
     },
     "disabled": false,
     "versions": {
@@ -5082,10 +7833,10 @@
   "php@8.1": {
     "name": "php@8.1",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/php@8.1.rb",
     "ruby_source_checksum": {
-      "sha256": "df4603315ca5a43c92cb51799229388e9dd4fba2155d3357154740cdf5b00ada"
+      "sha256": "ba120ebc2aaa61b5e72f4f5ea92ad90db42b8f689d0c3feb3eef0a6328ecda3f"
     },
     "disabled": false,
     "versions": {
@@ -5242,10 +7993,10 @@
   "php@8.2": {
     "name": "php@8.2",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/php@8.2.rb",
     "ruby_source_checksum": {
-      "sha256": "ff0f3ba5f06271060efe9e7ea0e84a2b5a72e67215a2954fc94978f15ae8a66c"
+      "sha256": "6b7a99b9c3b0249ed0280fe633558168d1300ed10cf73ea100c3bd4bfca8e69f"
     },
     "disabled": false,
     "versions": {
@@ -5390,10 +8141,10 @@
   "php@8.3": {
     "name": "php@8.3",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/php@8.3.rb",
     "ruby_source_checksum": {
-      "sha256": "1bb24ac4c21fe8a17ed75a5e770bab46f8a3f053a72e44debc31e3e3e4cd7451"
+      "sha256": "b4a018c8efd20f72475ea5a1a6c544c6a8d529a4decc6de0438bdf692fa0fb85"
     },
     "disabled": false,
     "versions": {
@@ -5538,10 +8289,10 @@
   "php@8.4": {
     "name": "php@8.4",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/php@8.4.rb",
     "ruby_source_checksum": {
-      "sha256": "67622d24adb889d2e901c0320723de49dc760c718fa37ff56dd8eac58d055a26"
+      "sha256": "0715e892fd8cd330cf1736fbaf7d1d2d5ea6074df5823a52e14e99960ccce2b6"
     },
     "disabled": false,
     "versions": {
@@ -5681,10 +8432,10 @@
   "php@8.5": {
     "name": "php@8.5",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/php@8.5.rb",
     "ruby_source_checksum": {
-      "sha256": "b053b736e7a573f62f45de5ab1962d01c3679503931aa957a883fa313b56f7dd"
+      "sha256": "b52cc4d8601c4f3c93bdc443471cf54b12b9999820672d374c453d15661021e8"
     },
     "disabled": false,
     "versions": {
@@ -5821,6 +8572,203 @@
       }
     }
   },
+  "pidgin": {
+    "name": "pidgin",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/p/pidgin.rb",
+    "ruby_source_checksum": {
+      "sha256": "c95da45bbcf980157461336d68cb3ea5d8f0bf495bc438688c7b36c33fff503e"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "2.14.14",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 3,
+    "dependencies": [
+      "at-spi2-core",
+      "cairo",
+      "gdk-pixbuf",
+      "gnutls",
+      "gtk+",
+      "libgcrypt",
+      "libgnt",
+      "libidn",
+      "libotr",
+      "ncurses",
+      "tcl-tk@8",
+      "harfbuzz",
+      "libgpg-error",
+      "glib",
+      "pango",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "intltool",
+      "gettext",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      "cyrus-sasl",
+      "expat",
+      "perl",
+      "libxml2"
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "build_dependencies": [
+          "intltool",
+          "perl-xml-parser",
+          "gettext",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "at-spi2-core",
+          "cairo",
+          "gdk-pixbuf",
+          "gnutls",
+          "gtk+",
+          "libgcrypt",
+          "libgnt",
+          "libidn",
+          "libotr",
+          "ncurses",
+          "tcl-tk@8",
+          "libice",
+          "libsm",
+          "libx11",
+          "libxscrnsaver",
+          "glib",
+          "pango"
+        ],
+        "head_dependencies": {
+          "build_dependencies": [
+            "gobject-introspection",
+            "gstreamer",
+            "mercurial",
+            "meson",
+            "ninja",
+            "gettext",
+            "pkgconf"
+          ],
+          "dependencies": [
+            "gplugin",
+            "gtk4",
+            "gtksourceview5",
+            "json-glib",
+            "libadwaita",
+            "libsoup",
+            "libspelling",
+            "qrencode",
+            "sqlite",
+            "glib",
+            "pango"
+          ],
+          "no_linkage_dependencies": [],
+          "optional_dependencies": [],
+          "recommended_dependencies": [],
+          "test_dependencies": [],
+          "uses_from_macos": [
+            "libxml2"
+          ],
+          "uses_from_macos_bounds": [
+            {}
+          ]
+        }
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "intltool",
+          "perl-xml-parser",
+          "gettext",
+          "pkgconf"
+        ],
+        "dependencies": [
+          "at-spi2-core",
+          "cairo",
+          "gdk-pixbuf",
+          "gnutls",
+          "gtk+",
+          "libgcrypt",
+          "libgnt",
+          "libidn",
+          "libotr",
+          "ncurses",
+          "tcl-tk@8",
+          "libice",
+          "libsm",
+          "libx11",
+          "libxscrnsaver",
+          "glib",
+          "pango"
+        ],
+        "head_dependencies": {
+          "build_dependencies": [
+            "gobject-introspection",
+            "gstreamer",
+            "mercurial",
+            "meson",
+            "ninja",
+            "gettext",
+            "pkgconf"
+          ],
+          "dependencies": [
+            "gplugin",
+            "gtk4",
+            "gtksourceview5",
+            "json-glib",
+            "libadwaita",
+            "libsoup",
+            "libspelling",
+            "qrencode",
+            "sqlite",
+            "glib",
+            "pango"
+          ],
+          "no_linkage_dependencies": [],
+          "optional_dependencies": [],
+          "recommended_dependencies": [],
+          "test_dependencies": [],
+          "uses_from_macos": [
+            "libxml2"
+          ],
+          "uses_from_macos_bounds": [
+            {}
+          ]
+        }
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/pidgin/blobs/sha256:07fabdb8ecdca7fc63c9ed7118991e5ebbc54b23ebc3bc76a6ded44e5252948c",
+            "sha256": "07fabdb8ecdca7fc63c9ed7118991e5ebbc54b23ebc3bc76a6ded44e5252948c"
+          }
+        }
+      }
+    }
+  },
   "planetiler": {
     "name": "planetiler",
     "tap": "homebrew/core",
@@ -5883,10 +8831,10 @@
   "postgresql@15": {
     "name": "postgresql@15",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/postgresql@15.rb",
     "ruby_source_checksum": {
-      "sha256": "25ec0d7230e151850ef57108cea43caeb3a8ad4714c6ecaf23eaebf346aa5cef"
+      "sha256": "1bb3d202de3de0d5b95c6c5442ee66e9e75ce8a1576bd51b30af7d6776fc7f35"
     },
     "disabled": false,
     "versions": {
@@ -6002,10 +8950,10 @@
   "postgresql@16": {
     "name": "postgresql@16",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/postgresql@16.rb",
     "ruby_source_checksum": {
-      "sha256": "b4acb95369b27c0e1c5395adde70f1dd05c51fb56bdb766d837ffae0851d7591"
+      "sha256": "5eb3aa4f3d73fce1640a6440265260168297b86b5e2b944ef6d0b85cc17e4385"
     },
     "disabled": false,
     "versions": {
@@ -6121,10 +9069,10 @@
   "postgresql@17": {
     "name": "postgresql@17",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/postgresql@17.rb",
     "ruby_source_checksum": {
-      "sha256": "c90ba9de8acb9e637bac9cac7bb9b8946c4acf9b15529742b114d70773d9743b"
+      "sha256": "b056b9bdc383d3ad3cd614f4e727ef29f542190e84c3a2cc69820cb7085e4402"
     },
     "disabled": false,
     "versions": {
@@ -6293,10 +9241,10 @@
   "postgresql@18": {
     "name": "postgresql@18",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/postgresql@18.rb",
     "ruby_source_checksum": {
-      "sha256": "0811f09de9d7e0da6bfc66ba7f228c63ecc6e148384dae8d670cf4228426bb91"
+      "sha256": "ab879c0ad22c989d3767809cc4886b2bd8294920f48524586442740248c0fcea"
     },
     "disabled": false,
     "versions": {
@@ -6466,10 +9414,10 @@
   "postgresql@19": {
     "name": "postgresql@19",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/postgresql@19.rb",
     "ruby_source_checksum": {
-      "sha256": "fb02b188ee3894f302aa4f2708c57dabcca7c14f852642af932c020483133d9d"
+      "sha256": "1d88720450ddde8caa031f5d1a4fb3308563d1d13b42ffe0e773c6dd9a27927a"
     },
     "disabled": false,
     "versions": {
@@ -6639,13 +9587,119 @@
       }
     }
   },
+  "prefixsuffix": {
+    "name": "prefixsuffix",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/p/prefixsuffix.rb",
+    "ruby_source_checksum": {
+      "sha256": "50d944002ee4eb07523849bd815c2b761e941b703f5bacdbdb6b2d03ee81ee6b"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "0.6.9",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 10,
+    "dependencies": [
+      "atkmm@2.28",
+      "cairomm@1.14",
+      "glib",
+      "glibmm@2.66",
+      "gtk+3",
+      "gtkmm3",
+      "libsigc++@2",
+      "at-spi2-core",
+      "cairo",
+      "gdk-pixbuf",
+      "gettext",
+      "harfbuzz",
+      "pango",
+      "pangomm@2.46"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "intltool",
+      "pkgconf"
+    ],
+    "uses_from_macos": [
+      {
+        "perl": "build"
+      }
+    ],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "build_dependencies": [
+          "gettext",
+          "intltool",
+          "pkgconf",
+          "perl-xml-parser"
+        ],
+        "dependencies": [
+          "atkmm@2.28",
+          "cairomm@1.14",
+          "glib",
+          "glibmm@2.66",
+          "gtk+3",
+          "gtkmm3",
+          "libsigc++@2"
+        ]
+      },
+      "x86_64_linux": {
+        "build_dependencies": [
+          "gettext",
+          "intltool",
+          "pkgconf",
+          "perl-xml-parser"
+        ],
+        "dependencies": [
+          "atkmm@2.28",
+          "cairomm@1.14",
+          "glib",
+          "glibmm@2.66",
+          "gtk+3",
+          "gtkmm3",
+          "libsigc++@2"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/prefixsuffix/blobs/sha256:67f1d60548d347f793c3416522ea4f6b5ea884f58cdfe6d7ef4f468345818fb3",
+            "sha256": "67f1d60548d347f793c3416522ea4f6b5ea884f58cdfe6d7ef4f468345818fb3"
+          }
+        }
+      }
+    }
+  },
   "python@3.10": {
     "name": "python@3.10",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/python@3.10.rb",
     "ruby_source_checksum": {
-      "sha256": "6902439e4534de58936cc563e98f7571aa307b0eb9c44690772ecb320c565f7b"
+      "sha256": "1b9dec0c270bbd68b71dbd66b620682283e873141bfd1c1b4e165ab602445975"
     },
     "disabled": false,
     "versions": {
@@ -6728,10 +9782,10 @@
   "python@3.11": {
     "name": "python@3.11",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/p/python@3.11.rb",
     "ruby_source_checksum": {
-      "sha256": "d895348eb9f6539f757db78163f1ea76aea58a041551ac6b65a0f0ce03a358c1"
+      "sha256": "991ea5f7553c3bdbf5e658ed85448b4fe679c742efe9a53fb5dd89d0d5637785"
     },
     "disabled": false,
     "versions": {
@@ -6803,6 +9857,415 @@
             "cellar": "/opt/homebrew/Cellar",
             "url": "https://ghcr.io/v2/homebrew/core/python/3.11/blobs/sha256:3e9416f393391bb5f7e00c84d284e01ec508de9416c9c6cc7af57f7996e045b8",
             "sha256": "3e9416f393391bb5f7e00c84d284e01ec508de9416c9c6cc7af57f7996e045b8"
+          }
+        }
+      }
+    }
+  },
+  "qt": {
+    "name": "qt",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/q/qt.rb",
+    "ruby_source_checksum": {
+      "sha256": "375f64d441fb2fc613f23f11334c73991c239bfd0c4ecc8fca2fe60ac21c9f8d"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "6.12.1",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "qt3d",
+      "qt5compat",
+      "qtbase",
+      "qtcanvaspainter",
+      "qtcharts",
+      "qtconnectivity",
+      "qtdatavis3d",
+      "qtdeclarative",
+      "qtgraphs",
+      "qtgrpc",
+      "qthttpserver",
+      "qtimageformats",
+      "qtlanguageserver",
+      "qtlocation",
+      "qtlottie",
+      "qtmultimedia",
+      "qtnetworkauth",
+      "qtpositioning",
+      "qtquick3d",
+      "qtquick3dphysics",
+      "qtquickeffectmaker",
+      "qtquicktimeline",
+      "qtremoteobjects",
+      "qtscxml",
+      "qtsensors",
+      "qtserialbus",
+      "qtserialport",
+      "qtshadertools",
+      "qtspeech",
+      "qtsvg",
+      "qttasktree",
+      "qttools",
+      "qttranslations",
+      "qtvirtualkeyboard",
+      "qtwebchannel",
+      "qtwebsockets",
+      "qtwebengine",
+      "qtwebview"
+    ],
+    "build_dependencies": [],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_big_sur": {
+        "dependencies": [
+          "qt3d",
+          "qt5compat",
+          "qtbase",
+          "qtcanvaspainter",
+          "qtcharts",
+          "qtconnectivity",
+          "qtdatavis3d",
+          "qtdeclarative",
+          "qtgraphs",
+          "qtgrpc",
+          "qthttpserver",
+          "qtimageformats",
+          "qtlanguageserver",
+          "qtlocation",
+          "qtlottie",
+          "qtmultimedia",
+          "qtnetworkauth",
+          "qtpositioning",
+          "qtquick3d",
+          "qtquick3dphysics",
+          "qtquickeffectmaker",
+          "qtquicktimeline",
+          "qtremoteobjects",
+          "qtscxml",
+          "qtsensors",
+          "qtserialbus",
+          "qtserialport",
+          "qtshadertools",
+          "qtspeech",
+          "qtsvg",
+          "qttasktree",
+          "qttools",
+          "qttranslations",
+          "qtvirtualkeyboard",
+          "qtwebchannel",
+          "qtwebsockets"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "qt3d",
+          "qt5compat",
+          "qtbase",
+          "qtcanvaspainter",
+          "qtcharts",
+          "qtconnectivity",
+          "qtdatavis3d",
+          "qtdeclarative",
+          "qtgraphs",
+          "qtgrpc",
+          "qthttpserver",
+          "qtimageformats",
+          "qtlanguageserver",
+          "qtlocation",
+          "qtlottie",
+          "qtmultimedia",
+          "qtnetworkauth",
+          "qtpositioning",
+          "qtquick3d",
+          "qtquick3dphysics",
+          "qtquickeffectmaker",
+          "qtquicktimeline",
+          "qtremoteobjects",
+          "qtscxml",
+          "qtsensors",
+          "qtserialbus",
+          "qtserialport",
+          "qtshadertools",
+          "qtspeech",
+          "qtsvg",
+          "qttasktree",
+          "qttools",
+          "qttranslations",
+          "qtvirtualkeyboard",
+          "qtwebchannel",
+          "qtwebsockets",
+          "qtwebengine",
+          "qtwebview",
+          "qtwayland"
+        ]
+      },
+      "arm64_monterey": {
+        "dependencies": [
+          "qt3d",
+          "qt5compat",
+          "qtbase",
+          "qtcanvaspainter",
+          "qtcharts",
+          "qtconnectivity",
+          "qtdatavis3d",
+          "qtdeclarative",
+          "qtgraphs",
+          "qtgrpc",
+          "qthttpserver",
+          "qtimageformats",
+          "qtlanguageserver",
+          "qtlocation",
+          "qtlottie",
+          "qtmultimedia",
+          "qtnetworkauth",
+          "qtpositioning",
+          "qtquick3d",
+          "qtquick3dphysics",
+          "qtquickeffectmaker",
+          "qtquicktimeline",
+          "qtremoteobjects",
+          "qtscxml",
+          "qtsensors",
+          "qtserialbus",
+          "qtserialport",
+          "qtshadertools",
+          "qtspeech",
+          "qtsvg",
+          "qttasktree",
+          "qttools",
+          "qttranslations",
+          "qtvirtualkeyboard",
+          "qtwebchannel",
+          "qtwebsockets"
+        ]
+      },
+      "arm64_ventura": {
+        "dependencies": [
+          "qt3d",
+          "qt5compat",
+          "qtbase",
+          "qtcanvaspainter",
+          "qtcharts",
+          "qtconnectivity",
+          "qtdatavis3d",
+          "qtdeclarative",
+          "qtgraphs",
+          "qtgrpc",
+          "qthttpserver",
+          "qtimageformats",
+          "qtlanguageserver",
+          "qtlocation",
+          "qtlottie",
+          "qtmultimedia",
+          "qtnetworkauth",
+          "qtpositioning",
+          "qtquick3d",
+          "qtquick3dphysics",
+          "qtquickeffectmaker",
+          "qtquicktimeline",
+          "qtremoteobjects",
+          "qtscxml",
+          "qtsensors",
+          "qtserialbus",
+          "qtserialport",
+          "qtshadertools",
+          "qtspeech",
+          "qtsvg",
+          "qttasktree",
+          "qttools",
+          "qttranslations",
+          "qtvirtualkeyboard",
+          "qtwebchannel",
+          "qtwebsockets"
+        ]
+      },
+      "big_sur": {
+        "dependencies": [
+          "qt3d",
+          "qt5compat",
+          "qtbase",
+          "qtcanvaspainter",
+          "qtcharts",
+          "qtconnectivity",
+          "qtdatavis3d",
+          "qtdeclarative",
+          "qtgraphs",
+          "qtgrpc",
+          "qthttpserver",
+          "qtimageformats",
+          "qtlanguageserver",
+          "qtlocation",
+          "qtlottie",
+          "qtmultimedia",
+          "qtnetworkauth",
+          "qtpositioning",
+          "qtquick3d",
+          "qtquick3dphysics",
+          "qtquickeffectmaker",
+          "qtquicktimeline",
+          "qtremoteobjects",
+          "qtscxml",
+          "qtsensors",
+          "qtserialbus",
+          "qtserialport",
+          "qtshadertools",
+          "qtspeech",
+          "qtsvg",
+          "qttasktree",
+          "qttools",
+          "qttranslations",
+          "qtvirtualkeyboard",
+          "qtwebchannel",
+          "qtwebsockets"
+        ]
+      },
+      "monterey": {
+        "dependencies": [
+          "qt3d",
+          "qt5compat",
+          "qtbase",
+          "qtcanvaspainter",
+          "qtcharts",
+          "qtconnectivity",
+          "qtdatavis3d",
+          "qtdeclarative",
+          "qtgraphs",
+          "qtgrpc",
+          "qthttpserver",
+          "qtimageformats",
+          "qtlanguageserver",
+          "qtlocation",
+          "qtlottie",
+          "qtmultimedia",
+          "qtnetworkauth",
+          "qtpositioning",
+          "qtquick3d",
+          "qtquick3dphysics",
+          "qtquickeffectmaker",
+          "qtquicktimeline",
+          "qtremoteobjects",
+          "qtscxml",
+          "qtsensors",
+          "qtserialbus",
+          "qtserialport",
+          "qtshadertools",
+          "qtspeech",
+          "qtsvg",
+          "qttasktree",
+          "qttools",
+          "qttranslations",
+          "qtvirtualkeyboard",
+          "qtwebchannel",
+          "qtwebsockets"
+        ]
+      },
+      "ventura": {
+        "dependencies": [
+          "qt3d",
+          "qt5compat",
+          "qtbase",
+          "qtcanvaspainter",
+          "qtcharts",
+          "qtconnectivity",
+          "qtdatavis3d",
+          "qtdeclarative",
+          "qtgraphs",
+          "qtgrpc",
+          "qthttpserver",
+          "qtimageformats",
+          "qtlanguageserver",
+          "qtlocation",
+          "qtlottie",
+          "qtmultimedia",
+          "qtnetworkauth",
+          "qtpositioning",
+          "qtquick3d",
+          "qtquick3dphysics",
+          "qtquickeffectmaker",
+          "qtquicktimeline",
+          "qtremoteobjects",
+          "qtscxml",
+          "qtsensors",
+          "qtserialbus",
+          "qtserialport",
+          "qtshadertools",
+          "qtspeech",
+          "qtsvg",
+          "qttasktree",
+          "qttools",
+          "qttranslations",
+          "qtvirtualkeyboard",
+          "qtwebchannel",
+          "qtwebsockets"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "qt3d",
+          "qt5compat",
+          "qtbase",
+          "qtcanvaspainter",
+          "qtcharts",
+          "qtconnectivity",
+          "qtdatavis3d",
+          "qtdeclarative",
+          "qtgraphs",
+          "qtgrpc",
+          "qthttpserver",
+          "qtimageformats",
+          "qtlanguageserver",
+          "qtlocation",
+          "qtlottie",
+          "qtmultimedia",
+          "qtnetworkauth",
+          "qtpositioning",
+          "qtquick3d",
+          "qtquick3dphysics",
+          "qtquickeffectmaker",
+          "qtquicktimeline",
+          "qtremoteobjects",
+          "qtscxml",
+          "qtsensors",
+          "qtserialbus",
+          "qtserialport",
+          "qtshadertools",
+          "qtspeech",
+          "qtsvg",
+          "qttasktree",
+          "qttools",
+          "qttranslations",
+          "qtvirtualkeyboard",
+          "qtwebchannel",
+          "qtwebsockets",
+          "qtwebengine",
+          "qtwebview",
+          "qtwayland"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [
+      "qt6",
+      "qt@6"
+    ],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/qt/blobs/sha256:08299eef289fb36ab8ac122c71601002920ca8f8a58223765eaaad51a80f6d16",
+            "sha256": "08299eef289fb36ab8ac122c71601002920ca8f8a58223765eaaad51a80f6d16"
           }
         }
       }
@@ -6915,10 +10378,10 @@
   "ruby": {
     "name": "ruby",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/r/ruby.rb",
     "ruby_source_checksum": {
-      "sha256": "cdac63ac59634fafe3efb359af63a4e0e8b1d1de156d274041c9cd1da0766665"
+      "sha256": "17745c7ec7ec7b27e9ad73fb328248b56a255bb86a7a3ac0cd536124af7afb75"
     },
     "disabled": false,
     "versions": {
@@ -7062,10 +10525,10 @@
   "rustup": {
     "name": "rustup",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/r/rustup.rb",
     "ruby_source_checksum": {
-      "sha256": "3ee17b768866ddd20193ecc72c0589830376fb5c95c834ec49ec06907dcfe7af"
+      "sha256": "f413238c5b45459b817825bb18a9e00103705f07359dfe8cbc5717e3e995bb62"
     },
     "disabled": false,
     "versions": {
@@ -7228,10 +10691,10 @@
   "shared-mime-info": {
     "name": "shared-mime-info",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/s/shared-mime-info.rb",
     "ruby_source_checksum": {
-      "sha256": "59df2103bd7b7c7111e53a8a876079df7b09d3b64f185d099ef5a520d0eb8213"
+      "sha256": "bd3bb8137aac7544188395628070682846581f3c1ee876434cf069d16645b1d1"
     },
     "disabled": false,
     "versions": {
@@ -7284,13 +10747,112 @@
       }
     }
   },
+  "simple-scan": {
+    "name": "simple-scan",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/s/simple-scan.rb",
+    "ruby_source_checksum": {
+      "sha256": "ba48551c770046d8a1ce620e2ac439e9be423b5f019d501903ed76dc051b74c2"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "50.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "cairo",
+      "gdk-pixbuf",
+      "glib",
+      "gtk4",
+      "libadwaita",
+      "libgusb",
+      "sane-backends",
+      "webp",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf",
+      "vala"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gtk4",
+          "libadwaita",
+          "libgusb",
+          "sane-backends",
+          "webp",
+          "zlib-ng-compat"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "cairo",
+          "gdk-pixbuf",
+          "glib",
+          "gtk4",
+          "libadwaita",
+          "libgusb",
+          "sane-backends",
+          "webp",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/simple-scan/blobs/sha256:30596e583545482e3ed302507f1bf848eb62758e673acd3b9f2512244319c780",
+            "sha256": "30596e583545482e3ed302507f1bf848eb62758e673acd3b9f2512244319c780"
+          }
+        }
+      }
+    }
+  },
   "terminal-notifier": {
     "name": "terminal-notifier",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/t/terminal-notifier.rb",
     "ruby_source_checksum": {
-      "sha256": "f95303cfe085f44d7009eb2bd16e635815759f520ff48d92bebfa28ad5ebaa59"
+      "sha256": "1f405c8b68a05cead204991971621fc990d1755cde73b08fb44c901b9cfdd192"
     },
     "disabled": false,
     "versions": {
@@ -7352,10 +10914,10 @@
   "texinfo": {
     "name": "texinfo",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/t/texinfo.rb",
     "ruby_source_checksum": {
-      "sha256": "e2cbbb680770915256e312191957209fc6f13afc450a80bb8dd9b6fb95bd11a4"
+      "sha256": "f941131986760b5eb86d545c5c6d94b850d837c51a007cd6e1371ac62f211ac4"
     },
     "disabled": false,
     "versions": {
@@ -7414,13 +10976,155 @@
       "libexec/post-install": "b8e80724e8397a134e0e6838420096c0697716f016381b8c52437d04c0a4aff8"
     }
   },
+  "vipsdisp": {
+    "name": "vipsdisp",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/v/vipsdisp.rb",
+    "ruby_source_checksum": {
+      "sha256": "92854dd03d8f9459cd7dcc42b9f56a8f0110e7fb5dc3970054b20ffb2b73ef39"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "4.2.1",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "cairo",
+      "glib",
+      "gtk4",
+      "hicolor-icon-theme",
+      "pango",
+      "vips"
+    ],
+    "build_dependencies": [
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/vipsdisp/blobs/sha256:eab72a3e8e688dbb0acd6a4fdf9e67c15f1bf95e68765fb19baa8d96ca380758",
+            "sha256": "eab72a3e8e688dbb0acd6a4fdf9e67c15f1bf95e68765fb19baa8d96ca380758"
+          }
+        }
+      }
+    }
+  },
+  "virt-manager": {
+    "name": "virt-manager",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/v/virt-manager.rb",
+    "ruby_source_checksum": {
+      "sha256": "a27283c78a151df68dcf9e03aeee051cf24d4bcf0f6e227ce812fd49fe70b78c"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "5.1.0",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 6,
+    "dependencies": [
+      "adwaita-icon-theme",
+      "certifi",
+      "cpio",
+      "gtk-vnc",
+      "gtksourceview4",
+      "libosinfo",
+      "libvirt-glib",
+      "libvirt-python",
+      "osinfo-db",
+      "py3cairo",
+      "pygobject3",
+      "python@3.15",
+      "spice-gtk",
+      "vte3"
+    ],
+    "build_dependencies": [
+      "docutils",
+      "gettext",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/glib-2.0/schemas"
+        },
+        "type": "compile_gsettings_schemas"
+      },
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "all": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/virt-manager/blobs/sha256:652774da2005b93011d2df76ed403c650913a1ecc11af917f3605801f397fbc3",
+            "sha256": "652774da2005b93011d2df76ed403c650913a1ecc11af917f3605801f397fbc3"
+          }
+        }
+      }
+    }
+  },
   "webp-pixbuf-loader": {
     "name": "webp-pixbuf-loader",
     "tap": "homebrew/core",
-    "tap_git_head": "116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
     "ruby_source_path": "Formula/w/webp-pixbuf-loader.rb",
     "ruby_source_checksum": {
-      "sha256": "5193d0522ef895dd996446b4d0a04973ad3b4151755ec9a01b751e6597c9b277"
+      "sha256": "bd009027cd744a48ba3d73fbd1445f9957b00e19c6865a5f3d9acad0f8053aed"
     },
     "disabled": false,
     "versions": {
@@ -7461,6 +11165,84 @@
             "cellar": ":any",
             "url": "https://ghcr.io/v2/homebrew/core/webp-pixbuf-loader/blobs/sha256:467ab2b45de6bd89134d996c60f43d5e31be59fe7b456aac4438ea3983724803",
             "sha256": "467ab2b45de6bd89134d996c60f43d5e31be59fe7b456aac4438ea3983724803"
+          }
+        }
+      }
+    }
+  },
+  "zenity": {
+    "name": "zenity",
+    "tap": "homebrew/core",
+    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "ruby_source_path": "Formula/z/zenity.rb",
+    "ruby_source_checksum": {
+      "sha256": "cf2ebb2091585ba0b7e384b440f4d9489983354274fa592033e962012ced85f1"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "4.2.2",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "glib",
+      "gtk4",
+      "libadwaita",
+      "pango",
+      "gettext"
+    ],
+    "build_dependencies": [
+      "gettext",
+      "help2man",
+      "itstool",
+      "meson",
+      "ninja",
+      "pkgconf"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {
+      "arm64_linux": {
+        "dependencies": [
+          "glib",
+          "gtk4",
+          "libadwaita",
+          "pango"
+        ]
+      },
+      "x86_64_linux": {
+        "dependencies": [
+          "glib",
+          "gtk4",
+          "libadwaita",
+          "pango"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [
+      {
+        "path": {
+          "base": "homebrew_prefix",
+          "path": "share/icons/hicolor"
+        },
+        "type": "gtk_update_icon_cache"
+      }
+    ],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_tahoe": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/zenity/blobs/sha256:b422f8fbb0db0178eaaa88fb933b6aa56596fb2b5e4d97fdc44b3902b7b3238f",
+            "sha256": "b422f8fbb0db0178eaaa88fb933b6aa56596fb2b5e4d97fdc44b3902b7b3238f"
           }
         }
       }
