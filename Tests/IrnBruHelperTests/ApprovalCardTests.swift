@@ -324,7 +324,8 @@ import Testing
         }
     }
 
-    @Test func oversizedApprovalScrollsFromRequestToProcessChainWithFixedActions() async throws {
+    @Test(arguments: [false, true])
+    func oversizedApprovalScrollsFromRequestToProcessChainWithFixedActions(dark: Bool) async throws {
         _ = NSApplication.shared
         let target = try ProcessExecution.capture(getpid())
         let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(),
@@ -338,6 +339,7 @@ import Testing
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
                                 details: {}, decide: { _ in })
         defer { card.close() }
+        card.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let content = try #require(card.contentView)
         content.layoutSubtreeIfNeeded()
         let layout = try #require(content.subviews.first as? NSStackView)
