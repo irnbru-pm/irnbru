@@ -1205,6 +1205,8 @@ struct GateHistory {
         let chrome = frame.height - contentRect(forFrameRect: frame).height
         let desired = ceil(stack.fittingSize.height + ApprovalLayout.verticalInsets + chrome)
         let area = Self.placement(on: screen, width: width, height: desired)
+        // VoiceOver skips the heading on entry when it sits inside the scrolling body.
+        if desired > area.height { setAccessibilityTitle(summary.title) }
         ApprovalLayout.fit(stack, in: self, maxHeight: area.height - chrome)
         setFrameTopLeftPoint(NSPoint(x: area.minX, y: area.maxY))
         Self.occupied.setObject(self, forKey: NSNumber(value: slot))

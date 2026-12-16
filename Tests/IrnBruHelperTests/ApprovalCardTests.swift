@@ -348,6 +348,7 @@ import Testing
         let actions = try #require(layout.arrangedSubviews.last)
         let footer = actions.convert(actions.bounds, to: content)
         #expect(screen.contains(card.frame))
+        #expect(card.accessibilityTitle() == summary.title)
         #expect(content.bounds.contains(footer))
         #expect(scroll.hasVerticalScroller)
         #expect(scroll.documentVisibleRect.minY == 0)
