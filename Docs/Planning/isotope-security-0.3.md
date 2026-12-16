@@ -121,7 +121,7 @@ IrnBru also provides [SSH authentication](../Integrations/ssh-agent.md) and [GPG
 
 ### Verification limits
 
-The local Swift suite passed with 596 tests. [AV command fixtures](../../Tests/IrnBruAuthorizationTests/AutomicVaultFixtureTests.swift), [gate boundary tests](../../Tests/IrnBruAuthorizationTests/IsotopeGateBoundaryTests.swift) and [window tests](../../Tests/IrnBruAuthorizationTests/TemporaryAccessTests.swift) exercise IrnBru behavior. They do not execute the AV distribution. The AWS setup smoke test used a substitute worker with a temporary configuration. The real CLI was stopped at the start URL prompt. Live OAuth, hardware-backed signing, fresh installations, sandbox equivalence and AV revocation under concurrency remain unverified. No new exploit or provider-side permission difference was established.
+The local Swift run reported 596 tests, including 20 skips, with no failures. [AV command fixtures](../../Tests/IrnBruAuthorizationTests/AutomicVaultFixtureTests.swift), [gate boundary tests](../../Tests/IrnBruAuthorizationTests/IsotopeGateBoundaryTests.swift) and [window tests](../../Tests/IrnBruAuthorizationTests/TemporaryAccessTests.swift) exercise IrnBru behavior. They do not execute the AV distribution. The AWS setup smoke test used a substitute worker with a temporary configuration. The real CLI was stopped at the start URL prompt. Live OAuth, hardware-backed signing, fresh installations, sandbox equivalence and AV revocation under concurrency remain unverified. No new exploit or provider-side permission difference was established.
 
 ## Detector inventory
 
