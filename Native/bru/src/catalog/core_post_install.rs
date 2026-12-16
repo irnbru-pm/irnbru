@@ -153,7 +153,10 @@ impl Catalog {
                     Err(reason) => {
                         let rejection = Rejection {
                             reason,
-                            recipe: if metadata["post_install_defined"] == true {
+                            recipe: if metadata["post_install_defined"] == true
+                                && (metadata["post_install_steps"].is_null()
+                                    || metadata["post_install_steps"] == json!([]))
+                            {
                                 json!({"post_install_defined": true})
                             } else {
                                 metadata["post_install_steps"].clone()
@@ -386,6 +389,7 @@ mod tests {
         rejected["name"] = "bad-example".into();
         rejected["aliases"] = json!(["bad-example-alias"]);
         rejected["post_install_steps"] = json!([{ "type": "new-upstream-operation" }]);
+        rejected["post_install_defined"] = true.into();
         let mut parent = upstream.clone();
         parent["name"] = "parent-example".into();
         parent["dependencies"] = json!(["bad-example-alias"]);
@@ -400,6 +404,11 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(report.newly_rejected, ["bad-example"]);
+        let artifact = serde_json::to_value(&report).unwrap();
+        assert_eq!(artifact["rejected_hooks"]["bad-example"]["recipe"], rejected["post_install_steps"]);
+        assert_eq!(artifact["pin_drift"]["ca-certificates"]["post_install_steps"]["upstream"], json!([]));
+        assert_eq!(artifact["pin_drift"]["ca-certificates"]["post_install_steps"]["reviewed"],
+                   core_pins::entries()["ca-certificates"]["post_install_steps"]);
         assert_eq!(
             report.affected_dependents["bad-example"],
             BTreeSet::from(["parent-example".into(), "root-example".into()])
