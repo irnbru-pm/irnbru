@@ -543,7 +543,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:],
                               migration: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
-        let requesterProcess = removing ? try? scriptRequester() : nil
+        let requesterProcess = try? scriptRequester()
         var seen = Set<String>()
         let items = name.isEmpty && !toolUpgrades.isEmpty ? [] : name.components(separatedBy: "\n")
         let installing = !upgrading && !removing
@@ -583,10 +583,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     operation = try await PackageReview.enqueueTap { [self] in
                         guard connected.withLock({ $0 }), approvals.isAvailable else { throw InstallError.canceled }
                         return try PackageOperationWindow(name: formula, action: "Install",
-                            approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
+                            approvalOnly: reviewPackageInstall && !showProgressWindow,
+                            requester: requester?.evidence, cancel: { client.close() })
                     }
                 } else {
-                    operation = try PackageOperationWindow(name: !removing && subjects.count > 1 ? "\(subjects.count) packages" : subjects.joined(separator: ", "), action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install", approvalOnly: reviewPackageInstall && !showProgressWindow, cancel: { client.close() })
+                    let subject = !removing && subjects.count > 1 ? "\(subjects.count) packages" : subjects.joined(separator: ", ")
+                    operation = try PackageOperationWindow(name: subject, action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install",
+                        approvalOnly: reviewPackageInstall && !showProgressWindow,
+                        requester: requester?.evidence, cancel: { client.close() })
                 }
             } catch { reply(nil, error.localizedDescription); client.close(); return }
             var results: [String] = [], failures: [String] = []

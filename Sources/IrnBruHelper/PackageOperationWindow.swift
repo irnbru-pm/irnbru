@@ -20,6 +20,7 @@ import IrnBruUI
     private(set) var rememberApproval = false
     let confirmButton = NSButton(title: "", target: nil, action: nil)
     let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
+    private let requesterRow: NSView
     private let details = NSStackView()
     let disclosure = NSButton()
     private var decision: CheckedContinuation<Void, any Error>?
@@ -32,9 +33,25 @@ import IrnBruUI
     private var approved = false
     private let approvalOnly: Bool
 
-    init(name: String, action: String, approvalOnly: Bool = false, cancel: @escaping () -> Void) throws {
+    init(name: String, action: String, approvalOnly: Bool = false,
+         requester: ExecutionEvidence? = nil, cancel: @escaping () -> Void) throws {
         guard Self.active == nil, !PackageReview.reviewing else { throw InstallError.message("Another package operation window is open.") }
         self.approvalOnly = approvalOnly
+        let launcher = requester?.launchers.first
+        let application = launcher ?? requester?.launcherBehindIntermediary
+        let requesterStatus: NSTextField?
+        if let application {
+            requesterStatus = nil
+            requesterRow = ApprovalLayout.launcher(application.name,
+                verification: launcher != nil ? "Verified launcher" : "Verified application · Launcher unverified",
+                iconPath: application.bundlePath ?? application.execution.path,
+                width: ApprovalLayout.reviewWidth - 2 * ApprovalLayout.margin - 20)
+        } else {
+            let unknown = ApprovalLayout.section("Unverified requester")
+            requesterStatus = unknown
+            requesterRow = unknown
+        }
+        requesterRow.isHidden = true
         window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: ApprovalLayout.reviewWidth, height: progressHeight),
                          styleMask: approvalOnly ? [.titled, .closable, .nonactivatingPanel] : [.titled, .closable],
                          backing: .buffered, defer: false)
@@ -65,8 +82,9 @@ import IrnBruUI
         disclosure.action = #selector(toggleDetails)
         let buttons = ApprovalLayout.actions(leading: [cancelButton], trailing: [confirmButton, timedButton])
         touchID = ApprovalTouchID(actions: buttons)
-        let header = ApprovalLayout.packageHeading(title, subtitle: progress, disclosure: disclosure)
-        let sections = [header, details]
+        let header = ApprovalLayout.packageHeading(title, subtitle: progress, disclosure: disclosure,
+                                                   requesterStatus: requesterStatus)
+        let sections: [NSView] = requesterStatus == nil ? [header, requesterRow, details] : [header, details]
         body.orientation = .vertical; body.alignment = .leading; body.spacing = ApprovalLayout.spacing
         for section in sections { body.addArrangedSubview(section) }
         ApprovalLayout.fill(sections, in: body)
@@ -227,6 +245,7 @@ import IrnBruUI
         }
         try await withCheckedThrowingContinuation { continuation in
             decision = continuation
+            requesterRow.isHidden = false
             confirmButton.isHidden = false
             showApprovalPanel()
             if let authentication {
@@ -245,6 +264,7 @@ import IrnBruUI
         if approvalOnly { window.orderOut(nil) }
         touchID.end()
         timedButton.isHidden = true; confirmButton.isHidden = true
+        requesterRow.isHidden = true
         details.isHidden = true
         beginApprovedOperation()
         progress("Applying approval…")
@@ -302,6 +322,7 @@ import IrnBruUI
         status.stringValue = String(message.prefix(2048))
         spinner.stopAnimation(nil); spinner.isHidden = true
         disclosure.isHidden = true
+        requesterRow.isHidden = true
         details.isHidden = true; timedButton.isHidden = true; confirmButton.isHidden = true
         cancelButton.title = "Close"; cancelButton.isEnabled = true
         window.level = .normal

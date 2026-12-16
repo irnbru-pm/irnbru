@@ -5,6 +5,7 @@ import IrnBruUI
 import IrnBruInstallation
 import Testing
 @testable import IrnBruHelper
+@testable import IrnBruAuthorization
 
 final class TestSensor: LAContext, @unchecked Sendable {
     var reply: (@Sendable (Bool, Error?) -> Void)?
@@ -312,6 +313,54 @@ extension PackageReviewDetailsTests {
         operation.fail("Download failed")
         #expect(!operation.window.isVisible)
         #expect(!PackageReview.reviewing)
+    }
+    enum Requester { case unknown, application, launcher }
+
+    @Test(arguments: [Requester.unknown, .application, .launcher])
+    func requesterVisibleBeforeDetails(_ requester: Requester) async throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let name = String(repeating: "Long launcher name ", count: 10) + "Terminal"
+        let launcher = VerifiedLauncher(execution: target, identifier: "test.fixture", requirement: "fixture",
+                                        runtime: .hardened, name: name)
+        var evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
+            ancestors: [], launchers: requester == .launcher ? [launcher] : [], arguments: [], workingDirectory: "/")
+        if requester == .application { evidence.launcherBehindIntermediary = launcher }
+        let expected = requester == .unknown ? "Unverified requester" : name
+        for count in [1, 120] {
+            let names = ["node"] + (1..<count).map { "dependency-\($0)" }
+            let operation = try PackageOperationWindow(name: "node", action: "Install", approvalOnly: true,
+                                                       requester: evidence, cancel: {})
+            defer { operation.complete() }
+            let manifest = try review(names: names, upgrading: false)
+            try await operation.review(manifest) {
+                let window = operation.window
+                @MainActor func visibleLabels(_ view: NSView) -> [String] {
+                    guard !view.isHiddenOrHasHiddenAncestor else { return [] }
+                    if let field = view as? NSTextField { return [field.stringValue] }
+                    return view.subviews.flatMap { visibleLabels($0) }
+                }
+                let labels = visibleLabels(window.contentView!)
+                #expect(labels.contains("Verified launcher") == (requester == .launcher))
+                #expect(labels.contains("Verified application · Launcher unverified") == (requester == .application))
+                #expect(labels.contains(expected))
+                #expect(!operation.rememberApproval)
+                if count == 1 {
+                    #expect(!operation.disclosure.isHidden)
+                    #expect(operation.disclosure.state == .off)
+                    operation.disclosure.performClick(nil)
+                    #expect(operation.disclosure.state == .on)
+                    #expect(visibleLabels(window.contentView!).contains(expected))
+                }
+                window.contentView?.layoutSubtreeIfNeeded()
+                #expect(window.screen?.visibleFrame.contains(window.frame) == true)
+                for button in [operation.cancelButton, operation.confirmButton] {
+                    #expect(!button.isHiddenOrHasHiddenAncestor)
+                    #expect(button.visibleRect.contains(button.bounds))
+                }
+                operation.approve()
+            }
+        }
     }
     @Test func batchShowsManagedAndBottleCandidatesInOneReview() async throws {
         _ = NSApplication.shared

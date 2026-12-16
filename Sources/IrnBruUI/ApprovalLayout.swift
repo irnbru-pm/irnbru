@@ -86,7 +86,8 @@ import AppKit
         return row
     }
 
-    package static func packageHeading(_ title: NSTextField, subtitle: NSView, disclosure: NSButton) -> NSStackView {
+    package static func packageHeading(_ title: NSTextField, subtitle: NSView, disclosure: NSButton,
+                                       requesterStatus: NSTextField? = nil) -> NSStackView {
         let icon = symbol("shippingbox", size: 30)
         icon.contentTintColor = verifiedColor
         icon.widthAnchor.constraint(equalToConstant: 38).isActive = true
@@ -102,7 +103,16 @@ import AppKit
         disclosure.font = .systemFont(ofSize: 12, weight: .medium)
         disclosure.contentTintColor = .secondaryLabelColor
         disclosure.setAccessibilityLabel("Package details")
-        let text = stack([title, subtitle, disclosure], spacing: 4)
+        let options: NSView
+        if let requesterStatus {
+            let row = NSStackView(views: [disclosure, requesterStatus])
+            row.alignment = .firstBaseline
+            row.spacing = 12
+            options = row
+        } else {
+            options = disclosure
+        }
+        let text = stack([title, subtitle, options], spacing: 4)
         fill([title, subtitle], in: text)
         let row = NSStackView(views: [icon, text])
         row.spacing = 12
