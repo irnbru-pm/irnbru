@@ -7,6 +7,10 @@ import Testing
         let operation = try GitSSHOperation.parse(GitSSHOperation.transport + [
             "-o", "SendEnv=GIT_PROTOCOL", "-p", "2222", "git@example.org", service + " '/team/project.git'"
         ])
+        let repeated = try GitSSHOperation.parse(GitSSHOperation.transport + [
+            "-o", "BatchMode=yes", "-o", "SendEnv=GIT_PROTOCOL", "-p", "2222", "git@example.org", service + " '/team/project.git'"
+        ])
+        #expect(repeated == operation)
         #expect(operation.destination == "git@example.org:2222")
         #expect(operation.repository == "/team/project.git")
         #expect(operation.classification == (write ? .mutating : .readOnly))
@@ -19,6 +23,9 @@ import Testing
         #expect(throws: GitSSHOperation.TransportMismatch.self) { try GitSSHOperation.parse(prefix + valid) }
     }
     for args in [
+        GitSSHOperation.transport + ["-o", "BatchMode=no"] + valid,
+        GitSSHOperation.transport + ["-o", "BatchMode=yes", "-o", "BatchMode=yes"] + valid,
+        GitSSHOperation.transport + ["-o", "BatchMode=yes", "-A"] + valid,
         GitSSHOperation.transport + ["-A"] + valid,
         GitSSHOperation.transport + valid + ["extra"],
         GitSSHOperation.transport + ["-p", "0"] + valid,

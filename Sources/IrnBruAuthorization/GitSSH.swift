@@ -7,6 +7,7 @@ public struct GitSSHOperation: Equatable, Sendable {
                             "-oBatchMode=yes", "-oIdentityFile=none", "-oPreferredAuthentications=publickey",
                             "-oStrictHostKeyChecking=yes", "-oIdentityAgent=%d/.local/share/irnbru/ssh-agent.sock"]
     public static let sshCommand = (["/usr/bin/ssh"] + transport).joined(separator: " ")
+    static let repeatedBatchMode = ["-o", "BatchMode=yes"]
     public let service: String
     public let destination: String
     public let repository: String
@@ -19,6 +20,7 @@ public struct GitSSHOperation: Equatable, Sendable {
         let invalid = AuthorizationFailure("Use the Git transport configured by SSH Agent.")
         guard arguments.starts(with: transport) else { throw TransportMismatch() }
         var args = arguments.dropFirst(transport.count)
+        if args.starts(with: repeatedBatchMode) { args = args.dropFirst(repeatedBatchMode.count) }
         if args.starts(with: ["-o", "SendEnv=GIT_PROTOCOL"]) { args = args.dropFirst(2) }
         var port = ""
         if args.first == "-p" {
