@@ -50,11 +50,26 @@ func run() throws -> Int32 {
     let environment = ProcessInfo.processInfo.environment
     let metadata = AWSInvocation.isMetadata(arguments)
     let profile = metadata ? "default" : try AWSInvocation.profile(arguments, environment: environment)
+    var safe: [String: String] = [:]
+    for (key, value) in environment where ["TERM", "COLORTERM", "LANG", "LC_ALL", "TMPDIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"].contains(key) || key.hasPrefix("LC_") { safe[key] = value }
+    safe.merge(["HOME": "/var/empty", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "AWS_SHARED_CREDENTIALS_FILE": "/dev/null", "AWS_EC2_METADATA_DISABLED": "true", "AWS_PAGER": "", "PAGER": "cat", "AWS_CLI_AUTO_PROMPT": "off"]) { _, new in new }
+    let configPath = environment["AWS_CONFIG_FILE"] ?? (NSHomeDirectory() + "/.aws/config")
+    if AWSInvocation.isSSOSetup(arguments) {
+        // The vendor wizard signs in to enumerate roles. Discard its tokens
+        // on exit so subsequent managed requests still use the helper.
+        var path = Array((NSTemporaryDirectory() + "/irnbru-sso.XXXXXX").utf8CString)
+        guard mkdtemp(&path) != nil else { throw AuthorizationFailure("Cannot create AWS setup directory.") }
+        let home = String(cString: path)
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        safe["HOME"] = home
+        safe["AWS_CONFIG_FILE"] = configPath
+        safe["AWS_PROFILE"] = environment["AWS_PROFILE"] ?? environment["AWS_DEFAULT_PROFILE"]
+        return try launch(target, arguments, safe)
+    }
     var connection: xpc_connection_t?
     let generated: String
     if metadata { generated = "" }
     else {
-        let configPath = environment["AWS_CONFIG_FILE"] ?? (NSHomeDirectory() + "/.aws/config")
         let fd = open(configPath, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
         var config = Data()
         if fd >= 0 {
@@ -79,9 +94,12 @@ func run() throws -> Int32 {
     }
     defer { if let connection { xpc_connection_cancel(connection) } }
     let config = try inheritedConfig(generated); defer { close(config) }
-    var safe: [String: String] = [:]
-    for (key, value) in environment where ["TERM", "COLORTERM", "LANG", "LC_ALL", "TMPDIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"].contains(key) || key.hasPrefix("LC_") { safe[key] = value }
-    safe.merge(["HOME": "/var/empty", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "AWS_PROFILE": profile, "AWS_CONFIG_FILE": "/dev/fd/\(config)", "AWS_SHARED_CREDENTIALS_FILE": "/dev/null", "AWS_EC2_METADATA_DISABLED": "true", "AWS_PAGER": "", "PAGER": "cat", "AWS_CLI_AUTO_PROMPT": "off"]) { _, new in new }
+    safe["AWS_PROFILE"] = profile
+    safe["AWS_CONFIG_FILE"] = "/dev/fd/\(config)"
+    return try launch(target, arguments, safe)
+}
+
+func launch(_ target: String, _ arguments: [String], _ safe: [String: String]) throws -> Int32 {
     // posix_spawn preserves this unlinked config descriptor; Foundation Process
     // closes nonstandard descriptors. The parent stays live to bind registration.
     let argv = ([target] + arguments).map { strdup($0) } + [nil]

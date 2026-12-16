@@ -1,6 +1,13 @@
 # IAM Identity Center profiles
 
-Configure a modern SSO profile in `~/.aws/config`:
+Run `aws configure sso` to create a profile. Choose a named SSO session
+and accept the default `sso:account:access` scope. The AWS wizard signs
+you in to choose an account and role. It saves your profile in
+`~/.aws/config` (or `AWS_CONFIG_FILE`) and uses a temporary login cache
+that IrnBru removes when the wizard exits. Run `aws sso login --profile work`
+with your chosen profile name to sign in through IrnBru separately.
+
+You can also configure the profile by hand in `~/.aws/config`:
 
 ```ini
 [profile work]

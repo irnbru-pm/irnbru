@@ -22,6 +22,24 @@ public enum AWSInvocation {
         guard remaining == [name] else { throw AWSCredentialError.unsupportedRuntime("managed AWS login/logout accepts --profile and --region") }
         return ConsoleAction(name: name, region: region)
     }
+    // Only the interactive setup wizard may write the user's AWS config.
+    // Never infer this from a prefix or forward arbitrary global options.
+    package static func isSSOSetup(_ arguments: [String]) -> Bool {
+        var command = [String]()
+        var args = arguments.makeIterator()
+        var hasProfile = false
+        while let arg = args.next() {
+            if arg == "--profile" || arg.hasPrefix("--profile=") {
+                let value = arg == "--profile" ? args.next() : String(arg.dropFirst(10))
+                guard !hasProfile, let value, !value.isEmpty, !value.hasPrefix("-") else { return false }
+                hasProfile = true
+            } else if !["--no-browser", "--use-device-code"].contains(arg) {
+                command.append(arg)
+            }
+        }
+        return command == ["configure", "sso"]
+    }
+
     public static func ssoAction(_ arguments: [String]) throws -> String? {
         let command = words(arguments)
         guard command.count >= 2, command[0] == "sso", ["login", "logout"].contains(command[1]), !command.contains("help") else { return nil }

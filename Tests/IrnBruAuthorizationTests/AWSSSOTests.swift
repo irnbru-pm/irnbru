@@ -317,3 +317,16 @@ sso_registration_scopes = sso:account:access
     #expect(request.context.contains("123456789012") && request.context.contains("Developer") && request.context.contains("https://example.awsapps.com/start"))
     #expect(throws: AuthorizationFailure.self) { try CredentialRequest(operation: .use, key: AWSProfiles.key("different"), credentialRevision: nil, evidence: evidence, tool: .aws, awsChain: chain) }
 }
+
+@Test func onlySSOSetupGetsWritableConfiguration() {
+    for args in [["configure", "sso"], ["--profile=work", "configure", "sso"],
+                 ["configure", "sso", "--profile", "work", "--no-browser", "--use-device-code"]] {
+        #expect(AWSInvocation.isSSOSetup(args))
+    }
+    for args in [["configure", "sso", "help"], ["sso", "login"], ["configure", "set"],
+                 ["configure", "sso", "--endpoint-url", "https://example.com"],
+                 ["configure", "sso", "--profile", "--debug"], ["--profile", "configure", "sso"],
+                 ["configure", "sso", "--profile=a", "--profile=b"], ["sts", "get-caller-identity"]] {
+        #expect(!AWSInvocation.isSSOSetup(args))
+    }
+}
