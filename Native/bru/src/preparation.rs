@@ -1072,9 +1072,12 @@ mod tests {
         let mut packages = Vec::new();
         for (name, deps) in [("dep", vec![]), ("app", vec!["dep"])] {
             let url = format!("https://ghcr.io/v2/homebrew/core/{name}/blobs/sha256:{digest}");
-            let metadata = json!({"name": name, "tap":"homebrew/core", "versions":{"stable":"1"},
+            let mut metadata = json!({"name": name, "tap":"homebrew/core", "versions":{"stable":"1"},
                 "dependencies": deps, "bottle":{"stable":{"files":{"all":{"cellar":":any_skip_relocation",
                 "sha256":digest, "url":url}}}}});
+            if name == "dep" {
+                metadata["post_install_steps"] = json!([{"type":"mkdir","path":{"path":"{{etc}}/dep"}}]);
+            }
             let identity = json!({"recipe":"full-bottle-v7", "name":name, "version":"1", "bottle_url":url,
                 "bottle_digest":digest, "bottle_tag":"all", "metadata_digest":"b".repeat(64),
                 "dependencies":deps.iter().map(|d| json!({"name":d})).collect::<Vec<_>>(),
@@ -1101,6 +1104,20 @@ mod tests {
         let roots = vec!["app".to_owned()];
         let versions = BTreeMap::from([("app".into(), "1".into()), ("dep".into(), "1".into())]);
         assert!(installed_dependency(&store, &roots, &versions, &packages[1]).unwrap().is_some());
+        // Reinstall the root twice after catalog-only churn. A hook normally
+        // requires matching metadata, so both passes must retain the active receipt.
+        assert!(!packages[0].formula.post_install_steps.is_empty());
+        packages[0].metadata["desc"] = json!("New description");
+        for pass in 1..=2 {
+            let retry = tmp.path().join(format!("retry-{pass}"));
+            let selected = installed_dependency(&store, &roots, &versions, &packages[0]).unwrap().unwrap();
+            let retained = BTreeMap::from([(selected.name.clone(), selected)]);
+            prepare_packages(&roots, &retry, &packages, &Default::default(), Some(&store),
+                &retained, &mut None, &mut Default::default()).await.unwrap();
+            assert!(!retry.join("pkg/dep/1").exists());
+            assert_eq!(fs::read(retry.join("pkg/dep/1.json")).unwrap(),
+                       fs::read(store.join("dep/1/.irnbru-receipt.json")).unwrap());
+        }
         let mut republished = packages[0].metadata.clone();
         republished["bottle"]["stable"]["files"]["all"]["sha256"] = "c".repeat(64).into();
         republished["bottle"]["stable"]["files"]["all"]["url"] =
