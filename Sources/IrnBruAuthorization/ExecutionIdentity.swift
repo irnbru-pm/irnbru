@@ -99,6 +99,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         try capture(process: peer, requiredTarget: requiredTarget, kind: kind, authenticated: true)
     }
 
+    private(set) var claudeGitShell: ProcessExecution?
     private(set) var authenticatedPeer = false
     public internal(set) var launcherVerificationFailure: String?
     package internal(set) var launcherInheritanceBlocked: String?
@@ -134,14 +135,17 @@ public struct ExecutionEvidence: Equatable, Sendable {
         var failure: String?
         var inheritanceBlocked: String?
         func record(_ reason: String) { if failure == nil { failure = reason } }
-        let (ancestors, launchers, application) = try ancestry(of: target, kind: kind, settings: settings, onFailure: record) {
+        let arguments = try processArguments(pid)
+        var claudeShell: ProcessExecution?
+        let (ancestors, launchers, application) = try ancestry(of: target, kind: kind, settings: settings,
+            arguments: arguments, onClaudeGitShell: { claudeShell = $0 }, onFailure: record) {
             inheritanceBlocked = $0
         }
-        let arguments = try processArguments(pid)
         let cwd = try workingDirectory(of: pid)
         var result = Self(kind: kind, target: target, targetCodeHash: hash, ancestors: ancestors,
                           launchers: kind == .managementApp ? try verifiedLaunchers(target, settings: settings, onFailure: record) + launchers : launchers, arguments: arguments,
                           workingDirectory: cwd)
+        result.claudeGitShell = claudeShell
         result.launcherVerificationFailure = failure
         result.launcherInheritanceBlocked = inheritanceBlocked
         result.launcherBehindIntermediary = application
@@ -164,6 +168,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
 
     static func ancestry(of target: ProcessExecution, kind: ManagedTarget = .github, settings: LauncherSettings,
+                         arguments: [String] = [], onClaudeGitShell: (ProcessExecution) -> Void = { _ in },
                          onFailure: (String) -> Void = { _ in },
                          onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher], VerifiedLauncher?) {
         var launchers: [VerifiedLauncher] = []
@@ -175,7 +180,18 @@ public struct ExecutionEvidence: Equatable, Sendable {
         var python: (execution: ProcessExecution, launchers: [VerifiedLauncher])?
         var inGitSSHChain = kind == .sshClient
         var isDirectParent = true
-        let ancestors = try originalAncestors(of: target) { execution in
+        let ancestors = try originalAncestors(of: target)
+        var remaining = ancestors[...]
+        // Only this exact transport can cross a shell without enabling general shell inheritance.
+        if kind == .sshClient,
+           let claude = try? ClaudeGitSSH.launchers(ancestors: ancestors, ssh: target, arguments: arguments, settings: settings) {
+            launchers = claude
+            onClaudeGitShell(ancestors[0])
+            remaining = ancestors.dropFirst(3) // Bash, Git and Claude were verified together.
+            inGitSSHChain = false
+            isDirectParent = false
+        }
+        try remaining.forEach { execution in
             defer { isDirectParent = false }
             guard blocked == nil else { return }
             // The managed AWS launcher stays alive while its matching vendor CLI runs.
@@ -235,7 +251,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         return String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
-    private static func originalAncestors(of target: ProcessExecution, inspect: (ProcessExecution) throws -> Void) throws -> [ProcessExecution] {
+    private static func originalAncestors(of target: ProcessExecution) throws -> [ProcessExecution] {
         var child = AVProcessIdentity()
         guard av_process_identity(target.pid, &child) else { throw AuthorizationFailure("Target exited.") }
         var ancestors: [ProcessExecution] = []
@@ -254,7 +270,6 @@ public struct ExecutionEvidence: Equatable, Sendable {
             let execution = ProcessExecution(parent)
             guard execution.uid == target.uid, execution.session == target.session else { break }
             ancestors.append(execution)
-            try inspect(execution)
             child = parent
         }
         return ancestors
@@ -290,7 +305,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
 
     package static func captureVerified(peer target: ProcessExecution) throws -> Verification {
-        let ancestors = try originalAncestors(of: target, inspect: { _ in })
+        let ancestors = try originalAncestors(of: target)
         let states = ([target] + ancestors).map(Verification.SigningState.init)
         let evidence = try captureAuthenticated(peer: target, requiredTarget: target.path, kind: .github)
         guard evidence.target == target, evidence.ancestors == ancestors else {
@@ -300,10 +315,13 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
 
     package func validateProcess() throws {
-        guard try Self.originalAncestors(of: target, inspect: { _ in }) == ancestors,
+        guard try Self.originalAncestors(of: target) == ancestors,
               try processArguments(target.pid) == arguments,
               try Self.workingDirectory(of: target.pid) == workingDirectory else {
             throw AuthorizationFailure("The reviewed execution or launch chain changed.")
+        }
+        if let shell = claudeGitShell, try !ClaudeGitSSH.matches(shell: processCommandLine(shell.pid), ssh: arguments) {
+            throw AuthorizationFailure("The reviewed Git shell command changed.")
         }
         try target.validate()
     }

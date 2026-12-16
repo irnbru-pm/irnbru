@@ -217,3 +217,24 @@ import Testing
     child.waitUntilExit()
     #expect(throws: AuthorizationFailure.self) { try evidence.validateProcess() }
 }
+
+@Test(arguments: ["git-upload-pack", "git-receive-pack"])
+func claudeGitSSHRequiresExactShellAndForwardedArguments(_ service: String) {
+    let command = "cd / && " + GitSSHOperation.sshCommand + " -o BatchMode=yes"
+    let wrapper = ["/bin/sh", "-c", command + #" "$@""#, command]
+    let args = ["-o", "SendEnv=GIT_PROTOCOL", "-p", "2222", "git@example.org", service + " '/project.git'"]
+    let prefix = GitSSHOperation.transport + ["-o", "BatchMode=yes"]
+    let ssh = prefix + args
+    #expect(ClaudeGitSSH.matches(shell: wrapper + args, ssh: ssh))
+    for index in wrapper.indices {
+        var changed = wrapper
+        changed[index] += " "
+        #expect(!ClaudeGitSSH.matches(shell: changed + args, ssh: ssh))
+    }
+    #expect(!ClaudeGitSSH.matches(shell: wrapper + args, ssh: GitSSHOperation.transport + args))
+    #expect(!ClaudeGitSSH.matches(shell: wrapper + args, ssh: prefix + ["other", args.last!]))
+    #expect(!ClaudeGitSSH.matches(shell: wrapper + args + ["extra"], ssh: ssh))
+    for invalid in [["-A"] + args, ["host", "other-service 'project.git'"], args + ["extra"]] {
+        #expect(!ClaudeGitSSH.matches(shell: wrapper + invalid, ssh: prefix + invalid))
+    }
+}

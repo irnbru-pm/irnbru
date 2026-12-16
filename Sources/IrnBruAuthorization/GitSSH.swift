@@ -37,7 +37,8 @@ public struct GitSSHOperation: Equatable, Sendable {
     /// Other tools retain the ordinary SSH gate. Git requests must pass
     /// the restricted invocation checks to receive Git-specific permissions.
     public static func capture(_ evidence: ExecutionEvidence) throws -> Self? {
-        guard evidence.kind == .sshClient, let parent = evidence.ancestors.first, try parent.isGitSSHParent()
+        let parents = evidence.ancestors.dropFirst(evidence.claudeGitShell == nil ? 0 : 1)
+        guard evidence.kind == .sshClient, let parent = parents.first, try parent.isGitSSHParent()
         else {
             if evidence.arguments.starts(with: transport) {
                 throw AuthorizationFailure("The managed Git transport requires Apple or IrnBru Git.")
@@ -58,5 +59,34 @@ extension ProcessExecution {
     func isGitSSHParent() throws -> Bool {
         guard URL(fileURLWithPath: path).lastPathComponent == "git" else { return false }
         return try matchesAppleTool("com.apple.git") || ProtectedLauncher.isInstalledTool(path, formula: "git", executable: "git")
+    }
+}
+
+// Claude Desktop wraps core.sshCommand to change directory and disable prompts.
+// Git supplies the command again as $0 and forwards the service arguments via "$@".
+enum ClaudeGitSSH {
+    static func matches(shell: [String], ssh: [String]) -> Bool {
+        let prefix = GitSSHOperation.transport + GitSSHOperation.repeatedBatchMode
+        guard ssh.starts(with: prefix), (try? GitSSHOperation.parse(ssh)) != nil else { return false }
+        let command = "cd / && " + GitSSHOperation.sshCommand + " " + GitSSHOperation.repeatedBatchMode.joined(separator: " ")
+        let expected = ["/bin/sh", "-c", command + " \"$@\"", command] + ssh.dropFirst(prefix.count)
+        return shell.elementsEqual(expected) { $0.utf8.elementsEqual($1.utf8) }
+    }
+
+    static func launchers(ancestors: [ProcessExecution], ssh: ProcessExecution, arguments: [String],
+                          settings: LauncherSettings) throws -> [VerifiedLauncher]? {
+        guard ancestors.count >= 3, ancestors[0].path == "/bin/bash", ssh.path == "/usr/bin/ssh" else { return nil }
+        let shell = ancestors[0], git = ancestors[1], app = ancestors[2]
+        let identifier = "com.anthropic.claudefordesktop"
+        guard try matches(shell: processCommandLine(shell.pid), ssh: arguments),
+              try shell.matchesAppleTool("com.apple.bash"), try git.isGitSSHParent(),
+              try ssh.matchesAppleTool("com.apple.ssh"),
+              let signed = processSigningInformation(pid: app.pid, requirement: try requirement(
+                "anchor apple generic and identifier \"" + identifier + "\" and certificate leaf[subject.OU] = Q6L2SF6YDW"
+              ), mode: .launcher), signed.matchesRequirement else { return nil }
+        let candidates = try verifiedLaunchers(app, settings: settings)
+        guard candidates.contains(where: { $0.identifier == identifier && $0.bundlePath != nil && $0.endorsedHelperRequirement == nil }) else { return nil }
+        try app.validate()
+        return candidates
     }
 }
