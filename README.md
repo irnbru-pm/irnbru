@@ -9,15 +9,14 @@ We rebuilt Homebrew based on three beliefs that didn’t apply before.
 
 
 ## Agents *must not* modify your stack
-Packages install as root gated by your fingerprint.
+IrnBru installs approved packages as root. You can require Touch ID for approvals.
 
 ## Agents *must not* read your credentials
 IrnBru hardens tools like `gh`, `vercel` and `aws` to
 stop them storing their secrets in plaintext.
 
 ## Agents *must* obtain human approval
-- Your fingerprint sits between agents and their use of tools with local *or*
-  remote systematic side-effects.
+- Review what an agent wants to do before you grant access.
 - Configure automatic approvals for each tool based on severity and caller.
 
 &nbsp;
@@ -33,21 +32,21 @@ https://github.com/irnbru-pm/irnbru/releases/latest
 > Requires Apple Silicon and macOS 27+.
 
 ```sh
-$ bru i node   # needs fingerprint not `sudo`
+$ bru i node   # approve in IrnBru, no `sudo`
 $ ls -la $(which node)
 lrwxr-xr-x  root wheel  /opt/bru/bin/node -> ../pkg/node/26.15.0/bin/node
 
-$ npm i -g typescript   # needs fingerprint
+$ npm i -g typescript   # approve in IrnBru
 $ which tsc
 /opt/bru/pkg/npm.typescript/7.0.2/bin/tsc
 
 $ bru i aws
 $ aws login
-$ aws s3 ls   # by default read operations require no human approval
+$ aws s3 ls   # your AWS rules decide whether to ask
 bucket.com
 hole-with-sides.net
 $ aws s3 rm bucket.com
-irnbru: human approval required   # fingerprint checkpoint
+irnbru: human approval required
 ```
 
 &nbsp;
@@ -279,9 +278,8 @@ the command line for the first time.
 We all use multiple package managers nowadays so install go, npm, etc. with
 `bru` and packages in those ecosystems with `go install`, `npm install -g`, etc.
 
-We install small stubs so the packages you install with them (for the 
-“global” form) install immutably as root gated by your fingerprint. Like
-`bru install` no `sudo` required.
+Small stubs route supported global installs through IrnBru. Like
+`bru install`, they install approved packages as root without `sudo`.
 
 - [uv and Python](Docs/Integrations/uv.md) \
   Use `uv python install 3.13` for a protected Python. Automatic downloads by `uv run` stay user-managed.
