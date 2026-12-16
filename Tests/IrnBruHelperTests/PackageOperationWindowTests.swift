@@ -171,14 +171,36 @@ extension PackageReviewDetailsTests {
         }
     }
 
-    @Test(arguments: [false, true]) func fingerprintApprovesCompactInstallWithoutClickingInstall(required: Bool) async throws {
+    @Test func disabledTouchIDKeepsApprovalButtonsWithoutStartingAScan() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "uv", action: "Install", approvalOnly: true, cancel: {})
+        defer { operation.complete() }
+        let gate = ToolApprovals()
+        gate.machineTouchID = { false }
+        gate.makeTouchIDContext = {
+            Issue.record("Disabled Touch ID must not create an authentication context")
+            return TestSensor()
+        }
+        gate.machineAuthentication = { _, _ in }
+        let manifest = try review(names: ["uv"], requested: "uv", upgrading: false)
+        try await operation.review(manifest, authentication: gate) {
+            let footer = operation.cancelButton.superview
+            #expect(footer?.subviews.contains { $0 is LAAuthenticationView } == false)
+            #expect(!operation.cancelButton.isHiddenOrHasHiddenAncestor)
+            #expect(!operation.confirmButton.isHiddenOrHasHiddenAncestor)
+            operation.confirmButton.performClick(nil)
+        }
+        #expect(!operation.canceled)
+    }
+
+    @Test func fingerprintApprovesCompactInstallWithoutClickingInstall() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "hyperfine", action: "Install", approvalOnly: true, cancel: {})
         defer { operation.complete() }
         let sensor = TestSensor()
         let gate = ToolApprovals()
         gate.makeTouchIDContext = { sensor }
-        gate.machineTouchID = { required }
+        gate.machineTouchID = { true }
         gate.machineAuthentication = { _, _ in Issue.record("Unexpected second authentication") }
         let manifest = try review(names: ["hyperfine"], requested: "hyperfine", upgrading: false)
         let request = Task { try await operation.review(manifest, authentication: gate, willPresent: {}) }
@@ -202,9 +224,9 @@ extension PackageReviewDetailsTests {
         #expect(!icon.isHiddenOrHasHiddenAncestor && icon.frame.width > 0)
         #expect(footer.bounds.contains(icon.frame))
         #expect(!operation.cancelButton.isHidden)
-        #expect(operation.confirmButton.isHidden == required)
+        #expect(operation.confirmButton.isHidden)
         let labels = footer.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }
-        #expect(labels.contains("Authorize with Touch ID") == required)
+        #expect(labels.contains("Authorize with Touch ID"))
         let reply = try #require(sensor.reply)
         reply(true, nil)
         for _ in 0..<50 where operation.window.isVisible { try await Task.sleep(for: .milliseconds(10)) }
@@ -238,10 +260,10 @@ extension PackageReviewDetailsTests {
         defer { panel.close() }
         let prompt = try #require(panel.touchID)
         let first = TestSensor(), next = TestSensor()
-        prompt.listen({ first }, beside: panel.approveButton, action: "Install")
+        prompt.listen({ first }, beside: panel.approveButton, action: "Install", required: true)
         let stale = try #require(first.reply)
         prompt.cancelAuthentication()
-        prompt.listen({ next }, beside: panel.approveButton, action: "Install")
+        prompt.listen({ next }, beside: panel.approveButton, action: "Install", required: true)
         #expect(next.reply != nil)
         stale(true, nil)
         await Task.yield()

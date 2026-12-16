@@ -35,11 +35,11 @@ import LocalAuthenticationEmbeddedUI
 
     /// Only one request can own the sensor. Never redirect a pending scan to a new card.
     package func listen(_ makeContext: @escaping () -> LAContext, beside button: NSButton, action: String,
-                        required: Bool = false, timedButton: NSButton? = nil) {
-        guard sensor == nil, !isActive else { return }
+                        required: Bool, timedButton: NSButton? = nil) {
+        guard required, sensor == nil, !isActive else { return }
         let context = makeContext()
         guard Self.listening == nil, let window = actions.window, window.isVisible,
-              let index = actions.arrangedSubviews.firstIndex(of: button),
+              actions.arrangedSubviews.contains(button),
               context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else {
             if timedButton != nil { duration.isHidden = true }
             return
@@ -47,42 +47,38 @@ import LocalAuthenticationEmbeddedUI
         Self.listening = self
         let icon = ApprovalAuthenticationView(context: context, controlSize: .small)
         sensor = icon
-        let timed = required && timedButton != nil && duration.state == .on
+        let timed = timedButton != nil && duration.state == .on
         let selected = timed ? (timedButton ?? button) : button
         let reason = timed ? "Allow for 2 minutes" : action
         icon.toolTip = "Use Touch ID to confirm “" + reason + "”"
-        if required {
-            let previous = window.defaultButtonCell
-            window.defaultButtonCell = nil
-            let label = instruction("Authorize")
-            button.isHidden = true
-            timedButton?.isHidden = true
-            actions.addArrangedSubview(label)
-            actions.addArrangedSubview(icon)
+        let previous = window.defaultButtonCell
+        window.defaultButtonCell = nil
+        let label = instruction("Authorize")
+        button.isHidden = true
+        timedButton?.isHidden = true
+        actions.addArrangedSubview(label)
+        actions.addArrangedSubview(icon)
+        if let timedButton {
+            duration.isHidden = false
+            restart = { [weak self] in
+                self?.listen(makeContext, beside: button, action: action, required: true, timedButton: timedButton)
+            }
+        }
+        restoreButtons = { [weak window, weak self] in
+            label.removeFromSuperview()
+            button.isHidden = false
             if let timedButton {
-                duration.isHidden = false
-                restart = { [weak self] in
-                    self?.listen(makeContext, beside: button, action: action, required: true, timedButton: timedButton)
-                }
+                timedButton.isHidden = false
+                self?.duration.isHidden = true
             }
-            restoreButtons = { [weak window, weak self] in
-                label.removeFromSuperview()
-                button.isHidden = false
-                if let timedButton {
-                    timedButton.isHidden = false
-                    self?.duration.isHidden = true
-                }
-                window?.defaultButtonCell = previous
-            }
-        } else {
-            actions.insertArrangedSubview(icon, at: index)
+            window?.defaultButtonCell = previous
         }
         window.contentView?.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { [weak self, weak icon, weak selected] success, _ in
             Task { @MainActor in
                 guard let self, let icon, self.sensor === icon else { return }
-                guard success, let selected, selected.isEnabled, required || !selected.isHidden,
+                guard success, let selected, selected.isEnabled,
                       let window = icon.window, window.isVisible, window.attachedSheet == nil,
                       NSApp.modalWindow == nil || NSApp.modalWindow === window else {
                     self.stopListening()
