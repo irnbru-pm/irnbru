@@ -30,6 +30,7 @@ private final class AWSPeer: @unchecked Sendable {
 }
 @MainActor final class AWSService {
     private struct Registration {
+        let seals: AWSInvocationSeals
         let launcher: ExecutionEvidence
         let target: String
         let chain: AWSProfileChain
@@ -95,9 +96,9 @@ private final class AWSPeer: @unchecked Sendable {
             xpc_connection_activate(event)
         } catch { xpc_connection_cancel(event) }
     }
-    @concurrent private static func inspect(_ execution: ProcessExecution) async throws -> ExecutionEvidence.Verification {
+    @concurrent private static func inspect(_ execution: ProcessExecution, seals: AWSInvocationSeals) async throws -> ExecutionEvidence.Verification {
         try InstallationStore.validateAWSLauncher(execution.path)
-        return try ExecutionEvidence.captureVerified(peer: execution, kind: .awsLauncher)
+        return try ExecutionEvidence.captureVerified(peer: execution, kind: .awsLauncher, seals: seals)
     }
 
     private func handle(_ message: xpc_object_t, peer: AWSPeer) async {
@@ -113,12 +114,26 @@ private final class AWSPeer: @unchecked Sendable {
             guard av_xpc_message_matches_execution(message, peer.execution.pid, peer.execution.version, peer.execution.uid, peer.execution.session) else { throw AuthorizationFailure("AWS requester changed.") }
             try peer.execution.validate()
             try peer.cancellation.validate()
-            let verifiedClient = try await Self.inspect(peer.execution)
+            let operation = try string(message, "op", max: 32)
+            let seals: AWSInvocationSeals
+            switch operation {
+            case "register", "console-session":
+                seals = AWSInvocationSeals()
+            case "credentials":
+                // The credential subprocess has a new connection. Find the existing
+                // invocation before inspecting its ancestry, then rebind below.
+                let ancestors = try ExecutionEvidence.originalAncestors(of: peer.execution)
+                guard ancestors.count >= 2, let registration = registrations[ancestors[1]] else {
+                    throw AuthorizationFailure("Unbound AWS credential helper.")
+                }
+                seals = registration.seals
+            default: throw AuthorizationFailure("Unsupported AWS operation.")
+            }
+            let verifiedClient = try await Self.inspect(peer.execution, seals: seals)
             try peer.cancellation.validate()
             guard listener != nil else { throw AuthorizationFailure("AWS service stopped.") }
             let client = verifiedClient.evidence
             try verifiedClient.validateCurrent(client)
-            let operation = try string(message, "op", max: 32)
             switch operation {
             case "register", "console-session":
                 authorizations = authorizations.filter { (try? $0.key.validate()) != nil }
@@ -144,7 +159,7 @@ private final class AWSPeer: @unchecked Sendable {
                 }
                 let chain = try AWSProfileChain.parse(text, selectedProfile: profile, storedProfiles: approvals.storedAWSProfiles(), consoleProfiles: consoleProfiles)
                 guard !chain.region.isEmpty, chain.region.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }) else { throw AuthorizationFailure("Invalid AWS region.") }
-                registrations[peer.execution] = Registration(launcher: client, target: target, chain: chain, cancellation: peer.cancellation)
+                registrations[peer.execution] = Registration(seals: seals, launcher: client, target: target, chain: chain, cancellation: peer.cancellation)
                 if action != nil {
                     try authorize(verifiedClient, registration: registrations[peer.execution]!, peer: peer, finish: finish)
                     return
@@ -160,10 +175,10 @@ private final class AWSPeer: @unchecked Sendable {
             case "credentials":
                 guard AWSInvocation.isCredentialRequest(client.arguments), client.ancestors.count >= 2 else { throw AuthorizationFailure("Unbound AWS credential helper.") }
                 let target = client.ancestors[0], launcher = client.ancestors[1]
-                guard let registration = registrations[launcher], registration.target == target.path else { throw AuthorizationFailure("AWS credential helper is not a child of a registered managed AWS process.") }
+                guard let registration = registrations[launcher], registration.seals === seals, registration.target == target.path else { throw AuthorizationFailure("AWS credential helper is not a child of a registered managed AWS process.") }
                 try registration.cancellation.validate()
-                async let launcherCheck = registration.launcher.verify()
-                async let targetCheck = ExecutionEvidence.captureAWS(target, requiredTarget: registration.target)
+                async let launcherCheck = registration.launcher.verify(seals: registration.seals)
+                async let targetCheck = ExecutionEvidence.captureAWS(target, requiredTarget: registration.target, seals: seals)
                 let (verifiedLauncher, verifiedTarget) = try await (launcherCheck, targetCheck)
                 try peer.cancellation.validate()
                 try registration.cancellation.validate()
@@ -173,7 +188,7 @@ private final class AWSPeer: @unchecked Sendable {
                 let evidence = verifiedTarget.evidence
                 try verifiedTarget.validateCurrent(evidence)
                 guard evidence.ancestors.first == launcher, evidence.arguments == registration.launcher.arguments else { throw AuthorizationFailure("AWS invocation changed.") }
-                if let cached = authorizations[target], cached.evidence == evidence,
+                if let cached = authorizations[target], cached.script.seals === seals, cached.evidence == evidence,
                    cached.ssoRevision == sso.revision, cached.revision == approvals.policy(for: CredentialTool.aws.gateID(profile: registration.chain.selected.name)).revision, cached.machineRevision == approvals.machineRevision?(),
                    try cached.credentialRevision == approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) {
                     issue(cached, registration: registration, peer: peer, finish: finish)
@@ -186,8 +201,8 @@ private final class AWSPeer: @unchecked Sendable {
     }
     private func authorize(_ verification: ExecutionEvidence.Verification, registration: Registration, peer: AWSPeer, finish: @escaping (Result<String, Error>) -> Void) throws {
         let evidence = verification.evidence
-        let script = try BlessingService.shared.context(for: evidence)
-        try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, executionValidation: verification, validateContext: { try registration.cancellation.validate() }, notify: {}, finish: { [weak self] result, _ in
+        let script = try BlessingService.shared.context(for: evidence, seals: registration.seals)
+        try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, awsScript: script, executionValidation: verification, validateContext: { try registration.cancellation.validate() }, notify: {}, finish: { [weak self] result, _ in
             guard let self else { finish(.failure(AuthorizationFailure("Approval service stopped."))); return }
             switch result {
             case .failure(let error): finish(.failure(error))
@@ -214,8 +229,8 @@ private final class AWSPeer: @unchecked Sendable {
                 let validate: @MainActor () async throws -> Void = {
                     try peer.cancellation.validate()
                     try registration.cancellation.validate()
-                    async let launcher = registration.launcher.verify()
-                    async let request = evidence.verify()
+                    async let launcher = registration.launcher.verify(seals: registration.seals)
+                    async let request = evidence.verify(seals: registration.seals)
                     let controllers = try await authorization.script.verifyControllers()
                     let (verifiedLauncher, verifiedRequest) = try await (launcher, request)
                     // No suspension between the live checks and the authorization decision.

@@ -173,6 +173,7 @@ private final class ScriptPeer: @unchecked Sendable {
         let revisions: [UUID]
         let validatePending: () throws -> Void
         let controllers: [ExecutionEvidence]
+        let seals: AWSInvocationSeals?
         let validateControllers: ([ExecutionEvidence.Verification]?) throws -> Void
 
         func validate(using verifications: [ExecutionEvidence.Verification]? = nil) throws {
@@ -182,19 +183,19 @@ private final class ScriptPeer: @unchecked Sendable {
 
         func verifyControllers() async throws -> [ExecutionEvidence.Verification] {
             var result: [ExecutionEvidence.Verification] = []
-            for controller in controllers { result.append(try await controller.verify()) }
+            for controller in controllers { result.append(try await controller.verify(seals: seals)) }
             return result
         }
     }
 
-    func context(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false, gitSSH: GitSSHOperation? = nil) throws -> Context {
-        let context = try captureContext(for: evidence, ancestorsOnly: ancestorsOnly, gitSSH: gitSSH)
+    func context(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false, gitSSH: GitSSHOperation? = nil, seals: AWSInvocationSeals? = nil) throws -> Context {
+        let context = try captureContext(for: evidence, ancestorsOnly: ancestorsOnly, gitSSH: gitSSH, seals: seals)
         try context.validate()
         return context
     }
 
     // Captured at request submission, then rechecked before credential/signature release.
-    func captureContext(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false, gitSSH: GitSSHOperation? = nil) throws -> Context {
+    func captureContext(for evidence: ExecutionEvidence, ancestorsOnly: Bool = false, gitSSH: GitSSHOperation? = nil, seals: AWSInvocationSeals? = nil) throws -> Context {
         let chain = ancestorsOnly ? evidence.ancestors : [evidence.target] + evidence.ancestors
         var requirement: SecRequirement?
         // Retired runners still require approval; they cannot regain ordinary policy after an update.
@@ -225,12 +226,12 @@ private final class ScriptPeer: @unchecked Sendable {
         }, scoped: !runners.isEmpty || !active.isEmpty,
            processes: runners + active.map(\.interpreter).sorted { $0.pid < $1.pid },
            revisions: active.map { $0.blessing.revision }.sorted { $0.uuidString < $1.uuidString },
-           validatePending: checkPending, controllers: active.map(\.evidence), validateControllers: { verifications in
+           validatePending: checkPending, controllers: active.map(\.evidence), seals: seals, validateControllers: { verifications in
             guard verifications == nil || verifications?.count == active.count else { throw AuthorizationFailure("Script verification changed.") }
             for (index, execution) in active.enumerated() {
                 try self.validate(execution.blessing)
                 if let verifications { try verifications[index].validateCurrent(execution.evidence) }
-                else { try execution.evidence.validate() }
+                else { try execution.evidence.validate(seals: seals) }
             }
         })
     }

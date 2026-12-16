@@ -311,7 +311,7 @@ struct GateHistory {
         return PreparedGitHubRequest(redactsRedirects: redactsRedirects, script: script, verification: ExecutionVerification(request: request, controllers: controllers))
     }
 
-    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, executionValidation: ExecutionEvidence.Verification? = nil, preparedGitHub: PreparedGitHubRequest? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, evidence: ExecutionEvidence, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, awsScript: BlessingService.Context? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, executionValidation: ExecutionEvidence.Verification? = nil, preparedGitHub: PreparedGitHubRequest? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         var launchers: [VerifiedLauncher] = []
         var operationTitle = "Credential " + operation.rawValue
@@ -342,7 +342,7 @@ struct GateHistory {
                 try preparedGitHub.verification.request.validateCurrent(evidence)
                 try script.validate(using: preparedGitHub.verification.controllers)
             } else {
-                script = try BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
+                script = try awsScript ?? BlessingService.shared.context(for: evidence, gitSSH: gitSSH)
             }
             let verification = preparedGitHub?.verification ?? executionValidation.map { ExecutionVerification(request: $0, controllers: nil) }
             let scriptDecision = operation == .use ? script.decision(tool == .keyring ? "keyring/" + key : gateID, request.classification) : (script.scoped ? .approvalRequired : .ordinaryPolicy)
@@ -709,7 +709,8 @@ struct GateHistory {
     private func verifyDecision(_ entry: Pending) async throws -> ExecutionVerification? {
         guard tool == .gh || tool == .ssh || tool == .aws else { return nil }
         let evidence = entry.request.evidence
-        async let request = evidence.verify()
+        let seals = entry.script.seals
+        async let request = evidence.verify(seals: seals)
         let controllers = try await entry.script.verifyControllers()
         return try await ExecutionVerification(request: request, controllers: controllers)
     }

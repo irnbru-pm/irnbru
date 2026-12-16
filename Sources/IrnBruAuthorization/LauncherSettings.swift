@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 import Security
+import Synchronization
 
 private typealias ValidateSealedResource = @convention(c) (
     SecStaticCode,
@@ -18,9 +19,79 @@ private let validateSealedResource: ValidateSealedResource? = {
     return unsafeBitCast(symbol, to: ValidateSealedResource.self)
 }()
 
-// The resource must be sealed by this particular parent, including at each policy checkpoint.
-private func sealed(_ code: SecStaticCode, resource: URL) -> Bool {
-    validateSealedResource?(code, resource as CFURL, kSecCSStrictValidate, nil) == errSecSuccess
+// Owned by one AWS registration. Only the parent/resource seal is reusable.
+// Each caller must still verify the live process, CDHash and current policy.
+package final class AWSInvocationSeals: Sendable {
+    package init() {}
+    @TaskLocal static var observeCall: (@Sendable (URL) -> Void)?
+
+    private struct FileState: Equatable {
+        let device: dev_t
+        let inode: ino_t
+        let seconds: Int
+        let nanoseconds: Int
+
+        init?(_ url: URL) {
+            var info = stat()
+            guard stat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+            device = info.st_dev
+            inode = info.st_ino
+            seconds = info.st_ctimespec.tv_sec
+            nanoseconds = info.st_ctimespec.tv_nsec
+        }
+    }
+
+    private struct Seal: Equatable {
+        let parentHash: Data
+        let executable: FileState
+        let main: FileState
+        let resources: FileState
+        let plist: FileState
+
+        init?(_ code: SecStaticCode, bundle: URL, file: URL) {
+            var raw: CFDictionary?
+            guard SecCodeCopySigningInformation(code, [], &raw) == errSecSuccess,
+                  let info = raw as? [CFString: Any], let hash = info[kSecCodeInfoUnique] as? Data,
+                  let url = info[kSecCodeInfoMainExecutable] as? URL,
+                  let executable = FileState(file), let main = FileState(url),
+                  let resources = FileState(bundle.appendingPathComponent("Contents/_CodeSignature/CodeResources")),
+                  let plist = FileState(bundle.appendingPathComponent("Contents/Info.plist")) else { return nil }
+            parentHash = hash
+            self.executable = executable
+            self.main = main
+            self.resources = resources
+            self.plist = plist
+        }
+    }
+
+    private struct Key: Hashable {
+        let bundle: Data
+        let resource: Data
+    }
+
+    private let results = Mutex<[Key: (seal: Seal, valid: Bool)]>([:])
+
+    fileprivate func check(_ code: SecStaticCode, resource: URL, validate: () -> Bool) -> Bool {
+        var path: CFURL?
+        guard SecCodeCopyPath(code, [], &path) == errSecSuccess, let bundle = path as URL? else { return false }
+        let key = Key(bundle: Data(bundle.path.utf8), resource: Data(resource.path.utf8))
+        return results.withLock { results in
+            guard let seal = Seal(code, bundle: bundle, file: resource) else { return false }
+            if let previous = results[key] { return previous.valid && previous.seal == seal }
+            let valid = validate() && Seal(code, bundle: bundle, file: resource) == seal
+            results[key] = (seal, valid)
+            return valid
+        }
+    }
+}
+
+func sealed(_ code: SecStaticCode, resource: URL, seals: AWSInvocationSeals? = nil) -> Bool {
+    guard let validateSealedResource else { return false }
+    func validate() -> Bool {
+        AWSInvocationSeals.observeCall?(resource)
+        return validateSealedResource(code, resource as CFURL, kSecCSStrictValidate, nil) == errSecSuccess
+    }
+    return seals?.check(code, resource: resource, validate: validate) ?? validate()
 }
 
 // Keep policy keys comparable across scans and live process captures. Security supplies
@@ -284,7 +355,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         revision = UUID()
     }
 
-    func parent(for execution: ProcessExecution, identity: SignedLauncherIdentity, signer: HelperSigner, liveHash: Data, runtime: LauncherRuntimeProtection, onFailure: (String) -> Void) throws -> VerifiedLauncher? {
+    func parent(for execution: ProcessExecution, identity: SignedLauncherIdentity, signer: HelperSigner, liveHash: Data, runtime: LauncherRuntimeProtection, seals: AWSInvocationSeals? = nil, onFailure: (String) -> Void) throws -> VerifiedLauncher? {
         let helper = identity.key
         guard launchers.values.contains(where: { $0.selectedHelpers?[helper] != nil }) else { return nil }
         guard validateSealedResource != nil else {
@@ -305,7 +376,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
             }
             enclosingParents.insert(parent.requirement)
             guard let selected = launchers[parent.requirement], selected.selectedHelpers?[helper]?.admits(runtime) == true else { continue }
-            guard sealed(parent.code, resource: file) else {
+            guard sealed(parent.code, resource: file, seals: seals) else {
                 onFailure("macOS could not verify that " + file.lastPathComponent + " is sealed by " + app.lastPathComponent + ".")
                 continue
             }
@@ -329,7 +400,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
             guard parentURL.pathExtension == "app", !file.path.hasPrefix(parentURL.path + "/"),
                   let parent = LauncherScan.identity(at: parentURL, fast: true), parent.requirement == parentID,
                   prefs.parentSigner == HelperSigner(identifier: parent.identifier, team: parent.team),
-                  let main = Bundle(url: parentURL)?.executableURL, sealed(parent.code, resource: main) else {
+                  let main = Bundle(url: parentURL)?.executableURL, sealed(parent.code, resource: main, seals: seals) else {
                 onFailure("macOS could not verify the executable sealed by " + parentURL.lastPathComponent + ".")
                 continue
             }
@@ -436,13 +507,13 @@ public struct LauncherScan: Sendable {
         return Self(requirement: parent.requirement, preferences: preferences, designatedRequirement: parent.identity.designated, designatedRequirements: designated)
     }
 
-    static func mainSealFailure(bundle: URL, executable: URL, liveHash: Data, execution: ProcessExecution) -> String? {
+    static func mainSealFailure(bundle: URL, executable: URL, liveHash: Data, execution: ProcessExecution, seals: AWSInvocationSeals? = nil) -> String? {
         guard validateSealedResource != nil else {
             return "The macOS API for verifying a single sealed launcher resource is unavailable."
         }
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
-              sealed(code, resource: executable) else {
+              sealed(code, resource: executable, seals: seals) else {
             return "macOS could not verify that " + executable.lastPathComponent + " is sealed by " + bundle.lastPathComponent + "."
         }
         guard matchesLiveCodeHash(execution, file: executable, expected: liveHash) else {

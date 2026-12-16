@@ -111,7 +111,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         return ancestors[..<index].map(\.path)
     }
 
-    private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool) throws -> Self {
+    private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool, seals: AWSInvocationSeals? = nil) throws -> Self {
         try target.validate()
         let pid = target.pid
         let hash: Data
@@ -138,7 +138,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         let arguments = try processArguments(pid)
         var claudeShell: ProcessExecution?
         let (ancestors, launchers, application) = try ancestry(of: target, kind: kind, settings: settings,
-            arguments: arguments, onClaudeGitShell: { claudeShell = $0 }, onFailure: record) {
+            arguments: arguments, seals: seals, onClaudeGitShell: { claudeShell = $0 }, onFailure: record) {
             inheritanceBlocked = $0
         }
         let cwd = try workingDirectory(of: pid)
@@ -155,9 +155,9 @@ public struct ExecutionEvidence: Equatable, Sendable {
         return result
     }
 
-    private static func parentApplication(in ancestors: ArraySlice<ProcessExecution>, settings: LauncherSettings) throws -> VerifiedLauncher? {
+    private static func parentApplication(in ancestors: ArraySlice<ProcessExecution>, settings: LauncherSettings, seals: AWSInvocationSeals?) throws -> VerifiedLauncher? {
         for execution in ancestors.reversed() where execution.path.contains(".app/Contents/MacOS/") {
-            if let candidate = try verifiedLaunchers(execution, settings: settings).first(where: {
+            if let candidate = try verifiedLaunchers(execution, settings: settings, seals: seals).first(where: {
                 guard let bundle = $0.bundlePath else { return false }
                 return execution.path == bundle + "/Contents/MacOS/" + URL(fileURLWithPath: execution.path).lastPathComponent
             }) {
@@ -168,7 +168,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
 
     static func ancestry(of target: ProcessExecution, kind: ManagedTarget = .github, settings: LauncherSettings,
-                         arguments: [String] = [], onClaudeGitShell: (ProcessExecution) -> Void = { _ in },
+                         arguments: [String] = [], seals: AWSInvocationSeals? = nil, onClaudeGitShell: (ProcessExecution) -> Void = { _ in },
                          onFailure: (String) -> Void = { _ in },
                          onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher], VerifiedLauncher?) {
         var launchers: [VerifiedLauncher] = []
@@ -212,7 +212,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
                 return
             }
             if try execution.isTrustedLauncherRelay() { return }
-            let candidates = try verifiedLaunchers(execution, settings: settings, onFailure: onFailure)
+            let candidates = try verifiedLaunchers(execution, settings: settings, seals: seals, onFailure: onFailure)
             if let pending = python {
                 if candidates.first?.hasApplePythonPermission(in: settings) == true {
                     launchers = candidates.map { candidate in
@@ -240,7 +240,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         if let python { launchers += python.launchers }
         let application: VerifiedLauncher?
         if launchers.isEmpty, let blocked, let index = ancestors.firstIndex(of: blocked) {
-            application = try parentApplication(in: ancestors[(index + 1)...], settings: settings)
+            application = try parentApplication(in: ancestors[(index + 1)...], settings: settings, seals: seals)
         } else { application = nil }
         return (ancestors, launchers, application)
     }
@@ -251,7 +251,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         return String(decoding: cwd.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
-    private static func originalAncestors(of target: ProcessExecution) throws -> [ProcessExecution] {
+    package static func originalAncestors(of target: ProcessExecution) throws -> [ProcessExecution] {
         var child = AVProcessIdentity()
         guard av_process_identity(target.pid, &child) else { throw AuthorizationFailure("Target exited.") }
         var ancestors: [ProcessExecution] = []
@@ -304,18 +304,18 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
     }
 
-    package static func captureVerified(peer target: ProcessExecution, kind: ManagedTarget = .github) throws -> Verification {
-        try captureVerified(target, requiredTarget: target.path, kind: kind, authenticated: true)
+    package static func captureVerified(peer target: ProcessExecution, kind: ManagedTarget = .github, seals: AWSInvocationSeals? = nil) throws -> Verification {
+        try captureVerified(target, requiredTarget: target.path, kind: kind, authenticated: true, seals: seals)
     }
 
-    @concurrent package static func captureAWS(_ target: ProcessExecution, requiredTarget: String) async throws -> Verification {
-        try captureVerified(target, requiredTarget: requiredTarget, kind: .aws, authenticated: false)
+    @concurrent package static func captureAWS(_ target: ProcessExecution, requiredTarget: String, seals: AWSInvocationSeals) async throws -> Verification {
+        try captureVerified(target, requiredTarget: requiredTarget, kind: .aws, authenticated: false, seals: seals)
     }
 
-    private static func captureVerified(_ target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool) throws -> Verification {
+    private static func captureVerified(_ target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool, seals: AWSInvocationSeals?) throws -> Verification {
         let ancestors = try originalAncestors(of: target)
         let states = ([target] + ancestors).map(Verification.SigningState.init)
-        let evidence = try capture(process: target, requiredTarget: requiredTarget, kind: kind, authenticated: authenticated)
+        let evidence = try capture(process: target, requiredTarget: requiredTarget, kind: kind, authenticated: authenticated, seals: seals)
         guard evidence.target == target, evidence.ancestors == ancestors else {
             throw AuthorizationFailure("The execution or launch chain changed during verification.")
         }
@@ -334,14 +334,16 @@ public struct ExecutionEvidence: Equatable, Sendable {
         try target.validate()
     }
 
-    @concurrent package func verify() async throws -> Verification {
+    @concurrent package func verify(seals: AWSInvocationSeals? = nil) async throws -> Verification {
         let states = ([target] + ancestors).map(Verification.SigningState.init)
-        try validate()
+        try validate(seals: seals)
         return Verification(evidence: self, signingStates: states)
     }
 
-    public func validate() throws {
-        let current = try Self.capture(process: target, requiredTarget: target.path, kind: kind, authenticated: authenticatedPeer)
+    public func validate() throws { try validate(seals: nil) }
+
+    package func validate(seals: AWSInvocationSeals?) throws {
+        let current = try Self.capture(process: target, requiredTarget: target.path, kind: kind, authenticated: authenticatedPeer, seals: seals)
         guard current == self else { throw AuthorizationFailure("The reviewed execution or launch chain changed.") }
     }
 }
@@ -404,7 +406,7 @@ let excludedLauncherIdentifiers: Set<String> = [
     "com.apple.zsh", "com.apple.bash", "com.apple.sh", "com.apple.login",
 ]
 
-func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings, onFailure: (String) -> Void = { _ in }) throws -> [VerifiedLauncher] {
+func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings, seals: AWSInvocationSeals? = nil, onFailure: (String) -> Void = { _ in }) throws -> [VerifiedLauncher] {
     // An interpreter or arbitrary nested helper does not gain the containing app's identity.
     var name = [CChar](repeating: 0, count: 1024)
     let id = av_process_signing_identifier(execution.pid, &name, name.count) ? String(cString: name) : nil
@@ -447,11 +449,11 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
           identity.executable == nil || identity.executable == url.lastPathComponent else { return [] }
     let signer = HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String, executableName: identity.executable)
     if let bundle = live.bundleURL, bundle.pathExtension == "app",
-       let failure = LauncherScan.mainSealFailure(bundle: bundle, executable: url, liveHash: liveHash, execution: execution) {
+       let failure = LauncherScan.mainSealFailure(bundle: bundle, executable: url, liveHash: liveHash, execution: execution, seals: seals) {
         onFailure(failure)
         return []
     }
-    let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime, onFailure: onFailure).map { [$0] } ?? []
+    let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime, seals: seals, onFailure: onFailure).map { [$0] } ?? []
     if let signer = ToolLauncher.signer(identifier: identifier), settings.launchers[signer.tool.key] != nil,
        let verified = processSigningInformation(pid: execution.pid, requirement: try requirement(signer.requirement), mode: .launcher),
        verified.matchesRequirement, verified.information[kSecCodeInfoUnique] as? Data == liveHash {
