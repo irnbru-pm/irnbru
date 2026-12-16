@@ -227,6 +227,21 @@ mod tests {
             std::io::ErrorKind::WouldBlock
         );
     }
+    #[tokio::test]
+    async fn every_exempt_script_matches_the_reviewed_recipe_and_bottle_script_digest() {
+        let catalog = crate::catalog::Catalog::new().unwrap();
+        for exemption in EXEMPTIONS {
+            let package = catalog.fetch(exemption.package).await.unwrap();
+            assert!(package.has_reviewed_core_pin());
+            let recipe: serde_json::Value = serde_json::from_str(exemption.recipe).unwrap();
+            assert_eq!(package.metadata["post_install_steps"], recipe);
+            assert_eq!(
+                package.metadata["irnbru_reviewed_scripts"][exemption.script],
+                hash(exemption.contents.as_bytes())
+            );
+        }
+    }
+
     #[test]
     fn exact_bytes_and_invocation_are_required() {
         let steps: Vec<PostInstallStep> = serde_json::from_str(EXEMPTIONS[0].recipe).unwrap();
