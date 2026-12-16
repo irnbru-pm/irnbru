@@ -32,8 +32,8 @@ unsafe entitlements and failures to verify the launcher remain ineligible.
 
 For credential requests across an unendorsed intermediary, the window requires
 an explicit choice and binds the outermost verified parent application and the
-chain of executable paths. Matching can survive replacement of an intermediary
-process if the application stays live and the path chain matches. Standing
+ordered chain of live intermediary executions. A process restart or exec
+breaks the match even if the executable path stays the same. Standing
 launcher permissions still require intermediary endorsement.
 
 Apply this rule to every approval except package installation and upgrade.

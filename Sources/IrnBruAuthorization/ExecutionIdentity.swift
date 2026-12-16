@@ -100,10 +100,10 @@ public struct ExecutionEvidence: Equatable, Sendable {
     package internal(set) var launcherInheritanceBlocked: String?
     package internal(set) var launcherBehindIntermediary: VerifiedLauncher?
 
-    package func intermediaryRoute(to launcher: VerifiedLauncher) -> [String]? {
+    package func intermediaryRoute(to launcher: VerifiedLauncher) -> [ProcessExecution]? {
         guard launcher == launcherBehindIntermediary,
               let index = ancestors.firstIndex(of: launcher.execution) else { return nil }
-        return ancestors[..<index].map(\.path)
+        return Array(ancestors[..<index])
     }
 
     private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool, seals: RequestSeals? = nil) throws -> Self {

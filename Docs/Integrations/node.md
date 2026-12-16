@@ -53,7 +53,19 @@ for the installed version.
 Named public registry packages, scoped names, tags and version ranges are
 supported. Global preparation disables lifecycle scripts, so packages that
 require an install script to build or download their CLI may be unusable.
-Project-local installs continue to use npm directly.
+
+## Project-local installs
+
+A local `npm install` runs npm directly. Its lifecycle scripts can run
+commands as you. Starting npm opens no credential prompt. If a script calls
+a managed tool such as `gh`, IrnBru evaluates the credential request when it
+arrives. With shell intermediaries disabled, a lifecycle shell blocks
+inheritance of the parent application’s standing rule. An explicit timed
+approval through an unendorsed chain applies only while those same processes
+are running. A new npm process cannot reuse that window.
+
+IrnBru does not yet verify the npm entry script as a distinct nested launcher.
+A verified Node executable alone does not identify which script it runs.
 
 An earlier development build stored globals under
 `~/.local/share/irnbru/npm-global`. Run the global install command again for

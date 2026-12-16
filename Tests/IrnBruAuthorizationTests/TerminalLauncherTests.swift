@@ -119,3 +119,35 @@ func herdrShellUsesEnrolledReadRule() async throws {
     try saved.validate()
     #expect(saved.decision(for: request) == .allow)
 }
+
+@Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/bru/opt/node/bin/npm")))
+func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: home) }
+    // A harmless local child stands in for a credential client. Keep its
+    // lifecycle shell alive so we can inspect the original parent edges.
+    let package = #"{"name":"fixture","version":"1.0.0","scripts":{"postinstall":"/bin/sleep 5 & echo $! > child; wait"}}"#
+    try Data(package.utf8).write(to: home.appendingPathComponent("package.json"))
+    let npm = Process()
+    npm.currentDirectoryURL = home
+    npm.executableURL = URL(fileURLWithPath: "/opt/bru/opt/node/bin/npm")
+    npm.environment = ["HOME": home.path, "PATH": "/opt/bru/opt/node/bin:/usr/bin:/bin"]
+    npm.arguments = ["install", "--offline", "--no-audit", "--no-fund", "--silent"]
+    try npm.run()
+    defer { if npm.isRunning { npm.terminate() }; npm.waitUntilExit() }
+    let file = home.appendingPathComponent("child")
+    let deadline = ContinuousClock.now + .seconds(5)
+    var pid: Int32?
+    while pid == nil && npm.isRunning && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(25))
+        pid = (try? String(contentsOf: file, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+    let child = try ProcessExecution.capture(#require(pid))
+    var blocked: String?
+    let (parents, launchers, _) = try ExecutionEvidence.ancestry(of: child, kind: .github,
+        settings: LauncherSettings(), onBlock: { blocked = $0 })
+    #expect(parents.contains { $0.pid == npm.processIdentifier })
+    #expect(launchers.isEmpty)
+    #expect(blocked == "Shell intermediaries are disabled in Verified Launchers.")
+}

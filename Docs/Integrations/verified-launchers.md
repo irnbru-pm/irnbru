@@ -93,7 +93,9 @@ launcher verified by its protected path, an unendorsed intermediary, or
 ordinary SSH authentication. If library validation is disabled, the prompt
 warns that code loaded into the launcher could use the approved access.
 For a credential request through an unendorsed intermediary, the prompt names
-the outermost verified parent application.
+the outermost verified parent application. A timed approval through that
+route also requires the same running intermediaries. Restarting one of them
+requires a fresh decision.
 
 Each successful matching use restarts the two-minute timer. The IrnBru menu
 bar menu counts open windows and shows the scope and time left for each one.

@@ -51,7 +51,7 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     }
 
     public var windowNotice: String? {
-        let renewal = (hasUnendorsedIntermediary == true ? "The window covers matching requests through the same chain of executables. " : "") +
+        let renewal = (hasUnendorsedIntermediary == true ? "The window covers matching requests through the same running processes. " : "") +
             "Each successful matching use restarts the 2-minute timer."
         if let sshKeyWindowNotice {
             let notice = sshKeyWindowNotice + " " + renewal

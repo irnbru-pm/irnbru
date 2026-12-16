@@ -42,7 +42,8 @@ import Testing
     }
     var windows = ApprovalWindows()
     windows.open(try scope(blocked), title: "App")
-    #expect(try windows.allows(scope(evidence(version: 2, includesIntermediary: true))))
+    #expect(try windows.allows(scope(blocked)))
+    #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: true))))
     #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: true, path: "/other/Python"))))
     #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: false))))
 }

@@ -97,7 +97,7 @@ package struct ApprovalWindowScope: Equatable {
     package var scriptProcesses: [ProcessExecution] = []
     package var scriptRevisions: [UUID] = []
     package var serviceGeneration: UUID?
-    package var intermediaryRoute: [String]?
+    package var intermediaryRoute: [ProcessExecution]?
 
     package mutating func bindOperation(_ request: CredentialRequest) throws {
         operation = request.operation

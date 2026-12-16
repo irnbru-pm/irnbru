@@ -221,7 +221,7 @@ import Testing
                 let timed = try #require(buttons.last)
                 timed.sendAction(timed.action, to: timed.target)
                 #expect(decision == "allowTwoMinutes")
-                #expect(summary.windowNotice?.contains("the same chain of executables") == true)
+                #expect(summary.windowNotice?.contains("the same running processes") == true)
             }
             summary.launcherRuntime = .protectedInstallation
             #expect(summary.offersWindowChoice == enabled)
