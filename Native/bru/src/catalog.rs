@@ -22,6 +22,11 @@ pub struct Package {
 }
 
 impl Package {
+    #[cfg(feature = "integrated")]
+    pub(crate) fn has_reviewed_core_pin(&self) -> bool {
+        self.source == PackageSource::Homebrew && core_pins::entries().contains_key(&self.formula.name)
+    }
+
     pub fn archive(&self) -> Result<zb_core::SelectedBottle, String> {
         match &self.source {
             PackageSource::Formula(archive) => Ok(archive.clone()),

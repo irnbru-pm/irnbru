@@ -414,9 +414,12 @@ fn installed_dependency(store: &Path, roots: &[String], versions: &BTreeMap<Stri
     struct Receipt { identity: String }
     let receipt: Receipt = serde_json::from_reader(std::io::BufReader::new(file))?;
     let id: Identity = serde_json::from_str(&receipt.identity)?;
+    // A reviewed hook is tied to its bottle even when another package pulls it in.
+    let exact_bottle = roots.contains(name) || package.has_reviewed_core_pin();
+    let archive = package.archive()?;
     if id.recipe != "full-bottle-v7" || &id.name != name || id.version != version ||
-        (roots.contains(name) && (id.bottle_digest != package.archive()?.sha256 || id.bottle_url != package.archive()?.url)) ||
-        id.bottle_tag != package.archive()?.tag || id.keg_only != package.formula.is_keg_only() ||
+        (exact_bottle && (id.bottle_digest != archive.sha256 || id.bottle_url != archive.url)) ||
+        id.bottle_tag != archive.tag || id.keg_only != package.formula.is_keg_only() ||
         id.postgresql_links != hooks::postgresql_links(name, &package.metadata).then_some(true) ||
         id.cask_binaries.is_some() || id.preparation_digest.is_none() ||
         id.dependencies.iter().map(|d| &d.name).collect::<std::collections::BTreeSet<_>>() !=
@@ -1060,6 +1063,29 @@ mod tests {
         assert!(super::await_approval(&b""[..]).is_err());
         assert!(super::await_approval(&b"0"[..]).is_err());
         assert!(super::await_approval(&[1u8][..]).is_ok());
+    }
+
+    #[tokio::test]
+    async fn reviewed_dependency_rejects_a_different_bottle_at_the_same_version() {
+        let store = tempfile::tempdir().unwrap();
+        let name = "fontconfig";
+        let package = crate::catalog::Catalog::new().unwrap().fetch(name).await.unwrap();
+        let archive = package.archive().unwrap();
+        let version = package.formula.effective_version();
+        let dir = store.path().join(name).join(&version);
+        fs::create_dir_all(&dir).unwrap();
+        let versions = BTreeMap::from([(name.to_owned(), version.clone())]);
+        for (digest, accepted) in [(archive.sha256.as_str(), true), (&"0".repeat(64), false)] {
+            let id = serde_json::json!({
+                "recipe":"full-bottle-v7", "name":name, "version":version, "bottle_url":archive.url,
+                "bottle_digest":digest, "bottle_tag":archive.tag, "metadata_digest":"b".repeat(64),
+                "dependencies":package.formula.runtime_dependencies().iter().map(|d| serde_json::json!({"name":d})).collect::<Vec<_>>(),
+                "preparation_digest":"a".repeat(64), "keg_only":package.formula.is_keg_only()
+            });
+            let receipt = serde_json::json!({"identity": id.to_string()});
+            fs::write(dir.join(".irnbru-receipt.json"), receipt.to_string()).unwrap();
+            assert_eq!(installed_dependency(store.path(), &[], &versions, &package).unwrap().is_some(), accepted);
+        }
     }
 
     #[tokio::test]
