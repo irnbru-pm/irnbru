@@ -5,23 +5,23 @@
   "upstream_repository": "cli/cli",
   "upstream_tag": "v2.103.3",
   "upstream_commit": "63837fb778d6a39f02be0ce76ff89f2bc8d74bdc",
-  "source_commit": "b5b757db1571c579a7ccf6dd203cba19fd07045a",
-  "release": "v2.103.3-irnbru.4",
-  "revision": 4,
+  "source_commit": "eaa764cc845ad3807a492ccfb81ead4e0f3b62a5",
+  "release": "v2.103.3-irnbru.5",
+  "revision": 5,
   "artifact": "gh-darwin-arm64",
-  "sha256": "f370f08cdd2bafbfc20a6a4004a9d951ed55b5f7a834217af57e4e7dce44f0a2",
-  "size": 54586800,
+  "sha256": "e0a799fd3678b650641fba25623b20e4793527c6cfd097b06450f5211dad75b0",
+  "size": 54637312,
   "identifier": "dev.mxcl.irnbru.gh",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
   "minimum_macos": "27.0",
   "approval_service": "dev.mxcl.irnbru.approval",
-  "go": "go version go1.27.3 darwin/arm64",
-  "xcode": "Xcode 27.2\nBuild version 27B52",
+  "go": "go version go1.27.5 darwin/arm64",
+  "xcode": "Xcode 27.3\nBuild version 27C47",
   "build": {
     "trimpath": true,
     "cgo_enabled": "1",
     "deployment_target": "27.0",
-    "version_ldflag": "github.com/cli/cli/v2/internal/build.Version=v2.103.3-irnbru.4"
+    "version_ldflag": "github.com/cli/cli/v2/internal/build.Version=v2.103.3-irnbru.5"
   }
 }

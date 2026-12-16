@@ -81,6 +81,10 @@ still denies a request when the approval card takes focus.
 
 ## Approval windows
 
+An Isotope waits for your decision without a deadline while the requesting
+process and its connection to the helper stay alive. The two-minute window
+only governs reuse after approval.
+
 **Sustain approvals for a short window** is on by default. Change it during
 onboarding or in General settings. Turning it off makes approvals one-time and
 closes open windows.
