@@ -3,7 +3,7 @@ use std::{path::Path, sync::Arc};
 
 use serde::Serialize;
 use serde_json::json;
-use zb_core::SelectedBottle;
+use zb_core::{PostInstallStep, SelectedBottle, StepAction};
 
 use super::*;
 
@@ -18,6 +18,7 @@ pub struct Report {
     rejected_hooks: BTreeMap<String, Rejection>,
     affected_dependents: BTreeMap<String, BTreeSet<String>>,
     newly_rejected: Vec<String>,
+    missing_pins: BTreeMap<String, MissingPin>,
     pin_drift: BTreeMap<String, BTreeMap<String, Change>>,
 }
 
@@ -37,6 +38,46 @@ fn has_hook(metadata: &Value) -> bool {
     metadata["post_install_defined"] == true
         || !matches!(&metadata["post_install_steps"], Value::Null)
             && metadata["post_install_steps"] != json!([])
+}
+
+#[derive(Serialize)]
+struct MissingPin {
+    target: String,
+    reason: &'static str,
+}
+
+// Compare the accepted recipe with the original input. A handler can replace
+// an operation with a notice, or remove it from the staged recipe altogether.
+fn custom_recipe(package: &Package) -> Option<&'static str> {
+    let steps = &package.formula.post_install_steps;
+    for step in steps {
+        match step.action {
+            StepAction::Run { .. } => return Some("reviewed script exemption"),
+            StepAction::ConfigureGccRuntime | StepAction::ConfigureClangSystem => {
+                return Some("compiler runtime configuration");
+            }
+            _ => {}
+        }
+    }
+    match serde_json::from_value::<Vec<PostInstallStep>>(
+        package.metadata["post_install_steps"].clone(),
+    ) {
+        Ok(original) if original == *steps => None,
+        _ if steps.is_empty() => Some("post-install steps omitted during staging"),
+        _ => Some("post-install recipe rewritten during staging"),
+    }
+}
+
+// These bottle-specific repairs also run without an upstream post-install recipe.
+fn custom_staging(name: &str) -> Option<&'static str> {
+    match name {
+        "composer" | "fastlane" | "terminal-notifier" | "hunspell" | "qt" | "ruby"
+        | "ca-certificates" | "dbus" | "texinfo" | "bazel" | "kafka" | "planetiler" => {
+            Some("formula-specific bottle preparation")
+        }
+        _ if name.starts_with("bazel@") => Some("versioned Bazel bottle preparation"),
+        _ => None,
+    }
 }
 
 fn compare(
@@ -75,7 +116,9 @@ fn dependent_roots<'a>(
 
 impl Report {
     pub fn has_changes(&self) -> bool {
-        !self.newly_rejected.is_empty() || !self.pin_drift.is_empty()
+        !self.missing_pins.is_empty()
+            || !self.newly_rejected.is_empty()
+            || !self.pin_drift.is_empty()
     }
 }
 
@@ -106,6 +149,7 @@ impl Catalog {
             rejected_hooks: BTreeMap::new(),
             affected_dependents: BTreeMap::new(),
             newly_rejected: Vec::new(),
+            missing_pins: BTreeMap::new(),
             pin_drift: BTreeMap::new(),
         };
         let mut upstream = BTreeMap::new();
@@ -128,9 +172,9 @@ impl Catalog {
                 Err("no stable bottle".into())
             } else {
                 let formula = core_formula(metadata).map_err(|e| format!("{name}: {e}"))?;
-                policy::core_bottle(&formula).map(|_| formula)
+                policy::core_bottle(&formula).map(|bottle| (formula, bottle.tag))
             };
-            let formula = match eligible {
+            let (formula, target) = match eligible {
                 Ok(formula) => formula,
                 Err(reason) => {
                     if has_hook {
@@ -144,12 +188,18 @@ impl Catalog {
                 aliases.entry(alias.clone()).or_insert(name);
             }
             dependencies.insert(name, formula.runtime_dependencies());
+            let mut reason = custom_staging(name);
             if has_hook {
                 let preflight = parse_metadata(metadata.clone()).and_then(|mut package| {
-                    crate::preparation::validate_package(&mut package).map_err(|e| e.to_string())
+                    crate::preparation::validate_package(&mut package)
+                        .map_err(|e| e.to_string())?;
+                    Ok(custom_recipe(&package))
                 });
                 match preflight {
-                    Ok(()) => report.supported_hooks.push(name.into()),
+                    Ok(custom) => {
+                        reason = custom.or(reason);
+                        report.supported_hooks.push(name.into());
+                    }
                     Err(reason) => {
                         let rejection = Rejection {
                             reason,
@@ -170,6 +220,13 @@ impl Catalog {
                         report.rejected_hooks.insert(name.into(), rejection);
                     }
                 }
+            }
+            if let Some(reason) = reason
+                && !core_pins::entries().contains_key(name)
+            {
+                report
+                    .missing_pins
+                    .insert(name.into(), MissingPin { target, reason });
             }
         }
         let mut reverse = BTreeMap::<_, BTreeSet<_>>::new();
@@ -382,6 +439,63 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn coverage_checks_each_target_including_versioned_and_hookless_repairs() {
+        let pinned = core_pins::entries()["gcc"].clone();
+        let mut variant = pinned.clone();
+        variant["name"] = json!("gcc@999");
+        let mut repair = pinned.clone();
+        repair["name"] = json!("hunspell");
+        repair["post_install_steps"] = json!([]);
+        let mut generic = repair.clone();
+        generic["name"] = json!("generic");
+        generic["post_install_steps"] =
+            json!([{"type":"mkdir_p", "path":{"base":"etc","path":"sample"}}]);
+        let mut skipped = core_pins::entries()["gsettings-desktop-schemas"].clone();
+        skipped["name"] = json!("example-schemas");
+        let mut snapshot = tempfile::NamedTempFile::new().unwrap();
+        serde_json::to_writer(
+            &mut snapshot,
+            &json!([pinned, variant, repair, generic, skipped]),
+        )
+        .unwrap();
+        let mut report = Catalog::new()
+            .unwrap()
+            .check_core_post_install(Some(snapshot.path()))
+            .await
+            .unwrap();
+        assert!(report.rejected_hooks.is_empty());
+        assert_eq!(
+            report
+                .missing_pins
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["example-schemas", "gcc@999", "hunspell"]
+        );
+        assert_eq!(
+            report.missing_pins["gcc@999"].target,
+            core_pins::find("gcc")
+                .unwrap()
+                .unwrap()
+                .archive()
+                .unwrap()
+                .tag
+        );
+        // The fixture intentionally omits the rest of the upstream catalog.
+        report.pin_drift.clear();
+        assert!(report.has_changes());
+        report.missing_pins.clear();
+        assert!(!report.has_changes());
+    }
+
+    #[test]
+    fn detects_script_exemption_even_when_preflight_keeps_the_original_steps() {
+        let mut package = core_pins::find("ca-certificates").unwrap().unwrap();
+        crate::preparation::validate_package(&mut package).unwrap();
+        assert_eq!(custom_recipe(&package), Some("reviewed script exemption"));
+    }
+
+    #[tokio::test]
     async fn audits_new_hooks_and_transitive_dependency_users_and_reports_pin_recipe_drift() {
         let mut upstream = core_pins::entries()["ca-certificates"].clone();
         upstream["post_install_steps"] = json!([]);
@@ -405,10 +519,18 @@ mod tests {
             .unwrap();
         assert_eq!(report.newly_rejected, ["bad-example"]);
         let artifact = serde_json::to_value(&report).unwrap();
-        assert_eq!(artifact["rejected_hooks"]["bad-example"]["recipe"], rejected["post_install_steps"]);
-        assert_eq!(artifact["pin_drift"]["ca-certificates"]["post_install_steps"]["upstream"], json!([]));
-        assert_eq!(artifact["pin_drift"]["ca-certificates"]["post_install_steps"]["reviewed"],
-                   core_pins::entries()["ca-certificates"]["post_install_steps"]);
+        assert_eq!(
+            artifact["rejected_hooks"]["bad-example"]["recipe"],
+            rejected["post_install_steps"]
+        );
+        assert_eq!(
+            artifact["pin_drift"]["ca-certificates"]["post_install_steps"]["upstream"],
+            json!([])
+        );
+        assert_eq!(
+            artifact["pin_drift"]["ca-certificates"]["post_install_steps"]["reviewed"],
+            core_pins::entries()["ca-certificates"]["post_install_steps"]
+        );
         assert_eq!(
             report.affected_dependents["bad-example"],
             BTreeSet::from(["parent-example".into(), "root-example".into()])

@@ -75,8 +75,18 @@ Build/Cargo/debug/bru-prepare --check-core-post-install
 The optional argument is a saved Homebrew `formula.json` index. The checker uses
 live preflight rules against that index, and fetches a changed bottle when it needs
 to inspect a pinned script. The GitHub workflow runs daily, attaches the JSON
-report, and fails when it finds a new rejected recipe or a change to a reviewed
-pin. It downloads and inspects script bytes without executing them.
+report, and fails for a newly rejected recipe, a missing review pin or a
+change to a reviewed pin. It downloads and inspects script bytes without
+executing them.
+
+The `missing_pins` section lists each eligible formula by its exact name,
+including versioned variants, with the selected bottle target and reason.
+It covers recipes that IrnBru rewrites or skips, compiler configuration,
+reviewed script exemptions and package-specific bottle repairs. Unchanged
+generic file operations need no special review. When adding a repair that
+runs without an upstream hook, include the formula in
+[`custom_staging`](../../Native/bru/src/catalog/core_post_install.rs).
+Review each finding before adding a pin. The audit never updates pins.
 
 ### Formulae with unsupported hooks
 
