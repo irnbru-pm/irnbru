@@ -592,6 +592,8 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
                         Ok((installed.to_owned(), serde_json::json!({"desc":package["tapDescription"]}))),
                     Ok((repo, rev)) => crate::tap::homebrew::update_metadata(catalog, name, repo, rev).await.map_err(|e| e.to_string()),
                 }
+            } else if name == "uv" && !is_cask {
+                Ok((crate::uv::VERSION.to_owned(), serde_json::json!({"desc":"Signed Astral Python package manager","license":"MIT OR Apache-2.0"})))
             } else if is_cask {
                 catalog.cask_for_update(name).await
             } else {

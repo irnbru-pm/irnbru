@@ -283,6 +283,8 @@ We install small stubs so the packages you install with them (for the
 “global” form) install immutably as root gated by your fingerprint. Like
 `bru install` no `sudo` required.
 
+- [uv and Python](Docs/Integrations/uv.md) \
+  Use `uv python install 3.13` for a protected Python. Automatic downloads by `uv run` stay user-managed.
 - [Rust toolchains](Docs/Integrations/rust.md) \
   Use `rustup toolchain install stable` and `rustup update`. Update rustup itself with `bru upgrade rustup`.
 - [Cargo tools](Docs/Integrations/rust.md#cargo-tools) \

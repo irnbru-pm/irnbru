@@ -1,74 +1,35 @@
 # Signed uv and protected Python installations
 
-Proposal for [vendor packages](https://github.com/irnbru-pm/irnbru/issues/43)
-and [Python delegation](https://github.com/irnbru-pm/irnbru/issues/44).
+See [uv and Python](../Integrations/uv.md) for supported commands and
+[the live integration test](../../Tests/Integration/test-uv-install.sh)
+for the signed upgrade, interpreter selection and native builds.
 
-Keep the signed upstream uv and uvx binaries. Use the
-[Cargo dispatch pattern](../../Native/bru/src/integrated/rustup.rs) for
-explicit protected installs. Let uv resolve interpreters and handle
-automatic downloads itself. No Isotope is needed for this scope.
+Bru dispatches explicit stable CPython requests through the isolated
+worker. It runs the same signed uv with a clean home and no configuration.
+The worker rewrites the absolute Python build prefix and the install name
+of libpython before hashing the tree. The installer seals the approved
+files under `/opt/bru/pkg/uv-python@<version>/<version>`. Each exact
+patch gets its own receipt, so installing a new patch preserves existing
+environments. The public uv and uvx links point to Bru. Their signed
+executables under `/opt/bru/opt/uv/bin` are untouched.
 
-## Two places to find Python
+## Release maintenance
 
-Keep uv's one managed installation directory writable and per-user. Publish
-approved interpreters under `/opt/bru/var/uv/python/<uv-installation-key>`.
-Expose them as **system** interpreters through executable search. A directory
-of uv installation keys alone is insufficient.
+Update the archive pin in [Rust](../../Native/bru/src/uv.rs) and the
+archive and executable pins in [Swift](../../Sources/IrnBruInstallation/UV.swift)
+together. Verify the Developer ID requirements for both executables before
+pinning. Retain validation for previously published receipts when adding a
+release. Test the upgrade from the prior release and ensure the Python
+layout, build metadata and dylib install names are still supported.
 
-- Publish versioned links such as `python3.13` in a protected bin directory.
-  Keep exact names such as `python3.13.18` for older patch pins. Check
-  collisions before exposing commands in `/opt/bru/bin`. Preserve resolved
-  formula dependency paths.
-- Use normal PATH discovery where possible. For a private bin directory,
-  the stub can set [UV_PYTHON_SEARCH_PATH](https://docs.astral.sh/uv/reference/environment/#uv_python_search_path)
-  to the inherited PATH plus that directory. This variable replaces the
-  search list, so retain the user's entries and respect explicit overrides.
-  Leave child PATH, UV_PYTHON_INSTALL_DIR, download policy and interpreter
-  preference alone. Apply discovery consistently to uvx and script launches.
-- Use `exec` for ordinary commands. Never retry user code. For explicit
-  installs, resolve and reuse approved builds where possible. Distinguish
-  local and protected copies on upgrade or uninstall. If both match, show
-  the target path before changing anything. Preserve custom install
-  directories. Test multi-version requests, bin links and project pins.
+To exercise the worker and sealer together without changing the live store,
+put the reviewed uv binary in a fresh directory as `uv`, export that
+directory as `BRU_UV_TEST_ROOT` and run
 
-## Proposed user documentation
-
-When you use Bru's `uv python install`, Bru protects the approved Python
-under `/opt/bru`. Commands such as `uv run`, `uv sync` and `uv venv` can
-use that Python. If no suitable interpreter is available, uv may download
-its own copy to `~/.local/share/uv/python` by default. These copies are
-user-writable. Run `uv python dir` to see your personal installation directory.
-
-[uv prefers an existing managed Python](https://docs.astral.sh/uv/concepts/python-versions/#python-preference)
-over a matching Bru installation by default. `--managed-python` excludes
-Bru's system interpreters from normal discovery and can trigger a separate
-download. To check the base Python for a project, run
-`uv run python -c 'import sys; print(sys.base_prefix)'`. To select a specific
-protected interpreter, pass its absolute executable path to `--python`.
-
-## Publication
-
-1. Pin the [upstream macOS archive](https://github.com/astral-sh/uv/releases/tag/0.13.13)
-   by digest and verify each executable against its existing
-   [Developer ID requirement](../../Sources/IrnBruAuthorization/ToolLauncher.swift).
-   Skip bottle relocation and re-signing. Manage uv upgrades through Bru.
-2. Run the pinned uv as the isolated preparation account with a fresh home,
-   cache and install directory. Use `uv --no-config python install --no-bin <exact-version>`.
-   Start with native stable CPython. Accept structured version requests,
-   clear inherited settings and exclude custom mirrors and download metadata.
-   Record the upstream build, digest and resolved key. A patch version alone
-   does not identify a standalone build.
-3. Import only the exact version directory into private helper-controlled
-   staging. Reject escaping links and unexpected files. Exclude uv's lock,
-   scratch files and absolute minor-version symlinks. Recreate minor links
-   against the published trees under helper control. Correct staging paths
-   in Python build metadata before sealing the tree and computing its review
-   digest. Reject unexpected residual references. Never execute Python as root.
-4. Show the exact build, destination and link changes for approval. Publish
-   by atomic rename into an absent key under a protected parent. Serialize
-   changes. Never overwrite a key with another build. Keep older patches
-   available to existing virtual environments until explicit removal.
-   Check command conflicts and warn about broken environments on removal.
+```sh
+cargo test -p bru --lib prepare_uv_pythons -- --ignored
+swift test --scratch-path Build/swift-debug --filter uvProtectedPythonLifecycle
+```
 
 ## Local experiment
 
@@ -91,9 +52,8 @@ Both relocated interpreters ran, but `sysconfig.get_config_var("INCLUDEPY")`
 still pointed into the job. Compiling against that path failed to find
 `Python.h`. Replacing the old prefix in `_sysconfigdata__darwin_darwin.py`
 allowed a C extension to compile and import in both environments. Repeat
-this check for each supported layout. The experiment simulated read-only
-access. Multi-user ownership, helper publication, upgrades and rollback
-still need integration tests.
+this check for each supported layout. The initial experiment simulated read-only
+access. The live test now checks root ownership and helper publication.
 
 With a fresh temporary home and a versioned link on UV_PYTHON_SEARCH_PATH,
 `uv run --offline -p 3.13` used the read-only 3.13.18 tree. A venv linked

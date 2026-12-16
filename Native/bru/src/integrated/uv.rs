@@ -33,8 +33,12 @@ fn targets(args: &[OsString]) -> Option<Vec<&str>> {
     if python != "python" || install != "install" || versions.is_empty() {
         return None;
     }
+    let versions: Vec<_> = versions.iter().filter(|arg| *arg != "--no-bin").collect();
+    if versions.is_empty() {
+        return None;
+    }
     versions
-        .iter()
+        .into_iter()
         .map(|v| {
             let v = v.to_str()?;
             (version(v).is_some() || version(&format!("{v}.0")).is_some()).then_some(v)
@@ -74,6 +78,51 @@ fn resolve(manager: &Path, target: &str) -> Option<String> {
         .max_by_key(|v| version(v))
 }
 
+// Match uv's user-level executable location. Never replace an unrelated
+// command or ask the privileged helper to follow a user-controlled path.
+fn link_python(dir: &Path, v: &str) -> Result<()> {
+    let (minor, _) = version(v).ok_or("invalid Python version")?;
+    let executable = format!("python3.{minor}");
+    let target = format!("/opt/bru/opt/{PREFIX}{v}/bin/{executable}");
+    fs::create_dir_all(dir)?;
+    let path = dir.join(&executable);
+    match std::os::unix::fs::symlink(&target, &path) {
+        Ok(()) => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
+        Err(e) => return Err(e.into()),
+    }
+    let old = fs::read_link(&path).ok();
+    if let Some(previous) = old
+        .as_deref()
+        .and_then(Path::to_str)
+        .and_then(|s| s.strip_prefix("/opt/bru/opt/uv-python@"))
+        .and_then(|s| s.strip_suffix(&format!("/bin/{executable}")))
+        .and_then(version)
+        .filter(|(m, _)| *m == minor)
+    {
+        if Some(previous) < version(v) || !path.exists() {
+            let temp = tempfile::tempdir_in(dir)?;
+            let link = temp.path().join(&executable);
+            std::os::unix::fs::symlink(&target, &link)?;
+            fs::rename(link, path)?;
+        }
+    } else {
+        eprintln!("warning: leaving existing {} unchanged", path.display());
+    }
+    Ok(())
+}
+
+fn bin_dir() -> Result<PathBuf> {
+    let out = Command::new(MANAGER)
+        .args(["python", "dir", "--bin"])
+        .output()?;
+    let path = PathBuf::from(String::from_utf8(out.stdout)?.trim_end_matches('\n'));
+    if !out.status.success() || !path.is_absolute() {
+        return Err("cannot locate uv's Python bin directory".into());
+    }
+    Ok(path)
+}
+
 fn custom_install() -> bool {
     [
         "UV_PYTHON_INSTALL_DIR",
@@ -99,18 +148,29 @@ pub(super) fn run(tool: &OsStr, args: Vec<OsString>) -> Result<()> {
             .collect::<Option<Vec<_>>>()
     {
         super::require_normal_user()?;
-        for v in versions {
+        let bin = if args.iter().any(|s| s == "--no-bin")
+            || env::var_os("UV_PYTHON_INSTALL_BIN").is_some_and(|s| s == "0" || s == "false")
+        {
+            None
+        } else {
+            Some(bin_dir()?)
+        };
+        let mut seen = std::collections::HashSet::new();
+        for v in versions.into_iter().filter(|v| seen.insert(v.clone())) {
             if installed.iter().any(|(current, _)| current == &v) {
                 eprintln!("Python {v} is already installed at /opt/bru/opt/{PREFIX}{v}");
-                continue;
+            } else {
+                let reply = super::request("bottle-install", &format!("uv:{v}"))?;
+                eprintln!(
+                    "{}",
+                    reply["result"]
+                        .as_str()
+                        .ok_or("invalid Python installation reply")?
+                );
             }
-            let reply = super::request("bottle-install", &format!("uv:{v}"))?;
-            eprintln!(
-                "{}",
-                reply["result"]
-                    .as_str()
-                    .ok_or("invalid Python installation reply")?
-            );
+            if let Some(bin) = &bin {
+                link_python(bin, &v)?;
+            }
         }
         return Ok(());
     }
@@ -131,11 +191,28 @@ pub(super) fn run(tool: &OsStr, args: Vec<OsString>) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn leaves_existing_python_commands_alone() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let bin = tmp.path();
+        fs::write(bin.join("python3.13"), "existing")?;
+        link_python(bin, "3.13.1")?;
+        assert_eq!(fs::read_to_string(bin.join("python3.13"))?, "existing");
+        link_python(bin, "3.12.1")?;
+        link_python(bin, "3.12.2")?;
+        assert_eq!(
+            fs::read_link(bin.join("python3.12"))?,
+            Path::new("/opt/bru/opt/uv-python@3.12.2/bin/python3.12")
+        );
+        Ok(())
+    }
+
+    #[test]
     fn delegates_only_plain_native_installs() {
         let parse = |s: &str| {
             targets(&s.split_whitespace().map(OsString::from).collect::<Vec<_>>()).is_some()
         };
         assert!(parse("python install 3.13 3.12.10"));
+        assert!(parse("python install --no-bin 3.13"));
         for s in [
             "run python install 3.13",
             "python install",
