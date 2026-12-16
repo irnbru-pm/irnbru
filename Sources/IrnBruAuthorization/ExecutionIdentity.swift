@@ -304,10 +304,18 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
     }
 
-    package static func captureVerified(peer target: ProcessExecution) throws -> Verification {
+    package static func captureVerified(peer target: ProcessExecution, kind: ManagedTarget = .github) throws -> Verification {
+        try captureVerified(target, requiredTarget: target.path, kind: kind, authenticated: true)
+    }
+
+    @concurrent package static func captureAWS(_ target: ProcessExecution, requiredTarget: String) async throws -> Verification {
+        try captureVerified(target, requiredTarget: requiredTarget, kind: .aws, authenticated: false)
+    }
+
+    private static func captureVerified(_ target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool) throws -> Verification {
         let ancestors = try originalAncestors(of: target)
         let states = ([target] + ancestors).map(Verification.SigningState.init)
-        let evidence = try captureAuthenticated(peer: target, requiredTarget: target.path, kind: .github)
+        let evidence = try capture(process: target, requiredTarget: requiredTarget, kind: kind, authenticated: authenticated)
         guard evidence.target == target, evidence.ancestors == ancestors else {
             throw AuthorizationFailure("The execution or launch chain changed during verification.")
         }

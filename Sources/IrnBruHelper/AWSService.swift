@@ -72,7 +72,7 @@ private final class AWSPeer: @unchecked Sendable {
         xpc_connection_set_event_handler(listener) { [weak self] event in MainActor.assumeIsolated { self?.accept(event) } }
         xpc_connection_activate(listener)
     }
-    func stop() { if let listener { xpc_connection_cancel(listener) }; registrations.removeAll(); authorizations.removeAll(); approvals.cancelAll() }
+    func stop() { if let listener { xpc_connection_cancel(listener) }; listener = nil; registrations.removeAll(); authorizations.removeAll(); approvals.cancelAll() }
     private func accept(_ event: xpc_object_t) {
         guard xpc_get_type(event) == XPC_TYPE_CONNECTION else { return }
         do {
@@ -87,13 +87,20 @@ private final class AWSPeer: @unchecked Sendable {
                             self.registrations.removeValue(forKey: peer.execution)
                             self.authorizations = self.authorizations.filter { $0.value.evidence.ancestors.first != peer.execution }
                         }
-                    } else { self.handle(message, peer: peer) }
+                    } else {
+                        Task { @MainActor in await self.handle(message, peer: peer) }
+                    }
                 }
             }
             xpc_connection_activate(event)
         } catch { xpc_connection_cancel(event) }
     }
-    private func handle(_ message: xpc_object_t, peer: AWSPeer) {
+    @concurrent private static func inspect(_ execution: ProcessExecution) async throws -> ExecutionEvidence.Verification {
+        try InstallationStore.validateAWSLauncher(execution.path)
+        return try ExecutionEvidence.captureVerified(peer: execution, kind: .awsLauncher)
+    }
+
+    private func handle(_ message: xpc_object_t, peer: AWSPeer) async {
         guard xpc_get_type(message) == XPC_TYPE_DICTIONARY, let response = xpc_dictionary_create_reply(message) else { return }
         let finish: (Result<String, Error>) -> Void = { result in
             switch result {
@@ -105,8 +112,12 @@ private final class AWSPeer: @unchecked Sendable {
         do {
             guard av_xpc_message_matches_execution(message, peer.execution.pid, peer.execution.version, peer.execution.uid, peer.execution.session) else { throw AuthorizationFailure("AWS requester changed.") }
             try peer.execution.validate()
-            try InstallationStore.validateAWSLauncher(peer.execution.path)
-            let client = try ExecutionEvidence.captureAuthenticated(peer: peer.execution, requiredTarget: peer.execution.path, kind: .awsLauncher)
+            try peer.cancellation.validate()
+            let verifiedClient = try await Self.inspect(peer.execution)
+            try peer.cancellation.validate()
+            guard listener != nil else { throw AuthorizationFailure("AWS service stopped.") }
+            let client = verifiedClient.evidence
+            try verifiedClient.validateCurrent(client)
             let operation = try string(message, "op", max: 32)
             switch operation {
             case "register", "console-session":
@@ -135,12 +146,12 @@ private final class AWSPeer: @unchecked Sendable {
                 guard !chain.region.isEmpty, chain.region.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }) else { throw AuthorizationFailure("Invalid AWS region.") }
                 registrations[peer.execution] = Registration(launcher: client, target: target, chain: chain, cancellation: peer.cancellation)
                 if action != nil {
-                    try authorize(client, registration: registrations[peer.execution]!, peer: peer, finish: finish)
+                    try authorize(verifiedClient, registration: registrations[peer.execution]!, peer: peer, finish: finish)
                     return
                 }
                 if try AWSInvocation.ssoAction(client.arguments) != nil {
                     guard chain.sso != nil else { throw AuthorizationFailure("Select an IAM Identity Center profile with --profile.") }
-                    try authorize(client, registration: registrations[peer.execution]!, peer: peer, finish: finish)
+                    try authorize(verifiedClient, registration: registrations[peer.execution]!, peer: peer, finish: finish)
                     return
                 }
                 let section = profile == "default" ? "default" : "profile \(profile)"
@@ -151,8 +162,16 @@ private final class AWSPeer: @unchecked Sendable {
                 let target = client.ancestors[0], launcher = client.ancestors[1]
                 guard let registration = registrations[launcher], registration.target == target.path else { throw AuthorizationFailure("AWS credential helper is not a child of a registered managed AWS process.") }
                 try registration.cancellation.validate()
-                try registration.launcher.validate()
-                let evidence = try ExecutionEvidence.capture(pid: target.pid, requiredTarget: registration.target, kind: .aws)
+                async let launcherCheck = registration.launcher.verify()
+                async let targetCheck = ExecutionEvidence.captureAWS(target, requiredTarget: registration.target)
+                let (verifiedLauncher, verifiedTarget) = try await (launcherCheck, targetCheck)
+                try peer.cancellation.validate()
+                try registration.cancellation.validate()
+                guard registrations[launcher]?.cancellation === registration.cancellation else { throw AuthorizationFailure("AWS registration ended.") }
+                try verifiedClient.validateCurrent(client)
+                try verifiedLauncher.validateCurrent(registration.launcher)
+                let evidence = verifiedTarget.evidence
+                try verifiedTarget.validateCurrent(evidence)
                 guard evidence.ancestors.first == launcher, evidence.arguments == registration.launcher.arguments else { throw AuthorizationFailure("AWS invocation changed.") }
                 if let cached = authorizations[target], cached.evidence == evidence,
                    cached.ssoRevision == sso.revision, cached.revision == approvals.policy(for: CredentialTool.aws.gateID(profile: registration.chain.selected.name)).revision, cached.machineRevision == approvals.machineRevision?(),
@@ -160,14 +179,15 @@ private final class AWSPeer: @unchecked Sendable {
                     issue(cached, registration: registration, peer: peer, finish: finish)
                     return
                 }
-                try authorize(evidence, registration: registration, peer: peer, finish: finish)
+                try authorize(verifiedTarget, registration: registration, peer: peer, finish: finish)
             default: throw AuthorizationFailure("Unsupported AWS operation.")
             }
         } catch { finish(.failure(error)) }
     }
-    private func authorize(_ evidence: ExecutionEvidence, registration: Registration, peer: AWSPeer, finish: @escaping (Result<String, Error>) -> Void) throws {
+    private func authorize(_ verification: ExecutionEvidence.Verification, registration: Registration, peer: AWSPeer, finish: @escaping (Result<String, Error>) -> Void) throws {
+        let evidence = verification.evidence
         let script = try BlessingService.shared.context(for: evidence)
-        try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, validateContext: { try registration.cancellation.validate() }, notify: {}, finish: { [weak self] result, _ in
+        try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), evidence: evidence, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, executionValidation: verification, validateContext: { try registration.cancellation.validate() }, notify: {}, finish: { [weak self] result, _ in
             guard let self else { finish(.failure(AuthorizationFailure("Approval service stopped."))); return }
             switch result {
             case .failure(let error): finish(.failure(error))

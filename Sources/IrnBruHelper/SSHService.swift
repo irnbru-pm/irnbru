@@ -233,7 +233,7 @@ import IrnBruAuthorization
             let (value, revision, keyRevision): (String, UUID, UUID?) = try await withCheckedThrowingContinuation { continuation in
                 do {
                     try gate.submit(operation: .use, key: credential.secretName, evidence: evidence, proposed: nil, cancellation: peer.cancellation,
-                        gitSSH: git, gitSSHNotice: gitNotice, gitReviewReason: gitReviewReason, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", sshValidation: validation, validateContext: { [self] in try validatePeer(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
+                        gitSSH: git, gitSSHNotice: gitNotice, gitReviewReason: gitReviewReason, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", executionValidation: validation, validateContext: { [self] in try validatePeer(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
                             continuation.resume(with: Result {
                                 guard let value = try result.get() else { throw AuthorizationFailure("SSH credential disappeared.") }
                                 return (value, gate.currentRevision, try gate.credentialRevision(credential.secretName))
