@@ -118,7 +118,7 @@ import IrnBruUI
                 let name = package.goPackagePath ?? review?.cargoCrateName ?? package.name
                 let inputs = Self.verificationRows(package.plannedInputs, name: name, kind: "Download", digest: package.bottleDigest)
                 let tools = Self.verificationRows(package.buildInputs, name: name, kind: "Build dependency", digest: package.bottleDigest)
-                return ["\(name) · \(review?.removing == true ? "Removed generation" : (package.goPackagePath != nil || review?.cargoCrateName != nil || review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : (package.bottleDigest.count == 40 ? "Git commit" : "Bottle SHA-256")): \(package.bottleDigest)",
+                return ["\(name) · \(review?.removing == true ? "Removed generation" : (package.name.hasPrefix("uv-python@") || package.goPackagePath != nil || review?.cargoCrateName != nil || review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : (package.bottleDigest.count == 40 ? "Git commit" : "Bottle SHA-256")): \(package.bottleDigest)",
                  "\(name) · Generation: \(review?.resolved == true ? "prepared after approval" : package.generation)",
                  "\(name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
                     + inputs + tools

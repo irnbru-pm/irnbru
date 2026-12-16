@@ -34,11 +34,13 @@ public struct RustToolchain: Codable, Sendable {
 public enum PreparedPackage: Sendable {
     case npm(NpmPackage)
     case go(GoTool)
+    case uv(UVPython)
     case cargo(CargoTool)
     case rust(RustToolchain)
 
     public init?(wire: String) throws {
         if wire.hasPrefix("npm:") { self = .npm(try NpmPackage(String(wire.dropFirst(4)))) }
+        else if wire.hasPrefix("uv:") { self = .uv(try UVPython(String(wire.dropFirst(3)))) }
         else if wire.hasPrefix("go:") { self = .go(try GoTool(String(wire.dropFirst(3)))) }
         else if wire.hasPrefix("cargo:") { self = .cargo(try CargoTool(request: String(wire.dropFirst(6)))) }
         else if wire.hasPrefix("rustup:") { self = .rust(try RustToolchain(request: String(wire.dropFirst(7)))) }
@@ -46,7 +48,7 @@ public enum PreparedPackage: Sendable {
     }
 
     public var storeName: String {
-        switch self { case .npm(let p): p.storeName; case .go(let p): p.storeName; case .cargo(let p): p.storeName; case .rust(let p): p.storeName }
+        switch self { case .uv(let p): p.storeName; case .npm(let p): p.storeName; case .go(let p): p.storeName; case .cargo(let p): p.storeName; case .rust(let p): p.storeName }
     }
     public var displayName: String {
         if case .go(let tool) = self { return tool.path }
@@ -54,11 +56,12 @@ public enum PreparedPackage: Sendable {
         return storeName
     }
     var requestFile: String {
-        switch self { case .npm: "npm-request.json"; case .go: "go-request.json"; case .cargo: "cargo-request.json"; case .rust: "rustup-request.json" }
+        switch self { case .uv: "uv-request.json"; case .npm: "npm-request.json"; case .go: "go-request.json"; case .cargo: "cargo-request.json"; case .rust: "rustup-request.json" }
     }
     func requestData() throws -> Data {
         switch self {
         case .npm(let p): try JSONEncoder().encode(["name": p.name, "spec": p.spec])
+        case .uv(let p): try JSONEncoder().encode(p.version)
         case .go(let p): try JSONEncoder().encode(["spec": p.spec])
         case .cargo(let p): try JSONEncoder().encode(p)
         case .rust(let p): try JSONEncoder().encode(p)
@@ -71,6 +74,9 @@ public enum PreparedPackage: Sendable {
         case .go(let tool):
             guard plan.generations.count == 1, let item = plan.generations.first,
                   item.identity.name == tool.storeName, item.identity.goPackagePath == tool.path else { throw BottlePlan.invalid() }
+        case .uv:
+            guard plan.generations.count == 1, let item = plan.generations.first,
+                  item.identity.recipe == "uv-python-v1", item.identity.name == storeName else { throw BottlePlan.invalid() }
         case .rust:
             guard plan.generations.count == 1, let item = plan.generations.first,
                   item.identity.recipe == "rust-toolchain-v1", item.identity.name == storeName else { throw BottlePlan.invalid() }

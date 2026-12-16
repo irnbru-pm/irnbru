@@ -28,6 +28,7 @@ mod npm;
 mod cargo;
 pub use cargo::{compile_job as compile_cargo_job, prepare_job as prepare_cargo_job, start_compiler as start_cargo_compiler};
 mod go;
+mod uv;
 mod rustup;
 pub(crate) mod script_exemptions;
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -191,6 +192,10 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
         let rust = output.with_file_name("rustup-request.json");
         if rust.exists() {
             return rustup::prepare(serde_json::from_reader(fs::File::open(rust)?)?, names, output);
+        }
+        let python = output.with_file_name("uv-request.json");
+        if python.exists() {
+            return uv::prepare(serde_json::from_reader(fs::File::open(python)?)?, names, output);
         }
         let go = output.with_file_name("go-request.json");
         if go.exists() {

@@ -75,6 +75,12 @@ fn enter_with_network(job: &Path, network: bool) -> std::io::Result<()> {
     (literal "/usr/bin/clang") (literal "/usr/bin/xcrun") (literal "/bin/sh"))"#));
         }
         rules
+    } else if job.join("uv-request.json").is_file() {
+        let binary = Path::new(crate::uv::MANAGER).canonicalize()?;
+        if binary != Path::new("/opt/bru/pkg/uv").join(crate::uv::VERSION).join("bin/uv") {
+            return Err(std::io::Error::other("Run bru upgrade uv to install the signed manager."));
+        }
+        format!(r#"(allow file-read* file-map-executable process-exec (literal "{}"))"#, binary.display())
     } else if job.join("go-request.json").is_file() {
         let compiler = Path::new(crate::go::COMPILER).canonicalize()?;
         let parts = compiler.strip_prefix("/opt/bru/pkg/go").map_err(|_| fail())?;

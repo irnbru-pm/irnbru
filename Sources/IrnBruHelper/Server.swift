@@ -462,7 +462,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
 
     func installBottle(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        if name.hasPrefix("npm:") || name.hasPrefix("go:") || name.hasPrefix("cargo:") || name.hasPrefix("rustup:") {
+        if name.hasPrefix("npm:") || name.hasPrefix("uv:") || name.hasPrefix("go:") || name.hasPrefix("cargo:") || name.hasPrefix("rustup:") {
             do {
                 guard let package = try PreparedPackage(wire: name) else { throw InstallError.message("Invalid package request.") }
                 changeBottle(package.storeName, upgrading: false, packageRequest: name, reply: reply)

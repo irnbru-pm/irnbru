@@ -17,7 +17,7 @@ struct TapMetadata: Codable, Sendable, Equatable {
 public struct PreparedGeneration: Codable, Sendable {
     public struct Dependency: Codable, Sendable { let name: String; let generation: String? }
     public struct Identity: Codable, Sendable {
-        var isVersioned: Bool { recipe == "full-bottle-v7" || recipe == "binary-cask-v1" || recipe == "homebrew-formula-v1" }
+        var isVersioned: Bool { recipe == "uv-python-v1" || recipe == "full-bottle-v7" || recipe == "binary-cask-v1" || recipe == "homebrew-formula-v1" }
         var usesInstallRevision: Bool {
             ["npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(recipe)
         }
@@ -121,7 +121,7 @@ public struct PreparedGeneration: Codable, Sendable {
         } else if value.identity.utf8.count > 128 * 1024 { throw invalid() }
         guard value.entries.count <= 1_000_000 else { throw invalid() }
         guard (value.relocations ?? []).count <= 4096, value.relocations == nil || identity.recipe == "full-bottle-v6" else { throw invalid() }
-        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
+        guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "uv-python-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
         guard identity.tap_metadata?.valid(for: identity.name) != false, SandboxedFormula.validConflicts(identity.tap_conflicts, for: identity.name) else { throw invalid() }
@@ -134,8 +134,8 @@ public struct PreparedGeneration: Codable, Sendable {
         }
         let notices = identity.preparation_notices ?? []
         guard notices.count <= 32, notices.allSatisfy(Self.validNotice),
-              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) else { throw invalid() }
-        if ["full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) {
+              notices.isEmpty || ["full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "uv-python-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) else { throw invalid() }
+        if ["full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "uv-python-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) {
             guard let digest = identity.preparation_digest, Catalog.validDigest(digest) else { throw invalid() }
         } else if identity.recipe == "full-bottle-v5" {
             guard identity.preparation_digest == nil else { throw invalid() }
@@ -152,6 +152,7 @@ public struct PreparedGeneration: Codable, Sendable {
         } else if identity.preparation_digest != nil { throw invalid() }
         guard (identity.recipe == "binary-cask-v1") == (identity.cask_binaries != nil) else { throw invalid() }
         guard (identity.recipe == "cargo-tool-v1") == identity.name.hasPrefix("cargo.") else { throw invalid() }
+        guard (identity.recipe == "uv-python-v1") == identity.name.hasPrefix("uv-python@") else { throw invalid() }
         guard (identity.recipe == "go-tool-v1") == identity.name.hasPrefix("go.") else { throw invalid() }
         guard (identity.recipe == "npm-global-v1") == identity.name.hasPrefix("npm.") else { throw invalid() }
         guard (identity.recipe == "rust-toolchain-v1") == identity.name.hasPrefix("rustup.") else { throw invalid() }
@@ -171,6 +172,8 @@ public struct PreparedGeneration: Codable, Sendable {
             else { throw invalid() }
         } else if identity.recipe == "cargo-tool-v1" {
             try CargoTool.validate(value, identity: identity)
+        } else if identity.recipe == "uv-python-v1" {
+            try UVPython(identity.version).validate(value, identity)
         } else if identity.recipe == "go-tool-v1" {
             try GoTool.validate(value, identity: identity)
         } else if identity.recipe == "npm-global-v1" {
@@ -213,7 +216,7 @@ public struct PreparedGeneration: Codable, Sendable {
             guard parent.isEmpty || paths[parent]?.kind == "directory" else { throw invalid() }
             if entry.kind == "symlink" {
                 let target = try value.resolve(entry.path, paths: paths, name: identity.name)
-                if identity.recipe == "rust-toolchain-v1", target.hasPrefix("/") { throw invalid() }
+                if ["rust-toolchain-v1", "uv-python-v1"].contains(identity.recipe), target.hasPrefix("/") { throw invalid() }
                 if live != nil && !SandboxedFormula.pythonInterpreter(entry) {
                     guard let member = paths[target] else { throw invalid() }
                     if member.kind == "directory" {
