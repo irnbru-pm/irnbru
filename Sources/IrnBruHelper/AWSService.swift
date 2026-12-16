@@ -228,9 +228,14 @@ private final class AWSPeer: @unchecked Sendable {
         Task { @MainActor in
             do {
                 let evidence = authorization.evidence
-                let validate: @MainActor () async throws -> Void = {
+                let whileWaiting: @MainActor () throws -> Void = {
                     try peer.cancellation.validate()
                     try registration.cancellation.validate()
+                    try peer.execution.validate()
+                    try authorization.script.validatePending()
+                }
+                let validate: @MainActor () async throws -> Void = {
+                    try whileWaiting()
                     async let launcher = registration.launcher.verify(seals: registration.seals)
                     async let request = evidence.verify(seals: registration.seals)
                     let controllers = try await authorization.script.verifyControllers()
@@ -270,10 +275,10 @@ private final class AWSPeer: @unchecked Sendable {
                     credentials = issued
                 } else {
                     let base: AWSCredentials
-                    if let profile = registration.chain.sso { base = try await sso.credentials(profile, forceLogin: action == "login", validate: validate) }
+                    if let profile = registration.chain.sso { base = try await sso.credentials(profile, forceLogin: action == "login", whileWaiting: whileWaiting, validate: validate) }
                     else if registration.chain.consoleLogin {
                         base = try await approvals.consoleLogin.credentials(source.name, expectedIdentity: source.loginIdentity,
-                            verify: { try self.verifyConsoleLogin($0, profile: source.name) }, validate: validate)
+                            verify: { try self.verifyConsoleLogin($0, profile: source.name) }, whileWaiting: whileWaiting, validate: validate)
                     }
                     else if let stored = authorization.base { base = stored }
                     else { throw AuthorizationFailure("Missing AWS credentials.") }

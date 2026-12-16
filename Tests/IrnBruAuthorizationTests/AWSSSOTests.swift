@@ -260,6 +260,25 @@ sso_registration_scopes = sso:account:access
     #expect(f.paths.filter { $0 == "/federation/credentials" }.count == 2)
 }
 
+@Test @MainActor func awsSSOWaiterChecksLivenessWithoutReverifying() async throws {
+    let f = SSOFixture()
+    try f.seed()
+    var polls = 0
+    var fullChecks = 0
+    f.onRequest = { request in
+        guard request.url?.path == "/token" else { return }
+        await #expect(throws: CancellationError.self) {
+            try await f.provider.credentials(f.profile(), whileWaiting: {
+                polls += 1
+                if polls == 3 { throw CancellationError() }
+            }, validate: { fullChecks += 1 })
+        }
+    }
+    _ = try await f.provider.credentials(f.profile(), validate: {})
+    #expect(polls == 3)
+    #expect(fullChecks == 0)
+}
+
 @Test @MainActor func awsSSORefreshRetainsTokenWhenAWSOmitsReplacement() async throws {
     let f = SSOFixture(); try f.seed(); f.returnedRefreshToken = nil
     _ = try await f.provider.credentials(f.profile(), validate: {})

@@ -142,13 +142,16 @@ import Foundation
         }
         return try Session(revision: revision, identity: identity, region: region, key: key.rawRepresentation, refreshToken: response.refreshToken, credentials: response.credentials())
     }
-    public func credentials(_ name: String, expectedIdentity: String?, verify: (URL) throws -> String, validate: @MainActor () async throws -> Void) async throws -> AWSCredentials {
-        try await validate()
-        while busy.contains(name) { try await Task.sleep(for: .milliseconds(100)); try await validate() }
-        guard let session = try session(name), expectedIdentity.map({ $0 == session.identity }) ?? true else { throw AuthorizationFailure("Run aws login for this profile.") }
-        if let expiry = session.credentials.expiration, expiry.timeIntervalSinceNow > 300 { return session.credentials }
+    public func credentials(_ name: String, expectedIdentity: String?, verify: (URL) throws -> String, whileWaiting: @MainActor () throws -> Void = {}, validate: @MainActor () async throws -> Void) async throws -> AWSCredentials {
+        while busy.contains(name) {
+            try await Task.sleep(for: .milliseconds(100))
+            try whileWaiting()
+        }
         busy.insert(name)
         defer { busy.remove(name) }
+        try await validate()
+        guard let session = try session(name), expectedIdentity.map({ $0 == session.identity }) ?? true else { throw AuthorizationFailure("Run aws login for this profile.") }
+        if let expiry = session.credentials.expiration, expiry.timeIntervalSinceNow > 300 { return session.credentials }
         let key = try P256.Signing.PrivateKey(rawRepresentation: session.key)
         let next: Session
         do {

@@ -411,8 +411,15 @@ private final class ScriptPeer: @unchecked Sendable {
         var prompt: ApprovalTouchID?
         reviews[id] = { prompt?.cancelAuthentication(); resolve(.denied) }
         defer { reviews.removeValue(forKey: id) }
+        let authenticationRevision = authentication.currentRevision
+        func checkPending() throws {
+            try caller.validate()
+            guard !stopped, authentication.currentRevision == authenticationRevision else {
+                throw AuthorizationFailure("Script service or authentication changed during review.")
+            }
+        }
         while ApprovalCard.availableSlot == nil {
-            try validate()
+            try checkPending()
             try await Task.sleep(for: .milliseconds(250))
         }
         try validate()
@@ -479,7 +486,7 @@ private final class ScriptPeer: @unchecked Sendable {
         var requesterCancelled = false
         let monitor = Task { @MainActor in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(1)); try validate() }
+                do { try await Task.sleep(for: .seconds(1)); try checkPending() }
                 catch {
                     guard !Task.isCancelled else { return }
                     prompt?.cancelAuthentication()

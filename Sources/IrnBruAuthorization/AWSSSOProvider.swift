@@ -45,19 +45,23 @@ struct AWSSSOSession: Codable {
         try write(profile.sessionKey, nil)
     }
 
-    public func credentials(_ profile: AWSSSOProfile, forceLogin: Bool = false, validate: @escaping @MainActor () async throws -> Void) async throws -> AWSCredentials {
+    public func credentials(_ profile: AWSSSOProfile, forceLogin: Bool = false, whileWaiting: @MainActor () throws -> Void = {}, validate: @escaping @MainActor () async throws -> Void) async throws -> AWSCredentials {
         let expectedRevision = revision
         let check: @MainActor () async throws -> Void = {
             try await validate()
             try Task.checkCancellation()
             guard self.revision == expectedRevision else { throw AuthorizationFailure("SSO session changed; retry the command.") }
         }
-        try await check()
         while busy.contains(profile.sessionKey) {
-            try await sleep(0.1); try await check()
+            try await sleep(0.1)
+            try Task.checkCancellation()
+            try whileWaiting()
+            guard revision == expectedRevision else { throw AuthorizationFailure("SSO session changed; retry the command.") }
         }
+        // Reserve before suspending for full verification. No session data is read until it succeeds.
         busy.insert(profile.sessionKey)
         defer { busy.remove(profile.sessionKey) }
+        try await check()
         let token = try await accessToken(profile, forceLogin: forceLogin, validate: check)
         try await check()
         var url = URLComponents(string: "https://portal.sso.\(profile.region).amazonaws.com/federation/credentials")!
