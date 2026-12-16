@@ -223,7 +223,7 @@ struct GateHistory {
         scope.commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode(binding)))
         var summary = ApprovalSummary(id: UUID(), title: action, credential: subject, launcher: launcher.name,
             classification: action, details: "", remembersApproval: true, canDenyTwoMinutes: false)
-        summary.launcherRuntime = launcher.runtime.secretGateAdmissionRequirement
+        summary.describeLauncher(launcher)
         return ReviewWindow(scope: scope, generation: windowGeneration, summary: summary)
     }
 
@@ -536,7 +536,7 @@ struct GateHistory {
         summary.signingKeyName = entry.signingKeyName
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
-        summary.launcherRuntime = entry.displayLauncher?.runtime.secretGateAdmissionRequirement
+        summary.describeLauncher(entry.displayLauncher)
         summary.hasUnendorsedIntermediary = entry.windowScope?.intermediaryRoute != nil
         return summary
     }

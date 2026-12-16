@@ -431,7 +431,7 @@ private final class ScriptPeer: @unchecked Sendable {
             launcher: requester?.name ?? (evidence.kind == .managementApp ? "IrnBru settings" : "Unverified Launcher"),
             classification: invocation == nil ? "Script Blessing" : "Script execution",
             details: details, remembersApproval: !needsReview && ticket != nil, canDenyTwoMinutes: false)
-        summary.launcherRuntime = requester?.runtime.secretGateAdmissionRequirement
+        summary.describeLauncher(requester)
         summary.launcherRequirement = requester?.requirement
         summary.approvalReason = (warning.map { $0 + "\n\n" } ?? "") + "\(URL(fileURLWithPath: blessing.path).lastPathComponent)\n\(details)"
         var window: ScriptReview?

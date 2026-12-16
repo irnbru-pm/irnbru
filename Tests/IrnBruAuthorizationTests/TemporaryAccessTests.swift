@@ -268,3 +268,22 @@ import Testing
         #expect(summary.windowNotice?.contains("Each successful matching use restarts the 2-minute timer.") == true)
     }
 }
+
+@Test func protectedPathWarningFollowsTheVerifiedIdentity() throws {
+    let process = try ProcessExecution.capture(getpid())
+    for timed in [false, true] {
+        var summary = ApprovalSummary(id: UUID(), title: "Allow?", credential: "work", launcher: "Display name",
+            classification: "Read Only", details: "", remembersApproval: timed, canDenyTwoMinutes: false)
+        for runtime in [LauncherRuntimeProtection.protectedInstallation, .hardened] {
+            summary.describeLauncher(VerifiedLauncher(execution: process, identifier: "tool",
+                requirement: "tool", runtime: runtime, name: "Display name"))
+            let notice = summary.windowNotice ?? ""
+            #expect(notice.contains("A root process can replace") == (runtime == .protectedInstallation))
+            if runtime == .protectedInstallation {
+                #expect(notice.contains(URL(fileURLWithPath: process.path).lastPathComponent))
+                #expect(summary.primaryAllowAction == "allowOnce")
+                #expect(summary.offersWindowChoice == timed)
+            }
+        }
+    }
+}

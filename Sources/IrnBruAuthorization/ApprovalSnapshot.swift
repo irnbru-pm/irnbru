@@ -38,6 +38,18 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var primaryAllowTitle: String { opensWindowByDefault ? "Allow" : "Allow once" }
     public var primaryAllowAction: String { opensWindowByDefault ? "allowTwoMinutes" : "allowOnce" }
 
+    private var protectedExecutable: String?
+
+    package mutating func describeLauncher(_ verified: VerifiedLauncher?) {
+        launcherRuntime = verified?.runtime.secretGateAdmissionRequirement
+        protectedExecutable = launcherRuntime == .protectedInstallation
+            ? verified.map { URL(fileURLWithPath: $0.execution.path).lastPathComponent } : nil
+    }
+
+    private var protectedPathNotice: String {
+        "IrnBru verified \(protectedExecutable ?? launcher) by its enrolled path. A root process can replace the executable at that path."
+    }
+
     public var windowNotice: String? {
         let renewal = (hasUnendorsedIntermediary == true ? "The window covers matching requests through the same chain of executables. " : "") +
             "Each successful matching use restarts the 2-minute timer."
@@ -47,13 +59,13 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
                 return notice + "\n\n" + libraryValidationNotice
             }
             if launcherRuntime == .protectedInstallation {
-                return notice + "\n\nIrnBru verified this launcher by its protected installation path."
+                return notice + "\n\n" + protectedPathNotice
             }
             return notice
         }
         if opensWindowByDefault { return "Allow remembers matching requests from this launcher process. " + renewal }
-        if offersWindowChoice, launcherRuntime == .protectedInstallation {
-            return "IrnBru verified this launcher by its protected installation path. Choose whether to allow one request or matching requests. " + renewal
+        if launcherRuntime == .protectedInstallation {
+            return offersWindowChoice ? protectedPathNotice + " A timed approval covers matching requests from this launcher process. " + renewal : protectedPathNotice
         }
         if launcherRuntime == .hardenedAllowingLibraryValidationDisabled {
             let caveat = libraryValidationNotice
