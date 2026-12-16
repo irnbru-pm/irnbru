@@ -45,21 +45,21 @@ struct AWSSSOSession: Codable {
         try write(profile.sessionKey, nil)
     }
 
-    public func credentials(_ profile: AWSSSOProfile, forceLogin: Bool = false, validate: @escaping () throws -> Void) async throws -> AWSCredentials {
+    public func credentials(_ profile: AWSSSOProfile, forceLogin: Bool = false, validate: @escaping @MainActor () async throws -> Void) async throws -> AWSCredentials {
         let expectedRevision = revision
-        let check = {
+        let check: @MainActor () async throws -> Void = {
+            try await validate()
             try Task.checkCancellation()
-            try validate()
             guard self.revision == expectedRevision else { throw AuthorizationFailure("SSO session changed; retry the command.") }
         }
-        try check()
+        try await check()
         while busy.contains(profile.sessionKey) {
-            try await sleep(0.1); try check()
+            try await sleep(0.1); try await check()
         }
         busy.insert(profile.sessionKey)
         defer { busy.remove(profile.sessionKey) }
         let token = try await accessToken(profile, forceLogin: forceLogin, validate: check)
-        try check()
+        try await check()
         var url = URLComponents(string: "https://portal.sso.\(profile.region).amazonaws.com/federation/credentials")!
         url.queryItems = [URLQueryItem(name: "account_id", value: profile.accountID), URLQueryItem(name: "role_name", value: profile.roleName)]
         var request = URLRequest(url: url.url!)
@@ -71,11 +71,11 @@ struct AWSSSOSession: Codable {
         let data: Data
         do { data = try await send(request, operation: "role credential retrieval") }
         catch let error as AWSSSOServiceError where error.code == "UnauthorizedException" {
-            try check()
+            try await check()
             try write(profile.sessionKey, nil)
             throw AuthorizationFailure("SSO session was rejected. Retry your command to sign in again.")
         }
-        try check()
+        try await check()
         let value = try JSONDecoder().decode(Response.self, from: data).roleCredentials
         let expiration = Date(timeIntervalSince1970: value.expiration / 1000)
         guard !value.accessKeyId.isEmpty, !value.secretAccessKey.isEmpty, !value.sessionToken.isEmpty, expiration > now() else {
@@ -84,7 +84,7 @@ struct AWSSSOSession: Codable {
         return AWSCredentials(accessKeyID: value.accessKeyId, secretAccessKey: value.secretAccessKey, sessionToken: value.sessionToken, expiration: expiration)
     }
 
-    private func accessToken(_ profile: AWSSSOProfile, forceLogin: Bool, validate: () throws -> Void) async throws -> String {
+    private func accessToken(_ profile: AWSSSOProfile, forceLogin: Bool, validate: @MainActor () async throws -> Void) async throws -> String {
         if !forceLogin, let data = try read(profile.sessionKey) {
             guard data.count <= 128 * 1024 else { throw AuthorizationFailure("Oversized SSO session.") }
             var session = try JSONDecoder().decode(AWSSSOSession.self, from: data)
@@ -92,7 +92,7 @@ struct AWSSSOSession: Codable {
             if let refresh = session.refreshToken, session.clientSecretExpiresAt > now() {
                 do {
                     let token: Token = try await post(profile, path: "token", operation: "token refresh", body: ["grantType": "refresh_token", "clientId": session.clientId, "clientSecret": session.clientSecret, "refreshToken": refresh])
-                    try validate()
+                    try await validate()
                     try apply(token, to: &session)
                     try write(profile.sessionKey, JSONEncoder().encode(session))
                     return session.accessToken
@@ -100,21 +100,21 @@ struct AWSSSOSession: Codable {
                     "InvalidGrantException", "InvalidClientException", "UnauthorizedClientException", "ExpiredTokenException",
                     "InvalidRequestException", "UnsupportedGrantTypeException", "HTTP400",
                 ].contains(error.code) {
-                    try validate()
+                    try await validate()
                     // A rejected refresh can leave the existing access token usable until expiry.
                     if session.expiration > now() { return session.accessToken }
                     // Keep the existing record until device sign-in successfully replaces it.
                 }
             }
         }
-        try validate()
+        try await validate()
         struct Client: Decodable { let clientId: String; let clientSecret: String; let clientSecretExpiresAt: Double }
         let client: Client = try await post(profile, path: "client/register", operation: "client registration", body: ["clientName": "IrnBru", "clientType": "public", "scopes": ["sso:account:access"], "grantTypes": ["urn:ietf:params:oauth:grant-type:device_code", "refresh_token"]])
-        try validate()
+        try await validate()
         guard !client.clientId.isEmpty, !client.clientSecret.isEmpty, Date(timeIntervalSince1970: client.clientSecretExpiresAt) > now() else { throw AWSCredentialError.invalidResponse("invalid SSO client registration") }
         struct Device: Decodable { let deviceCode: String; let userCode: String; let verificationUriComplete: String; let expiresIn: Int; let interval: Int? }
         let device: Device = try await post(profile, path: "device_authorization", operation: "device authorization", body: ["clientId": client.clientId, "clientSecret": client.clientSecret, "startUrl": profile.startURL])
-        try validate()
+        try await validate()
         guard let url = URL(string: device.verificationUriComplete), url.scheme == "https", url.host != nil,
               url.user == nil, url.password == nil, !device.deviceCode.isEmpty, !device.userCode.isEmpty,
               (1...1800).contains(device.expiresIn), (1...60).contains(device.interval ?? 5) else {
@@ -125,11 +125,11 @@ struct AWSSSOSession: Codable {
         var interval = TimeInterval(device.interval ?? 5)
         while now() < deadline {
             try await sleep(min(interval, max(0, deadline.timeIntervalSince(now()))))
-            try validate()
+            try await validate()
             guard now() < deadline else { break }
             do {
                 let token: Token = try await post(profile, path: "token", operation: "device token exchange", body: ["grantType": "urn:ietf:params:oauth:grant-type:device_code", "clientId": client.clientId, "clientSecret": client.clientSecret, "deviceCode": device.deviceCode])
-                try validate()
+                try await validate()
                 var session = AWSSSOSession(accessToken: "", expiration: now(), clientId: client.clientId, clientSecret: client.clientSecret, clientSecretExpiresAt: Date(timeIntervalSince1970: client.clientSecretExpiresAt))
                 try apply(token, to: &session)
                 try write(profile.sessionKey, JSONEncoder().encode(session))

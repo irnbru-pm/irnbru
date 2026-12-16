@@ -42,7 +42,7 @@ private final class AWSPeer: @unchecked Sendable {
         let machineRevision: UUID?
         let credentialRevision: UUID?
         let ssoRevision: UUID
-        let validateScript: () throws -> Void
+        let script: BlessingService.Context
         var issued: AWSCredentials?
     }
     private var authorizations: [ProcessExecution: Authorization] = [:]
@@ -181,7 +181,7 @@ private final class AWSPeer: @unchecked Sendable {
                         base = try JSONDecoder().decode(AWSCredentials.self, from: Data(value.utf8))
                     }
                     let authorization = Authorization(evidence: evidence, base: base,
-                        revision: self.approvals.policy(for: CredentialTool.aws.gateID(profile: registration.chain.selected.name)).revision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, ssoRevision: self.sso.revision, validateScript: { try script.validate() })
+                        revision: self.approvals.policy(for: CredentialTool.aws.gateID(profile: registration.chain.selected.name)).revision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, ssoRevision: self.sso.revision, script: script)
                     self.issue(authorization, registration: registration, peer: peer, finish: finish)
                 } catch { finish(.failure(error)) }
             }
@@ -191,16 +191,23 @@ private final class AWSPeer: @unchecked Sendable {
         Task { @MainActor in
             do {
                 let evidence = authorization.evidence
-                let validate = {
-                    try authorization.validateScript()
+                let validate: @MainActor () async throws -> Void = {
+                    try peer.cancellation.validate()
+                    try registration.cancellation.validate()
+                    async let launcher = registration.launcher.verify()
+                    async let request = evidence.verify()
+                    let controllers = try await authorization.script.verifyControllers()
+                    let (verifiedLauncher, verifiedRequest) = try await (launcher, request)
+                    // No suspension between the live checks and the authorization decision.
+                    try authorization.script.validate(using: controllers)
                     try peer.cancellation.validate(); try peer.execution.validate()
-                    try registration.cancellation.validate(); try registration.launcher.validate()
-                    try self.approvals.validateAWSRelease(evidence: evidence, chain: registration.chain)
+                    try registration.cancellation.validate(); try verifiedLauncher.validateCurrent(registration.launcher)
+                    try self.approvals.validateAWSRelease(evidence: evidence, verification: verifiedRequest, chain: registration.chain)
                     guard self.sso.revision == authorization.ssoRevision, self.approvals.machineRevision?() == authorization.machineRevision,
                           self.approvals.policy(for: CredentialTool.aws.gateID(profile: registration.chain.selected.name)).revision == authorization.revision,
                           try self.approvals.credentialRevision(try AWSProfiles.key(registration.chain.profiles[0].name)) == authorization.credentialRevision else { throw AuthorizationFailure("AWS authority changed during issuance.") }
                 }
-                try validate()
+                try await validate()
                 let source = registration.chain.profiles[0]
                 if let action = try AWSInvocation.consoleAction(evidence.arguments) {
                     guard registration.chain.consoleLogin, source == registration.chain.selected, evidence.kind == .awsLauncher,
@@ -235,7 +242,7 @@ private final class AWSPeer: @unchecked Sendable {
                     else { throw AuthorizationFailure("Missing AWS credentials.") }
                     credentials = try await AWSCredentialIssuer.resolve(base, chain: registration.chain, arguments: evidence.arguments, processID: evidence.target.pid, validate: validate, mfa: self.mfa, sts: { try await self.sts(region: $0, parameters: $1, credentials: $2) })
                 }
-                try validate()
+                try await validate()
                 if action == "login" {
                     finish(.success("Signed in to IAM Identity Center with IrnBru."))
                     return

@@ -44,3 +44,19 @@ private let temporaryAWS = AWSCredentials(accessKeyID: "TEST_TEMP", secretAccess
         }, mfa: { _ in "123456" }, sts: { _, _, _ in revoked = true; return temporaryAWS })
     }
 }
+
+@Test @MainActor func awsIssuanceAwaitsVerificationBeforeSendingCredentials() async throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    var checks = 0
+    await #expect(throws: AuthorizationFailure.self) {
+        try await AWSCredentialIssuer.resolve(baseAWS, chain: chain, arguments: ["ec2", "describe-instances"], processID: 1, validate: {
+            await Task.yield()
+            checks += 1
+            if checks == 2 { throw AuthorizationFailure("Revoked during verification") }
+        }, mfa: { _ in "123456" }, sts: { _, _, _ in
+            Issue.record("Sent credentials after verification failed")
+            return temporaryAWS
+        })
+    }
+    #expect(checks == 2)
+}

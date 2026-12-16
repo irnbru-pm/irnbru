@@ -770,9 +770,9 @@ struct GateHistory {
         }
         return result
     }
-    func validateAWSRelease(evidence: ExecutionEvidence, chain: AWSProfileChain) throws {
+    func validateAWSRelease(evidence: ExecutionEvidence, verification: ExecutionEvidence.Verification, chain: AWSProfileChain) throws {
         guard !stopped, denials[tool.gateID(profile: chain.selected.name)]?.denies(launchers: provenance.resolve(evidence), classification: AWSInvocation.classification(evidence.arguments, chain: chain)) != true else { throw AuthorizationFailure("AWS authority was revoked during issuance.") }
-        try evidence.validate()
+        try verification.validateCurrent(evidence)
     }
     func validateSSHRelease(evidence: ExecutionEvidence, validation: ExecutionEvidence.Verification, revision: UUID, credentialRevision: UUID?) throws {
         guard tool == .ssh, !stopped, policy.revision == revision, let credentialKey,

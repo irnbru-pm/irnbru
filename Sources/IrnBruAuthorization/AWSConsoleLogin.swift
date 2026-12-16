@@ -102,22 +102,22 @@ import Foundation
         request.httpBody = try JSONEncoder().encode(body)
         return try await JSONDecoder().decode(Response.self, from: transport(request))
     }
-    public func login(name: String, region: String, expectedIdentity: String?, validate: () throws -> Void,
+    public func login(name: String, region: String, expectedIdentity: String?, validate: @MainActor () async throws -> Void,
                       verify: (URL) throws -> String) async throws -> String {
         guard busy.insert(name).inserted else { throw AuthorizationFailure("AWS sign-in already in progress for this profile.") }
         defer { busy.remove(name) }
-        try validate()
+        try await validate()
         let previous = try session(name)
         let next = try await browserSession(region: region, revision: UUID(), expectedIdentity: expectedIdentity,
                                             previousIdentity: previous?.identity, validate: validate, verify: verify)
-        try validate()
+        try await validate()
         try write(name, JSONEncoder().encode(next))
         return next.identity
     }
 
     private func browserSession(region: String, revision: UUID, expectedIdentity: String?, previousIdentity: String?,
-                                validate: () throws -> Void, verify: (URL) throws -> String) async throws -> Session {
-        try validate()
+                                validate: @MainActor () async throws -> Void, verify: (URL) throws -> String) async throws -> Session {
+        try await validate()
         let base = try Self.endpoint(region)
         let redirect = base.appending(path: "v1/sessions/confirmation").absoluteString
         let state = UUID().uuidString.lowercased()
@@ -133,7 +133,7 @@ import Foundation
             URLQueryItem(name: name, value: value.addingPercentEncoding(withAllowedCharacters: unreserved)!)
         }
         let code = try Self.code(verify(url.url!), state: state)
-        try validate()
+        try await validate()
         let key = P256.Signing.PrivateKey()
         let response = try await exchange(region: region, key: key, fields: ["grantType": "authorization_code", "redirectUri": redirect, "code": code, "codeVerifier": verifier])
         let identity = try response.identity()
@@ -142,9 +142,9 @@ import Foundation
         }
         return try Session(revision: revision, identity: identity, region: region, key: key.rawRepresentation, refreshToken: response.refreshToken, credentials: response.credentials())
     }
-    public func credentials(_ name: String, expectedIdentity: String?, verify: (URL) throws -> String, validate: () throws -> Void) async throws -> AWSCredentials {
-        try validate()
-        while busy.contains(name) { try await Task.sleep(for: .milliseconds(100)); try validate() }
+    public func credentials(_ name: String, expectedIdentity: String?, verify: (URL) throws -> String, validate: @MainActor () async throws -> Void) async throws -> AWSCredentials {
+        try await validate()
+        while busy.contains(name) { try await Task.sleep(for: .milliseconds(100)); try await validate() }
         guard let session = try session(name), expectedIdentity.map({ $0 == session.identity }) ?? true else { throw AuthorizationFailure("Run aws login for this profile.") }
         if let expiry = session.credentials.expiration, expiry.timeIntervalSinceNow > 300 { return session.credentials }
         busy.insert(name)
@@ -162,7 +162,7 @@ import Foundation
         } catch let error as AWSSSOServiceError {
             throw AuthorizationFailure("AWS sign-in refresh failed (\(error.code)). Run aws login again for this profile.")
         }
-        try validate()
+        try await validate()
         try write(name, JSONEncoder().encode(next))
         return next.credentials
     }
