@@ -1,6 +1,7 @@
 //! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
 mod cargo;
 mod go;
+mod uv;
 mod install_names;
 mod inventory;
 mod services;
@@ -84,6 +85,9 @@ pub fn require_normal_user() -> Result<()> {
 pub fn run() -> Result<()> {
     let mut argv = std::env::args_os();
     let program = argv.next().unwrap_or_default();
+    if let Some(tool) = Path::new(&program).file_name().filter(|t| *t == "uv" || *t == "uvx") {
+        return uv::run(tool, argv.collect());
+    }
     if std::path::Path::new(&program).file_name().is_some_and(|name| name == "go") {
         return go::run(argv.collect());
     }
@@ -571,7 +575,7 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
         let catalog = &catalog;
         async move { let head = catalog.tap_head(&repo).await; (repo, head) }
     })).buffer_unordered(UPDATE_CONCURRENCY).collect::<std::collections::BTreeMap<_, _>>().await;
-    let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm" && p["source"] != "rustup" && p["source"] != "go" && p["source"] != "cargo").map(|package| {
+    let mut results = stream::iter(packages.iter().filter(|p| p["source"] != "npm" && p["source"] != "rustup" && p["source"] != "go" && p["source"] != "cargo" && p["source"] != "uv").map(|package| {
         let catalog = &catalog;
         let heads = &heads;
         async move {

@@ -106,7 +106,9 @@ extension InstallationStore {
                 package["serviceGeneration"] = manifest.generation
             }
             if let conflicts = identity.tap_conflicts, !conflicts.isEmpty { package["tapConflicts"] = conflicts.joined(separator: " ") }
-            if name == "go", (try? publicLink("bin/go")) == "bru" {
+            if identity.bottle_tag == UVRelease.tag {
+                package["customization"] = "Signed Astral distribution. Bru reviews explicit Python installs. Automatic downloads remain user-managed."
+            } else if name == "go", (try? publicLink("bin/go")) == "bru" {
                 package["customization"] = "IrnBru provides a Go launcher that reviews versioned tool installs."
             } else if name == "rustup", identity.recipe == "full-bottle-v7" {
                 package["customization"] = "IrnBru provides the rustup, cargo, and rustc launchers so toolchain installs go through IrnBru’s approval flow."

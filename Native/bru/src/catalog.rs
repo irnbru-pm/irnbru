@@ -26,6 +26,8 @@ impl Package {
         match &self.source {
             PackageSource::Formula(archive) => Ok(archive.clone()),
             PackageSource::Cask(cask) => Ok(cask.archive.clone()),
+            #[cfg(feature = "integrated")]
+            PackageSource::Homebrew if self.formula.name == "uv" => Ok(crate::uv::archive()),
             _ => policy::core_bottle(&self.formula),
         }
     }

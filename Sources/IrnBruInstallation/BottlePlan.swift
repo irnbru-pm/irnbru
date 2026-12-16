@@ -216,6 +216,12 @@ public struct BottlePlan: Sendable {
             try CommandFamily.allCases.first { $0.variants.contains(item.identity.name) }?.validate(item.manifest)
             let prefix = "pkg/\(item.identity.name)/\(try item.manifest.directory)"
             links["opt/\(item.identity.name)"] = "../" + prefix
+            if item.identity.bottle_tag == UVRelease.tag {
+                for path in UVRelease.binaries.keys {
+                    guard links.updateValue("bru", forKey: path) == nil else { throw Self.invalid() }
+                }
+                continue
+            }
             if item.identity.name == "rustup", item.identity.recipe == "full-bottle-v7" {
                 guard item.manifest.entries.contains(where: { $0.path == "libexec/bin/rustup" && $0.kind == "file" && $0.executable == true }) else { throw Self.invalid() }
                 for command in RustToolchain.proxies {

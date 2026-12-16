@@ -157,7 +157,9 @@ public struct PreparedGeneration: Codable, Sendable {
         guard (identity.recipe == "rust-toolchain-v1") == identity.name.hasPrefix("rustup.") else { throw invalid() }
         let live = SandboxedFormula(identity.name)
         guard (identity.recipe == "homebrew-formula-v1") == identity.name.hasPrefix("formula.") else { throw invalid() }
-        if identity.recipe == "homebrew-formula-v1" {
+        if identity.bottle_tag == UVRelease.tag {
+            try UVRelease.validate(value, identity)
+        } else if identity.recipe == "homebrew-formula-v1" {
             guard let live, identity.keg_only == false,
                   live.valid(version: identity.version, url: identity.bottle_url, tag: identity.bottle_tag, notices: notices),
                   live.valid(entries: value.entries) else { throw invalid() }

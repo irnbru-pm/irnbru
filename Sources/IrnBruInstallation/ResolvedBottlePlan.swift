@@ -62,6 +62,12 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                       live.valid(version: package.version, url: package.bottle_url, tag: package.bottle_tag, notices: package.notices)
                 else { throw BottlePlan.invalid() }
                 formulaDependencies.insert(package.name)
+            } else if package.bottle_tag == UVRelease.tag {
+                guard package.name == "uv", package.version == UVRelease.version,
+                      package.bottle_url == UVRelease.url, package.bottle_digest == UVRelease.archive,
+                      package.dependencies.isEmpty, package.cask_binaries == nil, !package.keg_only,
+                      package.service == nil else { throw BottlePlan.invalid() }
+                formulaDependencies.insert(package.name)
             } else if let commands = package.cask_binaries {
                 guard package.dependencies.isEmpty, !package.keg_only,
                       PreparedGeneration.validCask(commands, name: package.name, url: package.bottle_url) else { throw BottlePlan.invalid() }

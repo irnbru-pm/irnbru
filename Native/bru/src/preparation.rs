@@ -141,6 +141,12 @@ pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<
     if package.source != PackageSource::Homebrew {
         return Err("Isotopes use their reviewed source; bottle preparation cannot replace gh".into());
     }
+    if package.formula.name == "uv" {
+        package.metadata = serde_json::json!({"name":"uv", "versions":{"stable":crate::uv::VERSION},
+            "dependencies":[], "bottle":{"stable":{"files":{}}}});
+        package.formula = serde_json::from_value(package.metadata.clone())?;
+        return Ok(());
+    }
     package.formula.post_install_steps = hooks::validate(&package.formula.name, &package.metadata)?;
     hooks::notices(&package.formula.post_install_steps)?;
     Ok(())
@@ -170,6 +176,9 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
             Ok((None,notices))
         }
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
+        PackageSource::Homebrew if package.formula.name == "uv" => Ok((None, vec![
+            "Install signed uv and uvx from Astral. Bru reviews explicit Python installs. Automatic downloads remain user-managed.".into()
+        ])),
         _ => Ok((None, hooks::notices(&package.formula.post_install_steps)?)),
     }
 }
@@ -539,7 +548,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             if review.git_revision.is_some() { identity.bottle_digest = review.downloads[0].sha256.clone(); }
             identity.formula_review = Some(review);
         } else {
-            let downloader = if identity.cask_binaries.is_some() {
+            let downloader = if identity.cask_binaries.is_some() || identity.bottle_tag == crate::uv::TAG {
                 zb_io::network::download::StreamingDownloader::public_archive()
             } else {
                 zb_io::network::download::StreamingDownloader::default()
@@ -554,7 +563,13 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     &output,
                 )
                 .await?;
-            if let Some(commands) = &identity.cask_binaries {
+            if identity.bottle_tag == crate::uv::TAG {
+                let bin = staged.join("bin");
+                fs::create_dir_all(&bin)?;
+                for tool in ["uv", "uvx"] {
+                    fs::rename(extracted.path().join("uv-aarch64-apple-darwin").join(tool), bin.join(tool))?;
+                }
+            } else if let Some(commands) = &identity.cask_binaries {
                 fs::rename(extracted.path(), &staged)?;
                 for source in commands.values() {
                     let path = staged.join(source);
@@ -686,7 +701,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let destination = output.join("pkg").join(name).join(version);
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::rename(output.join(format!("prepare-{name}")), &destination)?;
-        if identity.cask_binaries.is_none() && !(identity.recipe == "homebrew-formula-v1") {
+        if identity.cask_binaries.is_none() && identity.recipe != "homebrew-formula-v1" && identity.bottle_tag != crate::uv::TAG {
             let mut mappings = vec![
                 (
                     output

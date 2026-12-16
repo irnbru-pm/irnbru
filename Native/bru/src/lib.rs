@@ -18,6 +18,8 @@ mod doctor;
 #[cfg(feature = "integrated")]
 mod go;
 #[cfg(feature = "integrated")]
+mod uv;
+#[cfg(feature = "integrated")]
 mod rustup;
 #[cfg(feature = "integrated")]
 pub mod preparation;
