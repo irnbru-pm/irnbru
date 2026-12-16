@@ -1520,3 +1520,20 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/opt/missing").path))
     }
 }
+
+@Test func approvalDelayDoesNotConsumeThePreparationBudget() throws {
+    let resolution = ContinuousClock.now
+    try InstallationPhase.resolution.check(started: resolution, connected: true, now: resolution + .seconds(20))
+    let approved = resolution + .seconds(24 * 3600)
+    try InstallationPhase.approvedBottles.check(started: approved, connected: true, now: approved + .seconds(601))
+    for phase in InstallationPhase.allCases {
+        #expect(phase.limit < InstallationPhase.replyTimeout)
+        try phase.check(started: approved, connected: true, now: approved + phase.limit - .seconds(1))
+        #expect(throws: InstallError.self) {
+            try phase.check(started: approved, connected: true, now: approved + phase.limit)
+        }
+        #expect(throws: InstallError.self) {
+            try phase.check(started: approved, connected: false, now: approved)
+        }
+    }
+}

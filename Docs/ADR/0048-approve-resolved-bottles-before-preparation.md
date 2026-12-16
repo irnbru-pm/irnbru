@@ -69,3 +69,32 @@ all be validated before preparation and remain later failure conditions.
 
 Worker progress is bounded, best-effort display data delivered through the
 existing authenticated installer connection. It has no role in approval binding.
+
+## Worker deadlines and lost replies (16 December 2026)
+
+Retain separate [monotonic limits](../../Sources/IrnBruInstallation/BottleApproval.swift).
+Resolution gets ten minutes to bound catalog work before review. The separate
+prepared-package path gets five minutes for its isolated job. Approved bottle
+preparation gets twelve hours per stage for downloads and builds. These bounds
+limit how long a stalled worker can occupy the preparation account, workspace
+and exclusive lock. The installer can first detect expiry at a polling check
+after the corresponding deadline. Progress messages do not reset it.
+
+Review time falls between requests. A connected user may leave the worker
+waiting for approval, holding the lock. Disconnect releases the pending job.
+An additional download review starts a new preparation interval when approved.
+The [helper](../../Sources/IrnBruHelper/BottleInstallationClient.swift) waits
+thirteen hours per request, leaving an hour beyond a full preparation interval
+for other work including verification and publication. This is not a guarantee
+that publication finishes within that hour.
+
+The [activation journal](../../Sources/IrnBruInstallation/BottleStore.swift)
+commits the decision. A disconnect before the final connection check prevents
+activation. A lost reply after commitment cannot cancel recovery. The helper
+reports an uncertain outcome and asks the user to refresh Packages before
+retrying.
+
+[Tests](../../Tests/IrnBruInstallationTests/BottleInstallationTests.swift)
+passed with simulated clock readings for a day-long approval delay, preparation
+past ten minutes, exact expiry and disconnect. The recovery fixture replayed
+the committed links. These checks do not simulate a live XPC interruption.

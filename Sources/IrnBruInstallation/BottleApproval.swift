@@ -17,3 +17,30 @@ public struct BottleApproval: Sendable {
         }
     }
 }
+
+// Each worker phase starts after its own approval, if any. The helper waits
+// longer to leave room for verification, publication and the XPC reply.
+package enum InstallationPhase: CaseIterable {
+    case resolution, preparedPackage, approvedBottles
+
+    package static let replyTimeout: Duration = .seconds(13 * 3600)
+
+    package var limit: Duration {
+        switch self {
+        case .resolution: .seconds(600)
+        case .preparedPackage: .seconds(300)
+        case .approvedBottles: .seconds(12 * 3600)
+        }
+    }
+
+    package func check(started: ContinuousClock.Instant, connected: Bool, now: ContinuousClock.Instant = .now) throws {
+        guard connected else { throw InstallError.message("Installation canceled.") }
+        guard now - started < limit else {
+            switch self {
+            case .resolution: throw InstallError.message("Package resolution timed out after 10 minutes.")
+            case .preparedPackage: throw InstallError.message("Package preparation timed out after 5 minutes.")
+            case .approvedBottles: throw InstallError.message("Approved package preparation timed out after 12 hours.")
+            }
+        }
+    }
+}

@@ -21,7 +21,7 @@ import Synchronization
     }
     func close() { onProgress = nil; connection.invalidate(); connection.exportedObject = nil }
     func keepListed(_ name: String) async throws -> String {
-        let data = try await request { peer, reply in
+        let data = try await request(mayPublish: true) { peer, reply in
             peer.keepPackageListed(name) { result, error in reply(result.map { Data($0.utf8) }, error) }
         }
         return String(decoding: data, as: UTF8.self)
@@ -37,13 +37,16 @@ import Synchronization
         return try JSONDecoder().decode(BottleReview.self, from: data)
     }
     func approve(_ review: BottleReview, hooks: [String] = []) async throws -> BottleApprovalResult {
-        let data = try await request { peer, reply in
+        let data = try await request(mayPublish: true) { peer, reply in
             peer.approveBottleStep(review.job.uuidString, digest: review.digest, hooks: hooks.joined(separator: "\n"), reply: reply)
         }
         guard data.count <= 128 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
         return try JSONDecoder().decode(BottleApprovalResult.self, from: data)
     }
-    private func request(_ send: (InstallationService, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> Data {
+    private func request(mayPublish: Bool = false, _ send: (InstallationService, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> Data {
+        let missingReply = mayPublish
+            ? "The installer did not confirm completion. Changes may already be active. Refresh Packages before retrying."
+            : "The installer did not return a result. Reopen IrnBru and refresh Packages before retrying."
         var timeout: Task<Void, Never>?
         defer { timeout?.cancel() }
         return try await withCheckedThrowingContinuation { continuation in
@@ -53,21 +56,21 @@ import Synchronization
                 continuation.resume(with: result)
             }
             connection.invalidationHandler = { @Sendable in
-                finish(.failure(InstallError.message("Installer disconnected; installation review canceled. Reopen IrnBru and refresh Packages before retrying.")))
+                finish(.failure(InstallError.message(missingReply)))
             }
             guard let peer = connection.remoteObjectProxyWithErrorHandler({ @Sendable in
-                finish(.failure(InstallError.message("Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + $0.localizedDescription)))
+                finish(.failure(InstallError.message(mayPublish ? missingReply : "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + $0.localizedDescription)))
             }) as? InstallationService else {
                 finish(.failure(InstallError.message("Installer unavailable."))); return
             }
             send(peer) { data, error in
                 if let error { finish(.failure(PackageRequestFailure(message: error))) }
                 else if let data { finish(.success(data)) }
-                else { finish(.failure(InstallError.message("Installer disconnected."))) }
+                else { finish(.failure(InstallError.message(missingReply))) }
             }
             timeout = Task {
-                do { try await Task.sleep(for: .seconds(13 * 3600)) } catch { return }
-                finish(.failure(InstallError.message("Installation request timed out. Refresh Packages to check its status.")))
+                do { try await Task.sleep(for: InstallationPhase.replyTimeout) } catch { return }
+                finish(.failure(InstallError.message("Installation request timed out. " + missingReply)))
             }
         }
     }

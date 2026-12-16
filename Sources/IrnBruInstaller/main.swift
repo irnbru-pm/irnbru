@@ -84,10 +84,10 @@ actor Installer {
         let worker = try BottleWorker(executable: workerURL, formula: name, inventory: store!.bottleInventory())
         var retained = false
         defer { if !retained { worker.stop() } }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(600))
+        let started = ContinuousClock.now
         var resolution: ResolvedBottlePlan?
         while resolution == nil {
-            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Resolution canceled or timed out.") }
+            try InstallationPhase.resolution.check(started: started, connected: connection.connected)
             resolution = try worker.resolved()
             if resolution == nil {
                 guard try !worker.completed() else { throw InstallError.message("Worker exited before resolving packages.") }
@@ -114,9 +114,9 @@ actor Installer {
         let executable = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         connection.progress("Preparing " + package.displayName + "…")
         let worker = try BottleWorker(executable: executable, formula: key, inventory: inventory, package: package)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(300))
+        let started = ContinuousClock.now
         while try !worker.completed() {
-            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("package preparation canceled or timed out.") }
+            try InstallationPhase.preparedPackage.check(started: started, connected: connection.connected)
             try await Task.sleep(for: .milliseconds(100))
         }
         let plan = try worker.plan(requested: key, upgrading: upgrading)
@@ -200,14 +200,14 @@ actor Installer {
     private func stage(_ value: Pending, selectedHooks: Set<String>, connection: InstallerConnection, store: InstallationStore) async throws -> (BottlePlan, BottleReview) {
         if let request = value.review.downloadSize { try value.worker.approveDownload(request) }
         else { try value.worker.beginPreparation(selectedHooks: selectedHooks) }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(12 * 3600))
+        let started = ContinuousClock.now
         var previousProgress: String?
         while try !value.worker.completed() {
             if let request = try value.worker.downloadRequest() { throw request }
             if let status = try? value.worker.progress(), status != previousProgress {
                 previousProgress = status; connection.progress(status)
             }
-            guard connection.connected, ContinuousClock.now < deadline else { throw InstallError.message("Preparation canceled or timed out.") }
+            try InstallationPhase.approvedBottles.check(started: started, connected: connection.connected)
             try await Task.sleep(for: .milliseconds(100))
         }
         guard connection.connected, TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
