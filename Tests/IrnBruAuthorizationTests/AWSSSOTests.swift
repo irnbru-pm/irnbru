@@ -155,10 +155,63 @@ sso_registration_scopes = sso:account:access
     #expect(g.storage == before && g.opened == 0)
 }
 
-@Test(arguments: [true, false])
-@MainActor func awsSSOReportsFailedOperationWithoutClearingSession(expired: Bool) async throws {
+@Test(arguments: ["HTTP400", "InvalidRequestException"])
+@MainActor func awsSSORecoversRejectedRefreshInTheSameRequest(code: String) async throws {
     let fixture = SSOFixture()
-    try fixture.seed(expired: expired)
+    try fixture.seed()
+    let before = fixture.storage
+    fixture.tokenErrors = [code]
+    fixture.onRequest = { request in
+        if request.url?.path == "/client/register" { #expect(fixture.storage == before) }
+    }
+
+    _ = try await fixture.provider.credentials(fixture.profile(), validate: {})
+
+    #expect(fixture.paths == ["/token", "/client/register", "/device_authorization", "/token", "/federation/credentials"])
+    #expect(fixture.opened == 1 && fixture.storage != before)
+}
+
+@Test @MainActor func awsSSORejectedRefreshUsesStillValidAccessToken() async throws {
+    let fixture = SSOFixture()
+    try fixture.seed(expired: false)
+    fixture.time.addTimeInterval(3500)
+    let before = fixture.storage
+    fixture.tokenErrors = ["HTTP400"]
+
+    _ = try await fixture.provider.credentials(fixture.profile(), validate: {})
+
+    #expect(fixture.paths == ["/token", "/federation/credentials"])
+    #expect(fixture.opened == 0 && fixture.storage == before)
+}
+
+@Test @MainActor func awsSSOCanceledRefreshRecoveryPreservesSession() async throws {
+    let fixture = SSOFixture()
+    try fixture.seed()
+    let before = fixture.storage
+    fixture.tokenErrors = ["HTTP400"]
+    fixture.onRequest = { request in
+        if request.url?.path == "/device_authorization" { throw CancellationError() }
+    }
+
+    await #expect(throws: CancellationError.self) { try await fixture.provider.credentials(fixture.profile(), validate: {}) }
+
+    #expect(fixture.storage == before && fixture.opened == 0)
+}
+
+@Test @MainActor func awsSSOExplicitLoginReplacesAnExistingSession() async throws {
+    let fixture = SSOFixture()
+    try fixture.seed(expired: false)
+    let before = fixture.storage
+
+    _ = try await fixture.provider.credentials(fixture.profile(), forceLogin: true, validate: {})
+
+    #expect(fixture.paths == ["/client/register", "/device_authorization", "/token", "/federation/credentials"])
+    #expect(fixture.opened == 1 && fixture.storage != before)
+}
+
+@Test @MainActor func awsSSOReportsRoleCredentialErrorWithoutClearingSession() async throws {
+    let fixture = SSOFixture()
+    try fixture.seed(expired: false)
     let before = fixture.storage
     fixture.onRequest = { _ in throw AWSSSOServiceError(code: "HTTP400") }
 
@@ -166,8 +219,7 @@ sso_registration_scopes = sso:account:access
         _ = try await fixture.provider.credentials(fixture.profile(), validate: {})
         Issue.record("Expected an IAM Identity Center error.")
     } catch let error as AWSSSOServiceError {
-        let operation = expired ? "token refresh" : "role credential retrieval"
-        #expect(error.localizedDescription == "IAM Identity Center \(operation) failed (HTTP400).")
+        #expect(error.localizedDescription == "IAM Identity Center role credential retrieval failed (HTTP400).")
     }
 
     #expect(fixture.storage == before && fixture.opened == 0)

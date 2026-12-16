@@ -45,7 +45,7 @@ struct AWSSSOSession: Codable {
         try write(profile.sessionKey, nil)
     }
 
-    public func credentials(_ profile: AWSSSOProfile, validate: @escaping () throws -> Void) async throws -> AWSCredentials {
+    public func credentials(_ profile: AWSSSOProfile, forceLogin: Bool = false, validate: @escaping () throws -> Void) async throws -> AWSCredentials {
         let expectedRevision = revision
         let check = {
             try Task.checkCancellation()
@@ -58,7 +58,7 @@ struct AWSSSOSession: Codable {
         }
         busy.insert(profile.sessionKey)
         defer { busy.remove(profile.sessionKey) }
-        let token = try await accessToken(profile, validate: check)
+        let token = try await accessToken(profile, forceLogin: forceLogin, validate: check)
         try check()
         var url = URLComponents(string: "https://portal.sso.\(profile.region).amazonaws.com/federation/credentials")!
         url.queryItems = [URLQueryItem(name: "account_id", value: profile.accountID), URLQueryItem(name: "role_name", value: profile.roleName)]
@@ -84,8 +84,8 @@ struct AWSSSOSession: Codable {
         return AWSCredentials(accessKeyID: value.accessKeyId, secretAccessKey: value.secretAccessKey, sessionToken: value.sessionToken, expiration: expiration)
     }
 
-    private func accessToken(_ profile: AWSSSOProfile, validate: () throws -> Void) async throws -> String {
-        if let data = try read(profile.sessionKey) {
+    private func accessToken(_ profile: AWSSSOProfile, forceLogin: Bool, validate: () throws -> Void) async throws -> String {
+        if !forceLogin, let data = try read(profile.sessionKey) {
             guard data.count <= 128 * 1024 else { throw AuthorizationFailure("Oversized SSO session.") }
             var session = try JSONDecoder().decode(AWSSSOSession.self, from: data)
             if session.expiration.timeIntervalSince(now()) > 300 { return session.accessToken }
@@ -96,9 +96,14 @@ struct AWSSSOSession: Codable {
                     try apply(token, to: &session)
                     try write(profile.sessionKey, JSONEncoder().encode(session))
                     return session.accessToken
-                } catch let error as AWSSSOServiceError where ["InvalidGrantException", "InvalidClientException", "UnauthorizedClientException", "ExpiredTokenException"].contains(error.code) {
+                } catch let error as AWSSSOServiceError where [
+                    "InvalidGrantException", "InvalidClientException", "UnauthorizedClientException", "ExpiredTokenException",
+                    "InvalidRequestException", "UnsupportedGrantTypeException", "HTTP400",
+                ].contains(error.code) {
                     try validate()
-                    try write(profile.sessionKey, nil)
+                    // A rejected refresh can leave the existing access token usable until expiry.
+                    if session.expiration > now() { return session.accessToken }
+                    // Keep the existing record until device sign-in successfully replaces it.
                 }
             }
         }

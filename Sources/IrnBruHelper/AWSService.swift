@@ -226,7 +226,7 @@ private final class AWSPeer: @unchecked Sendable {
                     credentials = issued
                 } else {
                     let base: AWSCredentials
-                    if let profile = registration.chain.sso { base = try await sso.credentials(profile, validate: validate) }
+                    if let profile = registration.chain.sso { base = try await sso.credentials(profile, forceLogin: action == "login", validate: validate) }
                     else if registration.chain.consoleLogin {
                         base = try await approvals.consoleLogin.credentials(source.name, expectedIdentity: source.loginIdentity,
                             verify: { try self.verifyConsoleLogin($0, profile: source.name) }, validate: validate)
