@@ -1662,3 +1662,75 @@ private func cleanupFixture(old: Data = Data("old".utf8), _ action: (Installatio
         }
     }
 }
+
+@Test func explicitInventoryCanGrowPastOneTransactionAndReopen() throws {
+    try fixture { root, store, source, plan in
+        let names = Set((0..<2048).map { "fixture-\($0)" })
+        try store.locked { try store.saveExplicitPackages(names) }
+        let state = try store.bottleState(for: plan)
+        _ = try store.publishBottle(plan, source: source, expectedState: state) { true }
+        let base = root.appendingPathComponent("store")
+        #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent(".bottle-activation.json").path))
+        #expect(try Data(contentsOf: base.appendingPathComponent("bin/example")) == Data("hello".utf8))
+        let reopened = try InstallationStore(base: base, owner: getuid(), catalog: .current, verify: { _ in })
+        #expect(try reopened.locked { try reopened.explicitPackages() } == names.union(["example"]))
+    }
+}
+
+@Test func explicitInventoryRejectsOverflowBeforeCommitEvenAfterReview() throws {
+    try fixture { root, store, source, plan in
+        let state = try store.bottleState(for: plan)
+        // Compact JSON costs three extra bytes per name and one for the array.
+        var full = Set((0..<8004).map { String(repeating: "x", count: 124) + String(format: "%04d", $0) })
+        full.insert(String(repeating: "y", count: 48))
+        #expect(try JSONEncoder().encode(full.sorted()).count == 1024 * 1024)
+        try store.locked { try store.saveExplicitPackages(full) }
+        #expect(throws: (any Error).self) { try store.missingBottles(["example"], keepingInstalledListed: false) }
+        do {
+            _ = try store.publishBottle(plan, source: source, expectedState: state) { true }
+            Issue.record("Oversized inventory was committed")
+        } catch {
+            #expect(error.localizedDescription.contains("1 MiB"))
+        }
+        let base = root.appendingPathComponent("store")
+        #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent(".bottle-activation.json").path))
+        let reopened = try InstallationStore(base: base, owner: getuid(), catalog: .current, verify: { _ in })
+        #expect(try reopened.locked { try reopened.explicitPackages() } == full)
+        #expect(try reopened.publicLink("opt/example") == nil)
+        #expect(try reopened.publicLink("bin/example") == nil)
+    }
+}
+
+// Exercise real receipt and link publication without adding thousands of fsyncs to every test run.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_LARGE_STORE"] == "1"))
+func explicitInventoryRecoversPackage2049WithFullStore() throws {
+    try fixture { root, store, source, plan in
+        for start in [0, 1024] {
+            let names = (start..<(start + 1024)).map { "pkg\($0)" }
+            let batch = try BottlePlan(requested: names.joined(separator: "\n"), manifests: names.map { try bottle($0) })
+            for item in batch.generations {
+                let name = item.identity.name
+                let bin = source.appendingPathComponent("pkg/\(name)/\(item.manifest.generation)/bin")
+                try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+                try Data("hello".utf8).write(to: bin.appendingPathComponent(name))
+            }
+            _ = try store.publishBottle(batch, source: source, expectedState: store.bottleState(for: batch)) { true }
+        }
+        #expect(try store.locked { try store.explicitPackages().count } == 2048)
+        // Simulate interruption after the first public link, before saving the new inventory.
+        let entry = plan.generations[0]
+        _ = try store.sealPreparedGeneration(source: source.appendingPathComponent("pkg/example/\(entry.manifest.generation)"), manifest: entry.data)
+        struct Journal: Encodable { let format = 2; let manifests: [Data]; let requested: String; let links: [String: String] }
+        let data = try JSONEncoder().encode(Journal(manifests: [entry.data], requested: "example", links: plan.links))
+        try store.treeWrite(".bottle-activation.json", parent: store.root, bytes: data, mode: 0o400)
+        let firstTarget = try #require(plan.links["bin/example"])
+        try store.replacePublicLink("bin/example", target: firstTarget)
+        let base = root.appendingPathComponent("store")
+        let reopened = try InstallationStore(base: base, owner: getuid(), catalog: .current, verify: { _ in })
+        let names = try reopened.locked { try reopened.explicitPackages() }
+        #expect(names.count == 2049 && names.contains("example"))
+        #expect(try reopened.installedBottles().packages.count == 2049)
+        #expect(try reopened.publicLink("opt/example") == plan.links["opt/example"])
+        #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent(".bottle-activation.json").path))
+    }
+}
