@@ -303,7 +303,7 @@ import ServiceManagement
         window.beginSheet(wizard.window)
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        InstallerUpdate.reloadingMenuHelper ? .terminateCancel : .terminateNow
+        appUpdates.isInstalling || InstallerUpdate.reloadingMenuHelper ? .terminateCancel : .terminateNow
     }
     func applicationWillTerminate(_ notification: Notification) {
         deadline?.cancel()
@@ -377,7 +377,8 @@ import ServiceManagement
         NSApp.mainMenu = menu
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        switch menuItem.action {
+        guard !appUpdates.isInstalling else { return false }
+        return switch menuItem.action {
         case #selector(deselectPackages): NSApp.keyWindow?.firstResponder === packagesView.table && packagesView.table.numberOfSelectedRows > 0
         case #selector(installPackage): window.attachedSheet == nil && packagesView.canChangePackages
         case #selector(upgradeOutdatedPackages): window.attachedSheet == nil && packagesView.canUpgradeOutdatedPackages

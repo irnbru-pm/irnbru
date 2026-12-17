@@ -10,6 +10,7 @@ final class AppUpdates: NSObject, NSMenuItemValidation {
     private weak var window: NSWindow?
     private var available: Update?
     private var busy = false
+    private(set) var isInstalling = false
 
     lazy var menuItem: NSMenuItem = {
         let item = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
@@ -62,17 +63,47 @@ final class AppUpdates: NSObject, NSMenuItemValidation {
 
             available = nil
             menuItem.title = "Installing Update…"
-            let prepared = try await update.prepareInstallation()
-            do {
-                try await InstallerUpdate.replaceApplication {
-                    try await prepared.installAndRelaunch()
+            try await withInstallationSheet(in: window) {
+                let prepared = try await update.prepareInstallation()
+                do {
+                    try await InstallerUpdate.replaceApplication {
+                        try await prepared.installAndRelaunch()
+                    }
+                } catch {
+                    await prepared.discard()
+                    throw error
                 }
-            } catch {
-                await prepared.discard()
-                throw error
             }
         } catch {
             await NSAlert(error: error).beginSheetModal(for: window)
+        }
+    }
+
+    func withInstallationSheet(in window: NSWindow, install: () async throws -> Void) async throws {
+        let alert = NSAlert()
+        alert.messageText = "Updating…"
+        alert.informativeText = "IrnBru will relaunch when the update is complete."
+        // Suppress the default OK button and its Return shortcut.
+        let button = alert.addButton(withTitle: "OK")
+        button.isHidden = true
+        button.isEnabled = false
+        let progress = NSProgressIndicator(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
+        progress.style = .spinning
+        progress.isIndeterminate = true
+        progress.setAccessibilityLabel("Updating IrnBru")
+        progress.startAnimation(nil)
+        alert.accessoryView = progress
+        alert.layout()
+
+        isInstalling = true
+        defer { isInstalling = false }
+        window.beginSheet(alert.window, completionHandler: nil)
+        do {
+            try await install()
+            // AppUpdater schedules termination on the run loop. Keep the sheet up until then.
+        } catch {
+            window.endSheet(alert.window)
+            throw error
         }
     }
 
