@@ -70,7 +70,7 @@ import IrnBruAuthorization
         let commands = NSHostingView(rootView: GPGSetupCommands())
         commands.sizingOptions = [.intrinsicContentSize]
         let setup = ToolLayout.section("Sign Git commits with IrnBru", [protection, agentKeyNote], accessory: commands, alignment: .top, bordered: true)
-        let keyGuidance = NSTextField(wrappingLabelWithString: "Git uses the requested key, the launcher’s assigned key, or the first key, in that order. A blessed script with gpg-signing permission can use the selected key. Other callers need approval unless their launcher is assigned that key.")
+        let keyGuidance = NSTextField(wrappingLabelWithString: "Git uses the requested key, the launcher’s assigned key, or the first key, in that order. If Git leaves the choice open, you can change the key during approval. A blessed script with gpg-signing permission can use the selected key. Other callers need approval unless their launcher is assigned that key.")
         keyGuidance.textColor = .secondaryLabelColor
         keyGuidance.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         view.addArrangedSubview(setup)

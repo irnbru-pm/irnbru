@@ -17,6 +17,21 @@ extension ExecutionEvidence {
     }
 }
 
+public struct GPGKeyChoice: Codable, Equatable, Sendable {
+    public let slot: Int
+    public let label: String
+    public let fingerprint: String
+    package init(slot: Int, label: String, fingerprint: String) {
+        self.slot = slot; self.label = label; self.fingerprint = fingerprint
+    }
+    private static let prefix = "selectSigningKey:"
+    package var action: String { Self.prefix + String(slot) }
+    package static func selection(_ action: String) -> Int? {
+        guard action.hasPrefix(prefix) else { return nil }
+        return Int(action.dropFirst(prefix.count))
+    }
+}
+
 public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public let id: UUID
     public let title: String
@@ -28,6 +43,8 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var gitSSHDetails: String?
     public var approvalReason: String?
     public var signingKeyName: String?
+    public var signingKeys: [GPGKeyChoice]?
+    public var signingSlot: Int?
     public var launcherRequirement: String? = nil
     public var configurableParents: [ApprovalLauncher]?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil

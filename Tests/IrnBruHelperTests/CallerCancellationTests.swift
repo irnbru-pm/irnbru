@@ -15,7 +15,7 @@ extension ApprovalCardTests {
             let script = BlessingService.Context(decision: { _, _ in .ordinaryPolicy }, scoped: false,
                 processes: [], revisions: [], validatePending: {}, controllers: [], seals: RequestSeals(), validateControllers: { _ in })
             let scope = try CredentialTool.gh.credentialGate(key: request.key)
-            gate.enqueue(.init(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false, signingKeyName: nil,
+            gate.enqueue(.init(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false,
                 request: request, cancellation: connection, machineRevision: gate.currentRevision, policyRevision: gate.policy(for: scope).revision,
                 performOAuth: nil, script: script, validateContext: {}, finish: finish), notify: {})
             return request.id

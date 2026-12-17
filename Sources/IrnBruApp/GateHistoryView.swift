@@ -82,6 +82,16 @@ private struct PendingApprovalRow: View {
             if let command = request.command {
                 Text(command).font(.system(.body, design: .monospaced)).textSelection(.enabled)
             }
+            if let keys = request.signingKeys, let slot = request.signingSlot {
+                Picker("Signing key", selection: Binding(get: { slot }, set: { next in
+                    if let key = keys.first(where: { $0.slot == next }) { decide(key.action) }
+                })) {
+                    ForEach(keys, id: \.slot) { key in Text(key.label).tag(key.slot).help(key.fingerprint) }
+                }
+                .disabled(!canDecide)
+            } else if let name = request.signingKeyName {
+                Text("Signing key: " + name)
+            }
             if let git = request.gitSSHDetails { Text(git) }
             if let reason = request.approvalReason { Text(reason) }
             if let notice = request.windowNotice {

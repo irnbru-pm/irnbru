@@ -18,7 +18,7 @@ private final class GPGPeer: @unchecked Sendable {
 
 @MainActor final class GPGService {
     let approvals = ToolApprovals(tool: .gpg)
-    private var fingerprints: [Int: String] = [:]
+    private var signingKeys: [Int: GPGSigningReview.Key] = [:]
     private let signerPath: String
     private let authentication: ToolApprovals
     private let store = VaultStore(service: "dev.mxcl.irnbru.gpg-configuration")
@@ -75,15 +75,16 @@ private final class GPGPeer: @unchecked Sendable {
         configuration.migratedAutomaticSigning = true
         try store.write(JSONEncoder().encode(configuration), account: "configuration")
     }
-    private func credential(_ slot: Int) throws -> GPGCredential? {
+    private func credential(_ slot: Int) throws -> (key: GPGCredential, revision: UUID)? {
         guard let data = try credentials.read(GPGConfiguration.account(slot)) else { return nil }
         guard data.count <= 2 * 1024 * 1024 else { throw AuthorizationFailure("Oversized GPG credential.") }
         let value = try JSONDecoder().decode(CredentialValue.self, from: data)
-        return try JSONDecoder().decode(GPGCredential.self, from: Data(value.value.utf8))
+        return try (JSONDecoder().decode(GPGCredential.self, from: Data(value.value.utf8)), value.revision)
     }
-    private func fingerprint(_ slot: Int) async throws -> String? {
-        if let cached = fingerprints[slot] { return cached }
-        guard let credential = try credential(slot) else { return nil }
+
+    private func signingKey(_ slot: Int) async throws -> GPGSigningReview.Key? {
+        if let cached = signingKeys[slot] { return cached }
+        guard let (credential, revision) = try credential(slot), !credential.privateKey.isEmpty else { return nil }
         let generation = configuration.generation
         let value: String
         if let stored = credential.fingerprint { value = stored }
@@ -92,13 +93,14 @@ private final class GPGPeer: @unchecked Sendable {
             value = String(decoding: bytes, as: UTF8.self)
         }
         guard generation == configuration.generation else { throw AuthorizationFailure("GPG signing keys changed.") }
-        fingerprints[slot] = value
-        return value
+        let key = GPGSigningReview.Key(slot: slot, revision: revision, fingerprint: value)
+        signingKeys[slot] = key
+        return key
     }
     private func resolve(_ fingerprint: String) async throws -> Int {
         var matches: [Int] = []
         for slot in configuration.keySlots {
-            if try await self.fingerprint(slot) == fingerprint { matches.append(slot) }
+            if try await signingKey(slot)?.fingerprint == fingerprint { matches.append(slot) }
         }
         guard matches.count == 1 else { throw AuthorizationFailure("The requested fingerprint must match exactly one IrnBru signing key.") }
         return matches[0]
@@ -113,11 +115,11 @@ private final class GPGPeer: @unchecked Sendable {
             if let slot = GPGConfiguration.slot(forAccount: entry.name) { storage[slot] = entry }
         }
         snapshot.storage = storage
-        if hasSigningKey(slot), let key = try credential(slot) {
+        if hasSigningKey(slot), let (key, _) = try credential(slot) {
             snapshot.configuration.publicKeys[GPGConfiguration.account(slot)] = key.publicKey
         }
         for slot in presented.keySlots {
-            snapshot.fingerprints[slot] = try await fingerprint(slot)
+            snapshot.fingerprints[slot] = try await signingKey(slot)?.fingerprint
         }
         let settings = try LauncherSettings.load()
         snapshot.configuration.launcherSlots = settings.launchers.compactMapValues(\.automaticSigningSlot)
@@ -179,7 +181,7 @@ private final class GPGPeer: @unchecked Sendable {
         catch { startupError = error; throw error } // fail closed after a partial metadata publication
         configuration = next
         approvals.closeApprovalWindows()
-        fingerprints.removeAll()
+        signingKeys.removeAll()
         do { try finishPendingDeletion() }
         catch { startupError = error; throw error }
     }
@@ -264,34 +266,42 @@ private final class GPGPeer: @unchecked Sendable {
                     let script = prepared.script
                     try peer.cancellation.validate()
                     let selected = selection()
-                    let slot = selected.slot
-                    let keyName = configuration.displayName(for: slot)
-                    let keyLabel = requestedSlot == nil && selected.automaticSigner == nil ? keyName + " (default)" : keyName
+                    guard hasSigningKey(selected.slot), let initial = try await signingKey(selected.slot) else {
+                        throw AuthorizationFailure("Unknown GPG key.")
+                    }
+                    // Cache public metadata only. Legacy fingerprints may need the signed key processor.
+                    var available = [GPGSigningReview.Key]()
+                    if requested == nil {
+                        for slot in configuration.keySlots {
+                            if let key = try await signingKey(slot) { available.append(key) }
+                        }
+                    }
+                    let review = try GPGSigningReview(configuration: configuration, initial: initial, available: available,
+                        requested: requested, usesDefault: requested == nil && selected.automaticSigner == nil)
                     try validate(generation, revision)
-                    guard hasSigningKey(slot) else { throw AuthorizationFailure("Unknown GPG key.") }
-                    let key = GPGConfiguration.account(slot)
                     let check = { [self] in
                         try validate(generation, revision); try peer.cancellation.validate(); try evidence.validateProcess()
                         guard selection() == selected else { throw AuthorizationFailure("GPG signing assignment changed.") }
                     }
-                    let keyRevision = try approvals.credentialRevision(key)
+                    try check()
                     let value: String = try await withCheckedThrowingContinuation { continuation in
                         do {
-                            try approvals.submit(operation: .use, key: key, prepared: prepared, proposed: nil, cancellation: peer.cancellation,
-                                sshContext: "Signing key: \(keyLabel)\nPayload: \(payload.count) bytes\nSHA256: \(payloadDigest)", signingKeyName: keyLabel,
+                            try approvals.submit(operation: .use, key: initial.account, prepared: prepared, proposed: nil, cancellation: peer.cancellation,
+                                sshContext: "Payload: \(payload.count) bytes\nSHA256: \(payloadDigest)", signingReview: review,
                                 automaticSigner: selected.automaticSigner, serviceGeneration: generation,
                                 validateContext: check, notify: {}, finish: { result, _ in
                                     continuation.resume(with: result.flatMap { value in value.map(Result.success) ?? .failure(AuthorizationFailure("GPG credential unavailable.")) })
                                 })
                         } catch { continuation.resume(throwing: error) }
                     }
+                    let approved = review.selected
                     let gateRevision = approvals.currentRevision
                     @MainActor func checkRelease() async throws {
                         let current = try await evidence.verify(seals: verification.seals)
                         let controllers = try await script.verifyControllers()
                         try check()
                         try script.validate(using: controllers)
-                        try approvals.validateGPGRelease(evidence: evidence, verification: current, revision: gateRevision, key: key, credentialRevision: keyRevision)
+                        try approvals.validateGPGRelease(evidence: evidence, verification: current, revision: gateRevision, key: approved.account, credentialRevision: approved.revision)
                     }
                     try await checkRelease()
                     let credential = try JSONDecoder().decode(GPGCredential.self, from: Data(value.utf8))
@@ -299,7 +309,11 @@ private final class GPGPeer: @unchecked Sendable {
                     try await checkRelease()
                     approvals.rememberSigningLauncher(evidence)
                     finish(.success(signature))
-                } catch { finish(.failure(error)) }
+                } catch {
+                    // A replaced credential must be rediscovered on the next invocation.
+                    signingKeys.removeAll()
+                    finish(.failure(error))
+                }
             }
         } catch { finish(.failure(error)) }
     }

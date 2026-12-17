@@ -37,8 +37,9 @@ struct GateHistory {
         var approvalReason: String?
         var denialOffered: Bool
         var windowScope: ApprovalWindowScope?
-        let signingKeyName: String?
-        let request: CredentialRequest
+        var signingReview: GPGSigningReview?
+        @MainActor var signingKeyName: String? { signingReview?.name }
+        var request: CredentialRequest
         let cancellation: RequestCancellation
         let machineRevision: UUID?
         let policyRevision: UUID
@@ -46,6 +47,13 @@ struct GateHistory {
         let script: BlessingService.Context
         let validateContext: () throws -> Void
         let finish: (Result<String?, Error>, Bool) -> Void
+
+        @MainActor mutating func selectSigningKey(_ slot: Int, revision: (String) throws -> UUID?) throws {
+            guard let signingReview else { throw AuthorizationFailure("No signing key choice available.") }
+            request = try signingReview.select(slot, request: request, revision: revision)
+            windowScope?.credential = request.key
+            windowScope?.credentialRevision = request.credentialRevision
+        }
 
         var displayLauncher: VerifiedLauncher? { launchers.first ?? request.evidence.launcherBehindIntermediary }
         var denialLaunchers: [VerifiedLauncher] { launchers.isEmpty ? displayLauncher.map { [$0] } ?? [] : launchers }
@@ -317,7 +325,7 @@ struct GateHistory {
         return PreparedRequest(redactsRedirects: redactsRedirects, script: script, verification: ExecutionVerification(request: request, controllers: controllers))
     }
 
-    func submit(operation: CredentialOperation, key: String, prepared: PreparedRequest, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingKeyName: String? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, prepared: PreparedRequest, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingReview: GPGSigningReview? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         let verification = prepared.verification
         let evidence = verification.request.evidence
@@ -330,6 +338,11 @@ struct GateHistory {
             guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
             guard [.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
             let revision = try credentialRevision(key)
+            if tool == .gpg {
+                guard let signingReview, signingReview.selected.account == key, signingReview.selected.revision == revision else {
+                    throw AuthorizationFailure("Signing key changed. Retry signing.")
+                }
+            }
             let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext, redactsGitHubRedirects: prepared.redactsRedirects)
             operationTitle = Self.operationTitle(request)
             try cancellation.validate()
@@ -370,7 +383,7 @@ struct GateHistory {
             let denialReason = decision == .deny
                 ? evaluation.reason ?? "Review the denial under " + tool.title + " → Execution Control in IrnBru."
                 : nil
-            var entry = Pending(gate: scopeID, gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingKeyName: signingKeyName, request: request,
+            var entry = Pending(gate: scopeID, gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingReview: signingReview, request: request,
                 cancellation: cancellation, machineRevision: authenticationRevision, policyRevision: effectivePolicy.revision, performOAuth: performOAuth,
                 script: script, validateContext: validateContext, finish: finish)
             let timedDenial = denials[entry.gate]?.matching(launchers: entry.denialLaunchers, classification: request.classification)
@@ -450,8 +463,11 @@ struct GateHistory {
         counts[key, default: 0] += 1
         UserDefaults.standard.set(counts, forKey: "githubAuthTokenReturnsByKey")
     }
+    var historyEvents: [GateEvent] { Self.history.events(for: gateID) }
+    var pendingSummaries: [ApprovalSummary] { order.compactMap { pending[$0].map(summary) } }
+
     func snapshot(for selection: String? = nil) throws -> Data {
-        let summaries = order.compactMap { pending[$0].map(summary) }
+        let summaries = pendingSummaries
         let github = tool == .gh ? try credentials.secretSummaries(accountPrefix: "GH_TOKEN_") : nil
         var profiles: [String: SecretSummary] = [:]
         let names: [String]
@@ -476,7 +492,7 @@ struct GateHistory {
                 snapshot.requestPolicies[entry.request.id] = gatePolicy(entry.gate, in: entry.request.evidence.settings)
             }
         }
-        snapshot.history = Self.history.events(for: gateID)
+        snapshot.history = historyEvents
         snapshot.profileCredentials = profiles.isEmpty ? nil : profiles
         if let github {
             if githubInventory?.credentials != github || githubInventory?.expires ?? .distantPast <= Date() {
@@ -530,11 +546,12 @@ struct GateHistory {
             details += "\n" + entry.request.classificationExplanation
             if outcome == .denied, let reason = entry.approvalReason { details += "\n" + reason }
         }
-        record(outcome, operation: Self.operationTitle(entry.request), evidence: entry.request.evidence,
+        let operation = entry.signingKeyName.map { "GPG signing · " + $0 } ?? Self.operationTitle(entry.request)
+        record(outcome, operation: operation, evidence: entry.request.evidence,
             launcher: entry.launchers.first, message: details, id: entry.request.id)
     }
 
-    private func summary(_ entry: Pending) -> ApprovalSummary {
+    func summary(_ entry: Pending) -> ApprovalSummary {
         let r = entry.request
         let command = r.safeFlyCommand.map { String($0.dropFirst("flyctl ".count)) } ?? (tool == .cf ? "(see verified command below)" : redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " "))
         let effect = tool == .gpg ? "Each approval permits a detached OpenPGP signature. A matching window can authorize signatures for other payloads. Git receives the signature, never the private key." : tool == .ssh ? "Each matching request permits an SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
@@ -563,6 +580,10 @@ struct GateHistory {
             summary.approvalReason = entry.approvalReason
         }
         summary.signingKeyName = entry.signingKeyName
+        if let review = entry.signingReview, !review.choices.isEmpty {
+            summary.signingKeys = review.choices
+            summary.signingSlot = review.selected.slot
+        }
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
         summary.describeLauncher(entry.displayLauncher)
@@ -626,7 +647,31 @@ struct GateHistory {
         refreshCards()
     }
 
+    func changeSigningKey(id: UUID, slot: Int, revision: (String) throws -> UUID?) throws {
+        guard tool == .gpg, let position = order.firstIndex(of: id), var entry = pending[id], entry.signingReview != nil else {
+            throw AuthorizationFailure("Signing request is no longer pending.")
+        }
+        do {
+            try entry.cancellation.validate()
+            try entry.validateContext()
+            try entry.selectSigningKey(slot, revision: revision)
+        } catch {
+            cancel(id, message: error.localizedDescription)
+            throw error
+        }
+        // Retire the old decision ID and biometric context before presenting the new choice.
+        pending[id] = nil
+        closeCard(id)
+        order[position] = entry.request.id
+        pending[entry.request.id] = entry
+        refreshCards()
+    }
+
     func decide(id: UUID, action: String, configuration: Data?) async throws {
+        if let slot = GPGKeyChoice.selection(action) {
+            try changeSigningKey(id: id, slot: slot, revision: credentialRevision)
+            return
+        }
         guard tool != .gpg || ["allow", "allowOnce", "allowTimed", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
         guard let position = order.firstIndex(of: id), let entry = pending[id] else {
             throw AuthorizationFailure("Request is no longer pending.")
@@ -965,7 +1010,10 @@ struct GateHistory {
             let card = ApprovalCard(summary: request, evidence: evidence, slot: slot, launcher: entry.launchers.first,
                                     requiresTouchID: requiresTouchID, details: { [weak self] in self?.openDetails(id) }, decide: { [weak self] action in
                 if action == "configure" { self?.configure(id, evidence: evidence) }
-                else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
+                else if let self, let slot = GPGKeyChoice.selection(action) {
+                    // Retire the old approval before the next click or scan can be delivered.
+                    try? self.changeSigningKey(id: id, slot: slot, revision: self.credentialRevision)
+                } else { Task { @MainActor in try? await self?.decide(id: id, action: action, configuration: nil) } }
             })
             cards[id] = card
             card.present()
@@ -1113,7 +1161,25 @@ struct GateHistory {
         if let awsCommand {
             overview.append(attribute("terminal", "Command", awsCommand))
         }
-        if let key = summary.signingKeyName {
+        if let keys = summary.signingKeys, let slot = summary.signingSlot {
+            let picker = NSPopUpButton()
+            picker.setAccessibilityLabel("Signing key")
+            picker.cell?.lineBreakMode = .byTruncatingMiddle
+            for key in keys {
+                picker.addItem(withTitle: key.label)
+                picker.lastItem?.tag = key.slot
+                picker.lastItem?.toolTip = key.fingerprint
+                picker.lastItem?.representedObject = key.action
+            }
+            picker.selectItem(withTag: slot)
+            picker.target = self
+            picker.action = #selector(selectSigningKey(_:))
+            picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let row = NSStackView(views: [ApprovalLayout.symbol("key"), ApprovalLayout.section("Signing key"), picker])
+            row.alignment = .centerY
+            row.spacing = 7
+            overview.append(row)
+        } else if let key = summary.signingKeyName {
             overview.append(attribute("key", "Signing key", key))
         } else if !summary.credential.isEmpty {
             let script = evidence.kind == .scriptRunner || evidence.kind == .managementApp
@@ -1269,6 +1335,11 @@ struct GateHistory {
             if action == "configure", let configure { configure(self) }
             else { onDecide(action) }
         }
+    }
+    @objc private func selectSigningKey(_ sender: NSPopUpButton) {
+        guard let action = sender.selectedItem?.representedObject as? String else { return }
+        touchID.end()
+        onDecide(action)
     }
     @objc private func allowOnce() { onDecide("allowOnce") }
     @objc private func allowTimed() { onDecide("allowTimed") }

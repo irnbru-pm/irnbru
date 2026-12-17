@@ -63,6 +63,16 @@ before using the default key. When Git requests a fingerprint, IrnBru uses that
 key. If it differs from the assignment, or the launcher has no assignment,
 IrnBru requires approval for the requested key. A matching approval window can supply that approval.
 
+When Git leaves the choice open and more than one signing key is available,
+use **Signing key** on the approval card or in the GPG Signing page. The picker
+starts on the assigned or default key. Fingerprint suffixes distinguish keys
+with the same name. An explicit fingerprint from Git locks the choice.
+
+Changing the selection starts a fresh review of the same payload. It leaves your
+launcher assignments and default key unchanged. A timed approval applies only
+to the chosen key at its current revision. If the key changes during review,
+retry the signing request.
+
 The approval binds the exact payload, its size and SHA-256 digest, the selected
 key revision and the calling process.
 
