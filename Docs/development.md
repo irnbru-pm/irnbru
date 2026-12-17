@@ -270,10 +270,14 @@ published asset. Set `IRNBRU_NOTARY_PROFILE` to use a local notarytool Keychain
 profile. The script can also use the IrnBru `apple-notarization` Keyring entry.
 The repository uses mutable releases during the 0.x rollout.
 
-For a 1.0 candidate, run `Scripts/publish.sh --version v1.0.0-rc1` after
+For a 1.0 candidate, run `Scripts/publish.sh --version v1.0.0-rc.1` after
 reviewing and blessing the current script with `bru bless Scripts/publish.sh`.
 This follows the same signing and notarization steps and creates a GitHub
 prerelease with `--latest=false`. Stable update checks exclude prereleases.
+The app and helper on RC builds opt in to GitHub prereleases. Use the dot
+before the candidate number so AppUpdater compares it numerically. Run
+`Tests/Build/test-rc-updates.sh` after the debug Swift build to check release
+selection and DMG matching against the revisions in `Package.resolved`.
 Use a higher RC number for revisions. Each subsequent candidate compares
 component versions with the preceding published candidate. The publisher
 rejects `--replace` for candidates and does not enable a final 1.0 release.

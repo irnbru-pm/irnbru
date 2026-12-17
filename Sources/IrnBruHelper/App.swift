@@ -180,6 +180,7 @@ import Security
     private static func watchAppUpdates(item: NSMenuItem, divider: NSMenuItem) async {
         // Check soon after launch, then daily while the status item is running.
         let updater = AppUpdater(owner: "irnbru-pm", repo: "irnbru", sessionConfiguration: GitHubAPI.configuration)
+        updater.allowPrereleases = GitHubAPI.acceptsPrereleases()
         var delay: Duration = .seconds(60)
         while !Task.isCancelled {
             do { try await Task.sleep(for: delay) } catch { return }

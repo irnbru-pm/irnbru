@@ -1,6 +1,12 @@
 import Foundation
 
 package enum GitHubAPI {
+    // The app and login item share a short version, but have different build numbers.
+    package static func acceptsPrereleases(version: String? = Bundle.main.object(
+        forInfoDictionaryKey: "CFBundleShortVersionString") as? String) -> Bool {
+        version?.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*/) != nil
+    }
+
     // AppUpdater accepts a session configuration and keeps the session alive across checks.
     package static var configuration: URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral

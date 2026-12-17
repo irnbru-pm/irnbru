@@ -27,7 +27,7 @@ git commit -qm change
 git() {
   case "$1" in
     ls-remote)
-      if [[ -f .git/published && $3 == refs/tags/v1.0.0-rc1 ]]; then
+      if [[ -f .git/published && $3 == refs/tags/v1.0.0-rc.1 ]]; then
         printf '%s\t%s\n' "$(command git rev-parse HEAD)" "$3"
       elif [[ $3 == refs/heads/main ]]; then printf '%s\trefs/heads/main\n' "$(command git rev-parse HEAD)"; fi ;;
     fetch) command git fetch -q . "$4" ;;
@@ -39,11 +39,11 @@ gh() {
   case "$1 $2" in
     'release list') echo "$releases" ;;
     'release create')
-      [[ $3 == v1.0.0-rc1 && " $* " == *" --prerelease --latest=false "* && " $* " != *" --latest "* ]] || exit 99
+      [[ $3 == v1.0.0-rc.1 && " $* " == *" --prerelease --latest=false "* && " $* " != *" --latest "* ]] || exit 99
       shasum -a 256 "$4" | awk '{print $1}' > .git/published ;;
     'release view')
       jq -n --arg digest "sha256:$(cat .git/published)" \
-        '{isDraft:false,isImmutable:false,isPrerelease:true,assets:[{name:"IrnBru-1.0.0-rc1.dmg",digest:$digest}]}' ;;
+        '{isDraft:false,isImmutable:false,isPrerelease:true,assets:[{name:"IrnBru-1.0.0-rc.1.dmg",digest:$digest}]}' ;;
     *) exit 99 ;;
   esac
 }
@@ -70,26 +70,27 @@ git show "v0.1.0:$catalog" | jq '.bru += 1 | .IrnBruHelper += 1 | .IrnBruAWS += 
 [[ $(git diff --name-only HEAD^ HEAD) == "$catalog"$'\nVERSION' ]]
 publish build-started
 [[ $(wc -l < .git/reviews) -eq 2 && $(wc -l < .git/pushes) -eq 1 ]]
-publish 'expected 0.MINOR.PATCH' v1.0.0-rc0
-publish 'expected 0.MINOR.PATCH' v1.0.0-rc01
-if bash Scripts/publish.sh --replace --version v1.0.0-rc1 > .git/result 2>&1; then exit 1; fi
+publish 'expected 0.MINOR.PATCH' v1.0.0-rc1
+publish 'expected 0.MINOR.PATCH' v1.0.0-rc.0
+publish 'expected 0.MINOR.PATCH' v1.0.0-rc.01
+if bash Scripts/publish.sh --replace --version v1.0.0-rc.1 > .git/result 2>&1; then exit 1; fi
 grep -q 'new RC number' .git/result
-publish build-started v1.0.0-rc1
-[[ $(<VERSION) == 1.0.0-rc1 ]]
+publish build-started v1.0.0-rc.1
+[[ $(<VERSION) == 1.0.0-rc.1 ]]
 # Resume from a synthetic cached artifact and verify the final release flags and digest.
 codesign() { [[ $1 == --verify ]]; }
 xcrun() { [[ $1 == stapler && $2 == validate ]]; }
 export -f codesign xcrun
-output="Build/releases/1.0.0-rc1/$(git rev-parse HEAD)"
-echo fixture > "$output/IrnBru-1.0.0-rc1.dmg"
-bash Scripts/publish.sh --version v1.0.0-rc1
+output="Build/releases/1.0.0-rc.1/$(git rev-parse HEAD)"
+echo fixture > "$output/IrnBru-1.0.0-rc.1.dmg"
+bash Scripts/publish.sh --version v1.0.0-rc.1
 [[ -s .git/published ]]
-git tag v1.0.0-rc1
-releases=$(jq '. + [{tagName:"v1.0.0-rc1",isPrerelease:true,isDraft:false}]' <<<"$releases")
+git tag v1.0.0-rc.1
+releases=$(jq '. + [{tagName:"v1.0.0-rc.1",isPrerelease:true,isDraft:false}]' <<<"$releases")
 prior=$(jq .bru "$catalog")
-publish build-started v1.0.0-rc2
+publish build-started v1.0.0-rc.2
 [[ $(jq .bru "$catalog") == $((prior + 1)) ]]
-releases=$(jq '. + [{tagName:"v1.0.0-rc10",isPrerelease:true,isDraft:false}]' <<<"$releases")
-publish 'candidate number must increase' v1.0.0-rc3
+releases=$(jq '. + [{tagName:"v1.0.0-rc.10",isPrerelease:true,isDraft:false}]' <<<"$releases")
+publish 'candidate number must increase' v1.0.0-rc.3
 git tag -f v0.1.0 "$(git commit-tree 'HEAD^{tree}' -m divergent)"
 publish 'previous release is outside main history'

@@ -6,7 +6,11 @@ import AppUpdater
 final class AppUpdates: NSObject, NSMenuItemValidation {
     private static let releases = URL(string: "https://github.com/irnbru-pm/irnbru/releases")!
     private static let releaseTags = URL(string: "https://api.github.com/repos/irnbru-pm/irnbru/releases/tags")!
-    private lazy var updater = AppUpdater(owner: "irnbru-pm", repo: "irnbru", sessionConfiguration: GitHubAPI.configuration)
+    private lazy var updater: AppUpdater = {
+        let updater = AppUpdater(owner: "irnbru-pm", repo: "irnbru", sessionConfiguration: GitHubAPI.configuration)
+        updater.allowPrereleases = GitHubAPI.acceptsPrereleases()
+        return updater
+    }()
     private weak var window: NSWindow?
     private var available: Update?
     private var busy = false

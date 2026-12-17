@@ -69,3 +69,13 @@ private class StubGitHubAPI: GitHubAPIProtocol, @unchecked Sendable {
     #expect(response.mimeType == "application/json")
     #expect(String(decoding: data, as: UTF8.self) == #"{"message":"Not Found"}"#)
 }
+
+@Test func onlyCandidateBuildsAcceptPrereleases() {
+    for version in ["1.0.0-rc.1", "1.0.0-rc.10", "1.1.0-rc.2"] {
+        #expect(GitHubAPI.acceptsPrereleases(version: version))
+    }
+    for version in [nil, "0.6.0", "1.0.0", "1.0.0-beta.1", "1.0.0-rc1", "1.0.0-rc.0",
+                    "1.0.0-rc.01", "1.0.0-rc.1-extra", "local"] {
+        #expect(!GitHubAPI.acceptsPrereleases(version: version))
+    }
+}

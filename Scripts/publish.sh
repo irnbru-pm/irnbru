@@ -12,7 +12,7 @@ set -euo pipefail
 
 usage() {
   echo 'Usage: Scripts/publish.sh [--replace] --version v0.X.Y'
-  echo '       Scripts/publish.sh --version v1.0.0-rcN'
+  echo '       Scripts/publish.sh --version v1.0.0-rc.N'
   echo 'Review with Codex, commit and push versions, then build, notarize and publish from clean main.'
   echo 'Run bru bless Scripts/publish.sh before first use and after script changes.'
 }
@@ -27,12 +27,12 @@ case "$#:${1:-}" in
 esac
 prerelease=false
 release_flags=(--latest)
-if [[ $version =~ ^1\.0\.0-rc[1-9][0-9]*$ ]]; then
+if [[ $version =~ ^1\.0\.0-rc\.[1-9][0-9]*$ ]]; then
   $replace && fail 'publish a new RC number instead of replacing a candidate'
   prerelease=true
   release_flags=(--prerelease --latest=false)
 elif [[ ! $version =~ ^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-  fail 'expected 0.MINOR.PATCH or 1.0.0-rcN'
+  fail 'expected 0.MINOR.PATCH or 1.0.0-rc.N'
 fi
 tag="v$version"
 [[ ${BRU_RUN:-} == 1 && -n ${AV_SCRIPT_PATH:-} ]] || fail 'run this script through bru'
@@ -82,16 +82,16 @@ base = current.split("-")[0]
 if stable and tuple(map(int, base.split("."))) <= tuple(map(int, stable.lstrip("v").split("."))):
     sys.exit("version must increase")
 previous = stable
-if "-rc" in current:
+if "-rc." in current:
     candidates = []
     for release in json.loads(releases):
         tag = release["tagName"]
-        match = re.fullmatch(r"v?1\.0\.0-rc([1-9][0-9]*)", tag)
+        match = re.fullmatch(r"v?1\.0\.0-rc\.([1-9][0-9]*)", tag)
         if match and release["isPrerelease"] and not release["isDraft"]:
             candidates.append((int(match[1]), tag))
     if candidates:
         last, previous = max(candidates)
-        if int(current.split("-rc")[1]) <= last:
+        if int(current.split("-rc.")[1]) <= last:
             sys.exit("candidate number must increase")
 print(previous)
 PYTHON
