@@ -337,7 +337,12 @@ extension InstallationStore {
             else { throw InstallError.message("Package selection changed. Review the remaining upgrades separately.") }
             try verifyBottleGenerations(installed)
             let unapproved = try runningReplacements(installed, transition).filter { !allowedRunning.contains($0) }
-            guard unapproved.isEmpty else { throw InstallError.message("Running packages: " + unapproved.joined(separator: ", ") + ". Retry the upgrade and confirm, or use bru upgrade --allow-running.") }
+            guard unapproved.isEmpty else {
+                let action = plan.upgrading
+                    ? "Retry the upgrade and confirm, or use bru upgrade --allow-running."
+                    : "Stop the listed processes and retry the installation."
+                throw InstallError.message("Running packages: " + unapproved.joined(separator: ", ") + ". " + action)
+            }
             _ = try explicitPackages(after: installed)
             let cache = try pixbufCache(installing: installed.generations, removing: [])
             let changedLinks = Set(installed.links.keys).union(transition.oldLinks.keys).filter {

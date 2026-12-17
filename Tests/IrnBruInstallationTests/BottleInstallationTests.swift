@@ -661,17 +661,65 @@ func pythonAliasSurvivesUpgradeAndOnlyOwnedAliasIsRemoved(_ scenario: String) th
     }
 }
 
+private func clientPlan(dependency: BottlePlan.Generation, source: URL) throws -> BottlePlan {
+    let client = try bottle("client", dependency: ("example", dependency.manifest.generation))
+    let plan = try BottlePlan(requested: "client", manifests: [client, dependency.data])
+    let clientGeneration = try PreparedGeneration.decode(client).generation
+    let bin = source.appendingPathComponent("pkg/client/\(clientGeneration)/bin")
+    try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+    try Data("hello".utf8).write(to: bin.appendingPathComponent("client"))
+    return plan
+}
+
+@Test(arguments: [false, true])
+func dependencyStartedAfterApproval(replacing: Bool) throws {
+    try fixture(content: Data(contentsOf: URL(fileURLWithPath: "/bin/sleep"))) { root, store, source, old in
+        _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+        let dependency = replacing ? try upgradeFixture(old, source: source).generations[0] : old.generations[0]
+        let plan = try clientPlan(dependency: dependency, source: source)
+        let job = UUID(), connection = UUID()
+        let review = try store.bottleReview(plan, job: job)
+        #expect(review.running?.isEmpty != false)
+        var permit = BottleApproval(review: review, connection: connection)
+        try permit.consume(job: job.uuidString, digest: review.digest, connection: connection, connected: true)
+
+        let process = Process()
+        process.executableURL = root.appendingPathComponent("store/pkg/example/\(old.generations[0].manifest.generation)/bin/example")
+        process.arguments = ["60"]
+        try process.run()
+        defer { if process.isRunning { process.terminate() }; process.waitUntilExit() }
+        let client = root.appendingPathComponent("store/bin/client")
+        let command = root.appendingPathComponent("store/bin/example")
+        if replacing {
+            do {
+                _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+                Issue.record("Replaced a running dependency without approval")
+            } catch {
+                #expect(error.localizedDescription.contains("Running packages: example"))
+                #expect(error.localizedDescription.contains("retry the installation"))
+            }
+            #expect(!FileManager.default.fileExists(atPath: client.path))
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == old.links["bin/example"])
+            #expect(process.isRunning)
+            process.terminate()
+            process.waitUntilExit()
+            let retry = try store.bottleReview(plan, job: UUID())
+            _ = try store.publishBottle(plan, source: source, expectedState: retry.state) { true }
+        } else {
+            _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+            #expect(process.isRunning)
+        }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == plan.links["bin/example"])
+        #expect(try Data(contentsOf: client) == Data("hello".utf8))
+    }
+}
+
 @Test func newPackageReviewsDependencyReplacementAndRetainsOldGeneration() throws {
     try fixture { root, store, source, old in
         _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
         let replacement = try upgradeFixture(old, source: source, removedCommand: true)
-        let dependency = replacement.generations[0]
-        let client = try bottle("client", dependency: ("example", dependency.manifest.generation))
-        let plan = try BottlePlan(requested: "client", manifests: [client, dependency.data])
-        let clientGeneration = try PreparedGeneration.decode(client).generation
-        let bin = source.appendingPathComponent("pkg/client/\(clientGeneration)/bin")
-        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        try Data("hello".utf8).write(to: bin.appendingPathComponent("client"))
+        let plan = try clientPlan(dependency: replacement.generations[0], source: source)
         let review = try store.bottleReview(plan, job: UUID())
         #expect(!review.upgrading)
         #expect(review.previous.map(\.name) == ["example"])

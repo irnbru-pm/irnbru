@@ -67,3 +67,18 @@ Validation covers versioned installation, upgrade, conflicting same-version
 contents, keg-only/private linking, unsafe version components, dependency recovery,
 retained consumers following an updated opt link, uninstall, and actual herdr
 0.9.5 preparation plus Swift receipt validation/sealing in a temporary store.
+
+### Dependencies started after approval
+
+[Issue #28](https://github.com/irnbru-pm/irnbru/issues/28) keeps the running
+process check scoped to replacements. Reusing an unchanged generation leaves
+its executable in place. Recheck replacements at publication because a process
+can start after review. Defer any replacement whose running status the user
+has not approved, before committing the activation journal.
+
+On macOS, `dependencyStartedAfterApproval` launched a copy of `/bin/sleep`
+from an installed fixture after consuming approval for a new client. With the
+same dependency generation the client installed while the process continued.
+With a new generation the installer left the original command in place,
+published no client and wrote no journal. After the process exited, a fresh
+review and publication succeeded.
