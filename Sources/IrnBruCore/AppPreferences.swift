@@ -23,6 +23,11 @@ package struct FocusAssociation: Codable, Hashable, Sendable {
 }
 
 public enum AppPreferences {
+    package static var useGitHubCLI: Bool {
+        get { defaults.object(forKey: "useGitHubCLI") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "useGitHubCLI") }
+    }
+
     public static var approvalShortcut: ApprovalShortcut {
         get { defaults.string(forKey: "approvalShortcut").flatMap(ApprovalShortcut.init(rawValue:)) ?? .enter }
         set { defaults.set(newValue.rawValue, forKey: "approvalShortcut") }

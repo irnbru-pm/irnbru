@@ -4,6 +4,25 @@ import IrnBruUI
 import IrnBruCore
 import IrnBruAuthorization
 
+struct GitHubAPISetting: View {
+    @State private var enabled = AppPreferences.useGitHubCLI
+
+    var body: some View {
+        Toggle(isOn: $enabled) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Use gh for IrnBru’s GitHub API requests")
+                Text("IrnBru uses the default profile provided by gh to avoid counting against your anonymous rate limit.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .toggleStyle(.checkbox)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: enabled) { AppPreferences.useGitHubCLI = enabled }
+    }
+}
+
 @MainActor final class GitHubView: NSObject {
     let view = NSStackView()
     private let tool: String

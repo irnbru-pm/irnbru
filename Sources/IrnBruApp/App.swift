@@ -99,7 +99,7 @@ import ServiceManagement
             homepage: "https://cli.github.com", source: "https://github.com/irnbru-pm/gh-cli",
             previewPage: URL(string: "https://github.com/"),
             protections: ["Stores GitHub tokens in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation.", "Requires separate permission to reveal tokens."],
-            credentials: [githubView.accountTable, githubView.oauthAccounts], loginCommand: "gh auth login", execution: githubView)
+            credentials: [githubView.accountTable, githubView.oauthAccounts, NSHostingView(rootView: GitHubAPISetting())], loginCommand: "gh auth login", execution: githubView)
         let awsPage = CredentialToolPage(
             homepage: "https://aws.amazon.com/", source: "https://github.com/aws/aws-cli",
             previewImage: Bundle.module.url(forResource: "AWSPreview", withExtension: "jpg"),
