@@ -312,17 +312,10 @@ pub fn run() -> Result<()> {
                     return Err("use the tool's reviewed update controls in IrnBru".into());
                 }
             }
-            for name in &names {
-                eprintln!("irnbru: Preparing upgrade for {name}…");
-                let reply = match managed_tool(name).filter(|_| !std::path::Path::new(crate::PREFIX).join("opt").join(name).is_dir()) {
-                    Some(tool) => upgrade("managed-upgrade", tool),
-                    None => upgrade("bottle-upgrade", name),
-                }?;
-                println!(
-                    "{}",
-                    reply["result"].as_str().ok_or("invalid upgrade response")?
-                );
-            }
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            runtime.block_on(upgrade_named(
+                Path::new(crate::PREFIX), &names, &Catalog::new()?, upgrade, &mut std::io::stdout(),
+            ))?;
         }
         _ => return Err("unsupported command; use bru --help for available commands.".into()),
     }
@@ -434,6 +427,38 @@ fn managed_package_name(tool: &str) -> &str {
 }
 
 const MANAGED_TOOLS: [&str; 12] = ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"];
+
+async fn upgrade_named(
+    prefix: &Path,
+    names: &[String],
+    catalog: &Catalog,
+    mut perform: impl FnMut(&str, &str) -> Result<Value>,
+    output: &mut impl std::io::Write,
+) -> Result<()> {
+    for name in names {
+        let active = prefix.join("opt").join(name);
+        let managed = managed_tool(name).filter(|_| !active.is_dir());
+        // Only a confirmed match can bypass the normal preparation and approval path.
+        if managed.is_none()
+            && let Some((installed, scheme)) = inventory::core_version(prefix, name)
+            && let Ok((latest, metadata)) = core_update(catalog, name).await
+            && formula_status(&installed, scheme, &latest, &metadata) == "current"
+            && std::fs::read_link(&active).ok().as_deref()
+                == Some(Path::new("../pkg").join(name).join(&installed).as_path())
+        {
+            writeln!(output, "{name} {installed} is already current.")?;
+            continue;
+        }
+        crate::cancel::check()?;
+        eprintln!("irnbru: Preparing upgrade for {name}…");
+        let reply = match managed {
+            Some(tool) => perform("managed-upgrade", tool),
+            None => perform("bottle-upgrade", name),
+        }?;
+        writeln!(output, "{}", reply["result"].as_str().ok_or("invalid upgrade response")?)?;
+    }
+    Ok(())
+}
 
 fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Result<Vec<(String, String)>> {
     let mut targets = Vec::new();
@@ -592,18 +617,15 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
                         Ok((installed.to_owned(), serde_json::json!({"desc":package["tapDescription"]}))),
                     Ok((repo, rev)) => crate::tap::homebrew::update_metadata(catalog, name, repo, rev).await.map_err(|e| e.to_string()),
                 }
-            } else if name == "uv" && !is_cask {
-                Ok((crate::uv::VERSION.to_owned(), serde_json::json!({"desc":"Signed Astral Python package manager","license":"MIT OR Apache-2.0"})))
             } else if is_cask {
                 catalog.cask_for_update(name).await
             } else {
-                catalog.fetch_for_update(name).await.map(|package| (package.formula.effective_version(), package.metadata))
+                core_update(catalog, name).await
             };
             let result = match latest {
                 Ok((version, metadata)) => {
-                    let state = update_status(installed, &version,
-                        package["versionScheme"].as_str().and_then(|s| s.parse().ok()), metadata["version_scheme"].as_u64().unwrap_or(0),
-                        metadata["disabled"].as_bool().unwrap_or(false));
+                    let scheme = package["versionScheme"].as_str().and_then(|s| s.parse().ok());
+                    let state = formula_status(installed, scheme, &version, &metadata);
                     let major = unsafe { bru_initial_major(CString::new(installed)?.as_ptr(), CString::new(version.as_str())?.as_ptr()) };
                     let deadline = if state == "available" && major >= 0 {
                         let upstream = version.split('_').next().unwrap_or(&version);
@@ -623,6 +645,25 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
     })).buffer_unordered(UPDATE_CONCURRENCY).collect::<Vec<_>>().await.into_iter().collect::<Result<Vec<_>>>()?;
     results.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
     Ok(serde_json::json!({"packages":results}))
+}
+
+async fn core_update(catalog: &Catalog, name: &str) -> std::result::Result<(String, Value), String> {
+    if name == "uv" {
+        return Ok((crate::uv::VERSION.to_owned(), serde_json::json!({"desc":"Signed Astral Python package manager","license":"MIT OR Apache-2.0"})));
+    }
+    let package = catalog.fetch_for_update(name).await?;
+    let metadata = package.metadata;
+    if metadata.get("version_scheme").is_some_and(|v| !v.is_u64())
+        || metadata.get("disabled").is_some_and(|v| !v.is_boolean())
+    {
+        return Err("invalid Homebrew version or availability metadata".into());
+    }
+    Ok((package.formula.effective_version(), metadata))
+}
+
+fn formula_status(installed: &str, scheme: Option<u64>, latest: &str, metadata: &Value) -> &'static str {
+    update_status(installed, latest, scheme, metadata["version_scheme"].as_u64().unwrap_or(0),
+        metadata["disabled"].as_bool().unwrap_or(false))
 }
 
 fn update_status(installed: &str, latest: &str, installed_scheme: Option<u64>, scheme: u64, disabled: bool) -> &'static str {
@@ -768,6 +809,58 @@ mod update_tests {
         write_outdated(&result, &mut output).unwrap();
         assert_eq!(String::from_utf8(output).unwrap(),
             "libffi  3.8.0      3.8.1\nnode    26.13.0_2  26.13.1\n");
+    }
+
+    #[tokio::test]
+    async fn named_upgrade_only_prepares_unconfirmed_or_outdated_formulae() {
+        use serde_json::json;
+        use std::{fs, os::unix::fs::symlink};
+        use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
+
+        let root = tempfile::tempdir().unwrap();
+        let prefix = root.path();
+        fs::create_dir(prefix.join("opt")).unwrap();
+        let server = MockServer::start().await;
+        for name in ["same", "rebuilt", "revision", "newer", "scheme", "offline", "malformed", "disabled", "unrelated", "cask"] {
+            let dir = prefix.join("pkg").join(name).join("2.0");
+            fs::create_dir_all(&dir).unwrap();
+            symlink(format!("../pkg/{name}/2.0"), prefix.join("opt").join(name)).unwrap();
+            let identity = json!({
+                "name": name, "version": "2.0", "version_scheme": 0,
+                "recipe": if name == "cask" { "binary-cask-v1" } else { "full-bottle-v7" },
+            });
+            fs::write(dir.join(".irnbru-receipt.json"), json!({"identity":identity.to_string()}).to_string()).unwrap();
+            if matches!(name, "unrelated" | "cask") { continue; }
+            let response = if name == "offline" {
+                ResponseTemplate::new(503)
+            } else {
+                ResponseTemplate::new(200).set_body_json(json!({
+                    "name":name, "tap":"homebrew/core", "dependencies":["unrelated"],
+                    "versions":{"stable": if name == "newer" { "2.1" } else { "2.0" }},
+                    "revision":u32::from(name == "revision"),
+                    "version_scheme": if name == "malformed" { json!("bad") } else { json!(u64::from(name == "scheme")) },
+                    "disabled":name == "disabled",
+                    "bottle":{"stable":{"files":{}, "rebuild":u32::from(name == "rebuilt")}}
+                }))
+            };
+            Mock::given(path(format!("/{name}.json"))).respond_with(response).expect(1).mount(&server).await;
+        }
+
+        let names = ["same", "revision", "rebuilt", "newer", "scheme", "offline", "malformed", "disabled", "cask", "gh"].map(String::from);
+        let mut calls = Vec::new();
+        let mut output = Vec::new();
+        upgrade_named(prefix, &names, &Catalog::for_update_test(server.uri()), |operation, name| {
+            calls.push(format!("{operation} {name}"));
+            Ok(json!({"result":name}))
+        }, &mut output).await.unwrap();
+
+        assert_eq!(server.received_requests().await.unwrap().len(), 8);
+        assert_eq!(calls, [
+            "bottle-upgrade revision", "bottle-upgrade newer", "bottle-upgrade scheme",
+            "bottle-upgrade offline", "bottle-upgrade malformed", "bottle-upgrade disabled", "bottle-upgrade cask", "managed-upgrade gh",
+        ]);
+        assert_eq!(String::from_utf8(output).unwrap(),
+            "same 2.0 is already current.\nrevision\nrebuilt 2.0 is already current.\nnewer\nscheme\noffline\nmalformed\ndisabled\ncask\ngh\n");
     }
 
     #[tokio::test]

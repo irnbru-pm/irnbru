@@ -16,6 +16,7 @@ struct BottleIdentity {
     name: String,
     version: String,
     recipe: Option<String>,
+    version_scheme: Option<u64>,
     bottle_url: Option<String>,
 }
 
@@ -40,6 +41,37 @@ fn receipt<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
         .map_err(|e| format!("invalid receipt {}: {e}", path.display()).into())
 }
 
+fn active_bottle(prefix: &Path, name: &str, link: &Path) -> Result<(std::path::PathBuf, BottleIdentity)> {
+    let generation = link
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("invalid bottle link")?;
+    component(generation)?;
+    if link != Path::new("../pkg").join(name).join(generation) {
+        return Err(format!("unexpected active link for {name}").into());
+    }
+    let directory = prefix.join("pkg").join(name).join(generation);
+    let record: BottleReceipt = receipt(&directory.join(".irnbru-receipt.json"))?;
+    let identity: BottleIdentity = serde_json::from_str(&record.identity)?;
+    if identity.name != name {
+        return Err(format!("receipt name differs from active link for {name}").into());
+    }
+    component(&identity.version)?;
+    Ok((directory, identity))
+}
+
+// Read only the requested receipt. This is an optimization, never authority to install.
+pub(super) fn core_version(prefix: &Path, name: &str) -> Option<(String, Option<u64>)> {
+    let link = fs::read_link(prefix.join("opt").join(name)).ok()?;
+    let (directory, identity) = active_bottle(prefix, name, &link).ok()?;
+    if identity.recipe.as_deref() != Some("full-bottle-v7")
+        || directory.file_name()? != identity.version.as_str()
+    {
+        return None;
+    }
+    Some((identity.version, identity.version_scheme))
+}
+
 pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
     let mut rows = Vec::new();
     let opt = prefix.join("opt");
@@ -60,21 +92,7 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
             Err(e) if e.kind() == ErrorKind::NotFound => continue,
             Err(e) => return Err(e.into()),
         };
-        let generation = link
-            .file_name()
-            .and_then(|s| s.to_str())
-            .ok_or("invalid bottle link")?;
-        component(generation)?;
-        if link != Path::new("../pkg").join(&name).join(generation) {
-            return Err(format!("unexpected active link for {name}").into());
-        }
-        let directory = prefix.join("pkg").join(&name).join(generation);
-        let record: BottleReceipt = receipt(&directory.join(".irnbru-receipt.json"))?;
-        let identity: BottleIdentity = serde_json::from_str(&record.identity)?;
-        if identity.name != name {
-            return Err(format!("receipt name differs from active link for {name}").into());
-        }
-        component(&identity.version)?;
+        let (directory, identity) = active_bottle(prefix, &name, &link)?;
         let display_name = if identity.recipe.as_deref() == Some("go-tool-v1") {
             let path = identity.bottle_url.as_deref()
                 .and_then(|url| url.strip_prefix(crate::go::PACKAGE_INDEX))
