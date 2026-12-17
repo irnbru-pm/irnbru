@@ -431,12 +431,13 @@ private final class ScriptPeer: @unchecked Sendable {
             launcher: requester?.name ?? (evidence.kind == .managementApp ? "IrnBru settings" : "Unverified Launcher"),
             classification: invocation == nil ? "Script Blessing" : "Script execution",
             details: details, remembersApproval: !needsReview && ticket != nil, canDenyTwoMinutes: false)
+        summary.approvalDuration = ticket?.summary.approvalDuration ?? .standard
         summary.describeLauncher(requester)
         summary.launcherRequirement = requester?.requirement
         summary.approvalReason = (warning.map { $0 + "\n\n" } ?? "") + "\(URL(fileURLWithPath: blessing.path).lastPathComponent)\n\(details)"
         var window: ScriptReview?
         weak var compactCard: ApprovalCard?
-        let primaryAction = ticket?.summary.opensWindowByDefault == true ? "Allow for 2 minutes" : confirm
+        let primaryAction = ticket?.summary.opensWindowByDefault == true ? summary.approvalDuration.allowTitle : confirm
         var approvedInReview = false
         let showReview = {
             guard finish != nil else { return }
@@ -445,7 +446,7 @@ private final class ScriptPeer: @unchecked Sendable {
                 window = ScriptReview(title: title, details: [details, ticket?.summary.windowNotice].compactMap { $0 }.joined(separator: "\n\n"),
                                       caller: caller, invocation: invocation, requesterName: summary.launcher, verifiedLauncher: requester,
                                       blessing: blessing, previous: previous, confirm: confirm, offersWindowChoice: ticket?.summary.offersWindowChoice == true,
-                                      requiresTouchID: authentication.requiresTouchID) { timed in
+                                      approvalDuration: summary.approvalDuration, requiresTouchID: authentication.requiresTouchID) { timed in
                     guard finish != nil else { return }
                     approvedInReview = true
                     if let ticket, timed || ticket.summary.opensWindowByDefault { resolve(.timed(ticket)) }
@@ -460,7 +461,7 @@ private final class ScriptPeer: @unchecked Sendable {
                                 canConfigure: true, showsDetails: !needsReview, details: showReview) { action in
             switch action {
             case "allow": if needsReview { showReview() } else { resolve(.allowed) }
-            case "allowTwoMinutes": if !needsReview, let ticket { resolve(.timed(ticket)) }
+            case "allowTimed": if !needsReview, let ticket { resolve(.timed(ticket)) }
             case "allowOnce": if !needsReview { resolve(.allowed) }
             case "deny": resolve(.denied)
             default: break
@@ -517,7 +518,7 @@ private final class ScriptPeer: @unchecked Sendable {
         }
         let action = switch decision {
         case .endorse: "Endorse and Run"
-        case .timed: "Allow for 2 minutes"
+        case .timed(let ticket): ticket.summary.approvalDuration.allowTitle
         default: confirm
         }
         try await authentication.authenticate(in: prompt, action: action)

@@ -114,7 +114,44 @@ import Testing
         #expect(labels.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["Terminal", "Verified launcher"])
     }
 
-    @Test func libraryValidationCardExplainsAndRoutesBothChoices() throws {
+    @Test func changingReuseEndsLiveReviewsAndInvalidatesPendingTickets() throws {
+        let gate = ToolApprovals()
+        defer { gate.cancelAll() }
+        let process = try ProcessExecution.capture(getpid())
+        let launcher = VerifiedLauncher(execution: process, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
+        let evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(),
+            ancestors: [], launchers: [launcher], arguments: [], workingDirectory: "/work")
+        func ticket() throws -> ToolApprovals.ReviewWindow? {
+            try gate.reviewWindow(evidence: evidence, action: "Run", subject: "fixture", revision: nil, binding: ["fixture"])
+        }
+        var grants = [ActiveGrant]()
+        gate.grantsChanged = { grants = $0 }
+        gate.setApprovalPreferences(KeychainDefaults(approvalDuration: .one))
+        let first = try #require(try ticket())
+        #expect(first.summary.approvalDuration == .one)
+        gate.openReview(first)
+        let id = try #require(gate.matchingReview(first))
+        #expect(grants.summaries().first?.remaining == 60)
+        gate.setApprovalPreferences(KeychainDefaults(syncEnabled: false, approvalDuration: .one))
+        #expect(gate.matchingReview(first) == id)
+        gate.setApprovalPreferences(KeychainDefaults(approvalDuration: .ten))
+        gate.renewReview(id)
+        gate.openReview(first)
+        #expect(grants.isEmpty)
+        let longer = try #require(try ticket())
+        #expect(longer.summary.approvalDuration == .ten)
+        gate.openReview(longer)
+        #expect(grants.summaries().first?.remaining == 600)
+        gate.setApprovalPreferences(KeychainDefaults(approvalDuration: .two))
+        #expect(grants.isEmpty)
+        gate.openReview(try ticket())
+        #expect(grants.summaries().first?.remaining == 120)
+        gate.setApprovalPreferences(KeychainDefaults(rememberApprovals: false, approvalDuration: .two))
+        #expect(grants.isEmpty)
+        #expect(try ticket() == nil)
+    }
+
+    @Test(arguments: ApprovalDuration.allCases) func libraryValidationCardExplainsAndRoutesBothChoices(duration: ApprovalDuration) throws {
         _ = NSApplication.shared
         let target = try ProcessExecution.capture(getpid())
         let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
@@ -123,6 +160,7 @@ import Testing
             var summary = ApprovalSummary(id: UUID(), title: "Allow GitHub credential use?", credential: "work",
                 launcher: "claude", classification: "Read Only", details: "", remembersApproval: eligible, canDenyTwoMinutes: false)
             summary.launcherRuntime = .hardenedAllowingLibraryValidationDisabled
+            summary.approvalDuration = duration
             var decisions: [String] = []
             let slot = try #require(ApprovalCard.availableSlot)
             let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decisions.append($0) })
@@ -132,7 +170,7 @@ import Testing
             let text = try #require(scroll.documentView as? NSTextView)
             #expect(text.string.contains("claude has library validation disabled"))
             #expect(text.string.contains("Code loaded into this process"))
-            #expect(text.string.contains("Each successful matching use restarts the 2-minute timer.") == eligible)
+            #expect(text.string.contains("Each successful matching use restarts the \(duration.rawValue)-minute timer.") == eligible)
             let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }
                 .flatMap(\.arrangedSubviews).compactMap { $0 as? NSButton }
             let content = try #require(card.contentView)
@@ -143,11 +181,11 @@ import Testing
             let once = try #require(buttons.first { $0.title == "Allow once" })
             once.sendAction(once.action, to: once.target)
             #expect(decisions == ["allowOnce"])
-            let timed = buttons.first { $0.title == "Allow for 2 minutes" }
+            let timed = buttons.first { $0.title == duration.allowTitle }
             #expect((timed != nil) == eligible)
             if let timed {
                 timed.sendAction(timed.action, to: timed.target)
-                #expect(decisions == ["allowOnce", "allowTwoMinutes"])
+                #expect(decisions == ["allowOnce", "allowTimed"])
             }
         }
     }
@@ -213,14 +251,14 @@ import Testing
                 .compactMap { $0 as? NSButton }.filter { $0.title.hasPrefix("Allow") }
             let offersTimedChoice = enabled && hasIntermediary
             let opensByDefault = enabled && !hasIntermediary
-            #expect(buttons.map(\.title) == (offersTimedChoice ? ["Allow once", "Allow for 2 minutes"] : [opensByDefault ? "Allow" : "Allow once"]))
+            #expect(buttons.map(\.title) == (offersTimedChoice ? ["Allow once", "Allow for 5 minutes"] : [opensByDefault ? "Allow" : "Allow once"]))
             let button = try #require(buttons.first)
             button.sendAction(button.action, to: button.target)
-            #expect(decision == (opensByDefault ? "allowTwoMinutes" : "allowOnce"))
+            #expect(decision == (opensByDefault ? "allowTimed" : "allowOnce"))
             if offersTimedChoice {
                 let timed = try #require(buttons.last)
                 timed.sendAction(timed.action, to: timed.target)
-                #expect(decision == "allowTwoMinutes")
+                #expect(decision == "allowTimed")
                 #expect(summary.windowNotice?.contains("the same running processes") == true)
             }
             summary.launcherRuntime = .protectedInstallation
@@ -307,11 +345,14 @@ import Testing
             let script = try ScriptBlessing(path: "/work/install.sh", contents: Data(source.utf8))
             let panel = ScriptReview(title: "Bless Script?", details: "Review this script.", caller: "Terminal",
                                      invocation: nil, requesterName: "Terminal", verifiedLauncher: nil,
-                                     blessing: script, previous: nil, confirm: "Bless Script", offersWindowChoice: false) { _ in }
+                                     blessing: script, previous: nil, confirm: "Bless Script", offersWindowChoice: lines == longScript, approvalDuration: .ten) { _ in }
             defer { panel.close() }
             let content = try #require(panel.contentView)
             content.layoutSubtreeIfNeeded()
             let stack = try #require(content.subviews.first as? NSStackView)
+            let buttons = try #require(stack.arrangedSubviews.last as? NSStackView)
+            let titles = buttons.arrangedSubviews.compactMap { ($0 as? NSButton)?.title }
+            #expect(titles.contains("Allow for 10 minutes") == (lines == longScript))
             let review = try #require(stack.arrangedSubviews.first as? NSScrollView)
             let document = try #require(review.documentView)
             let body = try #require(document.subviews.first as? NSStackView)
@@ -430,6 +471,7 @@ import Testing
             launcher: "Terminal", classification: "SSH Authentication", details: "", remembersApproval: true, canDenyTwoMinutes: true)
         summary.launcherRequirement = launcher.requirement
         summary.signingKeyName = summary.credential
+        summary.approvalDuration = .one
         var decisions = [String]()
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
                                 launcher: launcher, requiresTouchID: true, details: {}, decide: { decisions.append($0) })
@@ -454,6 +496,7 @@ import Testing
         #expect(visible.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty } == ["Deny"])
         #expect(card.defaultButtonCell == nil)
         let choice = card.touchID.duration
+        #expect(choice.title == "Allow matching requests for 1 minute")
         #expect(choice.window === card && choice.state == .off)
         let first = try #require(once.reply)
         choice.performClick(nil)
@@ -465,15 +508,15 @@ import Testing
         let activeSensor = try #require(footer.arrangedSubviews.last as? LAAuthenticationView)
         second(true, nil)
         for _ in 0..<20 where decisions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(decisions == ["allowTwoMinutes"])
+        #expect(decisions == ["allowTimed"])
         // The decision and its consumption can straddle a display update before dismissal.
         #expect(activeSensor.window === card)
-        #expect(card.touchID.consumeConfirmation(for: "Allow for 2 minutes"))
+        #expect(card.touchID.consumeConfirmation(for: "Allow for 1 minute"))
         card.contentView?.layoutSubtreeIfNeeded()
         #expect(activeSensor.window === card)
         #expect(card.defaultButtonCell == nil)
         let titles = footer.arrangedSubviews.filter { !$0.isHidden }.compactMap { ($0 as? NSButton)?.title }
-        #expect(!titles.contains("Allow once") && !titles.contains("Allow for 2 minutes"))
+        #expect(!titles.contains("Allow once") && !titles.contains("Allow for 1 minute"))
         card.close()
         #expect(activeSensor.window == nil)
     }

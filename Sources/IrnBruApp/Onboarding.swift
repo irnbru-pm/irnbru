@@ -394,7 +394,7 @@ struct OnboardingDiscovery {
         case .keychain:
             touchIDAvailable = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
             var options = [
-                (OnboardingSettingsView.rememberTitle, OnboardingSettingsView.rememberExplanation),
+                (OnboardingSettingsView.rememberTitle, OnboardingSettingsView.rememberExplanation(.standard)),
                 (OnboardingSettingsView.flashTitle, OnboardingSettingsView.flashExplanation),
                 ("Sync with iCloud Keychain", "Save credentials and tokens once and use them on your other Macs."),
                 ("Allow access while locked", "After the first unlock, tools can keep using saved credentials when you lock your Mac."),

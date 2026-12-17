@@ -16,7 +16,7 @@ import IrnBruUI
     private let title = ApprovalLayout.title("")
     let status = NSTextField(wrappingLabelWithString: "Checking installed packages…")
     let spinner = NSProgressIndicator()
-    private let timedButton = NSButton(title: "Allow for 2 minutes", target: nil, action: nil)
+    private let timedButton = NSButton(title: ApprovalDuration.standard.allowTitle, target: nil, action: nil)
     private(set) var rememberApproval = false
     let confirmButton = NSButton(title: "", target: nil, action: nil)
     let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
@@ -234,6 +234,8 @@ import IrnBruUI
         }
         if let windowSummary {
             rememberApproval = windowSummary.opensWindowByDefault
+            touchID.duration.title = windowSummary.approvalDuration.touchIDTitle
+            timedButton.title = windowSummary.approvalDuration.allowTitle
             timedButton.isHidden = !windowSummary.offersWindowChoice
             confirmButton.title = windowSummary.primaryAllowTitle
             if let notice = windowSummary.windowNotice { status.stringValue += "\n" + notice }
@@ -245,7 +247,7 @@ import IrnBruUI
             showApprovalPanel()
             if let authentication {
                 touchID.listen(authentication.makeTouchIDContext, beside: confirmButton,
-                               action: rememberApproval ? "Allow for 2 minutes" : confirmButton.title,
+                               action: rememberApproval ? timedButton.title : confirmButton.title,
                                required: authentication.requiresTouchID, timedButton: timedButton.isHidden ? nil : timedButton)
                 if !touchID.duration.isHidden { fitApprovalPanel() }
             }
@@ -253,7 +255,7 @@ import IrnBruUI
             willPresent()
         }
         guard !finished, !canceled else { throw InstallError.canceled }
-        let action = rememberApproval ? "Allow for 2 minutes" : confirmButton.title
+        let action = rememberApproval ? timedButton.title : confirmButton.title
         try await authentication?.authenticate(in: touchID, action: action)
         guard !finished, !canceled else { throw InstallError.canceled }
         if approvalOnly { window.orderOut(nil) }

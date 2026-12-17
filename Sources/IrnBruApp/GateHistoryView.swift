@@ -96,7 +96,7 @@ private struct PendingApprovalRow: View {
                 Button("Deny") { decide("deny") }
                 Button(request.primaryAllowTitle) { decide(request.primaryAllowAction) }
                 if request.offersWindowChoice {
-                    Button("Allow for 2 minutes") { decide("allowTwoMinutes") }
+                    Button(request.approvalDuration.allowTitle) { decide("allowTimed") }
                 }
                 if request.canDenyTwoMinutes || request.configurableParents?.isEmpty == false {
                     Menu("More") {

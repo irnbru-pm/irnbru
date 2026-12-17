@@ -154,9 +154,9 @@ package struct ApprovalWindows {
     }
     private var windows: [UUID: Window] = [:]
 
-    private static let idleTimeout = Duration.seconds(120)
+    package let duration: ApprovalDuration
 
-    package init() {}
+    package init(duration: ApprovalDuration = .standard) { self.duration = duration }
 
     package func allows(_ scope: ApprovalWindowScope, now: ContinuousClock.Instant = .now) -> Bool {
         matching(scope, now: now) != nil
@@ -173,13 +173,13 @@ package struct ApprovalWindows {
             renew(existing, now: now)
             return false
         }
-        windows[id] = Window(scope: scope, deadline: now + Self.idleTimeout, title: title)
+        windows[id] = Window(scope: scope, deadline: now + duration.interval, title: title)
         return true
     }
 
     package mutating func renew(_ id: UUID, now: ContinuousClock.Instant = .now) {
         guard let window = windows[id], window.deadline > now else { return }
-        windows[id]?.deadline = now + Self.idleTimeout
+        windows[id]?.deadline = now + duration.interval
     }
 
     package mutating func updateCredentialRevision(for id: UUID, to revision: UUID?) {

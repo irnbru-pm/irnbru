@@ -78,7 +78,7 @@ either login method remain valid until they expire.
 Select a profile under **Credentials** to edit its **Execution Control** rules.
 The helper uses the profile selected by the command. A role profile has its
 own launcher rules even when it uses another profile’s access keys.
-A two-minute approval window also binds the selected profile and resolved role
+A timed approval window also binds the selected profile and resolved role
 chain, including when two profiles share the same source access keys.
 [Approval windows](../ADR/0057-two-minute-approval-windows.md)
 

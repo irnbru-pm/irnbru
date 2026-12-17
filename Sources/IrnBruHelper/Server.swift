@@ -294,7 +294,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             }
             next.revision = UUID()
             try KeychainDefaults.store.write(JSONEncoder().encode(next), account: "defaults")
-            for gate in launcherGates + [gpg.approvals] { gate.setRememberApprovals(next.rememberApprovals) }
+            for gate in launcherGates + [gpg.approvals] { gate.setApprovalPreferences(next) }
             reply(nil)
         } catch { reply(error.localizedDescription) } }
     }

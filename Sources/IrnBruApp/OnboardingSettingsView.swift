@@ -6,8 +6,10 @@ import IrnBruAuthorization
     static let touchIDTitle = "Require Touch ID for approvals"
     static let touchIDExplanation = "Confirm approvals with Touch ID when available on this Mac."
     let touchID = NSButton(checkboxWithTitle: OnboardingSettingsView.touchIDTitle, target: nil, action: nil)
-    static let rememberTitle = "Sustain approvals for a short window"
-    static let rememberExplanation = "Remember matching requests for the same Hardened Tool and Verified Launcher. Each successful use restarts the 2-minute timer."
+    static let rememberTitle = "Remember matching approvals"
+    static func rememberExplanation(_ duration: ApprovalDuration) -> String {
+        "Each matching use by the same Hardened Tool and Verified Launcher restarts the \(duration.rawValue)-minute timer. Change the duration in General settings."
+    }
     static let flashTitle = "Flash the menu bar icon on auto-approval"
     static let flashExplanation = "Each auto-approval briefly dims one face of the IrnBru icon, cycling through all three."
     let remember = NSButton(checkboxWithTitle: OnboardingSettingsView.rememberTitle, target: nil, action: nil)
@@ -31,7 +33,7 @@ import IrnBruAuthorization
         unlocked.state = current.accessibleAfterFirstUnlock ? .on : .off
         deferMajors.state = deferMajorUpgrades ? .on : .off
         var options = [
-            (remember, Self.rememberExplanation),
+            (remember, Self.rememberExplanation(current.approvalDuration)),
             (flash, Self.flashExplanation),
             (sync, "Sync new credentials across your devices using iCloud Keychain."),
             (unlocked, "Keeps Hardened Tools working behind the lock screen. If you use Agents you probably want this."),

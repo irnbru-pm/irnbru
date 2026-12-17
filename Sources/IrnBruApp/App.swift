@@ -189,7 +189,7 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("SETTINGS", "", []),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.remember, flash, approvalSettings]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
+            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.approvalSettings, flash, approvalSettings]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
         ])
         packagesView.navigationWindow = window
         packagesView.installedPackagesChanged = navigation.setInstalledPackages

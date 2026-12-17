@@ -222,7 +222,7 @@ import Security
     static func windowTitle(_ name: String, remaining: Int) -> NSAttributedString {
         let font = NSFont.menuFont(ofSize: 0)
         let title = NSMutableAttributedString(string: "\(name) · ", attributes: [.font: font])
-        // Reserve three digits for the full two-minute countdown.
+        // Reserve three digits for the longest supported countdown.
         let seconds = String(remaining)
         let padding = String(repeating: "\u{2007}", count: max(0, 3 - seconds.count))
         title.append(NSAttributedString(string: padding + seconds, attributes: [

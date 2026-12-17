@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruAuthorization
 import LocalAuthentication
 import LocalAuthenticationEmbeddedUI
 
@@ -9,14 +10,16 @@ import LocalAuthenticationEmbeddedUI
     private var sensor: LAAuthenticationView?
     private var restoreButtons: (() -> Void)?
     private var restart: (() -> Void)?
-    package lazy var duration = NSButton(checkboxWithTitle: "Allow matching requests for 2 minutes",
+    private let approvalDuration: ApprovalDuration
+    package lazy var duration = NSButton(checkboxWithTitle: approvalDuration.touchIDTitle,
                                          target: self, action: #selector(changeDuration))
     private var confirmed: String?
     private var restore: (() -> Void)?
     private var context: LAContext?
     package var isActive: Bool { context != nil }
 
-    package init(actions: NSStackView) {
+    package init(actions: NSStackView, approvalDuration: ApprovalDuration = .standard) {
+        self.approvalDuration = approvalDuration
         self.actions = actions
     }
 
@@ -49,7 +52,7 @@ import LocalAuthenticationEmbeddedUI
         sensor = icon
         let timed = timedButton != nil && duration.state == .on
         let selected = timed ? (timedButton ?? button) : button
-        let reason = timed ? "Allow for 2 minutes" : action
+        let reason = timed ? selected.title : action
         icon.toolTip = "Use Touch ID to confirm “" + reason + "”"
         let previous = window.defaultButtonCell
         window.defaultButtonCell = nil

@@ -203,8 +203,8 @@ struct GateHistory {
     }
     private var provenance = RetainedProvenance()
     private var denials: [String: LauncherDenials] = [:]
-    private var windows = ApprovalWindows()
-    private var reviewWindows = ApprovalWindows()
+    private var windows: ApprovalWindows
+    private var reviewWindows: ApprovalWindows
 
     struct ReviewWindow {
         let scope: ApprovalWindowScope
@@ -223,6 +223,7 @@ struct GateHistory {
         scope.commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode(binding)))
         var summary = ApprovalSummary(id: UUID(), title: action, credential: subject, launcher: launcher.name,
             classification: action, details: "", remembersApproval: true, canDenyTwoMinutes: false)
+        summary.approvalDuration = reviewWindows.duration
         summary.describeLauncher(launcher)
         return ReviewWindow(scope: scope, generation: windowGeneration, summary: summary)
     }
@@ -255,7 +256,7 @@ struct GateHistory {
     }
 
     private var windowGeneration = UUID()
-    private var rememberApprovals = (try? KeychainDefaults.load().rememberApprovals) ?? false
+    private var rememberApprovals: Bool
     private(set) var launcherPaths: [String: String] = [:]
     var launcherNames: [String: String] = [:]
     private var stopped = false
@@ -271,6 +272,10 @@ struct GateHistory {
     var openDetails: (UUID) -> Void = { _ in }
 
     init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil, counts: ApprovalCounts = .shared) {
+        let defaults = try? KeychainDefaults.load()
+        rememberApprovals = defaults?.rememberApprovals ?? false
+        windows = ApprovalWindows(duration: defaults?.approvalDuration ?? .standard)
+        reviewWindows = ApprovalWindows(duration: windows.duration)
         self.counts = counts
         self.tool = tool; self.credentialKey = sshCredential?.secretName
         sshKeyName = sshCredential?.name
@@ -561,6 +566,7 @@ struct GateHistory {
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
         summary.describeLauncher(entry.displayLauncher)
+        summary.approvalDuration = windows.duration
         summary.hasUnendorsedIntermediary = entry.windowScope?.intermediaryRoute != nil
         return summary
     }
@@ -621,7 +627,7 @@ struct GateHistory {
     }
 
     func decide(id: UUID, action: String, configuration: Data?) async throws {
-        guard tool != .gpg || ["allow", "allowOnce", "allowTwoMinutes", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
+        guard tool != .gpg || ["allow", "allowOnce", "allowTimed", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
         guard let position = order.firstIndex(of: id), let entry = pending[id] else {
             throw AuthorizationFailure("Request is no longer pending.")
         }
@@ -637,9 +643,9 @@ struct GateHistory {
             switch action {
             case "deny": verification = nil
             case "denyTwoMinutes": verification = try await verifyDecision(entry)
-            case "allow", "allowOnce", "allowTwoMinutes", "configureAndAllow":
+            case "allow", "allowOnce", "allowTimed", "configureAndAllow":
                 let title = switch action {
-                case "allowTwoMinutes": "Allow for 2 minutes"
+                case "allowTimed": windows.duration.allowTitle
                 case "configureAndAllow": "Configure and allow"
                 default: "Allow once"
                 }
@@ -671,14 +677,14 @@ struct GateHistory {
                 let edit = try JSONDecoder().decode(GateEdit.self, from: configuration)
                 replacement = try edit.applying(to: gatePolicy(entry.gate, in: entry.request.evidence.settings), for: entry.request.evidence)
             } else { replacement = nil }
-            if action == "allowTwoMinutes" {
+            if action == "allowTimed" {
                 guard rememberApprovals, reviewedGeneration == windowGeneration, entry.windowScope != nil else {
-                    throw AuthorizationFailure("The 2-minute approval is no longer available.")
+                    throw AuthorizationFailure("The timed approval is no longer available.")
                 }
             }
             let result = try fulfill(entry, replacement: replacement, verification: verification)
             var openedWindow = false
-            if action == "allowTwoMinutes", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
+            if action == "allowTimed", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
                 let profile = windowProfile(entry)
                 let launcher = "\(scope.launcher.name) (PID \(scope.launcher.execution.pid))"
                 let access = windowAccess(entry.request)
@@ -691,7 +697,7 @@ struct GateHistory {
                 }
             }
             counts.record(.manualApproval)
-            record(.allowed, entry: entry, message: openedWindow ? "Approved by user for 2 minutes." : "Approved by user.")
+            record(.allowed, entry: entry, message: openedWindow ? "Approved by user for \(windows.duration.label)." : "Approved by user.")
             entry.finish(.success(result), true)
         } catch {
             failDecision(entry, error: error, outcome: failure)
@@ -751,15 +757,19 @@ struct GateHistory {
             throw AuthorizationFailure("Authorization context changed.")
         }
     }
-    func setRememberApprovals(_ enabled: Bool) {
-        rememberApprovals = enabled
-        if !enabled { closeApprovalWindows() }
+    func setApprovalPreferences(_ defaults: KeychainDefaults) {
+        guard rememberApprovals != defaults.rememberApprovals || windows.duration != defaults.approvalDuration else { return }
+        rememberApprovals = defaults.rememberApprovals
+        closeApprovalWindows(duration: defaults.approvalDuration)
+        // A pending request can still be approved once, never for a newly selected interval.
+        for id in order where cards[id]?.isConfiguring == false { closeCard(id) }
+        refreshCards()
     }
 
-    func closeApprovalWindows() {
+    func closeApprovalWindows(duration: ApprovalDuration? = nil) {
         windowGeneration = UUID()
-        reviewWindows = ApprovalWindows()
-        windows = ApprovalWindows()
+        windows = ApprovalWindows(duration: duration ?? windows.duration)
+        reviewWindows = ApprovalWindows(duration: windows.duration)
         for id in pending.keys { pending[id]?.windowScope = nil }
         grantsChanged([])
     }
@@ -959,7 +969,7 @@ struct GateHistory {
             })
             cards[id] = card
             card.present()
-            card.listenForTouchID(using: self, action: request.opensWindowByDefault ? "Allow for 2 minutes" : "Allow once")
+            card.listenForTouchID(using: self, action: request.opensWindowByDefault ? request.approvalDuration.allowTitle : "Allow once")
         }
     }
 }
@@ -1184,7 +1194,7 @@ struct GateHistory {
         let allow = primaryButton
         allow.target = self
         allow.action = allowTitle == nil ? primaryAction : #selector(allowRequest)
-        let timed = NSButton(title: "Allow for 2 minutes", target: self, action: #selector(allowTimed))
+        let timed = NSButton(title: summary.approvalDuration.allowTitle, target: self, action: #selector(allowTimed))
         let deny = NSButton(title: "Deny", target: self, action: #selector(denyRequest))
         let detail = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Details") ?? NSImage(),
                               target: self, action: #selector(showDetails))
@@ -1212,7 +1222,7 @@ struct GateHistory {
         identity.addArrangedSubview(detail)
         let trailing = summary.offersWindowChoice ? [allow, timed] : [allow]
         let actions = ApprovalLayout.actions(leading: [deny, more], trailing: trailing)
-        touchID = ApprovalTouchID(actions: actions)
+        touchID = ApprovalTouchID(actions: actions, approvalDuration: summary.approvalDuration)
         var fullWidth: [NSView] = [request, identity, scroll]
         if requiresTouchID && summary.offersWindowChoice {
             timedButton = timed
@@ -1261,7 +1271,7 @@ struct GateHistory {
         }
     }
     @objc private func allowOnce() { onDecide("allowOnce") }
-    @objc private func allowTimed() { onDecide("allowTwoMinutes") }
+    @objc private func allowTimed() { onDecide("allowTimed") }
     @objc private func allowRequest() { onDecide("allow") }
     @objc private func denyRequest() { onDecide("deny") }
     @objc private func showDetails() { onDetails() }

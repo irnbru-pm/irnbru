@@ -40,7 +40,7 @@ import Testing
         try scope.bindOperation(request)
         return scope
     }
-    var windows = ApprovalWindows()
+    var windows = ApprovalWindows(duration: .two)
     windows.open(try scope(blocked), title: "App")
     #expect(try windows.allows(scope(blocked)))
     #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: true))))
@@ -61,7 +61,7 @@ import Testing
     }
     let reviewed = scope(.localWrite)
     let start = ContinuousClock.now
-    var windows = ApprovalWindows()
+    var windows = ApprovalWindows(duration: .two)
     let openingRequest = UUID()
     let opened = windows.open(reviewed, title: "Test", id: openingRequest, now: start)
     #expect(opened)
@@ -156,7 +156,7 @@ import Testing
     #expect(!windows.allows(reviewed, now: start))
 }
 
-@Test func successfulUsesRenewOnlyTheMatchingLiveWindow() throws {
+@Test(arguments: ApprovalDuration.allCases) func successfulUsesRenewOnlyTheMatchingLiveWindow(duration: ApprovalDuration) throws {
     let launcher = VerifiedLauncher(execution: try ProcessExecution.capture(getpid()), identifier: "test",
         requirement: "test", runtime: .hardened, name: "Test")
     let scope = ApprovalWindowScope(launcher: launcher, gate: "gh", policyRevision: UUID(), machineRevision: nil,
@@ -165,30 +165,31 @@ import Testing
     var other = scope
     other.credential = "personal"
     let start = ContinuousClock.now
-    var windows = ApprovalWindows()
+    let seconds = duration.rawValue * 60
+    var windows = ApprovalWindows(duration: duration)
     windows.open(scope, title: "Work", now: start)
     windows.open(other, title: "Personal", now: start)
-    let id = try #require(windows.matching(scope, now: start + .seconds(119)))
-    windows.renew(id, now: start + .seconds(119))
-    #expect(!windows.allows(other, now: start + .seconds(120)))
-    let secondUse = start + .seconds(238)
+    let id = try #require(windows.matching(scope, now: start + .seconds(seconds - 1)))
+    windows.renew(id, now: start + .seconds(seconds - 1))
+    #expect(!windows.allows(other, now: start + .seconds(seconds)))
+    let secondUse = start + .seconds(2 * (seconds - 1))
     #expect(windows.matching(scope, now: secondUse) == id)
     windows.renew(id, now: secondUse)
     let grants = windows.summaries(now: secondUse)
     #expect(grants.map(\.id) == [id])
-    #expect(grants.first?.remaining == 120)
+    #expect(grants.first?.remaining == seconds)
 
     var closed = windows
     closed.end(id)
     closed.renew(id, now: secondUse)
     #expect(!closed.allows(scope, now: secondUse))
 
-    let expiry = secondUse + .seconds(120)
+    let expiry = secondUse + .seconds(seconds)
     windows.renew(id, now: expiry)
     #expect(!windows.allows(scope, now: expiry))
     windows.open(scope, title: "New approval", now: expiry)
-    windows.renew(id, now: expiry + .seconds(119))
-    #expect(!windows.allows(scope, now: expiry + .seconds(120)))
+    windows.renew(id, now: expiry + .seconds(seconds - 1))
+    #expect(!windows.allows(scope, now: expiry + .seconds(seconds)))
 }
 
 @Test func approvalLabelsExpandOnlyForDistinctTasksThatCollide() throws {
@@ -218,11 +219,23 @@ import Testing
     #expect(AgentTaskIdentity(environment: ["CODEX_THREAD_ID": id.uuidString, "CLAUDE_CODE_SESSION_ID": id.uuidString]) == .unavailable)
 }
 
+@Test func approvalDurationSettingsRoundTripAndRejectUnsupportedIntervals() throws {
+    #expect(KeychainDefaults().approvalDuration == .five)
+    for duration in ApprovalDuration.allCases {
+        let defaults = KeychainDefaults(approvalDuration: duration)
+        let encoded = try JSONEncoder().encode(defaults)
+        #expect(try JSONDecoder().decode(KeychainDefaults.self, from: encoded) == defaults)
+    }
+    let invalid = Data(#"{"revision":"\#(UUID())","syncEnabled":true,"accessibleAfterFirstUnlock":true,"approvalDuration":999}"#.utf8)
+    #expect(throws: DecodingError.self) { try JSONDecoder().decode(KeychainDefaults.self, from: invalid) }
+}
+
 @Test func existingKeychainDefaultsEnableApprovalWindows() throws {
     let revision = UUID()
     let legacy = Data(#"{"revision":"\#(revision)","syncEnabled":false,"accessibleAfterFirstUnlock":false}"#.utf8)
     let defaults = try JSONDecoder().decode(KeychainDefaults.self, from: legacy)
     #expect(defaults.rememberApprovals)
+    #expect(defaults.approvalDuration == .five)
     #expect(defaults.revision == revision)
     #expect(!defaults.syncEnabled)
 }
@@ -244,7 +257,7 @@ import Testing
         try scope.bindOperation(request)
         return scope
     }
-    var windows = ApprovalWindows()
+    var windows = ApprovalWindows(duration: .two)
     windows.open(try scope(["build-host", "uname"]), title: "Test")
     var other = try scope(["-p", "2222", "deploy-host", "uptime"])
     #expect(windows.allows(other))
@@ -272,9 +285,9 @@ import Testing
     let notice = request.windowNotice ?? ""
     #expect(notice.contains("Humans (default)"))
     #expect(notice.contains("commits or tags in other repositories"))
-    #expect(notice.contains("restarts the 2-minute timer"))
+    #expect(notice.contains("restarts the 5-minute timer"))
     #expect(notice.contains("A new Git process in this chain needs a new approval.") == hasIntermediary)
-    #expect(request.primaryAllowAction == (hasIntermediary ? "allowOnce" : "allowTwoMinutes"))
+    #expect(request.primaryAllowAction == (hasIntermediary ? "allowOnce" : "allowTimed"))
     #expect(request.offersWindowChoice == hasIntermediary)
     #expect(summary(remembersApproval: false).windowNotice == nil)
 }
@@ -288,7 +301,7 @@ import Testing
         #expect(summary.primaryAllowAction == "allowOnce")
         #expect(summary.offersWindowChoice)
         #expect(summary.windowNotice?.contains("Any host accepting this key") == true)
-        #expect(summary.windowNotice?.contains("Each successful matching use restarts the 2-minute timer.") == true)
+        #expect(summary.windowNotice?.contains("Each successful matching use restarts the 5-minute timer.") == true)
     }
 }
 

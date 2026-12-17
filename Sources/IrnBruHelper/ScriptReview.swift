@@ -3,6 +3,7 @@ import IrnBruAuthorization
 import IrnBruUI
 
 @MainActor final class ScriptReview: NSPanel, NSWindowDelegate {
+    private let approvalDuration: ApprovalDuration
     private let offersWindowChoice: Bool
     private let reviewText: String
     private let confirmTitle: String
@@ -19,7 +20,8 @@ import IrnBruUI
     private var complete: ((Bool) -> Void)?
     init(title: String, details: String, caller: String, invocation: String?, requesterName: String,
          verifiedLauncher: VerifiedLauncher?, blessing: ScriptBlessing, previous: Data?,
-         confirm: String, offersWindowChoice: Bool, requiresTouchID: Bool = false, complete: @escaping (Bool) -> Void) {
+         confirm: String, offersWindowChoice: Bool, approvalDuration: ApprovalDuration = .standard, requiresTouchID: Bool = false, complete: @escaping (Bool) -> Void) {
+        self.approvalDuration = approvalDuration
         self.offersWindowChoice = offersWindowChoice
         reviewText = details; confirmTitle = confirm
         self.blessing = blessing; self.previous = previous; self.caller = caller; self.complete = complete
@@ -85,10 +87,10 @@ import IrnBruUI
         confirmButton = confirm
         var approvalButtons = [confirm]
         if offersWindowChoice {
-            approvalButtons.append(NSButton(title: "Allow for 2 minutes", target: self, action: #selector(approveTimed)))
+            approvalButtons.append(NSButton(title: approvalDuration.allowTitle, target: self, action: #selector(approveTimed)))
         }
         let footer = ApprovalLayout.actions(leading: [cancel], trailing: approvalButtons)
-        touchID = ApprovalTouchID(actions: footer)
+        touchID = ApprovalTouchID(actions: footer, approvalDuration: approvalDuration)
         var views: [NSView] = [scroll]
         if offersWindowChoice && requiresTouchID {
             timedButton = approvalButtons.last

@@ -1,11 +1,22 @@
-# 0057. Remember matching approvals for two minutes
+# 0057. Remember matching approvals for a configurable interval
 
 Several commands in one task may need the same credential. A human can
 authorize reuse for matching requests from the same live launcher. The
 authenticated helper stores this default-on preference locally.
 
 Only a human approval followed by successful fulfillment opens a window.
-Each successful use of the window resets its idle timeout to 120 seconds on a
+General settings offers 1, 2, 5 and 10 minutes. Five minutes is the default.
+The previous two minutes often elapsed while the user and an agent discussed
+related GitHub operations. Five minutes covers pauses of up to three extra
+minutes. The same caller can also reuse a grant during those extra minutes,
+including for another write or signature within scope. Users who prefer
+shorter access can select one or two minutes or turn off reuse.
+
+Changing the duration or disabling reuse closes all grants immediately.
+A pending review cannot open a grant under a changed preference. An unanswered
+prompt has no decision deadline.
+
+Each successful use resets the full selected idle interval on a
 continuous clock that includes sleep. Failed requests and approvals from
 standing policy do not renew it.
 A completion cannot revive an expired or closed window. Each subsequent request

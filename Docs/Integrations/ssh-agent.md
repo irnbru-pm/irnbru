@@ -96,4 +96,4 @@ available outside IrnBru retain their own authority.
 
 ## Repeat approvals
 
-A two-minute Git read approval covers another read with the same key, launcher process, destination and repository. A push needs its own approval. Ordinary SSH windows match the key and client invocation. Open the menu bar item to see or end a window.
+A timed Git read approval covers another read with the same key, launcher process, destination and repository. A push needs its own approval. Ordinary SSH windows match the key and client invocation. Open the menu bar item to see or end a window.

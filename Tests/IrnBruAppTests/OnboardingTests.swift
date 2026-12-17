@@ -477,6 +477,24 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == (touchIDAvailable ? 6 : 5))
 }
 
+@Test @MainActor func approvalDurationPickerPreservesKeychainDefaults() {
+    _ = NSApplication.shared
+    let settings = KeychainSettingsView(peer: { nil })
+    #expect(!settings.duration.isEnabled)
+    #expect(settings.duration.itemTitles == ["1 minute", "2 minutes", "5 minutes", "10 minutes"])
+    var saved = KeychainDefaults(syncEnabled: false, accessibleAfterFirstUnlock: false, approvalDuration: .ten, revision: UUID())
+    settings.apply(saved)
+    #expect(settings.duration.isEnabled)
+    #expect(settings.duration.titleOfSelectedItem == "10 minutes")
+    settings.duration.selectItem(at: 0)
+    saved.approvalDuration = .one
+    #expect(settings.configuration == saved)
+    saved.rememberApprovals = false
+    settings.apply(saved)
+    #expect(!settings.duration.isEnabled)
+    #expect(settings.configuration == saved)
+}
+
 @Test @MainActor func onboardingSettingsRestoresOldStepAndRequiresSuccessfulSave() throws {
     _ = NSApplication.shared
     let suite = "onboarding-settings-\(UUID())"

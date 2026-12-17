@@ -82,16 +82,17 @@ still denies a request when the approval card takes focus.
 ## Approval windows
 
 An Isotope waits for your decision without a deadline while the requesting
-process and its connection to the helper stay alive. The two-minute window
+process and its connection to the helper stay alive. The approval window
 only governs reuse after approval.
 
-**Sustain approvals for a short window** is on by default. Change it during
-onboarding or in General settings. Turning it off makes approvals one-time and
-closes open windows.
+**Remember matching approvals** is on by default. In **Settings → General**,
+choose 1, 2, 5 or 10 minutes. The default is 5 minutes. Changing the duration
+or turning reuse off closes all active windows immediately. With reuse off,
+each approval applies once.
 
 For an eligible request from a signed, hardened launcher with library
 validation enabled, **Allow** opens a window after the request succeeds.
-The helper card and tool page offer **Allow once** and **Allow for 2 minutes**
+The helper card and tool page offer **Allow once** and a timed option such as **Allow for 5 minutes**
 when an eligible request uses a launcher with library validation disabled, a
 launcher verified by its protected path, an unendorsed intermediary, or
 ordinary SSH authentication. If library validation is disabled, the prompt
@@ -101,7 +102,7 @@ the outermost verified parent application. A timed approval through that
 route also requires the same running intermediaries. Restarting one of them
 requires a fresh decision.
 
-Each successful matching use restarts the two-minute timer. The IrnBru menu
+Each successful matching use restarts the selected timer. The IrnBru menu
 bar menu counts open windows and shows the scope and time left for each one.
 Choose **End window** to revoke it immediately.
 

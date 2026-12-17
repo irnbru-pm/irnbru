@@ -192,6 +192,23 @@ extension PackageReviewDetailsTests {
         }
     }
 
+    @Test func packageRemovalReviewShowsSelectedDurationAndAllowsOnce() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "fixture", action: "Uninstall", approvalOnly: true, cancel: {})
+        defer { operation.complete() }
+        var summary = ApprovalSummary(id: UUID(), title: "Uninstall", credential: "fixture", launcher: "Test",
+            classification: "Uninstall", details: "", remembersApproval: true, canDenyTwoMinutes: false)
+        summary.approvalDuration = .ten
+        try await operation.review(nil, windowSummary: summary) {
+            let buttons = operation.confirmButton.superview?.subviews.compactMap { $0 as? NSButton } ?? []
+            #expect(buttons.contains { $0.title == "Allow for 10 minutes" && !$0.isHidden })
+            #expect(operation.status.stringValue.contains("10-minute timer"))
+            #expect(operation.confirmButton.title == "Allow once")
+            operation.confirmButton.performClick(nil)
+        }
+        #expect(!operation.rememberApproval)
+    }
+
     @Test func disabledTouchIDKeepsApprovalButtonsWithoutStartingAScan() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "uv", action: "Install", approvalOnly: true, cancel: {})
