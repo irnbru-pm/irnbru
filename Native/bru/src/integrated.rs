@@ -135,7 +135,7 @@ pub fn run() -> Result<()> {
     let upgrade = |operation: &str, name: &str| {
         if allow_running { request(&format!("{operation}-running"), name) } else { request(operation, name) }
     };
-    if matches!(args.first().map(String::as_str), Some("install" | "upgrade" | "uninstall" | "list" | "--prefix" | "plan")) {
+    if matches!(args.first().map(String::as_str), Some("install" | "upgrade" | "uninstall" | "cleanup" | "list" | "--prefix" | "plan")) {
         let installing = matches!(args[0].as_str(), "install" | "plan");
         let opt = Path::new(crate::PREFIX).join("opt");
         for name in args.iter_mut().skip(1) {
@@ -261,6 +261,16 @@ pub fn run() -> Result<()> {
                 println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
                 Ok(())
             })?;
+        }
+        [command, names @ ..] if command == "cleanup" => {
+            let names = installed_names(names)?;
+            if names.len() > 32 || names.iter().any(|n| n == "bru") {
+                return Err("select up to 32 installed formulae or casks".into());
+            }
+            for name in &names { policy::core_name(name)?; }
+            eprintln!("irnbru: Checking for inactive versions…");
+            let reply = request("cleanup", &names.join("\n"))?;
+            println!("{}", reply["result"].as_str().ok_or("invalid cleanup response")?);
         }
         [command, names @ ..] if command == "uninstall" && !names.is_empty() => {
             let names = installed_names(names)?;
@@ -512,6 +522,7 @@ fn help() {
   install FORMULA...     Review installation
   upgrade [FORMULA...]   Upgrade named packages or all outdated packages
     --allow-running      Allow replacement of a running package
+  cleanup [FORMULA...]   Review and remove unused versions of installed packages
   uninstall FORMULA...   Remove installed package files and links
   outdated               List outdated Homebrew packages
   list [FORMULA...]      List installed packages or files in a formula

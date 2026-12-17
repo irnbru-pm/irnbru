@@ -167,6 +167,11 @@ import IrnBruUI
         }
         status.stringValue = review?.removing == true ? "Removes installed files and links." :
             (content.compactSummary ?? "No credential access granted.")
+        if review?.cleaning == true {
+            window.title = "Clean Up Inactive Versions"
+            title.stringValue = window.title
+            status.stringValue = "Delete the listed inactive versions for all users. Active versions and public links will be kept."
+        }
         if followUp { status.stringValue = "Prepared files and install locations" }
         spinner.stopAnimation(nil); spinner.isHidden = true
         if initialInstall {
@@ -227,7 +232,7 @@ import IrnBruUI
                 status.stringValue = "Currently running: " + running.joined(separator: ", ") + ". Restart after upgrading."
             }
         }
-        if let review, !review.upgrading, review.removing != true, let formula = SandboxedFormula.qualifiedName(for: review.requested) {
+        if let review, !review.upgrading, review.removing != true, review.cleaning != true, let formula = SandboxedFormula.qualifiedName(for: review.requested) {
             let action = initialInstall ? "Install" : window.title
             window.title = "\(action) \(formula)"
             title.stringValue = window.title

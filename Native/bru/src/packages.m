@@ -30,6 +30,7 @@
 - (void)managedPackageState:(NSString *)tool reply:(void (^)(NSData *, NSString *))reply;
 - (void)upgradeManagedPackage:(NSString *)tool allowRunning:(BOOL)allowRunning reply:(void (^)(NSString *, NSString *))reply;
 - (void)uninstallPackages:(NSString *)names reply:(void (^)(NSString *, NSString *))reply;
+- (void)cleanupPackages:(NSString *)names reply:(void (^)(NSString *, NSString *))reply;
 - (void)formulaServicesWithReply:(void (^)(NSData *, NSString *))reply;
 - (void)changeFormulaService:(NSString *)name action:(NSString *)action reply:(void (^)(NSString *, NSString *))reply;
 - (void)bottleInventoryWithReply:(void (^)(NSData *, NSString *))reply;
@@ -84,6 +85,11 @@ char *bru_package_request(const char *operation, const char *name) {
                 id decoded = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
                 if (![decoded isKindOfClass:NSDictionary.class]) { failure = @"Invalid inventory."; return; }
                 state = decoded;
+            }];
+        } else if (strcmp(operation, "cleanup") == 0) {
+            [peer cleanupPackages:package reply:^(NSString *message, NSString *error) {
+                if (error || !message) { failure = error ?: @"Cleanup failed."; return; }
+                state = @{@"result": message};
             }];
         } else if (strcmp(operation, "uninstall") == 0) {
             [peer uninstallPackages:package reply:^(NSString *message, NSString *error) {

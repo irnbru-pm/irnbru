@@ -19,7 +19,7 @@ private struct ProbeConnection: @unchecked Sendable { let connection: NSXPCConne
             switch operation {
             case "reject": print("ERROR: unauthorized client reached installer"); exit(1)
             case "remove":
-                guard result == nil, error?.contains("Removal and generation cleanup remain disabled") == true else { exit(1) }
+                guard result == nil, error?.contains("legacy removal endpoint is disabled") == true else { exit(1) }
                 print("Removal refused by privileged service")
             case "invalid-install", "invalid-aws":
                 guard result == nil, error?.contains("reviewed catalog") == true else { exit(1) }

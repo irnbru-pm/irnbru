@@ -546,15 +546,18 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func upgradeBottle(_ name: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(name, upgrading: true, allowRunning: allowRunning, reply: reply)
     }
+    func cleanupPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        changeBottle(names, upgrading: false, removing: true, cleaning: true, reply: reply)
+    }
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(names, upgrading: false, removing: true, reply: reply)
     }
-    private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:],
+    private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, cleaning: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:],
                               migration: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
         let requesterProcess = try? scriptRequester()
         var seen = Set<String>()
-        let items = name.isEmpty && !toolUpgrades.isEmpty ? [] : name.components(separatedBy: "\n")
+        let items = name.isEmpty && (cleaning || !toolUpgrades.isEmpty) ? [] : name.components(separatedBy: "\n")
         let installing = !upgrading && !removing
         let names = items.map { item in
             installing ? (ManagedPackage(installName: item)?.packageName ?? item) : item
@@ -592,7 +595,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     }
                 } else {
                     let subject = !removing && subjects.count > 1 ? "\(subjects.count) packages" : subjects.joined(separator: ", ")
-                    operation = try PackageOperationWindow(name: subject, action: removing ? "Uninstall" : upgrading ? "Upgrade" : "Install",
+                    operation = try PackageOperationWindow(name: cleaning && subjects.isEmpty ? "Inactive Versions" : subject,
+                        action: cleaning ? "Clean Up" : removing ? "Uninstall" : upgrading ? "Upgrade" : "Install",
                         approvalOnly: reviewPackageInstall && !showProgressWindow,
                         requester: requester?.evidence, cancel: { client.close() })
                 }
@@ -650,7 +654,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     let subjects = bottles + pendingTools.map(\.name)
                     if retrying { operation.retryPackages(subjects, upgrading: upgrading) }
                     retrying = true
-                    let review = bottles.isEmpty ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing)
+                    let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning)
                     if managedNames.contains("cloudflare-cli"), review?.packages.contains(where: { $0.name == "cf" }) == true {
                         throw InstallError.message("cloudflare-cli conflicts with cf. Install only one.")
                     }
@@ -660,7 +664,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         completed.formUnion(bottles)
                         if migration { return }
                         let subject = bottles.isEmpty ? name : bottles.joined(separator: ", ")
-                        if removing { results.append("Already uninstalled.") }
+                        if cleaning { results.append("No inactive versions are eligible for cleanup.") }
+                        else if removing { results.append("Already uninstalled.") }
                         else if upgrading { results.append("\(subject) and its dependencies are already current.") }
                         else { results.append("Already installed: \(review?.goPackagePath ?? review?.cargoCrateName ?? subject).") }
                         return
@@ -672,7 +677,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     }
                     try checkRunning(review)
                     let pending = review?.current == false ? review : nil
-                    if removing, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("go.") || $0.hasPrefix("cargo.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
+                    if removing, !cleaning, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("go.") || $0.hasPrefix("cargo.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
                         try await requester.revalidate()
                         ticket = try approvals.reviewWindow(evidence: requester.evidence, action: "Uninstall", subject: pending.requested,
                             revision: nil, binding: [digest])

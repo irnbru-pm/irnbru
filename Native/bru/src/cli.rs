@@ -3,7 +3,7 @@ use std::path::Path;
 
 // New commands must be chosen carefully to preserve established abbreviations.
 const COMMANDS: &[&str] = &[
-    "install", "uninstall", "upgrade", "list", "outdated", "doctor", "tap",
+    "install", "uninstall", "cleanup", "upgrade", "list", "outdated", "doctor", "tap",
     #[cfg(debug_assertions)]
     "plan",
 ];
@@ -86,6 +86,7 @@ pub fn invocation(
         command,
         "install"
             | "uninstall"
+            | "cleanup"
             | "upgrade"
             | "list"
             | "outdated"
@@ -141,6 +142,16 @@ pub fn invocation(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cleanup_preserves_scope_and_rejects_running_override() {
+        for args in [vec!["cleanup"], vec!["cleanup", "jq", "tree"]] {
+            let values: Vec<OsString> = args.into_iter().map(Into::into).collect();
+            assert_eq!(invocation(OsStr::new("bru"), values.clone()).unwrap().1, values);
+        }
+        assert!(invocation(OsStr::new("brew"), vec!["cleanup".into(), "--allow-running".into()]).is_err());
+        assert!(invocation(OsStr::new("brew"), vec!["cleanup".into(), "--formula".into()]).is_err());
+    }
 
     #[test]
     fn script_commands_preserve_arguments_without_changing_package_shortcuts() {

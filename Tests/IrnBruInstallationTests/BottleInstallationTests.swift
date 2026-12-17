@@ -1154,6 +1154,7 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
         #expect(try run() == "new")
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
         #expect(throws: (any Error).self) { try store.removalPlan(["dependency"]) }
+        #expect(try store.cleanupPlan(["dependency"]).items.isEmpty)
     }
 }
 @Test func pixbufCachePublicationIsReplayableAndPreservesForeignLinks() throws {
@@ -1534,6 +1535,113 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
         }
         #expect(throws: InstallError.self) {
             try phase.check(started: approved, connected: false, now: approved)
+        }
+    }
+}
+
+private func cleanupFixture(old: Data = Data("old".utf8), _ action: (InstallationStore, URL) throws -> Void) throws {
+    try fixture { root, store, source, _ in
+        for (version, content) in [("1.0", old), ("2.0", Data("current".utf8))] {
+            let plan = try BottlePlan(requested: "example", manifests: [versionedBottle(version: version, content: content)], upgrading: version != "1.0")
+            let bin = source.appendingPathComponent("pkg/example/\(version)/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try content.write(to: bin.appendingPathComponent("example"))
+            _ = try store.publishBottle(plan, source: source, expectedState: store.bottleState(for: plan)) { true }
+        }
+        try action(store, root.appendingPathComponent("store"))
+    }
+}
+
+@Test func cleanupPreservesActiveFilesLinksAndIntent() throws {
+    try cleanupFixture { store, base in
+        let inventory = try store.bottleInventory()
+        let plan = try store.cleanupPlan(["example"])
+        #expect(plan.items.map(\.directory) == ["1.0"])
+        let review = try plan.review(job: UUID())
+        #expect(review.cleaning == true && review.removing != true && review.removalPlanDigest == nil)
+        #expect(review.removedDestinations == ["/opt/bru/pkg/example/1.0"])
+        #expect(try plan.review(job: UUID()).digest != review.digest)
+        #expect(throws: (any Error).self) { try store.clean(plan) { false } }
+        _ = try store.clean(plan) { true }
+        #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent("pkg/example/1.0").path))
+        #expect(try Data(contentsOf: base.appendingPathComponent("bin/example")) == Data("current".utf8))
+        #expect(try store.bottleInventory() == inventory)
+        #expect(try store.cleanupPlan([]).items.isEmpty)
+        #expect(throws: (any Error).self) { try store.clean(plan) { true } }
+        #expect(throws: (any Error).self) { try store.cleanupPlan(["../pkg"]) }
+    }
+}
+
+@Test func cleanupRechecksPublicLinksAndRelocationAliases() throws {
+    try cleanupFixture { store, base in
+        let plan = try store.cleanupPlan([])
+        let alias = BottlePlan.relocationAlias("/opt/bru/pkg/example/1.0")
+        for (path, target) in [("bin/pin", "../pkg/example/1.0/bin/example"), (alias, "example/1.0")] {
+            let link = base.appendingPathComponent(path)
+            try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: target)
+            #expect(try store.cleanupPlan([]).items.isEmpty)
+            #expect(throws: (any Error).self) { try store.clean(plan) { true } }
+            try FileManager.default.removeItem(at: link)
+        }
+        #expect(try store.cleanupPlan([]) == plan)
+    }
+}
+
+@Test func cleanupDefersWhenAnOldExecutableStartsDuringReview() throws {
+    try cleanupFixture(old: Data(contentsOf: URL(fileURLWithPath: "/bin/sleep"))) { store, base in
+        let plan = try store.cleanupPlan([])
+        #expect(plan.items.count == 1)
+        let sleeper = Process()
+        sleeper.executableURL = base.appendingPathComponent("pkg/example/1.0/bin/example")
+        sleeper.arguments = ["60"]
+        try sleeper.run()
+        defer { if sleeper.isRunning { sleeper.terminate() }; sleeper.waitUntilExit() }
+        #expect(try store.cleanupPlan([]).items.isEmpty)
+        #expect(throws: (any Error).self) { try store.clean(plan) { true } }
+        #expect(sleeper.isRunning)
+    }
+}
+
+@Test func cleanupRefusesChangedContentsAndProcessInspectionErrors() throws {
+    try cleanupFixture { store, base in
+        let plan = try store.cleanupPlan([])
+        #expect(throws: (any Error).self) {
+            try store.clean(plan, connected: { true }, isRunning: { _ in throw InstallError.canceled })
+        }
+        let exe = base.appendingPathComponent("pkg/example/1.0/bin/example")
+        try Data("bad".utf8).write(to: exe, options: .atomic)
+        #expect(throws: (any Error).self) { try store.clean(plan) { true } }
+        #expect(FileManager.default.fileExists(atPath: exe.path))
+    }
+}
+
+@Test func cleanupRecoveryOnlyFinishesDetachedGeneration() throws {
+    try cleanupFixture { store, base in
+        let plan = try store.cleanupPlan([])
+        let trash = base.appendingPathComponent(".cleanup-trash")
+        #expect(throws: (any Error).self) {
+            try store.clean(plan, connected: { true }, isRunning: { _ in false }, afterDetach: { throw InstallError.canceled })
+        }
+        #expect(FileManager.default.fileExists(atPath: trash.path))
+        let recycled = base.appendingPathComponent("pkg/example/1.0")
+        try FileManager.default.createDirectory(at: recycled, withIntermediateDirectories: false)
+        _ = try store.bottleInventory()
+        #expect(!FileManager.default.fileExists(atPath: trash.path))
+        #expect(FileManager.default.fileExists(atPath: recycled.path))
+        #expect(try Data(contentsOf: base.appendingPathComponent("bin/example")) == Data("current".utf8))
+    }
+}
+
+@Test func cleanupPreservesUntrackedFilesAndRefusesOccupiedStaging() throws {
+    try cleanupFixture { store, base in
+        let plan = try store.cleanupPlan([])
+        for path in ["pkg/example/1.0/.unknown", ".cleanup-trash"] {
+            let file = base.appendingPathComponent(path)
+            try Data("preserve".utf8).write(to: file)
+            #expect(throws: (any Error).self) { try store.clean(plan) { true } }
+            #expect(try Data(contentsOf: file) == Data("preserve".utf8))
+            #expect(try store.cleanupPlan([]) == plan)
+            try FileManager.default.removeItem(at: file)
         }
     }
 }

@@ -20,6 +20,7 @@ IrnBru gives a user on this Mac two points of control: installing code into a pr
 | [0048 · Approve the resolved bottle plan](0048-approve-resolved-bottles-before-preparation.md) | The user can review the exact dependency graph before the worker downloads or prepares bottles. |
 | [0042 · Confined preparation and script exemptions](0042-generic-preparation-and-reviewed-script-exemptions.md) | Core bottle recipes can use supported file operations. Running a script on that path requires an exemption for its exact invocation and bytes. |
 | [0055 · Versioned kegs and shared configuration](0055-versioned-homebrew-kegs.md) | The installer retains old contents and preserves local configuration edits. An active dependency link can point a consumer to a newer version. |
+| [0058 · Inactive version cleanup](0058-inactive-generation-cleanup.md) | One-time approval covers only the listed inactive versions of installed packages. |
 | [0043 · Reviewed uninstall](0043-reviewed-package-uninstall.md) | Removal checks active dependents, deletes package files and public links, and preserves credentials. |
 
 ## How do credentials reach a tool?

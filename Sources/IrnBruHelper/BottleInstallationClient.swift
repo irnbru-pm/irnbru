@@ -27,14 +27,17 @@ import Synchronization
         return String(decoding: data, as: UTF8.self)
     }
     func inventory() async throws -> Data { try await request { $0.bottleInventory(reply: $1) } }
-    func prepare(_ name: String, upgrading: Bool = false, removing: Bool = false) async throws -> BottleReview {
+    func prepare(_ name: String, upgrading: Bool = false, removing: Bool = false, cleaning: Bool = false) async throws -> BottleReview {
         let data = try await request { peer, reply in
-            if removing { peer.prepareUninstall(name, reply: reply) }
+            if cleaning { peer.prepareCleanup(name, reply: reply) }
+            else if removing { peer.prepareUninstall(name, reply: reply) }
             else if upgrading { peer.prepareBottleUpgrade(name, reply: reply) }
             else { peer.prepareBottle(name, reply: reply) }
         }
         guard data.count <= 128 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }
-        return try JSONDecoder().decode(BottleReview.self, from: data)
+        let review = try JSONDecoder().decode(BottleReview.self, from: data)
+        guard (review.cleaning == true) == cleaning else { throw InstallError.message("Unexpected cleanup review.") }
+        return review
     }
     func approve(_ review: BottleReview, hooks: [String] = []) async throws -> BottleApprovalResult {
         let data = try await request(mayPublish: true) { peer, reply in

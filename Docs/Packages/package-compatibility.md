@@ -27,6 +27,13 @@ Packages → Refresh reloads inventory and checks for updates. Select a Homebrew
 package and choose Upgrade to review it. An already-current upgrade succeeds
 without another approval. Old generations are retained. Use `bru upgrade` to review eligible updates for installed packages and managed tools. Bulk upgrades honor the major-upgrade deferral setting.
 
+Run `bru cleanup` to review old versions of installed Homebrew formulae and
+binary casks, or limit the review with `bru cleanup jq tree`. Approval deletes
+the listed directories for all users. IrnBru skips versions protected by
+package references, public links or detected running executables. Stop programs
+using old versions first, since scripts and loaded libraries can escape detection.
+[Cleanup and recovery](../ADR/0058-inactive-generation-cleanup.md)
+
 Bare `bru upgrade` checks installed packages, including dependencies and managed
 tools, before starting upgrades. If some checks fail, it processes eligible
 updates it found and reports the incomplete checks. It reviews upgrades in

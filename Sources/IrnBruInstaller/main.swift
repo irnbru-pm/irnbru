@@ -33,8 +33,12 @@ actor Installer {
         var approval: BottleApproval
     }
     private var preparedJobs: [UUID: PreparedJob] = [:]
+    private enum Removal {
+        case uninstall(RemovalPlan)
+        case cleanup(GenerationCleanup)
+    }
     private struct PendingRemoval {
-        let plan: RemovalPlan
+        let plan: Removal
         var approval: BottleApproval
     }
     private var removals: [UUID: PendingRemoval] = [:]
@@ -127,13 +131,22 @@ actor Installer {
             approval: BottleApproval(review: review, connection: connection.id))
         return try JSONEncoder().encode(review)
     }
-    func prepareUninstall(_ names: String, connection: InstallerConnection) throws -> Data {
+    func prepareRemoval(_ names: String, cleanup: Bool, connection: InstallerConnection) throws -> Data {
         guard names.utf8.count <= 8192, !preparing, pending.isEmpty, removals.isEmpty, preparedJobs.isEmpty, connection.connected else {
-            throw InstallError.message("Installer is busy or uninstall request is invalid.")
+            throw InstallError.message("Installer is busy or removal request is invalid.")
         }
         try setupStore()
-        let plan = try store!.removalPlan(names.components(separatedBy: "\n"))
-        let review = try plan.review(job: UUID())
+        let plan: Removal
+        let review: BottleReview
+        if cleanup {
+            let selection = try store!.cleanupPlan(names.isEmpty ? [] : names.components(separatedBy: "\n"))
+            plan = .cleanup(selection)
+            review = try selection.review(job: UUID())
+        } else {
+            let selection = try store!.removalPlan(names.components(separatedBy: "\n"))
+            plan = .uninstall(selection)
+            review = try selection.review(job: UUID())
+        }
         if !review.current {
             removals[connection.id] = PendingRemoval(plan: plan, approval: BottleApproval(review: review, connection: connection.id))
         }
@@ -154,7 +167,10 @@ actor Installer {
         if var removal = removals.removeValue(forKey: connection.id) {
             try removal.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
-            return .completed(try store.uninstall(removal.plan) { connection.connected })
+            switch removal.plan {
+            case .uninstall(let plan): return .completed(try store.uninstall(plan) { connection.connected })
+            case .cleanup(let plan): return .completed(try store.clean(plan) { connection.connected })
+            }
         }
         guard var value = pending.removeValue(forKey: connection.id) else {
             throw InstallError.message("No prepared installation belongs to this connection.")
@@ -315,7 +331,7 @@ actor Installer {
     }
     func perform(_ operation: String, data: Data? = nil, digest: String = "", replacing: String = "", allowRunning: Bool = false) throws -> String {
         guard operation != "remove" else {
-            throw InstallError.message("This legacy removal endpoint is disabled. Use the reviewed uninstall flow; generation cleanup remains disabled.")
+            throw InstallError.message("This legacy removal endpoint is disabled. Use the reviewed uninstall or cleanup flow.")
         }
         if operation == "install" || operation == "update" {
             guard let data else { throw InstallError.message("Missing artifact.") }
@@ -355,8 +371,12 @@ final class Session: NSObject, InstallationService, Sendable {
     init(_ installer: Installer, uid: uid_t, report: @escaping @Sendable (String) -> Void) {
         self.installer = installer; connection = InstallerConnection(uid: uid, report: report)
     }
+    func prepareCleanup(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareRemoval(names, cleanup: true, connection: connection), nil) }
+            catch { reply(nil, error.localizedDescription) } }
+    }
     func prepareUninstall(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try await installer.prepareUninstall(names, connection: connection), nil) }
+        Task { do { reply(try await installer.prepareRemoval(names, cleanup: false, connection: connection), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
     func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {

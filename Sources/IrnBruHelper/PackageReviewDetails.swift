@@ -100,7 +100,7 @@ import IrnBruUI
             summaryHigh = false
         }
         highlightedRows = highRows
-        let paths = managed.map(\.command) + (review?.destinations ?? []) + (review?.removedDestinations ?? []).map { "Remove link: \($0)" }
+        let paths = managed.map(\.command) + (review?.destinations ?? []) + (review?.removedDestinations ?? []).map { (review?.cleaning == true ? "Delete directory: " : "Remove link: ") + $0 }
         let verification = managed.flatMap { ["\($0.name) · IrnBru credential integration for \($0.rawValue)", "\($0.name) · Candidate: \($0.candidate!.digest)"] } + (review.map { ["Approval: \($0.digest)"] } ?? [])
         let formulae = (review?.formulaReviews ?? [:]).sorted { $0.key < $1.key }
         sourceLinks = Set(formulae.map { $0.value.source_url })
@@ -116,6 +116,9 @@ import IrnBruUI
         sections = [packageRows, paths + (review?.resolved == true ? ["IrnBru determines file paths under /opt/bru while preparing the approved packages."] : []),
             verification + ordered.flatMap { package in
                 let name = package.goPackagePath ?? review?.cargoCrateName ?? package.name
+                if review?.cleaning == true {
+                    return ["\(name) \(package.version) · Receipt SHA-256: \(package.bottleDigest)"]
+                }
                 let inputs = Self.verificationRows(package.plannedInputs, name: name, kind: "Download", digest: package.bottleDigest)
                 let tools = Self.verificationRows(package.buildInputs, name: name, kind: "Build dependency", digest: package.bottleDigest)
                 return ["\(name) · \(review?.removing == true ? "Removed generation" : (package.name.hasPrefix("uv-python@") || package.goPackagePath != nil || review?.cargoCrateName != nil || review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : (package.bottleDigest.count == 40 ? "Git commit" : "Bottle SHA-256")): \(package.bottleDigest)",
@@ -153,7 +156,7 @@ import IrnBruUI
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: notesY))
         var top = notesY
         if !notices.isEmpty {
-            let heading = ApprovalLayout.section(review?.removing == true ? "Uninstall notes" : "Installation notes")
+            let heading = ApprovalLayout.section(review?.cleaning == true ? "Cleanup notes" : review?.removing == true ? "Uninstall notes" : "Installation notes")
             addSubview(heading)
             let noticeScroll = ApprovalTextScrollView(frame: .zero)
             let text = noticeScroll.text

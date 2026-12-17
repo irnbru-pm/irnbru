@@ -209,6 +209,22 @@ extension PackageReviewDetailsTests {
         #expect(!operation.rememberApproval)
     }
 
+    @Test func cleanupReviewRequiresAnExplicitOneTimeDecision() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "Inactive Versions", action: "Clean Up", approvalOnly: true, cancel: {})
+        defer { operation.complete() }
+        var manifest = try review(names: ["example"], requested: "example", upgrading: false)
+        manifest.cleaning = true
+        try await operation.review(manifest) {
+            #expect(operation.confirmButton.title == "Clean Up")
+            #expect(!operation.confirmButton.isHiddenOrHasHiddenAncestor)
+            #expect(!operation.rememberApproval)
+            #expect(operation.status.stringValue.contains("Delete"))
+            operation.confirmButton.performClick(nil)
+        }
+        #expect(!operation.canceled)
+    }
+
     @Test func disabledTouchIDKeepsApprovalButtonsWithoutStartingAScan() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "uv", action: "Install", approvalOnly: true, cancel: {})

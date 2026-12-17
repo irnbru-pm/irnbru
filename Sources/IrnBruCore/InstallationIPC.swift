@@ -10,6 +10,7 @@ public enum InstallationIdentity {
     func keepPackageListed(_ name: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareUninstall(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void)
+    func prepareCleanup(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareBottleUpgrade(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func approveBottleStep(_ job: String, digest: String, hooks: String, reply: @escaping @Sendable (Data?, String?) -> Void)

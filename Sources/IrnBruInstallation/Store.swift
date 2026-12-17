@@ -286,6 +286,7 @@ public final class InstallationStore {
         defer { _ = flock(fd, LOCK_UN) }
         try recoverBottles()
         try recoverRemoval()
+        try recoverCleanup()
         return try action()
     }
     func validateDirectory(_ fd: Int32) throws {

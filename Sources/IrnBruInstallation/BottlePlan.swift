@@ -45,6 +45,7 @@ public struct BottleReview: Codable, Sendable {
     public var removalPlanDigest: String? = nil
     public var resolved: Bool? = nil
     public var removing: Bool? = nil
+    public var cleaning: Bool? = nil
     public var rustChanges: RustChanges? = nil
     public let current: Bool
     public let upgrading: Bool

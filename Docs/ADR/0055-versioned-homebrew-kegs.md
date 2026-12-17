@@ -20,7 +20,8 @@ exact inputs and manifest. Dependency updates need not change an unchanged
 consumer's identity. Preserve content verification, protected ownership, confined
 preparation, one-use approval and stale-state checks.
 
-Retain old version directories. For Homebrew kegs, refuse different prepared
+Retain old version directories until [reviewed cleanup](0058-inactive-generation-cleanup.md).
+For Homebrew kegs, refuse different prepared
 contents at an already used version, including bottle rebuilds, to protect
 files a process might still be using. A verified v7 keg can be reused when its
 receipt differs only in the catalog metadata digest. Keep the original receipt
