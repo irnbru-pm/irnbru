@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import IrnBruCore
 import Testing
@@ -61,4 +62,20 @@ func formulaServiceSessionAndRegistration() async throws {
     #expect(status(pid: 123, exit: 1) == "Running")
     #expect(status(exit: 0) == "Waiting")
     #expect(status(loaded: false, exit: nil) == "Stopped")
+}
+
+@Test @MainActor func serviceReviewDistinguishesCancellationFromInterruption() throws {
+    try PackageReview.checkResponse(.alertFirstButtonReturn, isCurrent: true, kind: .service)
+    for (response, current, message) in [
+        (NSApplication.ModalResponse.alertSecondButtonReturn, true, "Service change canceled."),
+        (.abort, true, "Service review interrupted."),
+        (.alertSecondButtonReturn, false, "Service requester disconnected or approval settings changed."),
+    ] {
+        do {
+            try PackageReview.checkResponse(response, isCurrent: current, kind: .service)
+            Issue.record("Unexpected service approval")
+        } catch {
+            #expect(error.localizedDescription == message)
+        }
+    }
 }

@@ -53,10 +53,16 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         window.setFrameTopLeftPoint(NSPoint(x: screen.maxX - window.frame.width - 16, y: screen.maxY - 4))
     }
 
-    static func checkResponse(_ response: NSApplication.ModalResponse, isCurrent: Bool) throws {
-        guard isCurrent else { throw InstallError.message("Installation requester disconnected or approval settings changed.") }
-        if response == .alertSecondButtonReturn { throw InstallError.canceled }
-        guard response == .alertFirstButtonReturn else { throw InstallError.message("Installation review interrupted.") }
+    enum ReviewKind { case installation, service }
+
+    static func checkResponse(_ response: NSApplication.ModalResponse, isCurrent: Bool, kind: ReviewKind = .installation) throws {
+        let subject = kind == .service ? "Service" : "Installation"
+        guard isCurrent else { throw InstallError.message("\(subject) requester disconnected or approval settings changed.") }
+        if response == .alertSecondButtonReturn {
+            if kind == .service { throw InstallError.message("Service change canceled.") }
+            throw InstallError.canceled
+        }
+        guard response == .alertFirstButtonReturn else { throw InstallError.message("\(subject) review interrupted.") }
     }
 
     static func present(_ window: ApprovalConfirmation, authentication: ToolApprovals? = nil, willPresent: @escaping @MainActor () -> Void,

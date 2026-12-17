@@ -437,7 +437,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 let window = ApprovalConfirmation(title: action.title + " — " + name,
                     details: details + (package.map { "\n\n" + $0.path } ?? ""), confirm: action.title)
                 let response = try await PackageReview.present(window, authentication: approvals, willPresent: packageApprovalNotice, isCurrent: current)
-                try PackageReview.checkResponse(response, isCurrent: current())
+                try PackageReview.checkResponse(response, isCurrent: current(), kind: .service)
                 let reviewed = try await servicePackages().first { $0.name == name }
                 guard current(), reviewed == package else { throw InstallError.message("Service changed during review. Retry the request.") }
                 try await manager.change(action, name: name, package: reviewed)

@@ -1,6 +1,21 @@
 # Homebrew services support
 
-Proposed for Apple Silicon macOS. Ship a per-user launchd service from a Homebrew core bottle, end to end, before adding system daemons or stateful databases. The first acceptance test is that a user can install memcached, run it temporarily, register it at login, inspect it and stop it through the existing brew compatibility entry point.
+The initial per-user commands and Services sidebar shipped. See the [compatibility guide](../Packages/package-compatibility.md#formula-services) for current scope. [#63](https://github.com/irnbru-pm/irnbru/issues/63) covers final 1.0 validation and [#62](https://github.com/irnbru-pm/irnbru/issues/62) covers 1.1 extensions.
+
+## December 17, 2026 verification
+
+For [#32](https://github.com/irnbru-pm/irnbru/issues/32), installed the signed IrnBru 0.5.0 disk image from commit `2af4efb5` in a disposable Tart VM running macOS 27.2 (26B123). Verified the app signature and enabled the helper through System Settings. The disk image SHA-256 was `5de11c412edb0129475782c5d91e239549f39c6c52494a9c8a0b5ee7859a155e`.
+
+| Exercise | Observed result |
+| --- | --- |
+| Install memcached 1.6.47 | Empty inventory became one stopped row. Canceling a run left the service unloaded. The CLI incorrectly described cancellation as an installation cancellation. |
+| Session-only run | Localhost set/get worked. After logout the listener disappeared. After login both CLI and sidebar showed stopped with no registration. |
+| Promote from the sidebar | `bru --brew services run homebrew/core/memcached` started PID 3760. Start at Login and a repeated CLI start preserved that single PID. After logout and login PID 4140 served cache requests without manual start. |
+| Restart and stop | A concurrent stop during restart review was refused. Restart replaced the PID. Two stops left no job or login item. Restart from stopped registered and served the cache again. |
+| Occupied port | With a separate memcached on localhost, launchd accepted the job but its process exited with code 71. CLI and sidebar showed failure. After freeing the port, launchd retried and set/get worked. |
+| Package lifecycle | Running uninstall was deferred. Upgrade while running and after stop found the same version current. After stop, uninstall removed the package, with no process, plist or service row left. |
+
+This single-account run did not exercise a version change, a second user, a competing Homebrew registration, or all failure injections. The service cancellation wording fix has separate helper test coverage and needs confirmation in the next signed build.
 
 ## Command contract
 

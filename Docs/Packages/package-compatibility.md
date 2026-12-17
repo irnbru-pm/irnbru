@@ -304,6 +304,8 @@ bru services stop memcached      # stop now and unregister
 
 The helper reviews service changes. Eligible core receipts describe an immediate job with a regular executable in the keg’s bin or sbin directory, literal arguments, optional always-keep-alive behavior and an optional prefix working directory. New installs and upgrades record this metadata. A request for an unsupported descriptor reports the field that needs support. Scheduled jobs, custom service files, stateful database setup and system-wide daemons are outside this release.
 
+A successful start means launchd accepted the job. Check `bru services info memcached` for the current process and last exit code. If the job is loaded but keeps exiting, check for another process listening on its port. For memcached, use `lsof -nP -iTCP:11211 -sTCP:LISTEN`. A running job can still show a previous exit code after recovery.
+
 Stop running services before uninstalling their packages. Login jobs check the pinned receipt at launch. After a package changes, restart its service to use the new generation.
 
 ## Uninstall
