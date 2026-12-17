@@ -270,6 +270,14 @@ published asset. Set `IRNBRU_NOTARY_PROFILE` to use a local notarytool Keychain
 profile. The script can also use the IrnBru `apple-notarization` Keyring entry.
 The repository uses mutable releases during the 0.x rollout.
 
+For a 1.0 candidate, run `Scripts/publish.sh --version v1.0.0-rc1` after
+reviewing and blessing the current script with `bru bless Scripts/publish.sh`.
+This follows the same signing and notarization steps and creates a GitHub
+prerelease with `--latest=false`. Stable update checks exclude prereleases.
+Use a higher RC number for revisions. Each subsequent candidate compares
+component versions with the preceding published candidate. The publisher
+rejects `--replace` for candidates and does not enable a final 1.0 release.
+
 Start with a clean, pushed `main`. The publisher runs `codex exec` read-only
 to draft release notes and identify components that changed since the previous
 public release. Set `IRNBRU_RELEASE_MODEL` to select a model or

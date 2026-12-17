@@ -12,6 +12,7 @@ set -euo pipefail
 
 usage() {
   echo 'Usage: Scripts/publish.sh [--replace] --version v0.X.Y'
+  echo '       Scripts/publish.sh --version v1.0.0-rcN'
   echo 'Review with Codex, commit and push versions, then build, notarize and publish from clean main.'
   echo 'Run bru bless Scripts/publish.sh before first use and after script changes.'
 }
@@ -24,7 +25,15 @@ case "$#:${1:-}" in
   2:--version) version=${2#v} ;;
   *) usage >&2; exit 64 ;;
 esac
-[[ $version =~ ^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail 'expected 0.MINOR.PATCH'
+prerelease=false
+release_flags=(--latest)
+if [[ $version =~ ^1\.0\.0-rc[1-9][0-9]*$ ]]; then
+  $replace && fail 'publish a new RC number instead of replacing a candidate'
+  prerelease=true
+  release_flags=(--prerelease --latest=false)
+elif [[ ! $version =~ ^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+  fail 'expected 0.MINOR.PATCH or 1.0.0-rcN'
+fi
 tag="v$version"
 [[ ${BRU_RUN:-} == 1 && -n ${AV_SCRIPT_PATH:-} ]] || fail 'run this script through bru'
 export PATH="/opt/bru/bin:$PATH"
@@ -63,13 +72,30 @@ else
   [[ -z $old_ref ]] || fail "tag $tag already exists"
   jq -e --arg version "$version" 'all(.[]; (.tagName | ltrimstr("v")) != $version)' <<<"$releases" >/dev/null ||
     fail "release $tag already exists"
-  python3 - "$version" "${previous#v}" <<'PYTHON'
-import sys
+  # Compare later candidates against the preceding RC so changed components
+  # get a fresh build number even if they already changed since stable.
+  previous=$(python3 - "$version" "$previous" "$releases" <<'PYTHON'
+import json, re, sys
 
-current, previous = sys.argv[1:]
-if previous and tuple(map(int, current.split("."))) <= tuple(map(int, previous.split("."))):
+current, stable, releases = sys.argv[1:]
+base = current.split("-")[0]
+if stable and tuple(map(int, base.split("."))) <= tuple(map(int, stable.lstrip("v").split("."))):
     sys.exit("version must increase")
+previous = stable
+if "-rc" in current:
+    candidates = []
+    for release in json.loads(releases):
+        tag = release["tagName"]
+        match = re.fullmatch(r"v?1\.0\.0-rc([1-9][0-9]*)", tag)
+        if match and release["isPrerelease"] and not release["isDraft"]:
+            candidates.append((int(match[1]), tag))
+    if candidates:
+        last, previous = max(candidates)
+        if int(current.split("-rc")[1]) <= last:
+            sys.exit("candidate number must increase")
+print(previous)
 PYTHON
+)
 fi
 
 previous_commit=
@@ -165,11 +191,11 @@ if $replace; then
   if [[ ${previous#v} == "$version" ]]; then gh release delete "$previous" --repo "$repo" --yes; fi
   gh release edit "$replacement" --repo "$repo" --tag "$tag" --draft=false --latest
 else
-  gh release create "$tag" "$output/$dmg" --repo "$repo" --target "$head" --title "IrnBru $version" --latest "${notes[@]}"
+  gh release create "$tag" "$output/$dmg" --repo "$repo" --target "$head" --title "IrnBru $version" "${release_flags[@]}" "${notes[@]}"
 fi
 gh release view "$tag" --repo "$repo" --json isDraft,isImmutable,isPrerelease,assets |
-  jq -e --arg name "$dmg" --arg digest "$digest" '
-    .isDraft == false and .isImmutable == false and .isPrerelease == false
+  jq -e --arg name "$dmg" --arg digest "$digest" --argjson prerelease "$prerelease" '
+    .isDraft == false and .isImmutable == false and .isPrerelease == $prerelease
     and any(.assets[]; .name == $name and .digest == $digest)
   ' >/dev/null || fail 'published release does not match the local DMG and release policy'
 [[ $(git ls-remote "$public_repo" "$ref") == "$head"$'\t'"$ref" ]] || fail 'release tag points at a different commit'
