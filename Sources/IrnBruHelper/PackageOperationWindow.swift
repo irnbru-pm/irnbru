@@ -37,15 +37,10 @@ import IrnBruUI
          requester: ExecutionEvidence? = nil, cancel: @escaping () -> Void) throws {
         guard Self.active == nil, !PackageReview.reviewing else { throw InstallError.message("Another package operation window is open.") }
         self.approvalOnly = approvalOnly
-        let launcher = requester?.launchers.first
-        let application = launcher ?? requester?.launcherBehindIntermediary
         let requesterStatus: NSTextField?
-        if let application {
+        if let identity = ApprovalLayout.packageRequester(requester) {
             requesterStatus = nil
-            requesterRow = ApprovalLayout.launcher(application.name,
-                verification: launcher != nil ? "Verified launcher" : "Verified application · Launcher unverified",
-                iconPath: application.bundlePath ?? application.execution.path,
-                width: ApprovalLayout.reviewWidth - 2 * ApprovalLayout.margin - 20)
+            requesterRow = identity
         } else {
             let unknown = ApprovalLayout.section("Unverified requester")
             requesterStatus = unknown

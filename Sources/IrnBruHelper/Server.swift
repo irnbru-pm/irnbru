@@ -54,6 +54,13 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         try await ExecutionEvidence.inspect(process, requiredTarget: process.path, kind: kind, seals: seals)
     }
 
+    private static func packageRequester(_ process: ProcessExecution?) async -> ExecutionEvidence.Verification? {
+        guard let process else { return nil }
+        let seals = RequestSeals()
+        if let app = try? await inspectRequester(process, seals: seals) { return app }
+        return try? await inspectRequester(process, kind: .scriptRunner, seals: seals)
+    }
+
     @MainActor private func callerReview(_ evidence: ExecutionEvidence? = nil) -> CallerReview {
         CallerReview {
             guard self.connected.withLock({ $0 }) else { return false }
@@ -489,6 +496,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Unknown managed package or installation already in progress."); return
         }
+        let requesterProcess = try? scriptRequester()
         Task { @MainActor in
             defer { installingPackage.withLock { $0 = false } }
             do {
@@ -499,7 +507,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 let caller = callerReview()
                 caller.begin("Upgrade " + tool)
                 defer { caller.finish() }
-                try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, authentication: approvals, willPresent: packageApprovalNotice) {
+                let requester = await Self.packageRequester(requesterProcess)
+                try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, requester: requester?.evidence, authentication: approvals, willPresent: packageApprovalNotice) {
                     self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                 }
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
@@ -564,12 +573,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
         Task { @MainActor in
             defer { installingPackage.withLock { $0 = false } }
-            let requester: ExecutionEvidence.Verification?
-            if let requesterProcess {
-                let seals = RequestSeals()
-                if let app = try? await Self.inspectRequester(requesterProcess, seals: seals) { requester = app }
-                else { requester = try? await Self.inspectRequester(requesterProcess, kind: .scriptRunner, seals: seals) }
-            } else { requester = nil }
+            let requester = await Self.packageRequester(requesterProcess)
             let client = BottleInstallationClient()
             let operation: PackageOperationWindow
             do {
@@ -794,6 +798,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         guard installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Package installation is already in progress."); return
         }
+        let requesterProcess = try? scriptRequester()
         Task { @MainActor in
             defer { installingPackage.withLock { $0 = false }; PackageSnapshotCache.shared.changed() }
             do {
@@ -806,7 +811,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 caller.begin("Install " + package.name)
                 defer { caller.finish() }
                 if reviewPackageInstall {
-                    try await PackageReview.confirm(package, authentication: approvals, willPresent: packageApprovalNotice) {
+                    let requester = await Self.packageRequester(requesterProcess)
+                    try await PackageReview.confirm(package, requester: requester?.evidence, authentication: approvals, willPresent: packageApprovalNotice) {
                         self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                     }
                 }

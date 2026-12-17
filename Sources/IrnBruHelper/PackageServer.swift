@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruAuthorization
 import IrnBruCore
 import IrnBruInstallation
 import IrnBruUI
@@ -101,7 +102,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         return response
     }
 
-    static func confirmManagedUpgrade(tool: String, state: InstallationState, authentication: ToolApprovals? = nil, willPresent: @escaping @MainActor () -> Void, isCurrent: @escaping @MainActor () -> Bool) async throws {
+    static func confirmManagedUpgrade(tool: String, state: InstallationState, requester: ExecutionEvidence? = nil, authentication: ToolApprovals? = nil, willPresent: @escaping @MainActor () -> Void, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true; defer { reviewing = false }
         let name = ManagedPackage(rawValue: tool)?.name ?? tool
@@ -110,11 +111,11 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         let window = ApprovalConfirmation(package: name, version: state.candidate.version,
             previous: state.installed?.version, size: state.candidate.size,
             verification: "IrnBru catalog · No credential access granted.", digest: state.candidate.digest,
-            information: information, upgrade: true)
+            information: information, upgrade: true, requester: requester)
         let response = try await present(window, authentication: authentication, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }
-    static func confirm(_ package: ManagedPackage, authentication: ToolApprovals, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
+    static func confirm(_ package: ManagedPackage, requester: ExecutionEvidence?, authentication: ToolApprovals, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
         guard let candidate = package.candidate else { throw InstallError.message("Use the bottle installation review.") }
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
@@ -123,7 +124,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         information.show(package: package == .aws ? "awscli" : package.rawValue)
         let window = ApprovalConfirmation(package: package.name, version: candidate.version, size: candidate.size,
             verification: "\(package.source) → \(package.command)\nIncludes the \(package.rawValue) integration. Installation grants no credential access.", digest: candidate.digest,
-            information: information, upgrade: false)
+            information: information, upgrade: false, requester: requester)
         let response = try await present(window, authentication: authentication, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }

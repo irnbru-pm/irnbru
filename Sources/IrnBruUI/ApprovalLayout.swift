@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruAuthorization
 
 @MainActor package enum ApprovalLayout {
     package static let compactWidth: CGFloat = 424
@@ -121,9 +122,24 @@ import AppKit
         return row
     }
 
+    package static func packageRequester(_ evidence: ExecutionEvidence?) -> NSStackView? {
+        let verified = evidence?.launchers.first
+        guard let application = verified ?? evidence?.launcherBehindIntermediary else { return nil }
+        return launcher(application.name,
+            verification: verified != nil ? "Verified launcher" : "Verified application · Launcher unverified",
+            iconPath: application.bundlePath ?? application.execution.path,
+            width: reviewWidth - 2 * margin - 20, compact: true)
+    }
+
     package static func launcher(_ name: String, verification: String?, iconPath: String?,
-                                 width: CGFloat) -> NSStackView {
+                                 width: CGFloat, compact: Bool = false) -> NSStackView {
         let text = NSTextField(wrappingLabelWithString: name)
+        if compact {
+            text.maximumNumberOfLines = 2
+            text.lineBreakMode = .byTruncatingTail
+            text.toolTip = name
+            text.widthAnchor.constraint(lessThanOrEqualToConstant: width - 46).isActive = true
+        }
         text.font = .systemFont(ofSize: 14, weight: .semibold)
         text.preferredMaxLayoutWidth = width - 46
         let mark: NSView

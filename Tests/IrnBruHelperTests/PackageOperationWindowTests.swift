@@ -123,13 +123,20 @@ extension PackageReviewDetailsTests {
             Task { @MainActor in operation.approve() }
         }
     }
-    @Test func managedPackageVerificationExpandsAndCollapses() throws {
+    @Test(arguments: [false, true])
+    func managedPackageVerificationExpandsAndCollapses(upgrade: Bool) throws {
         _ = NSApplication.shared
         let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 414, height: 32), compact: true)
         information.show(description: "GitHub command-line tool", homepage: "https://cli.github.com")
-        let window = ApprovalConfirmation(package: "GitHub CLI", version: "2.103", previous: "2.102", size: 54_000_000,
+        let target = try ProcessExecution.capture(getpid())
+        let name = String(repeating: "Long requester ", count: 24) + "Terminal"
+        let launcher = VerifiedLauncher(execution: target, identifier: "test.fixture", requirement: "fixture",
+                                        runtime: .hardened, name: name)
+        let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
+            ancestors: [], launchers: [launcher], arguments: [], workingDirectory: "/")
+        let window = ApprovalConfirmation(package: "GitHub CLI", version: "2.103", previous: upgrade ? "2.102" : nil, size: 54_000_000,
             verification: "IrnBru catalog · No credential access granted.", digest: String(repeating: "a", count: 64),
-            information: information, upgrade: true)
+            information: information, upgrade: upgrade, requester: upgrade ? evidence : nil)
         defer { window.close() }
         let stack = try #require(window.contentView?.subviews.first as? NSStackView)
         let footer = try #require(stack.arrangedSubviews.last as? NSStackView)
@@ -138,11 +145,24 @@ extension PackageReviewDetailsTests {
         let text = try #require(header.arrangedSubviews.last as? NSStackView)
         let disclosure = try #require(text.arrangedSubviews.last as? NSButton)
         #expect(disclosure.title == "Details")
+        let identity = stack.arrangedSubviews[1]
+        #expect(!identity.isHiddenOrHasHiddenAncestor)
+        #expect(information.isHiddenOrHasHiddenAncestor)
+        if upgrade {
+            let row = try #require(identity as? NSStackView)
+            let labels = try #require(row.arrangedSubviews.last as? NSStackView)
+            #expect((labels.arrangedSubviews.first as? NSTextField)?.toolTip == name)
+            #expect((labels.arrangedSubviews.last as? NSTextField)?.stringValue == "Verified launcher")
+        } else {
+            #expect((identity as? NSTextField)?.stringValue == "Unverified requester")
+        }
         let frame = window.frame
         disclosure.performClick(nil)
         #expect(window.frame.height > frame.height)
         #expect(window.frame.maxY == frame.maxY)
         #expect(!information.isHiddenOrHasHiddenAncestor)
+        #expect(window.screen?.visibleFrame.contains(window.frame) == true)
+        #expect(window.approveButton.visibleRect.contains(window.approveButton.bounds))
         disclosure.performClick(nil)
         #expect(window.frame == frame)
     }

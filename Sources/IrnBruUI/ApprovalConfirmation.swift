@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruAuthorization
 
 /// A compact decision panel for requests without a dedicated review view.
 @MainActor package final class ApprovalConfirmation: NSPanel, NSWindowDelegate {
@@ -57,7 +58,8 @@ import AppKit
     private var packageDetails: (card: NSView, stack: NSStackView)?
 
     package init(package name: String, version: String, previous: String? = nil, size: Int,
-                 verification: String, digest: String, information: PackageInformationView, upgrade: Bool, isSheet: Bool = false) {
+                 verification: String, digest: String, information: PackageInformationView, upgrade: Bool,
+                 requester: ExecutionEvidence? = nil, isSheet: Bool = false) {
         let width = ApprovalLayout.reviewWidth
         super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 200),
                    styleMask: isSheet ? [.titled] : [.titled, .closable], backing: .buffered, defer: false)
@@ -92,7 +94,9 @@ import AppKit
         let buttons = ApprovalLayout.actions(leading: [cancel], trailing: [approve])
         touchID = ApprovalTouchID(actions: buttons)
         approveButton = approve
-        let views = [header, card, buttons]
+        let identity: NSView = ApprovalLayout.packageRequester(requester)
+            ?? ApprovalLayout.section(isSheet ? "Requested in IrnBru" : "Unverified requester")
+        let views = [header, identity, card, buttons]
         let stack = ApprovalLayout.stack(views)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(views, in: stack)
@@ -106,7 +110,10 @@ import AppKit
         packageDetails.card.isHidden = sender.state == .off
         let top = NSPoint(x: frame.minX, y: frame.maxY)
         fitPackage(packageDetails.stack)
-        if sheetParent == nil { setFrameTopLeftPoint(top) }
+        if sheetParent == nil {
+            let minimumTop = (screen?.visibleFrame.minY ?? frame.minY) + frame.height
+            setFrameTopLeftPoint(NSPoint(x: top.x, y: max(top.y, minimumTop)))
+        }
     }
 
     private func fitPackage(_ stack: NSStackView) {
