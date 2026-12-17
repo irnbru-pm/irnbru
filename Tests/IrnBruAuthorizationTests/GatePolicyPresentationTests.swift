@@ -45,3 +45,25 @@ import Testing
     #expect(regions.allowEnd == 2)
     #expect(regions.denyStart == 2)
 }
+
+// Source baseline for #56. A saved access level cannot silently expand to a
+// new operation class, even if an integration starts recognizing more verbs.
+@Test func vaultAccessBoundaries() {
+    let grants: [(SecretGateProtection, [SecretGateRequestClassification])] = [
+        (.noAccess, []),
+        (.readOnly, [.readOnly]),
+        (.readOnlyAndLocalWrites, [.readOnly, .localWrite]),
+        (.readOnlyAndUpdates, [.readOnly, .update]),
+        (.fullExceptSecretDumps, [.readOnly, .localWrite, .update, .mutating]),
+        (.fullIncludingSecretDumps, [.readOnly, .localWrite, .update, .mutating, .secretDump]),
+        (.unknownOnly, [])
+    ]
+    #expect(grants.map(\.0) == SecretGateProtection.allCases)
+    for (level, allowed) in grants {
+        #expect(SecretGateRequestClassification.allCases.filter(level.allows) == allowed)
+    }
+    #expect(GatePolicyRegions.levels(for: .gh) == [.readOnly, .readOnlyAndLocalWrites, .fullExceptSecretDumps, .fullIncludingSecretDumps])
+    for tool in [GatePolicyTool.aws, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud] {
+        #expect(GatePolicyRegions.levels(for: tool) == [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps])
+    }
+}

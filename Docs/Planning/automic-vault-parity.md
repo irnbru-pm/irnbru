@@ -2,6 +2,33 @@
 
 IrnBru’s credential classifiers are tested against command fixtures from Automic Vault 4.25.3 (`b5c492d6`). The publish script’s three GitHub release lookups qualify as reads.
 
+## Access levels before the 1.0 candidate
+
+This source comparison starts [#56](https://github.com/irnbru-pm/irnbru/issues/56).
+It uses Automic Vault 5.0.0 at `988aa3a3` and IrnBru at `bc64d0f2`.
+Compare [Vault’s available levels](https://github.com/automic-vault/automic-vault/blob/988aa3a3f9dfd77bcc4fdfb8ff9b453192a4fa04/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L700-L735)
+and [authorization logic](https://github.com/automic-vault/automic-vault/blob/988aa3a3f9dfd77bcc4fdfb8ff9b453192a4fa04/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L479-L494)
+with [IrnBru’s controls](../../Sources/IrnBruAuthorization/GatePolicyPresentation.swift),
+[access checks](../../Sources/IrnBruAuthorization/PolicyTypes.swift) and
+[signing rules](../../Sources/IrnBruAuthorization/GateConfiguration.swift).
+
+| Gate | Vault | IrnBru | What to verify on the candidate |
+| --- | --- | --- | --- |
+| GitHub | Read, local write, write, disclosure | Same four levels | Allow a cached GET without allowing a remote write. Allow a remote write without exposing a token. |
+| Cloud credentials | Standard keyed gates offer read, write and disclosure | AWS, Azure, doctl, Vercel, Firebase, Supabase, Railway, Fly, Cloudflare and gcloud expose three levels | Check each counterpart separately. For AWS include elevated secret use even when no secret is printed. |
+| SSH agent | Approve, allow or deny signing | Git reads, Git pushes and other SSH have separate boundaries | Verify that a Git read grant cannot authorize a push or an unrelated SSH connection. |
+| GPG signing | Approve, allow or deny | Same three choices | Exercise signing, denial and revocation for each selected key. |
+| Homebrew | Read and update is distinct from write | Package review follows the installer path | Check whether metadata refresh can be granted independently of installs and upgrades. |
+| Docker | Includes local write | No corresponding Docker gate in the IrnBru control list | Record as a missing integration and assess the cost of switching. |
+
+Both generic access checks exclude unknown operations even at the highest
+level. Check denial separately from a prompt. For each Isotope, save and
+reload each boundary, then exercise allowed and adjacent disallowed actions
+with synthetic credentials. Repeat after revocation and with a different
+launcher and account. Record the saved rule, effective decision, evidence
+and any broader grant required to reproduce Vault’s behavior. This table
+does not establish runtime parity or replace the complete per-Isotope review.
+
 ## GitHub direct API handling
 
 | Request | IrnBru classification |
