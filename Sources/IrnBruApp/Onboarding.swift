@@ -752,7 +752,7 @@ struct OnboardingDiscovery {
         let text = NSTextView(frame: scroll.bounds)
         text.isEditable = false; text.isSelectable = true
         text.font = .systemFont(ofSize: 13)
-        let configuration = "New IrnBru bottles read configuration from /opt/bru/etc. Compare your Homebrew settings there when migrating. Upgrades preserve edited files and place the incoming defaults beside them with a .default suffix."
+        let configuration = "Packages look for configuration in /etc. IrnBru leaves /etc alone and installs templates in /opt/bru/etc. Compare your Homebrew settings with those templates before copying settings into /etc. Upgrades preserve edited templates and save new defaults alongside them with a .default suffix."
         text.string = ([configuration] + discovery.notes).joined(separator: "\n\n")
         text.textContainerInset = NSSize(width: 12, height: 12)
         text.isVerticallyResizable = true; text.isHorizontallyResizable = false

@@ -124,11 +124,11 @@ through a runtime dependency. The audit also found eight affected dependents:
 ### Nagios and wemux accounts
 
 - For Nagios, choose the service account and group, then set `nagios_user`
-  and `nagios_group` in `/opt/bru/etc/nagios/nagios.cfg`. Give that account
+  and `nagios_group` in `/etc/nagios/nagios.cfg`. Give that account
   write access to the configured state and log directories before starting the
   service. [Nagios main configuration](https://assets.nagios.com/downloads/nagioscore/docs/nagioscore/4/en/configmain.html)
 - For wemux, list the accounts allowed to host sessions in `host_list` in
-  `/opt/bru/etc/wemux.conf` before starting a server. [wemux configuration](https://github.com/zolrath/wemux/blob/master/wemux.conf.example)
+  `/etc/wemux.conf` before starting a server. [wemux configuration](https://github.com/zolrath/wemux/blob/master/wemux.conf.example)
 
 ### Reviewed release pins
 
@@ -210,10 +210,15 @@ Ordinary dependency references can follow the active version. Updating a depende
 can affect existing consumers, including running processes. Activation recovers after
 interruption but does not switch the whole public namespace atomically.
 
-Bottle configurations live in **`/opt/bru/etc`** across package versions. On upgrade,
+IrnBru rewrites Homebrew configuration paths to **`/etc`** at runtime.
+Installation leaves `/etc` alone. Use the templates in **`/opt/bru/etc`** to
+set up any system configuration you need. For example, compare
+`/opt/bru/etc/my.cnf` with `/etc/my.cnf` before adopting MySQL defaults.
+
+Templates persist across package versions. On upgrade,
 IrnBru replaces an untouched default. If you edited the file, IrnBru preserves your
 copy and writes the incoming version next to it with the suffix `.default`.
-Configuration files are owned by root. Variable-data examples remain in the keg
+Templates are owned by root. Variable-data examples remain in the keg
 under `var.example`. For an active formula, find them at
 `/opt/bru/opt/<package>/var.example`. Ordinary runtime variable-data references use `/var`.
 IrnBru keeps the D-Bus machine ID at `/opt/bru/etc/dbus-1/machine-id`.
@@ -231,7 +236,7 @@ Preparation uses formula JSON through a generic confined file-operation runner.
 Unsupported steps abort before installation. Script execution requires a reviewed
 exact-content and exact-invocation exemption; the CA bundle script is the first.
 It runs as the isolated preparation account within the job sandbox, without user-Keychain access. Scripts inherit the worker’s job-wide writes and download network permissions; exact-code review must account for both. Generated
-configuration is installed under `/opt/bru/etc`.
+configuration templates are installed under `/opt/bru/etc`.
 
 For GnuPG, the review explains how to restart your own agent after an upgrade. For PostgreSQL, the review gives an `initdb` command for creating a new cluster as its intended owner in a user-writable directory. PostgreSQL 17–19 also install versioned commands such as `psql-17` and versioned include, library, and share paths. Ruby’s review explains how to remove an obsolete Bundler from a gem home you manage if it shadows the bundled version. These instructions appear for direct installs and dependencies.
 

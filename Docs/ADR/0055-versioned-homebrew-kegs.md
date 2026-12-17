@@ -51,8 +51,8 @@ same generation. The bundled `bru` command is installed directly at
 
 ## Supplied configuration and variable data
 
-Install bottle configuration defaults under `/opt/bru/etc` so configuration
-can persist across keg versions. On upgrade, replace an untouched default.
+Relocate configuration references to `/etc`. Never install files there.
+Publish the supplied templates under `/opt/bru/etc` across keg versions. On upgrade, replace an untouched default.
 Preserve a locally edited file and write its incoming default alongside it
 with a `.default` suffix.
 

@@ -177,9 +177,11 @@ with an `opt` link that points to the active version.
   installed tool.
 - **What runs during installation?** We install Homebrew Core formulae from bottles
   and translate their install hooks into deterministic, sandboxed file operations.
-- **Where do packages keep their files?** We rewrite Homebrew’s `$HOMEBREW_PREFIX/var`
-  paths to `/var` for runtime data. Package configuration stays under
-  `/opt/bru/etc`, separate from macOS’s `/etc`.
+- **Where do packages look for configuration and data?** We rewrite Homebrew’s
+  prefix paths so packages use `/etc` and `/var` at runtime. We leave both
+  directories alone during installation. You’ll find configuration templates
+  in `/opt/bru/etc`. Upgrades replace untouched templates and put new defaults
+  beside edited copies with a `.default` suffix.
 - **Versioned formula conveniences** Homebrew’s versioned formula tend to be
   keg-only where we try to help you out. Installing multiple pythons gives you
   a `python` that is the latest, and `python3.XX`s for each version.
