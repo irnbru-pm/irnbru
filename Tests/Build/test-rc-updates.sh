@@ -1,6 +1,12 @@
 #!/bin/bash
 # Exercise the pinned updater's real parser, release filter and asset selector offline.
 set -euo pipefail
+if [[ $# == 2 ]]; then
+  export IRNBRU_PREVIOUS_DMG="$(realpath "$1")" IRNBRU_CANDIDATE_DMG="$(realpath "$2")"
+elif [[ $# != 0 ]]; then
+  echo 'Usage: test-rc-updates.sh [previous.dmg candidate.dmg]' >&2
+  exit 64
+fi
 cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -15,6 +21,40 @@ grep -q 'package(path: "../Version")' Package.swift
 cat >> Tests/AppUpdaterTests/AppUpdaterTests.swift <<'SWIFT'
 
 extension AppUpdaterTests {
+    @MainActor
+    func testIrnBruRCImages() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let previous = env["IRNBRU_PREVIOUS_DMG"], let candidate = env["IRNBRU_CANDIDATE_DMG"] else {
+            throw XCTSkip("Supply two signed disk images for bundle verification")
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        var mounts = [ArchiveExtractor.Mount]()
+        func verifyImages() async throws {
+            for file in [previous, candidate] {
+                let url = URL(fileURLWithPath: file)
+                let mount = try await ArchiveExtractor.mount(url, at: root.appendingPathComponent(String(mounts.count)),
+                    expectedAppName: "IrnBru.app", limits: .init(.init()))
+                mounts.append(mount)
+                let app = try XCTUnwrap(Bundle(url: mount.appURL))
+                let helper = try XCTUnwrap(Bundle(url: mount.appURL.appendingPathComponent("Contents/Library/LoginItems/IrnBru Helper.app")))
+                for bundle in [app, helper] {
+                    let version = try Version.appVersion(from: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+                    XCTAssertEqual(url.lastPathComponent, "IrnBru-\(version).dmg")
+                }
+            }
+            try CodeSignature.requireSameDeveloperID(current: XCTUnwrap(Bundle(url: mounts[0].appURL)),
+                candidate: XCTUnwrap(Bundle(url: mounts[1].appURL)))
+        }
+        do {
+            try await verifyImages()
+        } catch {
+            for mount in mounts { await mount.discard() }
+            throw error
+        }
+        for mount in mounts { await mount.discard() }
+        try FileManager.default.removeItem(at: root)
+    }
+
     @MainActor
     func testIrnBruRC() async throws {
         func check(_ current: String, _ tags: [String], candidates: Bool, expected: String?,

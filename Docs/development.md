@@ -278,6 +278,15 @@ The app and helper on RC builds opt in to GitHub prereleases. Use the dot
 before the candidate number so AppUpdater compares it numerically. Run
 `Tests/Build/test-rc-updates.sh` after the debug Swift build to check release
 selection and DMG matching against the revisions in `Package.resolved`.
+Pass the previous and candidate DMG paths as arguments to also mount both
+images, match the app and helper versions to their filenames and compare
+Developer ID identities. This does not install either app.
+
+The December 17 rehearsal used AppUpdater 4.2.2 and Version 2.2.1. All ten
+update checks passed, including stable exclusion, rc.2 to rc.10, downgrade
+prevention and the transition to final 1.0.0. The published 0.6.0 and local
+signed 1.0.0-rc.1 images passed the mount and identity checks. Repeat with
+the notarized candidate before final sign-off.
 Use a higher RC number for revisions. Each subsequent candidate compares
 component versions with the preceding published candidate. The publisher
 rejects `--replace` for candidates and does not enable a final 1.0 release.
