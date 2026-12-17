@@ -154,6 +154,7 @@ public struct CredentialCleanup: Sendable {
             if self == .token { return isSecret(text) ? Data() : nil }
             let separator: Character = [.aws, .boto, .keyring].contains(self) ? "=" : ":"
             var inContexts = false
+            var refreshableIndent: Int?
             let lines = text.components(separatedBy: "\n")
             // A public access key ID alone is not an exposed credential.
             var secretSections = Set<Int>()
@@ -178,10 +179,19 @@ public struct CredentialCleanup: Sendable {
                 let key = field[..<split].trimmingCharacters(in: .whitespaces)
                 let value = field[field.index(after: split)...].trimmingCharacters(in: .whitespacesAndNewlines)
                 if self == .doctl && line.first?.isWhitespace == false { inContexts = key == "auth-contexts" }
+                if self == .github {
+                    let indent = line.prefix { $0 == " " }.count
+                    if let parent = refreshableIndent, indent <= parent { refreshableIndent = nil }
+                    if key == "refreshable_oauth_token", value.isEmpty || value.hasPrefix("#") {
+                        refreshableIndent = indent
+                    }
+                }
                 guard isSecret(value) else { return true }
                 switch self {
                 case .aws: return !secretSections.contains(section) || !["aws_access_key_id", "aws_secret_access_key", "aws_session_token", "aws_security_token"].contains(key.lowercased())
-                case .github: return key != "oauth_token"
+                case .github:
+                    if refreshableIndent != nil && ["access_token", "refresh_token"].contains(key) { return false }
+                    return key != "oauth_token"
                 case .doctl: return key != "access-token" && !(inContexts && line.first?.isWhitespace == true)
                 case .fly: return key != "access_token"
                 case .boto: return key != "gs_oauth2_refresh_token"

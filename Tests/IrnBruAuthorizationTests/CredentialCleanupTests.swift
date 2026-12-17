@@ -73,7 +73,20 @@ import Testing
     try fixture(".supabase/access-token", "example")
     try fixture(".vercel/auth.json", #"{"token":"example"}"#)
     try fixture(".local/share/python_keyring/keyring_pass.cfg", "[fixture]\naccount = ZXhhbXBsZQ==\n")
-    try fixture(".config/gh/hosts.yml", "github.com:\n    user: alice\n    oauth_token: example\n")
+    let github = """
+    github.com:
+        user: alice
+        users:
+            alice:
+                refreshable_oauth_token:
+                    access_token: example
+                    refresh_token: example
+                    expires_in: 28800
+                access_token: unrelated
+        oauth_token: example
+
+    """
+    try fixture(".config/gh/hosts.yml", github)
     try fixture(".aws/config", "[default]\nregion = eu-west-1\naws_secret_access_key = old\n")
     let keychain = try temporaryKeychain(home)
     defer { SecKeychainDelete(keychain) }
@@ -94,7 +107,7 @@ import Testing
     }
     #expect(try contents(".aws/credentials") == "[work]\n[other]\naws_access_key_id = keep\n")
     #expect(try contents(".aws/config") == "[default]\nregion = eu-west-1\n")
-    #expect(try contents(".config/gh/hosts.yml") == "github.com:\n    user: alice\n")
+    #expect(try contents(".config/gh/hosts.yml") == github.components(separatedBy: "\n").filter { !$0.hasSuffix(": example") }.joined(separator: "\n"))
     #expect(try contents(".railway/config.json").contains("project metadata"))
     #expect(!FileManager.default.fileExists(atPath: home.path + "/.supabase/access-token"))
 }

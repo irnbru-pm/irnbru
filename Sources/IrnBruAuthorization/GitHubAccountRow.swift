@@ -85,7 +85,10 @@ extension GitHubAccount {
                 let path = parents.map(\.key)
                 let login = path == [host, "users"] ? key : (path == [host] && key == "user" ? value : "")
                 if login.wholeMatch(of: /[a-zA-Z0-9_-]{1,100}/) != nil {
-                    accounts[githubKey(service: host, account: login), default: []].insert(.init(host: host, login: login))
+                    // gh stores refreshable credentials only in the per-user gh:_refreshable:<host> service.
+                    for service in [host, "_refreshable:" + host] {
+                        accounts[githubKey(service: service, account: login), default: []].insert(.init(host: host, login: login))
+                    }
                 }
             }
             if value.isEmpty { parents.append((indent, key)) }

@@ -22,6 +22,22 @@ For subsequent commands, check that `command -v gh` points to
 `/opt/bru/bin/gh`. For a Keychain-backed login, clear any token override for
 your host, such as `GH_TOKEN` or `GITHUB_TOKEN`.
 
+## Expiring tokens
+
+The pinned 2.103.3 build supports `gh auth login --expiring`. Starting with
+[GitHub CLI 2.108](https://blog.github.com/changelog/2026-12-16-github-cli-expiring-tokens-by-default-for-new-logins-ga/),
+new browser sign-ins request expiring tokens by default. Existing logins
+and caller-supplied tokens are unchanged.
+
+For a managed expiring login, gh stores the access and refresh tokens together
+under the account. There is no separate host-default token. When gh renews the
+credential, IrnBru requires approval to save the replacement, even during a
+read. If the replacement cannot be saved, you may need to sign in again.
+
+For Git over HTTPS, use `/opt/bru/bin/gh auth setup-git` with Git 2.46 or
+later. Avoid caching the output of `gh auth token` or exporting it as a
+long-lived environment override. Only gh’s managed copy gets refreshed.
+
 ## What approval covers
 
 IrnBru identifies the Verified Launcher that started the command and applies

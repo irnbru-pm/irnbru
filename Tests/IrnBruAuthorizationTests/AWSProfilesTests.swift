@@ -87,6 +87,20 @@ import Testing
     #expect(plan["GH_TOKEN_GIT_EXAMPLE_COM_BOB"] == [.init(host: "git.example.com", login: "Bob")])
 }
 
+@Test func githubRefreshableAccountUsesItsOwnSlotAndPreservesAmbiguity() throws {
+    let source = "github.com:\n    user: alice\n"
+    let key = "GH_TOKEN_REFRESHABLE_GITHUB_COM_ALICE"
+    let accounts = try GitHubAccount.labels(source)
+    let rows = GitHubAccountRow.inventory(keys: [key], accounts: accounts) { _ in
+        Issue.record("A refreshable login has no host token to compare")
+        return nil
+    }
+    #expect(rows.first?.title == "@alice · github.com")
+    #expect(rows.first?.credentialKeys == [key])
+    let ambiguous = try GitHubAccount.labels(source + "refreshable.github.com:\n    user: alice\n")
+    #expect(GitHubAccountRow.inventory(keys: [key], accounts: ambiguous) { _ in nil }.first?.title == key)
+}
+
 @Test func githubHostDefaultRequiresOneVerifiedAccountOnTheSameHost() throws {
     let accounts = try GitHubAccount.labels("""
     github.com:
