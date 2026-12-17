@@ -39,6 +39,7 @@ struct GateHistoryView: View {
                         Text(event.operation + " · " + event.launcher)
                         Spacer()
                         Text(event.date.formatted(date: .abbreviated, time: .standard))
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                 }
