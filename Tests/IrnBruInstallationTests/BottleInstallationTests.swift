@@ -1827,3 +1827,35 @@ func inventoryChangesDuringPreparation(_ change: String) throws {
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
     }
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_LARGE_STORE"] == "1"))
+func smallClientReusesMoreThanFourGiBWithoutRestaging() throws {
+    try fixture { root, store, source, original in
+        let length = (4 << 30) + 1
+        let item = original.generations[0]
+        let relative = "pkg/example/\(item.manifest.generation)/bin/example"
+        let file = source.appendingPathComponent(relative)
+        let handle = try FileHandle(forUpdating: file)
+        try handle.truncate(atOffset: UInt64(length))
+        try handle.seek(toOffset: 0)
+        let digest = try store.treeDigest(handle, length: length)
+        try handle.close()
+        var manifest = try #require(JSONSerialization.jsonObject(with: item.data) as? [String: Any])
+        var entries = try #require(manifest["entries"] as? [[String: Any]])
+        entries[1]["size"] = length
+        entries[1]["digest"] = digest
+        manifest["entries"] = entries
+        let large = try BottlePlan(requested: "example", manifests: [JSONSerialization.data(withJSONObject: manifest)])
+        _ = try store.publishBottle(large, source: source, expectedState: store.bottleState(for: large)) { true }
+        try FileManager.default.removeItem(at: source.appendingPathComponent("pkg/example"))
+        let installed = root.appendingPathComponent("store/" + relative)
+        let before = try FileManager.default.attributesOfItem(atPath: installed.path)
+        let plan = try clientPlan(dependency: large.generations[0], source: source)
+        let review = try store.bottleReview(plan, job: UUID())
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        let after = try FileManager.default.attributesOfItem(atPath: installed.path)
+        #expect(after[.systemFileNumber] as? UInt64 == before[.systemFileNumber] as? UInt64)
+        #expect(after[.size] as? Int == length)
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/client")) == Data("hello".utf8))
+    }
+}

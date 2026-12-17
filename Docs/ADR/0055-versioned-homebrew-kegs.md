@@ -100,3 +100,20 @@ modified staged bytes and modified protected bytes in a reused dependency
 each stopped activation before the journal or new opt link appeared.
 An ImageMagick selection change altered the approval snapshot. This checks
 the affected generations. It does not scan unrelated executables for damage.
+
+### Reused dependency size
+
+For [#26](https://github.com/irnbru-pm/irnbru/issues/26), there is no longer a
+4 GiB aggregate publication limit. Keep existing files out of newly staged
+bytes. The installer still validates their receipts and streams the files
+through SHA-256 in 1 MiB chunks. Verification costs reads and CPU.
+
+The 64 GiB individual file limit bounds file creation and verification and
+is checked on receipt decoding. The Homebrew worker also checks file sizes
+during extraction and bounds archive expansion at 128 GiB to limit disk
+usage. Compressed download sizes alone cannot establish expanded size.
+
+With `IRNBRU_TEST_LARGE_STORE=1`, the macOS installer test published a
+4 GiB + 1 byte fixture, removed its staging directory and installed a
+five-byte client referencing it. The dependency retained its inode and
+size. This exercises sealing, publication and recovery, without a download.
