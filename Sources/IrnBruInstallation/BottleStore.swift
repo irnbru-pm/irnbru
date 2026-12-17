@@ -48,11 +48,16 @@ extension InstallationStore {
         }
     }
 
-    public func bottleInventory() throws -> Data {
+    public func bottleInventory(forApproval: Bool = false) throws -> Data {
         try locked {
             try recoverBottles()
             let inventory = try installedBottles()
-            let explicit = try explicitPackages()
+            var explicit = try explicitPackages()
+            // Only command selectors use explicit intent to decide what will be published.
+            // Keep all installed receipts and dependencies in both snapshots.
+            if forApproval {
+                explicit.formIntersection(CommandFamily.allCases.flatMap(\.variants))
+            }
             return try JSONSerialization.data(withJSONObject: ["packages": inventory.packages,
                 "dependencies": inventory.dependencies.sorted(), "explicit": explicit.sorted()], options: [.sortedKeys])
         }
@@ -353,8 +358,17 @@ extension InstallationStore {
             try installTapState(installed, user: runtimeOwner, publish: false)
             let record = Activation(format: transition.selections.isEmpty ? 2 : 3, manifests: receipts, requested: installed.requested,
                                     links: installed.links, selections: transition.selections, previous: transition.previous.map(\.data), pixbufCache: cache, glibIndexes: indexes, upgrading: installed.upgrading, runtimeOwner: runtimeOwner, sharedEtc: true, pythonAlias: transition.pythonAlias)
-            let data = try JSONEncoder().encode(record)
-            guard data.count <= BottlePlan.maximumJournalBytes else { throw BottlePlan.invalid() }
+            let tooLarge = InstallError.message("Package recovery journal exceeds 1 GiB. Try smaller batches.")
+            // Reject oversized receipts before allocating their base64 representation.
+            // The exact check also covers the public link map, indexes and JSON framing.
+            let payload = (record.manifests + (record.previous ?? [])).reduce(0) {
+                $0 + 4 * (($1.count + 2) / 3)
+            }
+            guard payload <= BottlePlan.maximumJournalBytes else { throw tooLarge }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.withoutEscapingSlashes]
+            let data = try encoder.encode(record)
+            guard data.count <= BottlePlan.maximumJournalBytes else { throw tooLarge }
             // Durable approval commit point. Recovery only rolls this exact plan forward.
             guard connected() else { throw InstallError.message("Installation approval was withdrawn before activation.") }
             let temporary = ".bottle-approval-" + UUID().uuidString

@@ -1,0 +1,42 @@
+#!/bin/bash
+# Build both stable Node-API and version-bound V8 extensions against the installed keg.
+set -euo pipefail
+unset NODE_OPTIONS NODE_PATH DYLD_LIBRARY_PATH DYLD_INSERT_LIBRARIES
+node=/opt/bru/bin/node
+keg=$(cd /opt/bru/opt/node && pwd -P)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+cat > stable.c <<'C'
+#include <node_api.h>
+NAPI_MODULE_INIT() {
+    napi_value result;
+    return napi_create_int32(env, 42, &result) == napi_ok ? result : NULL;
+}
+C
+cat > native.cc <<'CPP'
+#include <node.h>
+void init(v8::Local<v8::Object> exports) {
+    NODE_SET_METHOD(exports, "abi", [](const v8::FunctionCallbackInfo<v8::Value>& args) {
+        args.GetReturnValue().Set(NODE_MODULE_VERSION);
+    });
+}
+NODE_MODULE(native, init)
+CPP
+flags=(-I"$keg/include/node" -bundle -undefined dynamic_lookup)
+xcrun clang "${flags[@]}" stable.c -o stable.node
+xcrun clang++ -std=c++20 "${flags[@]}" native.cc -o native.node
+for binary in "$node" /opt/bru/opt/node/bin/node "$keg/bin/node"; do
+    "$binary" - "$keg" <<'JS'
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const keg = process.argv[2];
+assert.equal(fs.realpathSync(process.execPath), keg + "/bin/node");
+assert.equal(require("./stable.node"), 42);
+assert.equal(require("./native.node").abi(), Number(process.versions.modules));
+const libraries = process.report.getReport().sharedObjects.map(p => fs.existsSync(p) ? fs.realpathSync(p) : p);
+assert(libraries.includes(keg + "/lib/libnode." + process.versions.modules + ".dylib"));
+assert(!libraries.some(p => /^\/(opt\/homebrew|usr\/local)\//.test(p)));
+console.log(process.execPath, process.version, "ABI", process.versions.modules, "Node-API", process.versions.napi);
+JS
+done

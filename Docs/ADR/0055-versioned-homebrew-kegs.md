@@ -82,3 +82,58 @@ same dependency generation the client installed while the process continued.
 With a new generation the installer left the original command in place,
 published no client and wrote no journal. After the process exited, a fresh
 review and publication succeeded.
+
+### Inventory changes during preparation
+
+For [#29](https://github.com/irnbru-pm/irnbru/issues/29), keep the installed
+package inventory and dependency graph bound to resolution and approval.
+The worker can use installed packages to resolve dependencies and the
+installer checks conflicts across packages. Preserve explicit intent for
+all command families because it can select a different public command.
+Other promotions only change listing and removal intent. Exclude those
+flags from approval snapshots and merge current intent under the lock at
+publication. The public inventory still reports every explicit package.
+
+In a disposable store, promoting an unrelated dependency during preparation
+preserved approval and both explicit roots. A conflicting destination,
+modified staged bytes and modified protected bytes in a reused dependency
+each stopped activation before the journal or new opt link appeared.
+An ImageMagick selection change altered the approval snapshot. This checks
+the affected generations. It does not scan unrelated executables for damage.
+
+### Reused dependency size
+
+For [#26](https://github.com/irnbru-pm/irnbru/issues/26), there is no longer a
+4 GiB aggregate publication limit. Keep existing files out of newly staged
+bytes. The installer still validates their receipts and streams the files
+through SHA-256 in 1 MiB chunks. Verification costs reads and CPU.
+
+The 64 GiB individual file limit bounds file creation and verification and
+is checked on receipt decoding. The Homebrew worker also checks file sizes
+during extraction and bounds archive expansion at 128 GiB to limit disk
+usage. Compressed download sizes alone cannot establish expanded size.
+
+With `IRNBRU_TEST_LARGE_STORE=1`, the macOS installer test published a
+4 GiB + 1 byte fixture, removed its staging directory and installed a
+five-byte client referencing it. The dependency retained its inode and
+size. This exercises sealing, publication and recovery, without a download.
+
+### Activation journal budget
+
+For [#27](https://github.com/irnbru-pm/irnbru/issues/27), retain the 1 GiB
+journal file limit to bound disk use and the amount recovery must read.
+This is not a peak memory bound. The 256 MiB new-manifest limit bounds one
+incoming plan. Previous receipts can come from many separate transactions.
+
+After sealing determines which roots succeeded and which exact receipts
+will be reused, reject a base64 payload that alone exceeds 1 GiB before
+allocating its encoded form. Check the complete JSON including the actual
+links and generated indexes before writing the temporary journal. Recovery
+uses the same file limit. An oversized batch can be retried in smaller groups.
+
+With `IRNBRU_TEST_LARGE_STORE=1`, six installed receipts padded to 128 MiB
+each with legal JSON whitespace and small replacements exceeded the budget.
+No activation journal appeared and every original link survived. Retrying
+three at once replayed successfully with 384 MiB of previous receipts.
+Separate interruption tests exercise partial link publication, retirement
+and refusal to overwrite an unexpected target.
