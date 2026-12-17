@@ -47,6 +47,15 @@ settings differ for that column.
 To remove a local login, run `gh auth logout` and select the account. To
 invalidate a token already disclosed, revoke it on GitHub.
 
+## IrnBru’s GitHub API requests
+
+By default, IrnBru uses the default github.com profile provided by `gh` for
+manual and daily app update checks and release notes lookups. These requests
+use the signed-in account’s rate limit and follow the usual credential approval
+rules. If `gh` is missing or returns no HTTP response, IrnBru tries anonymously.
+To always use anonymous requests, turn off **Use gh for IrnBru’s GitHub API
+requests** under **GitHub CLI → Credentials**.
+
 ## Installation and updates
 
 First installation requires internet access. IrnBru verifies the pinned

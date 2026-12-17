@@ -1,3 +1,4 @@
+import IrnBruCore
 import AppKit
 import AppUpdater
 
@@ -5,7 +6,7 @@ import AppUpdater
 final class AppUpdates: NSObject, NSMenuItemValidation {
     private static let releases = URL(string: "https://github.com/irnbru-pm/irnbru/releases")!
     private static let releaseTags = URL(string: "https://api.github.com/repos/irnbru-pm/irnbru/releases/tags")!
-    private lazy var updater = AppUpdater(owner: "irnbru-pm", repo: "irnbru", sessionConfiguration: .ephemeral)
+    private lazy var updater = AppUpdater(owner: "irnbru-pm", repo: "irnbru", sessionConfiguration: GitHubAPI.configuration)
     private weak var window: NSWindow?
     private var available: Update?
     private var busy = false
@@ -77,9 +78,11 @@ final class AppUpdates: NSObject, NSMenuItemValidation {
 
     private static func releaseNotesURL(for version: String) async -> URL {
         // AppUpdater normalizes tags to a version string, so try both published formats.
+        let session = URLSession(configuration: GitHubAPI.configuration)
+        defer { session.finishTasksAndInvalidate() }
         for tag in ["v\(version)", version] {
             let request = URLRequest(url: releaseTags.appendingPathComponent(tag), timeoutInterval: 5)
-            guard let (_, response) = try? await URLSession.shared.data(for: request),
+            guard let (_, response) = try? await session.data(for: request),
                   let status = (response as? HTTPURLResponse)?.statusCode else { break }
             if status == 200 {
                 return releases.appendingPathComponent("tag").appendingPathComponent(tag)
