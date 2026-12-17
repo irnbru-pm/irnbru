@@ -1384,7 +1384,9 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
         #expect(try store.publicLink("bin/magick") == "../opt/imagemagick/bin/magick")
         #expect(try store.missingBottles(["imagemagick-full"], keepingInstalledListed: false) == ["imagemagick-full"])
         #expect(throws: InstallError.self) { try store.promoteInstalledBottle("imagemagick-full") }
+        let approval = try store.bottleInventory(forApproval: true)
         try install("imagemagick-full", [full])
+        #expect(try store.bottleInventory(forApproval: true) != approval)
         #expect(try store.publicLink("bin/magick") == "../opt/imagemagick-full/bin/magick")
         try store.replacePublicLink("bin/magick", target: "/tmp/unmanaged")
         #expect(throws: InstallError.self) { try store.removalPlan(["imagemagick"]) }
@@ -1780,5 +1782,48 @@ func explicitInventoryRecoversPackage2049WithFullStore() throws {
         #expect(try reopened.installedBottles().packages.count == 2049)
         #expect(try reopened.publicLink("opt/example") == plan.links["opt/example"])
         #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent(".bottle-activation.json").path))
+    }
+}
+
+@Test(arguments: ["promotion", "link", "staged", "protected"])
+func inventoryChangesDuringPreparation(_ change: String) throws {
+    try fixture { root, store, source, old in
+        let client = try clientPlan(dependency: old.generations[0], source: source)
+        _ = try store.publishBottle(client, source: source, expectedState: store.bottleState(for: client)) { true }
+        let dependency = old.generations[0]
+        let other = try bottle("other", dependency: ("example", dependency.manifest.generation))
+        let plan = try BottlePlan(requested: "other", manifests: change == "protected"
+            ? [other, dependency.data] : [bottle("other")])
+        let inventory = try store.bottleInventory()
+        let approval = try store.bottleInventory(forApproval: true)
+        let review = try store.bottleReview(plan, job: UUID())
+        let bin = source.appendingPathComponent("pkg/other/\(plan.generations.last!.manifest.generation)/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let staged = bin.appendingPathComponent("other")
+        try Data("hello".utf8).write(to: staged)
+        _ = try #require(try store.promoteInstalledBottle("example"))
+        #expect(try store.bottleInventory() != inventory)
+        #expect(try store.bottleInventory(forApproval: true) == approval)
+        switch change {
+        case "promotion":
+            _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+            #expect(try store.explicitPackages() == ["client", "example", "other"])
+            return
+        case "link":
+            try store.replacePublicLink("bin/other", target: "/tmp/unmanaged")
+        case "staged":
+            try Data("wrong".utf8).write(to: staged)
+        default:
+            let path = root.appendingPathComponent("store/pkg/example/\(old.generations[0].manifest.generation)/bin/example")
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path.path)
+            try Data("wrong".utf8).write(to: path)
+        }
+        #expect(throws: (any Error).self) {
+            guard try store.bottleInventory(forApproval: true) == approval else { throw BottlePlan.invalid() }
+            _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        }
+        #expect(try store.publicLink("bin/other") == (change == "link" ? "/tmp/unmanaged" : nil))
+        #expect(try store.publicLink("opt/other") == nil)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
     }
 }

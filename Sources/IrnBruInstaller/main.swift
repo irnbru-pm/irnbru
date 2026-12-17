@@ -85,7 +85,8 @@ actor Installer {
         let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         connection.progress("Resolving packages and checking installation requirements…")
         try store!.ensurePreparationAccount()
-        let worker = try BottleWorker(executable: workerURL, formula: name, inventory: store!.bottleInventory())
+        let inventory = try store!.bottleInventory(forApproval: true)
+        let worker = try BottleWorker(executable: workerURL, formula: name, inventory: inventory)
         var retained = false
         defer { if !retained { worker.stop() } }
         let started = ContinuousClock.now
@@ -101,7 +102,10 @@ actor Installer {
         let plan = resolution!
         connection.progress("Checking installed dependencies…")
         try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? Set(requested) : [])
-        let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: store!.bottleInventory())
+        guard try store!.bottleInventory(forApproval: true) == inventory else {
+            throw InstallError.message("Installed packages changed during resolution. Retry the command.")
+        }
+        let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: inventory)
         let value = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
         pending[connection.id] = value
@@ -113,7 +117,7 @@ actor Installer {
         preparing = true; defer { preparing = false }
         try store.ensurePreparationAccount()
         let key = package.storeName
-        let inventory = try store.bottleInventory()
+        let inventory = try store.bottleInventory(forApproval: true)
         let upgrading = try store.missingBottles([key], keepingInstalledListed: false).isEmpty
         let executable = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         connection.progress("Preparing " + package.displayName + "…")
@@ -124,7 +128,7 @@ actor Installer {
             try await Task.sleep(for: .milliseconds(100))
         }
         let plan = try worker.plan(requested: key, upgrading: upgrading)
-        guard try store.bottleInventory() == inventory else { throw InstallError.message("Installed packages changed during package preparation. Retry the command.") }
+        guard try store.bottleInventory(forApproval: true) == inventory else { throw InstallError.message("Installed packages changed during package preparation. Retry the command.") }
         try package.validate(plan)
         let review = try store.bottleReview(plan, job: worker.id)
         preparedJobs[connection.id] = PreparedJob(worker: worker, plan: plan, inventory: inventory, review: review,
@@ -160,7 +164,7 @@ actor Installer {
         if var jobState = preparedJobs.removeValue(forKey: connection.id) {
             try jobState.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
-            guard try store.bottleInventory() == jobState.inventory else { throw InstallError.message("Installed packages changed since approval. Retry the command.") }
+            guard try store.bottleInventory(forApproval: true) == jobState.inventory else { throw InstallError.message("Installed packages changed since approval. Retry the command.") }
             let result = try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state, runtimeOwner: connection.uid, allowedRunning: Set(jobState.review.running ?? [])) { connection.connected }
             return try finish(result, keeping: jobState.alreadyInstalled, store: store)
         }
@@ -179,7 +183,7 @@ actor Installer {
         guard let store else { throw InstallError.message("Installer unavailable.") }
         var paused = false
         preparing = true; defer { preparing = false; if !paused { value.worker.stop() } }
-        guard TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed; retry for a new review.") }
+        guard TreeManifest.hash(try store.bottleInventory(forApproval: true)) == value.review.state else { throw InstallError.message("Installed packages changed; retry for a new review.") }
         connection.progress("Rechecking installation state…")
         try store.preflightBottles(value.plan.packageNames, requireInstalled: value.review.upgrading ? Set(try BottlePlan.requestedNames(value.review.requested)) : [])
         connection.progress("Downloading and preparing approved packages…")
@@ -194,7 +198,7 @@ actor Installer {
         }
         if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
         if finalReview.formulaReviews != nil || value.review.downloadSize != nil || finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
-            let inventory = try store.bottleInventory()
+            let inventory = try store.bottleInventory(forApproval: true)
             guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
             preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,
                 inventory: inventory, review: finalReview, approval: BottleApproval(review: finalReview, connection: connection.id))
@@ -226,7 +230,7 @@ actor Installer {
             try InstallationPhase.approvedBottles.check(started: started, connected: connection.connected)
             try await Task.sleep(for: .milliseconds(100))
         }
-        guard connection.connected, TreeManifest.hash(try store.bottleInventory()) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
+        guard connection.connected, TreeManifest.hash(try store.bottleInventory(forApproval: true)) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
         connection.progress("Verifying prepared packages against the pinned resolution…")
         let prepared = try value.worker.plan(requested: value.review.requested, upgrading: value.review.upgrading)
         try value.plan.validate(prepared, selectedHooks: selectedHooks)

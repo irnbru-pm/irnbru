@@ -82,3 +82,21 @@ same dependency generation the client installed while the process continued.
 With a new generation the installer left the original command in place,
 published no client and wrote no journal. After the process exited, a fresh
 review and publication succeeded.
+
+### Inventory changes during preparation
+
+For [#29](https://github.com/irnbru-pm/irnbru/issues/29), keep the installed
+package inventory and dependency graph bound to resolution and approval.
+The worker can use installed packages to resolve dependencies and the
+installer checks conflicts across packages. Preserve explicit intent for
+all command families because it can select a different public command.
+Other promotions only change listing and removal intent. Exclude those
+flags from approval snapshots and merge current intent under the lock at
+publication. The public inventory still reports every explicit package.
+
+In a disposable store, promoting an unrelated dependency during preparation
+preserved approval and both explicit roots. A conflicting destination,
+modified staged bytes and modified protected bytes in a reused dependency
+each stopped activation before the journal or new opt link appeared.
+An ImageMagick selection change altered the approval snapshot. This checks
+the affected generations. It does not scan unrelated executables for damage.

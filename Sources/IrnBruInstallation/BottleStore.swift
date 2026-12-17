@@ -48,11 +48,16 @@ extension InstallationStore {
         }
     }
 
-    public func bottleInventory() throws -> Data {
+    public func bottleInventory(forApproval: Bool = false) throws -> Data {
         try locked {
             try recoverBottles()
             let inventory = try installedBottles()
-            let explicit = try explicitPackages()
+            var explicit = try explicitPackages()
+            // Only command selectors use explicit intent to decide what will be published.
+            // Keep all installed receipts and dependencies in both snapshots.
+            if forApproval {
+                explicit.formIntersection(CommandFamily.allCases.flatMap(\.variants))
+            }
             return try JSONSerialization.data(withJSONObject: ["packages": inventory.packages,
                 "dependencies": inventory.dependencies.sorted(), "explicit": explicit.sorted()], options: [.sortedKeys])
         }
