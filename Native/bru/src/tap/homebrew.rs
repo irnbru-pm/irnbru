@@ -1300,8 +1300,8 @@ impl Job {
         // Rewrite embedded paths in generated configuration before the broader
         // keg substitution, including copies installed under share.
         let mut paths = vec![
-            (format!("{keg_path}/etc/"), "/opt/bru/etc/".to_owned()),
-            (format!("{keg_path}/var/"), "/opt/bru/var/".to_owned()),
+            (format!("{keg_path}/etc"), "/etc".to_owned()),
+            (format!("{keg_path}/var"), "/var".to_owned()),
             (keg_path.to_owned(), opt_path.clone()),
         ];
         if build_count > 0 {

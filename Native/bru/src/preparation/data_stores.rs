@@ -106,7 +106,7 @@ pub(super) fn reviewed(name: &str, metadata: &Value) -> Option<Vec<PostInstallSt
     notices.push(notice(format!(
         "$ /opt/bru/opt/{name}/bin/{command} --no-defaults{args} --basedir=/opt/bru/opt/{name} --datadir=\"$HOME/{name}-data\"\n\
          # Run as the database owner and use the same data directory when starting the server.\n\
-         # If /opt/bru/etc/my.cnf is for another server, point --defaults-file at your {name} config."
+         # If /etc/my.cnf is for another server, point --defaults-file at your {name} config."
     )));
     Some(notices)
 }

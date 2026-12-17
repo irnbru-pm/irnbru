@@ -399,7 +399,7 @@ func mariadbPublicationPreservesExistingMySQLConfigurationAndData() throws {
         #expect(try FileManager.default.contentsOfDirectory(atPath: data.path) == ["existing-data"])
         let defaults = try String(contentsOf: active.appendingPathExtension("default"), encoding: .utf8)
         #expect(defaults.contains("bind-address = 127.0.0.1"))
-        #expect(defaults.contains("!includedir /opt/bru/etc/my.cnf.d"))
+        #expect(defaults.contains("!includedir /etc/my.cnf.d"))
         #expect(!defaults.contains("mysqlx-bind-address"))
     }
 }

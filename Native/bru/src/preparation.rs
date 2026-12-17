@@ -720,7 +720,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 ),
                 (
                     destination.join("etc").to_string_lossy().into_owned(),
-                    "/opt/bru/etc".into(),
+                    "/etc".into(),
                 ),
                 (
                     destination.join("var").to_string_lossy().into_owned(),

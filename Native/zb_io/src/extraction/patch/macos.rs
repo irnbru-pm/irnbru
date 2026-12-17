@@ -97,15 +97,23 @@ impl Relocation {
             version: pkg_version.to_string(),
             replacement: format!("/{store_name}/{pkg_name}/{pkg_version}/"),
         });
+        let mut pinned_paths = Vec::new();
         let mut system_paths = Vec::new();
         if cfg!(feature = "system-config") {
-            for base in ["@@HOMEBREW_PREFIX@@", build_prefix, prefix.as_str()] {
+            // Rewrite existing prefix references before inserting explicit destinations
+            // such as the D-Bus machine ID under /opt/bru/etc.
+            if prefix != build_prefix {
+                pinned_paths.push((format!("{prefix}/etc"), "/etc".into()));
+                pinned_paths.push((format!("{prefix}/var"), "/var".into()));
+            }
+            for base in ["@@HOMEBREW_PREFIX@@", build_prefix] {
+                system_paths.push((format!("{base}/etc"), "/etc"));
                 system_paths.push((format!("{base}/var"), "/var"));
             }
         }
         Self {
             system_paths,
-            pinned_paths: Vec::new(),
+            pinned_paths,
             build_prefix: build_prefix.to_string(),
             build_cellar: format!("{build_prefix}/Cellar"),
             prefix_cellar: format!("{prefix}/Cellar"),
@@ -558,7 +566,7 @@ pub fn relocate_prepared_keg(
         version,
         build_prefix,
     );
-    relocation.pinned_paths = mappings;
+    relocation.pinned_paths.extend(mappings);
     relocate_with(keg_path, &relocation)
 }
 
@@ -1424,7 +1432,7 @@ mod system_config_tests {
         let relocation = Relocation::new(Path::new("/opt/bru/pkg"), "test", "1", "/opt/homebrew");
         assert_eq!(
             relocation.load_path("@@HOMEBREW_PREFIX@@/etc/x"),
-            Some("/opt/bru/etc/x".into())
+            Some("/etc/x".into())
         );
         assert_eq!(
             relocation.load_path("/opt/homebrew/var/lib/x"),
@@ -1434,15 +1442,30 @@ mod system_config_tests {
             relocation.load_path("/opt/homebrew/variant/x"),
             Some("/opt/bru/variant/x".into())
         );
+        for base in ["/opt/homebrew", "/opt/bru"] {
+            assert_eq!(relocation.load_path(&format!("{base}/etc/x")), Some("/etc/x".into()));
+        }
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("config");
         fs::write(&file, "a=@@HOMEBREW_PREFIX@@/etc\nb=/opt/homebrew/var/lib/x\nc=/opt/homebrew/etcetera\nd=/opt/homebrew/bin/x\n").unwrap();
         text::rewrite_text(&file, &relocation.text_replacements()).unwrap();
         assert_eq!(
             fs::read_to_string(file).unwrap(),
-            "a=/opt/bru/etc\nb=/var/lib/x\nc=/opt/bru/etcetera\nd=/opt/bru/bin/x\n"
+            "a=/etc\nb=/var/lib/x\nc=/opt/bru/etcetera\nd=/opt/bru/bin/x\n"
         );
     }
+    #[test]
+    fn explicit_machine_id_destination_survives_system_relocation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("config");
+        fs::write(&file, "/opt/bru/etc/config /opt/homebrew/var/lib/dbus/machine-id").unwrap();
+        relocate_prepared_keg(
+            tmp.path(), "dbus", "1", "/opt/homebrew",
+            vec![("/opt/homebrew/var/lib/dbus".into(), "/opt/bru/etc/dbus-1".into())],
+        ).unwrap();
+        assert_eq!(fs::read_to_string(file).unwrap(), "/etc/config /opt/bru/etc/dbus-1/machine-id");
+    }
+
     #[test]
     fn binary_system_paths_preserve_offsets() {
         let mut bytes = b"/opt/homebrew/etc/config\0/opt/homebrew/variant/x\0".to_vec();

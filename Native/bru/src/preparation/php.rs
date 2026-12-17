@@ -118,7 +118,7 @@ pub(super) fn configure(root: &Path, name: &str, version: &str, build_prefix: &s
         Err(error) => return Err(error.into()),
     }
     let settings = [
-        ("php_ini", format!("{PREFIX}/etc/php/{family}/php.ini")),
+        ("php_ini", format!("/etc/php/{family}/php.ini")),
         ("php_dir", pear_home.clone()),
         ("doc_dir", format!("{pear_home}/doc")),
         ("ext_dir", extension_dir),
@@ -183,6 +183,9 @@ fn relocate_registry(input: &str, build_prefix: &str) -> Result<String> {
     let input = input
         .replace("@@HOMEBREW_CELLAR@@", &cellar)
         .replace("@@HOMEBREW_PREFIX@@", build_prefix);
+    // Rewrite system paths before counting bytes, since the generic pass cannot
+    // adjust the length fields in serialized PHP strings.
+    let system = Regex::new(&format!(r"{PREFIX}/(etc|var)(/|$)"))?;
     let strings = Regex::new(r#"s:([0-9]+):"#)?;
     let mut output = String::with_capacity(input.len());
     let mut offset = 0;
@@ -200,9 +203,8 @@ fn relocate_registry(input: &str, build_prefix: &str) -> Result<String> {
             })
             .ok_or("invalid PEAR registry string")?;
         output.push_str(&input[offset..header.start()]);
-        output.push_str(&serialized_string(
-            &value.replace(&cellar, &store).replace(build_prefix, PREFIX),
-        ));
+        let value = value.replace(&cellar, &store).replace(build_prefix, PREFIX);
+        output.push_str(&serialized_string(&system.replace_all(&value, "/$1$2")));
         offset = end + 2;
     }
     output.push_str(&input[offset..]);
@@ -261,6 +263,9 @@ mod tests {
                     "/opt/bru/opt/php@8.4/share/php@8.4/pear",
                 ))
         );
+        assert!(fs::read_to_string(config.join("pear.conf"))
+            .unwrap()
+            .contains(&serialized_string("/etc/php/8.4/php.ini")));
         let opcache_ini = config.join("conf.d/ext-opcache.ini");
         assert!(!opcache_ini.exists());
         assert_eq!(
@@ -297,6 +302,8 @@ mod tests {
             relocate_registry(&input, "/opt/homebrew").unwrap(),
             expected
         );
+        let ini = serialized_string("/opt/homebrew/etc/php.ini");
+        assert_eq!(relocate_registry(&ini, "/opt/homebrew").unwrap(), serialized_string("/etc/php.ini"));
         assert!(relocate_registry("s:99:\"bad\";", "/opt/homebrew").is_err());
     }
 }
