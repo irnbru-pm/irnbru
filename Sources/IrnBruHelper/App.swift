@@ -15,7 +15,7 @@ import Security
     private var activeWindows: [GrantSummary] = []
     private var windowItems: [UUID: NSMenuItem] = [:]
     private var endWindow: (UUID) -> Void = { _ in }
-    private var dimLeft = false
+    private var nextFlashFace = IconFace.top
     private var restoreIcon: DispatchWorkItem?
     private var cloudServices: [OAuthService] = []
     private var fly: OAuthService?
@@ -223,13 +223,45 @@ import Security
         if let id = sender.representedObject as? UUID { endWindow(id) }
     }
 
+    private enum IconFace {
+        case top, right, left
+
+        var next: Self {
+            switch self {
+            case .top: .right
+            case .right: .left
+            case .left: .top
+            }
+        }
+
+        // Follow the transparent seams in the 18-point template, measured from the bottom.
+        var mask: NSBezierPath {
+            let center = NSPoint(x: 9, y: 9.25)
+            let left = NSPoint(x: 0, y: 14.75)
+            let right = NSPoint(x: 18, y: 14.75)
+            let bottom = NSPoint(x: 9, y: 0)
+            let points: [NSPoint] = switch self {
+            case .top: [left, NSPoint(x: 0, y: 18), NSPoint(x: 18, y: 18), right]
+            case .right: [right, NSPoint(x: 18, y: 0), bottom]
+            case .left: [bottom, .zero, left]
+            }
+            let path = NSBezierPath()
+            path.move(to: center)
+            for point in points { path.line(to: point) }
+            path.close()
+            return path
+        }
+    }
+
     private func flashIcon(_ icon: NSImage) {
         restoreIcon?.cancel()
-        dimLeft.toggle()
-        let image = NSImage(size: icon.size, flipped: false) { [dimLeft] rect in
-            let (left, right) = rect.divided(atDistance: rect.width / 2, from: .minXEdge)
-            icon.draw(in: left, from: left, operation: .sourceOver, fraction: dimLeft ? 0.5 : 1)
-            icon.draw(in: right, from: right, operation: .sourceOver, fraction: dimLeft ? 1 : 0.5)
+        let face = nextFlashFace
+        nextFlashFace = face.next
+        let image = NSImage(size: icon.size, flipped: false) { rect in
+            icon.draw(in: rect)
+            face.mask.addClip()
+            NSColor.black.withAlphaComponent(0.5).setFill()
+            rect.fill(using: .destinationOut)
             return true
         }
         image.isTemplate = icon.isTemplate

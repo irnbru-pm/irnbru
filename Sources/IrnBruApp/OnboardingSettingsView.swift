@@ -9,7 +9,7 @@ import IrnBruAuthorization
     static let rememberTitle = "Sustain approvals for a short window"
     static let rememberExplanation = "Remember matching requests for the same Hardened Tool and Verified Launcher. Each successful use restarts the 2-minute timer."
     static let flashTitle = "Flash the menu bar icon on auto-approval"
-    static let flashExplanation = "Briefly dim alternating halves of the IrnBru icon whenever a request is approved automatically."
+    static let flashExplanation = "Each auto-approval briefly dims one face of the IrnBru icon, cycling through all three."
     let remember = NSButton(checkboxWithTitle: OnboardingSettingsView.rememberTitle, target: nil, action: nil)
     let flash = NSButton(checkboxWithTitle: OnboardingSettingsView.flashTitle, target: nil, action: nil)
     static let majorUpgradeTitle = "Defer new major upgrades"
