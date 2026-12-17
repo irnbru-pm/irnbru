@@ -18,7 +18,16 @@ else
     trap 'if [[ -x "$app/Contents/MacOS/Probe" ]]; then "$app/Contents/MacOS/Probe" delete "$account" >/dev/null 2>&1 || true; "$app/Contents/MacOS/Probe" delete "$account" dev.mxcl.irnbru.aws-sso >/dev/null 2>&1 || true; "$app/Contents/MacOS/Probe" delete "$account" dev.mxcl.irnbru.gcloud-oauth >/dev/null 2>&1 || true; fi; rm -rf "$scratch"' EXIT
 fi
 python3 Scripts/internal/prepare-helper-signing.py "$profile" "$scratch/entitlements.plist" "$identity"
-xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruAuthorization/AuthorizationFailure.swift Sources/IrnBruAuthorization/VaultStore.swift Sources/IrnBruAuthorization/KeychainDefaults.swift Sources/IrnBruAuthorization/SecretSummary.swift "$fixture" -o "$app/Contents/MacOS/Probe"
+if [[ ${1:-} == --build-locked-store-probe ]]; then
+    swift build --scratch-path Build/grant-probe --disable-automatic-resolution --target IrnBruAuthorization >&2
+    d=Build/grant-probe/debug
+    xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library -package-name irnbru \
+        -I "$d" -Xcc -fmodule-map-file="$PWD/Build/grant-probe/out/Intermediates.noindex/GeneratedModuleMaps/CProcessInfo.modulemap" \
+        "$fixture" "$d"/{IrnBruAuthorization,CProcessInfo,GraphQL,OrderedCollections,InternalCollectionsUtilities}.o \
+        -lbsm -o "$app/Contents/MacOS/Probe"
+else
+    xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library Sources/IrnBruAuthorization/AuthorizationFailure.swift Sources/IrnBruAuthorization/VaultStore.swift Sources/IrnBruAuthorization/KeychainDefaults.swift Sources/IrnBruAuthorization/SecretSummary.swift "$fixture" -o "$app/Contents/MacOS/Probe"
+fi
 python3 - "$app/Contents/Info.plist" <<'PY'
 import plistlib,sys
 with open(sys.argv[1],'wb') as f:

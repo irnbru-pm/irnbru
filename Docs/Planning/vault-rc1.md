@@ -19,17 +19,7 @@ is release 5.1.0. Reconcile the published tag and component pins before sign-off
    their intended destination without a warning. A live request and the final
    network destination were not tested. Recommend rejecting unsupported
    endpoint settings before credential use until destination binding is reviewed.
-2. **Different management behavior while locked.** [Vault ADR 0087](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/docs/adr/0087-secret-management-availability.md)
-   requires a fresh device-only When Unlocked read before inventory or new
-   management operations. Its [policy deletion](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L2036-L2046)
-   stays independent. IrnBru's [store](../../Sources/IrnBruAuthorization/VaultStore.swift)
-   lists attributes and checks for an exact item before deletion. No equivalent
-   availability probe was found. [New credential defaults](../../Sources/IrnBruAuthorization/KeychainDefaults.swift)
-   allow use after first unlock. The [guest probe](#locked-keychain-probe)
-   confirmed a difference at the storage layer. Review the user-facing
-   management paths before final release. Preserve authorized background
-   use and the ability to revoke policy independently of inventory.
-3. **Different approval behavior.** [Vault #469](https://github.com/automic-vault/automic-vault/commit/fddf01b)
+2. **Different approval behavior.** [Vault #469](https://github.com/automic-vault/automic-vault/commit/fddf01b)
    denies the pending request before opening launcher configuration.
    [IrnBru](../../Sources/IrnBruHelper/ToolApprovals.swift) offers an explicit
    Configure and allow action. Compare requester identity and cancellation
@@ -68,6 +58,43 @@ s3 =
   endpoint_url = https://storage.example.invalid
 ```
 
+## Intentional difference for background CLI credentials
+
+[Vault ADR 0087](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/docs/adr/0087-secret-management-availability.md)
+requires a fresh When Unlocked check for inventory and management. IrnBru
+brokers CLI operations. A background credential can remain available after
+the screen locks, subject to its Keychain protection and the authorization
+for that specific operation. Locking must never expand a grant. We deliberately
+keep background storage available for authorized CLI operations. This decision
+does not extend to dashboard access or changing access policies.
+
+For GitHub, even full command access leaves saving and deleting credentials
+subject to separate approval. [GateConfiguration](../../Sources/IrnBruAuthorization/GateConfiguration.swift)
+requires review for both. [CredentialRequest](../../Sources/IrnBruAuthorization/RequestLedger.swift)
+classifies them as unknown, which [ApprovalWindows](../../Sources/IrnBruAuthorization/ApprovalWindows.swift)
+excludes. A command grant alone cannot authorize deleting the token on logout.
+
+### GitHub grant test in Tart
+
+The [signed fixture](../../Tests/Integration/LockedStoreProbe.swift) ran once
+unlocked and again in the same disposable macOS 27.2 (26B123) guest after
+the screen locked. A When Unlocked control refused reads with -25308 at
+21 seconds and again after the locked checks. Both phases passed.
+
+| Check with a synthetic GitHub account | Result in both phases |
+|---|---|
+| Read-only policy and a temporary read window for `pr list` | Allowed use and read the original value |
+| Save or delete with the same arguments or the corresponding auth command | Separate approval required at all five levels. No window matched or opened. Stored bytes stayed identical |
+| Changed gate revision before save, changed credential revision before delete | Both stale transactions failed. The old read window no longer matched the updated credential |
+| Simulated once-only approvals with current revisions | Saved and read back the replacement, then deleted it and confirmed absence |
+
+The probe uses production gate, window, transaction and Keychain code.
+It supplies synthetic execution evidence and invokes the final transaction
+directly for the once-only decisions. It does not exercise the helper's
+IPC admission, live process revalidation, approval UI or biometric checks.
+Each phase starts with a fresh account. Crossing the lock boundary during
+an in-flight approval and other providers' refresh paths remain untested.
+
 ## Locked Keychain probe
 
 On December 17, two disposable Tart clones of `golden-gate-base` ran macOS
@@ -102,7 +129,7 @@ revocation during lock with signed clients.
 Build with `bash Tests/Integration/test-keychain.sh --build-locked-store-probe`.
 Copy the printed bundle into a disposable, logged-in guest. Run its
 `Contents/MacOS/Probe` once in the GUI session, without automatic restart.
-Wait for the initial 5/1/0 counts, set immediate lock in the guest, then
+Wait for `unlocked grants passed`, set immediate lock in the guest, then
 sleep the guest display. Treat a run without the protected read refusal
 as inconclusive. In the original experiment, launchctl submit retried the
 finished probe while locked and the fresh setup failed with -25308.
