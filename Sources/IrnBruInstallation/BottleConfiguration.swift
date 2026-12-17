@@ -35,7 +35,7 @@ extension BottlePlan {
             let entries = Dictionary(uniqueKeysWithValues: manifest.entries.map { ($0.path, $0) })
             let generation = try manifest.directory
             // LLVM keeps the runtime link under etc and supplies its target's defaults separately.
-            let clangDefaults = entries["etc.example"] != nil && entries["etc/clang"]?.target == "../../../../etc/clang"
+            let clangDefaults = entries["etc.example"] != nil && ["/etc/clang", "../../../../etc/clang"].contains(entries["etc/clang"]?.target)
             let prefix = entries["etc"] != nil && !clangDefaults ? "etc/" : "etc.example/"
             var available = Set<String>()
             for dependency in item.identity.dependencies { available.formUnion(provided[dependency.name] ?? []) }

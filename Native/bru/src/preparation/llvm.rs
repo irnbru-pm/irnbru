@@ -2,7 +2,7 @@ use crate::Result;
 use std::{fs, io::ErrorKind, os::unix::fs::symlink, path::Path};
 use zb_core::{PostInstallStep, StepAction};
 
-const CLANG_CONFIG_TARGET: &str = "../../../../etc/clang";
+const BOTTLED_CLANG_TARGET: &str = "../../../../etc/clang";
 
 pub(super) fn detach_clang_config_link(root: &Path, recipe: &[PostInstallStep]) -> Result<bool> {
     if !recipe
@@ -22,7 +22,7 @@ pub(super) fn detach_clang_config_link(root: &Path, recipe: &[PostInstallStep]) 
     match fs::symlink_metadata(&link) {
         Ok(info) if info.is_dir() => return Ok(false),
         Ok(info)
-            if info.is_symlink() && fs::read_link(&link)? == Path::new(CLANG_CONFIG_TARGET) =>
+            if info.is_symlink() && fs::read_link(&link)? == Path::new(BOTTLED_CLANG_TARGET) =>
         {
             ()
         }
@@ -35,7 +35,7 @@ pub(super) fn detach_clang_config_link(root: &Path, recipe: &[PostInstallStep]) 
 }
 
 pub(super) fn restore_clang_config_link(root: &Path) -> Result<()> {
-    // Keep defaults in the receipt and preserve Clang's lookup of the shared configuration.
+    // Keep defaults in the receipt and point Clang at system configuration.
     let etc = root.join("etc");
     let defaults = root.join("etc.example");
     if fs::symlink_metadata(&defaults).is_ok() {
@@ -43,7 +43,7 @@ pub(super) fn restore_clang_config_link(root: &Path) -> Result<()> {
     }
     fs::rename(&etc, defaults)?;
     fs::create_dir(&etc)?;
-    symlink(CLANG_CONFIG_TARGET, etc.join("clang"))?;
+    symlink("/etc/clang", etc.join("clang"))?;
     Ok(())
 }
 
@@ -61,7 +61,7 @@ mod tests {
         fs::write(default, "shipped default").unwrap();
         fs::create_dir(root.join("etc")).unwrap();
         let link = root.join("etc/clang");
-        symlink(CLANG_CONFIG_TARGET, &link).unwrap();
+        symlink(BOTTLED_CLANG_TARGET, &link).unwrap();
         let recipe: [PostInstallStep; 1] =
             serde_json::from_value(serde_json::json!([{"type": "configure_clang_system"}]))
                 .unwrap();
@@ -73,7 +73,7 @@ mod tests {
         let defaults = root.join("etc.example/clang");
         assert_eq!(
             fs::read_link(&link).unwrap(),
-            Path::new(CLANG_CONFIG_TARGET)
+            Path::new("/etc/clang")
         );
         assert_eq!(
             fs::read_to_string(defaults.join("unversioned.cfg")).unwrap(),
@@ -81,8 +81,6 @@ mod tests {
         );
         assert_eq!(fs::read_dir(defaults).unwrap().count(), 7);
 
-        fs::remove_file(&link).unwrap();
-        symlink("/etc/clang", &link).unwrap();
         assert!(detach_clang_config_link(&root, &recipe).is_err());
         assert_eq!(fs::read_link(link).unwrap(), Path::new("/etc/clang"));
     }

@@ -300,6 +300,23 @@ private func fixture(content: Data = Data("hello".utf8), _ action: (URL, Install
     }
 }
 
+@Test func clangUsesSystemConfigurationAndPublishesOnlyTemplates() throws {
+    func plan(_ name: String, _ target: String) throws -> BottlePlan {
+        var object = try #require(JSONSerialization.jsonObject(with: versionedBottle(name)) as? [String: Any])
+        var entries = try #require(object["entries"] as? [[String: Any]])
+        entries += [["path": "etc", "kind": "directory"],
+                    ["path": "etc/clang", "kind": "symlink", "target": target],
+                    ["path": "etc.example", "kind": "directory"],
+                    ["path": "etc.example/clang", "kind": "directory"]]
+        object["entries"] = entries
+        return try BottlePlan(requested: name, manifests: [JSONSerialization.data(withJSONObject: object)])
+    }
+    let llvm = try plan("llvm@22", "/etc/clang")
+    #expect(llvm.configuration["etc/clang"]?.kind == "directory")
+    #expect(throws: (any Error).self) { try plan("example", "/etc/clang") }
+    #expect(throws: (any Error).self) { try plan("llvm", "/etc/other") }
+}
+
 @Test func bottledLinkCanUseConfigurationSuppliedByDependency() throws {
     func append(_ entries: [[String: Any]], to data: Data) throws -> Data {
         var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
