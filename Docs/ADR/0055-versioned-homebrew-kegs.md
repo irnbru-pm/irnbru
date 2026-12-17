@@ -117,3 +117,23 @@ With `IRNBRU_TEST_LARGE_STORE=1`, the macOS installer test published a
 4 GiB + 1 byte fixture, removed its staging directory and installed a
 five-byte client referencing it. The dependency retained its inode and
 size. This exercises sealing, publication and recovery, without a download.
+
+### Activation journal budget
+
+For [#27](https://github.com/irnbru-pm/irnbru/issues/27), retain the 1 GiB
+journal file limit to bound disk use and the amount recovery must read.
+This is not a peak memory bound. The 256 MiB new-manifest limit bounds one
+incoming plan. Previous receipts can come from many separate transactions.
+
+After sealing determines which roots succeeded and which exact receipts
+will be reused, reject a base64 payload that alone exceeds 1 GiB before
+allocating its encoded form. Check the complete JSON including the actual
+links and generated indexes before writing the temporary journal. Recovery
+uses the same file limit. An oversized batch can be retried in smaller groups.
+
+With `IRNBRU_TEST_LARGE_STORE=1`, six installed receipts padded to 128 MiB
+each with legal JSON whitespace and small replacements exceeded the budget.
+No activation journal appeared and every original link survived. Retrying
+three at once replayed successfully with 384 MiB of previous receipts.
+Separate interruption tests exercise partial link publication, retirement
+and refusal to overwrite an unexpected target.

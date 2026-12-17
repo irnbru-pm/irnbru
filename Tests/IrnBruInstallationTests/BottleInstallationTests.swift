@@ -1859,3 +1859,48 @@ func smallClientReusesMoreThanFourGiBWithoutRestaging() throws {
         #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/client")) == Data("hello".utf8))
     }
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_LARGE_STORE"] == "1"))
+func oversizedUpgradeJournalIsRejectedBeforeActivation() throws {
+    try fixture { root, store, source, original in
+        // Simulate six independently installed large receipts using legal trailing JSON whitespace.
+        let names = ["one", "two", "three", "four", "five", "six"]
+        var replacements: [Data] = []
+        var links: [String: String] = [:]
+        for name in names {
+            let old = try BottlePlan(requested: name, manifests: [bottle(name)])
+            let dir = "pkg/\(name)/\(old.generations[0].manifest.generation)"
+            let bin = source.appendingPathComponent(dir + "/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            try Data("hello".utf8).write(to: bin.appendingPathComponent(name))
+            _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+            links.merge(old.links) { first, _ in first }
+            let receipt = root.appendingPathComponent("store/" + dir + "/.irnbru-receipt.json")
+            let manager = FileManager.default
+            try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: receipt.path)
+            let file = try FileHandle(forWritingTo: receipt)
+            let length = try file.seekToEnd()
+            try file.write(contentsOf: Data(repeating: 32, count: PreparedGeneration.maximumReceiptBytes - Int(length)))
+            try file.close()
+            try manager.setAttributes([.posixPermissions: 0o444], ofItemAtPath: receipt.path)
+            replacements.append(try upgradeFixture(original, source: source, name: name).generations[0].data)
+        }
+        let upgrade = try BottlePlan(requested: names.joined(separator: "\n"), manifests: replacements, upgrading: true)
+        let review = try store.bottleReview(upgrade, job: UUID())
+        do {
+            _ = try store.publishBottle(upgrade, source: source, expectedState: review.state) { true }
+            Issue.record("Published an upgrade with an oversized journal")
+        } catch {
+            #expect(error.localizedDescription.contains("recovery journal exceeds 1 GiB"))
+        }
+        for (path, target) in links { #expect(try store.publicLink(path) == target) }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+        // Three old receipts alone exceed the new-manifest cap. Recovery must
+        // apply that cap only to the incoming plan, including after interruption.
+        let batch = try BottlePlan(requested: names.prefix(3).joined(separator: "\n"),
+                                   manifests: Array(replacements.prefix(3)), upgrading: true)
+        _ = try store.publishBottle(batch, source: source, expectedState: store.bottleState(for: batch)) { true }
+        for (path, target) in batch.links { #expect(try store.publicLink(path) == target) }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+    }
+}
