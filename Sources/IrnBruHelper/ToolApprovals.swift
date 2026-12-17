@@ -531,6 +531,7 @@ struct GateHistory {
     }
 
     private func windowAccess(_ request: CredentialRequest) -> String {
+        if let git = request.gitSSH { return git.windowTitle }
         if tool == .gpg { return "GPG signing" }
         guard request.operation == .use, tool != .ssh else { return Self.operationTitle(request) }
         switch request.classification {
@@ -574,6 +575,7 @@ struct GateHistory {
             summary.sshKeyWindowNotice = notice
         }
         summary.gitSSHDetails = gitDetails
+        summary.gitPushWindow = r.gitSSH?.isPush
         if r.operation == .use && r.classification == .unknown {
             summary.approvalReason = [r.classificationExplanation, entry.approvalReason].compactMap { $0 }.joined(separator: " ")
         } else {
@@ -620,17 +622,18 @@ struct GateHistory {
 
     private func approveWaitingSigningRequests(in scope: ApprovalWindowScope) async {
         for id in order {
-            guard windows.allows(scope), let waiting = pending[id], waiting.windowScope == scope else { continue }
+            guard let waiting = pending[id], let requested = waiting.windowScope,
+                  scope.covers(requested), windows.allows(scope) else { continue }
             let verification: ExecutionVerification?
             do { verification = try await verifyDecision(waiting) }
             catch {
-                if order.contains(id), pending[id]?.windowScope == scope, windows.allows(scope) {
+                if order.contains(id), pending[id]?.windowScope == requested, windows.allows(scope) {
                     cancel(id, outcome: failureOutcome(error, cancellation: waiting.cancellation), message: error.localizedDescription, callerCanceled: callerCanceled(waiting, error: error))
                 }
                 continue
             }
             // The user may have decided the request or closed the window during verification.
-            guard order.contains(id), let window = windows.matching(scope), pending[id]?.windowScope == scope, let entry = takePending(id) else { continue }
+            guard order.contains(id), let window = windows.matching(scope), pending[id]?.windowScope == requested, let entry = takePending(id) else { continue }
             do {
                 let result = try fulfill(entry, verification: verification)
                 windows.renew(window)

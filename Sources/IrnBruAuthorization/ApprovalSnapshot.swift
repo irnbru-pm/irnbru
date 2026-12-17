@@ -41,6 +41,7 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public let details: String
     public var command: String?
     public var gitSSHDetails: String?
+    package var gitPushWindow: Bool?
     public var approvalReason: String?
     public var signingKeyName: String?
     public var signingKeys: [GPGKeyChoice]?
@@ -74,6 +75,9 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
         let keyNotice: String?
         if let sshKeyWindowNotice {
             keyNotice = sshKeyWindowNotice + " " + renewal
+        } else if remembersApproval, gitPushWindow == true {
+            let button = opensWindowByDefault ? "Allow" : approvalDuration.allowTitle
+            keyNotice = "\(button) covers Git pushes and reads of this repository at this destination with the same key, launcher process and task. " + renewal
         } else if remembersApproval, let signingKeyName {
             let button = opensWindowByDefault ? "Allow" : approvalDuration.allowTitle
             let scope = hasUnendorsedIntermediary == true

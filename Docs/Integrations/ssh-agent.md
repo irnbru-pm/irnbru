@@ -96,4 +96,6 @@ available outside IrnBru retain their own authority.
 
 ## Repeat approvals
 
-A timed Git read approval covers another read with the same key, launcher process, destination and repository. A push needs its own approval. Ordinary SSH windows match the key and client invocation. Open the menu bar item to see or end a window.
+A timed Git read approval covers matching reads. A push still requires its own authorization. Approving a timed push replaces matching read windows with one **Git push + read** window. Both operations must use the same key, launcher process, task context, destination and repository. A successful matching push or read restarts the shared timer.
+
+End the window from the menu bar to revoke both permissions immediately. Expiry also ends both. Choosing **Allow once** leaves existing windows unchanged. Git approvals never cover ordinary SSH connections.

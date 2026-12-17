@@ -238,3 +238,92 @@ func claudeGitSSHRequiresExactShellAndForwardedArguments(_ service: String) {
         #expect(!ClaudeGitSSH.matches(shell: wrapper + invalid, ssh: prefix + invalid))
     }
 }
+
+@Test(arguments: [false, true])
+func timedGitPushSharesOneWindowWithMatchingReads(readFirst: Bool) throws {
+    let process = try ProcessExecution.capture(getpid())
+    let launcher = VerifiedLauncher(execution: process, identifier: "test", requirement: "test", runtime: .hardened, name: "Test")
+    let policy = UUID(), revision = UUID(), task = AgentTaskContext(provider: .codex, id: UUID())
+    func scope(_ service: String, host: String = "git@example.org", repo: String = "team/project") throws -> ApprovalWindowScope {
+        let arguments = GitSSHOperation.transport + [host, service + " '\(repo)'"]
+        let evidence = ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
+            launchers: [launcher], arguments: arguments, workingDirectory: "/")
+        let request = try CredentialRequest(operation: .use, key: sshCredentialSecretName, credentialRevision: revision,
+            evidence: evidence, tool: .ssh, gitSSH: GitSSHOperation.parse(arguments), sshContext: "fixture")
+        var result = ApprovalWindowScope(launcher: launcher, gate: "ssh-agent/test", policyRevision: policy,
+            machineRevision: nil, launcherSettingsRevision: nil, task: task, classification: request.classification,
+            credential: request.key, credentialRevision: revision, awsChain: nil, destinations: [])
+        try result.bindOperation(request)
+        return result
+    }
+    let push = try scope("git-receive-pack"), read = try scope("git-upload-pack"), archive = try scope("git-upload-archive")
+    let otherRepo = try scope("git-upload-pack", repo: "team/other")
+    let start = ContinuousClock.now, id = UUID()
+    var windows = ApprovalWindows(duration: .two)
+    if readFirst {
+        windows.open(read, title: "Git read", now: start)
+        windows.open(archive, title: "Git read", now: start)
+        #expect(!windows.allows(push, now: start))
+    }
+    let title = try #require(push.gitSSH).windowTitle
+    var unrelated = windows
+    let unrelatedID = UUID()
+    unrelated.open(otherRepo, title: "Other", id: unrelatedID, now: start)
+    unrelated.open(push, title: title, id: id, now: start)
+    #expect(unrelated.matching(otherRepo, now: start) == unrelatedID)
+
+    let opened = windows.open(push, title: title, id: id, now: start)
+    #expect(opened)
+    #expect(windows.matching(read, now: start) == id)
+    #expect(windows.matching(archive, now: start) == id)
+    #expect(try !windows.allows(scope("git-upload-pack", host: "git@other.org"), now: start))
+    #expect(!windows.allows(otherRepo, now: start))
+    func rejects(_ change: (inout ApprovalWindowScope) -> Void) -> Bool {
+        var different = read
+        change(&different)
+        return !windows.allows(different, now: start)
+    }
+    #expect(rejects { $0.gitSSH = nil })
+    #expect(rejects { $0.task = nil })
+    #expect(rejects { $0.task = AgentTaskContext(provider: .claudeCode, id: task.id) })
+    #expect(rejects { $0.task = AgentTaskContext(provider: .codex, id: UUID()) })
+    #expect(rejects { $0.credential = "other" })
+    #expect(rejects { $0.credentialRevision = UUID() })
+    #expect(rejects { $0.gate = "ssh-agent/other" })
+    #expect(rejects { $0.policyRevision = UUID() })
+    #expect(rejects { $0.intermediaryRoute = [process] })
+    #expect(rejects { $0.scriptRevisions = [UUID()] })
+    let parent = try ProcessExecution.capture(getppid())
+    #expect(rejects { $0.launcher = VerifiedLauncher(execution: parent, identifier: "test", requirement: "test", runtime: .hardened, name: "Test") })
+
+    let later = start + .seconds(80)
+    let duplicate = windows.open(read, title: "Git read", now: later)
+    #expect(!duplicate)
+    let grants = windows.summaries(now: later)
+    #expect(grants.map(\.id) == [id])
+    #expect(grants.first?.name.hasPrefix("Git push + read") == true)
+    #expect(grants.first?.remaining == 120)
+    var revoked = windows
+    revoked.end(id)
+    for operation in [push, read, archive] {
+        #expect(!revoked.allows(operation, now: later))
+        #expect(windows.allows(operation, now: later + .seconds(119)))
+        #expect(!windows.allows(operation, now: later + .seconds(120)))
+    }
+}
+
+@Test func gitPushNoticeExplainsOnlyTheTimedChoice() {
+    var summary = ApprovalSummary(id: UUID(), title: "Allow Git push over SSH?", credential: "key", launcher: "Test",
+        classification: "Git push", details: "", remembersApproval: true, canDenyTwoMinutes: false)
+    summary.gitPushWindow = true
+    summary.launcherRuntime = .hardened
+    #expect(summary.primaryAllowAction == "allowTimed")
+    #expect(summary.windowNotice?.contains("Allow covers Git pushes and reads") == true)
+    summary.hasUnendorsedIntermediary = true
+    #expect(summary.primaryAllowAction == "allowOnce")
+    #expect(summary.windowNotice?.hasPrefix(summary.approvalDuration.allowTitle) == true)
+    summary = ApprovalSummary(id: UUID(), title: "Allow Git push over SSH?", credential: "key", launcher: "Test",
+        classification: "Git push", details: "", remembersApproval: false, canDenyTwoMinutes: false)
+    summary.gitPushWindow = true
+    #expect(summary.windowNotice == nil)
+}

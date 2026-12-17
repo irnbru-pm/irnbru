@@ -99,6 +99,17 @@ package struct ApprovalWindowScope: Equatable {
     package var serviceGeneration: UUID?
     package var intermediaryRoute: [ProcessExecution]?
 
+    package func covers(_ request: Self) -> Bool {
+        if self == request { return true }
+        // SSH signing is always .mutating. Only the verified Git transport service may differ.
+        guard operation == .use, isSSHAgentGateID(gate), let push = gitSSH, push.isPush,
+              let read = request.gitSSH, read.service == "git-upload-pack" || read.service == "git-upload-archive",
+              push.destination == read.destination, push.repository == read.repository else { return false }
+        var equivalent = request
+        equivalent.gitSSH = push
+        return self == equivalent
+    }
+
     package mutating func bindOperation(_ request: CredentialRequest) throws {
         operation = request.operation
         gitSSH = request.gitSSH
@@ -163,7 +174,7 @@ package struct ApprovalWindows {
     }
 
     package func matching(_ scope: ApprovalWindowScope, now: ContinuousClock.Instant = .now) -> UUID? {
-        windows.first { $0.value.deadline > now && $0.value.scope == scope }?.key
+        windows.first { $0.value.deadline > now && $0.value.scope.covers(scope) }?.key
     }
 
     @discardableResult
@@ -172,6 +183,10 @@ package struct ApprovalWindows {
         if let existing = matching(scope, now: now) {
             renew(existing, now: now)
             return false
+        }
+        if scope.gitSSH?.isPush == true {
+            // Retire narrower grants so ending this grant cannot reveal a separate read timer.
+            windows = windows.filter { !scope.covers($0.value.scope) }
         }
         windows[id] = Window(scope: scope, deadline: now + duration.interval, title: title)
         return true

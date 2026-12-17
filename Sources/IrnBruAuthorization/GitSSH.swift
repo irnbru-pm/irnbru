@@ -11,8 +11,11 @@ public struct GitSSHOperation: Equatable, Sendable {
     public let service: String
     public let destination: String
     public let repository: String
-    public var classification: SecretGateRequestClassification { service == "git-receive-pack" ? .mutating : .readOnly }
+    public var classification: SecretGateRequestClassification { isPush ? .mutating : .readOnly }
     public var title: String { classification == .mutating ? "Git push" : "Git read" }
+
+    package var isPush: Bool { service == "git-receive-pack" }
+    package var windowTitle: String { isPush ? "Git push + read" : title }
 
     package struct TransportMismatch: Error {}
 
