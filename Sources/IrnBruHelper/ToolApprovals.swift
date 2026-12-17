@@ -495,6 +495,30 @@ struct GateHistory {
         r.tool == .ssh ? (r.gitSSH?.title ?? "SSH Authentication") : r.operation == .use ? operationClassificationTitle(r.classification) : "Credential \(r.operation.rawValue)"
     }
 
+    private func windowProfile(_ entry: Pending) -> String {
+        if let git = entry.request.gitSSH { return "\(git.destination) \(git.repository)" }
+        guard tool == .gh else {
+            return sshKeyName ?? entry.signingKeyName ?? entry.windowScope?.awsChain?.selected.name ?? summary(entry).credential
+        }
+        // The gate already resolves a host-default alias. Only look up its display label.
+        let key = String(entry.gate.dropFirst(tool.rawValue.count + 1))
+        if let inventory = githubInventory, inventory.expires > Date(),
+           let row = inventory.rows.first(where: { $0.key == key }) {
+            return row.title
+        }
+        return GitHubAccountRow.inventory(keys: [key]) { _ in nil }.first?.title ?? entry.request.key
+    }
+
+    private func windowAccess(_ request: CredentialRequest) -> String {
+        if tool == .gpg { return "GPG signing" }
+        guard request.operation == .use, tool != .ssh else { return Self.operationTitle(request) }
+        switch request.classification {
+        case .mutating: return "Write"
+        case .secretDump: return tool == .aws ? "Elevated Secret Application" : "Secret Disclosure"
+        default: return Self.operationTitle(request)
+        }
+    }
+
     private func record(_ outcome: GateEvent.Outcome, entry: Pending, message: String) {
         var details = message
         if outcome == .denied || (entry.request.tool == .aws && entry.request.classification == .unknown) {
@@ -655,10 +679,9 @@ struct GateHistory {
             let result = try fulfill(entry, replacement: replacement, verification: verification)
             var openedWindow = false
             if action == "allowTwoMinutes", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
-                let reviewed = summary(entry)
-                let profile = entry.request.gitSSH.map { "\($0.destination) \($0.repository)" } ?? sshKeyName ?? entry.signingKeyName ?? scope.awsChain?.selected.name ?? reviewed.credential
+                let profile = windowProfile(entry)
                 let launcher = "\(scope.launcher.name) (PID \(scope.launcher.execution.pid))"
-                let access = entry.request.gitSSH?.title ?? (tool == .gpg ? "GPG signing" : reviewed.classification)
+                let access = windowAccess(entry.request)
                 var parts = [launcher, tool.title, profile, access]
                 if tool == .ssh, scope.gitSSH == nil { parts.append("Any host") }
                 openedWindow = windows.open(scope, title: parts.joined(separator: " · "), id: entry.request.id)

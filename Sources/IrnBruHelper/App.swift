@@ -215,8 +215,21 @@ import Security
                 menu.insertItem(item, at: windowItems.count)
                 windowItems[window.id] = item
             }
-            item.title = "\(window.name) · \(window.remaining)s left"
+            item.attributedTitle = Self.windowTitle(window.name, remaining: window.remaining)
         }
+    }
+
+    static func windowTitle(_ name: String, remaining: Int) -> NSAttributedString {
+        let font = NSFont.menuFont(ofSize: 0)
+        let title = NSMutableAttributedString(string: "\(name) · ", attributes: [.font: font])
+        // Reserve three digits for the full two-minute countdown.
+        let seconds = String(remaining)
+        let padding = String(repeating: "\u{2007}", count: max(0, 3 - seconds.count))
+        title.append(NSAttributedString(string: padding + seconds, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: font.pointSize, weight: .regular)
+        ]))
+        title.append(NSAttributedString(string: "s left", attributes: [.font: font]))
+        return title
     }
 
     @objc private func endApprovalWindow(_ sender: NSMenuItem) {
