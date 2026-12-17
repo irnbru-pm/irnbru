@@ -51,10 +51,21 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     }
 
     public var windowNotice: String? {
-        let renewal = (hasUnendorsedIntermediary == true ? "The window covers matching requests through the same running processes. " : "") +
-            "Each successful matching use restarts the 2-minute timer."
+        let timerNotice = "Each successful matching use restarts the 2-minute timer."
+        let renewal = (hasUnendorsedIntermediary == true ? "The window covers matching requests through the same running processes. " : "") + timerNotice
+        let keyNotice: String?
         if let sshKeyWindowNotice {
-            let notice = sshKeyWindowNotice + " " + renewal
+            keyNotice = sshKeyWindowNotice + " " + renewal
+        } else if remembersApproval, let signingKeyName {
+            let button = opensWindowByDefault ? "Allow" : "Allow for 2 minutes"
+            let scope = hasUnendorsedIntermediary == true
+                ? "The same running processes and any task ID must match. A new Git process in this chain needs a new approval."
+                : "The same launcher process and any task ID must match."
+            keyNotice = "\(button) lets this launcher sign additional data with \(signingKeyName), including commits or tags in other repositories. \(scope) \(timerNotice)"
+        } else {
+            keyNotice = nil
+        }
+        if let notice = keyNotice {
             if launcherRuntime == .hardenedAllowingLibraryValidationDisabled {
                 return notice + "\n\n" + libraryValidationNotice
             }

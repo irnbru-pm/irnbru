@@ -257,6 +257,28 @@ import Testing
     #expect(try !windows.allows(scope(["deploy-host"], git: git)))
 }
 
+@Test(arguments: [false, true]) func gpgWindowExplainsSigningScope(hasIntermediary: Bool) {
+    func summary(remembersApproval: Bool) -> ApprovalSummary {
+        var request = ApprovalSummary(id: UUID(), title: "Allow GPG signing?", credential: "gpg",
+            launcher: "ChatGPT", classification: "Local Write", details: "",
+            remembersApproval: remembersApproval, canDenyTwoMinutes: false)
+        request.signingKeyName = "Humans (default)"
+        request.launcherRuntime = .hardened
+        request.hasUnendorsedIntermediary = hasIntermediary
+        return request
+    }
+
+    let request = summary(remembersApproval: true)
+    let notice = request.windowNotice ?? ""
+    #expect(notice.contains("Humans (default)"))
+    #expect(notice.contains("commits or tags in other repositories"))
+    #expect(notice.contains("restarts the 2-minute timer"))
+    #expect(notice.contains("A new Git process in this chain needs a new approval.") == hasIntermediary)
+    #expect(request.primaryAllowAction == (hasIntermediary ? "allowOnce" : "allowTwoMinutes"))
+    #expect(request.offersWindowChoice == hasIntermediary)
+    #expect(summary(remembersApproval: false).windowNotice == nil)
+}
+
 @Test func ordinarySSHWindowAlwaysOffersAnExplicitDuration() {
     var summary = ApprovalSummary(id: UUID(), title: "Allow SSH authentication?", credential: "key", launcher: "Test",
         classification: "SSH Authentication", details: "", remembersApproval: true, canDenyTwoMinutes: false)
