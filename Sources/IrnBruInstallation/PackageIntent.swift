@@ -9,6 +9,9 @@ extension BottleReview {
 }
 
 extension InstallationStore {
+    // The transaction graph limit does not bound the number of packages installed over time.
+    private static let maximumExplicitBytes = 1024 * 1024
+
     // Called under the store lock, before committing changes to public links.
     func explicitPackages() throws -> Set<String> {
         var info = stat()
@@ -19,15 +22,32 @@ extension InstallationStore {
             try saveExplicitPackages(inferred)
             return inferred
         }
-        let data = try treeRead(".explicit-packages.json", parent: root, size: nil, mode: 0o400, limit: 1024 * 1024)
+        let data = try treeRead(".explicit-packages.json", parent: root, size: nil, mode: 0o400, limit: Self.maximumExplicitBytes)
         let names = try JSONDecoder().decode([String].self, from: data)
-        guard names.count <= 2048, names.allSatisfy(BottlePlan.validName), Set(names).count == names.count else { throw BottlePlan.invalid() }
+        guard names.allSatisfy(BottlePlan.validName), Set(names).count == names.count else { throw BottlePlan.invalid() }
         return Set(names)
     }
+    private func encodedExplicitPackages(_ names: Set<String>) throws -> Data {
+        guard names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
+        let data = try JSONEncoder().encode(names.sorted())
+        guard data.count <= Self.maximumExplicitBytes else {
+            throw InstallError.message("The list of explicitly installed packages would exceed 1 MiB.")
+        }
+        return data
+    }
+
+    func explicitPackages(after plan: BottlePlan) throws -> Set<String> {
+        let current = try explicitPackages()
+        guard !plan.upgrading else { return current }
+        let updated = current.union(plan.requestedNames)
+        _ = try encodedExplicitPackages(updated)
+        return updated
+    }
+
     func saveExplicitPackages(_ names: Set<String>) throws {
-        guard names.count <= 2048, names.allSatisfy(BottlePlan.validName) else { throw BottlePlan.invalid() }
+        let data = try encodedExplicitPackages(names)
         let temporary = ".package-intent-" + UUID().uuidString
-        try treeWrite(temporary, parent: root, bytes: JSONEncoder().encode(names.sorted()), mode: 0o400)
+        try treeWrite(temporary, parent: root, bytes: data, mode: 0o400)
         defer { unlinkat(root, temporary, 0) }
         guard renameat(root, temporary, root, ".explicit-packages.json") == 0, fsync(root) == 0 else { throw Self.failure() }
     }
@@ -47,6 +67,8 @@ extension InstallationStore {
             let explicit = try explicitPackages()
             let selections = try commandSelections(adding: [], requesting: promoting)
             if !keepingInstalledListed {
+                // Check all requested roots, including dependencies being promoted, before resolution.
+                _ = try encodedExplicitPackages(explicit.union(names))
                 // A command switch goes through normal install review, including already-installed variants.
                 let variants = Set(names.filter(BottlePlan.managesVariantCommands))
                 let reviewVariants = selections.contains(where: \.changed) || !explicit.isSuperset(of: variants)

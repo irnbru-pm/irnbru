@@ -338,7 +338,7 @@ extension InstallationStore {
             try verifyBottleGenerations(installed)
             let unapproved = try runningReplacements(installed, transition).filter { !allowedRunning.contains($0) }
             guard unapproved.isEmpty else { throw InstallError.message("Running packages: " + unapproved.joined(separator: ", ") + ". Retry the upgrade and confirm, or use bru upgrade --allow-running.") }
-            _ = try explicitPackages()
+            _ = try explicitPackages(after: installed)
             let cache = try pixbufCache(installing: installed.generations, removing: [])
             let changedLinks = Set(installed.links.keys).union(transition.oldLinks.keys).filter {
                 installed.links[$0] != transition.oldLinks[$0]
@@ -399,7 +399,7 @@ extension InstallationStore {
             try verifyPreparedGeneration(fd, data: data, manifest: manifest)
             return .init(data: data, manifest: manifest, identity: identity)
         }
-        var explicit = try explicitPackages()
+        let explicit = try explicitPackages(after: plan)
         let oldLinks = try BottlePlan.publicLinks(previous)
         try verifyBottleGenerations(plan)
         if let user = journal.runtimeOwner { try installTapState(plan, user: user, publish: true) }
@@ -432,7 +432,6 @@ extension InstallationStore {
         try publishCommands(selections)
         try publishPixbufCache(journal.pixbufCache)
         try publishSharedIndexes(journal.glibIndexes)
-        if !plan.upgrading { explicit.formUnion(plan.requestedNames) }
         try saveExplicitPackages(explicit)
         guard unlinkat(root, ".bottle-activation.json", 0) == 0, fsync(root) == 0 else { throw Self.failure() }
     }
