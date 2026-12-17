@@ -38,7 +38,20 @@ is release 5.1.0. Reconcile the published tag and component pins before sign-off
 
 The offline AWS probe passed each snippet separately to
 `AWSProfileChain.parse(_:selectedProfile:)` with `fixture` selected.
-No credentials were supplied. No provider was contacted.
+The follow-up used a synthetic access-key pair in a separate credentials
+string. Both profile rows offered import and returned a nonempty import
+digest. For both, `aws --profile fixture s3 ls` classified as Read Only.
+The same endpoint supplied via `--endpoint-url` classified as Unknown. With
+validation stubbed to allow the request, the [issuer](../../Sources/IrnBruAuthorization/AWSCredentialIssuer.swift)
+called the mock STS closure once for GetSessionToken in us-east-1. The
+[real signer](../../Sources/IrnBruAuthorization/AWSCredentials.swift#L163-L173)
+constructs an AWS STS hostname from the region. No request was sent.
+This does not establish that an S3 operation completed or a secret leaked.
+
+A regression test for a fix should cover direct endpoints, services blocks,
+an endpoint in a role source, and an unrelated profile with an endpoint.
+Before supporting custom destinations, refuse affected imports and requests
+before STS. Preserve ordinary profiles. Do not echo potentially sensitive URLs.
 
 ```ini
 [profile fixture]
@@ -127,9 +140,50 @@ Tests/Build/test-vault-access.sh /path/to/automic-vault
 swift test --scratch-path Build/audit --disable-automatic-resolution --filter IrnBruAuthorizationTests
 ```
 
-Next compare strict launcher validation on cold and warm starts against
+## Privilege boundaries and policy storage
+
+Local rehearsal app CDHash `32541f428417b19e7879c8e0656c6c3ed145192a`
+passed deep strict signature validation. Of the app, login helper, installer,
+bru-prepare, bru and AWS launcher, only the login helper declared the private
+Keychain group. None of those six declared App Sandbox. The [management listener](../../Sources/IrnBruHelper/Server.swift#L881-L886)
+sets a signing requirement for app connections. [Preparation](../../Native/bru/src/preparation_sandbox.rs)
+uses its own deny-by-default sandbox with stage-specific execution and
+network allowances. These are separate controls.
+
+Vault's [SecretProxy](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelper/SecretProxy.swift#L649-L668)
+checks hardened runtime and the App Sandbox, network client and network
+server entitlements. This evidence is specific to the proxy. It does not
+establish that the main helper or every wrapper runs sandboxed.
+
+Vault [deletes the last policy record](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L1827-L1843)
+through a non-synchronizing Keychain query independent of secret inventory.
+IrnBru [writes policy records](../../Sources/IrnBruHelper/ToolApprovals.swift#L870-L890)
+to a separate device-local service and checks the policy revision before
+fulfillment. Test revocation in a live signed session with a pending request
+before concluding that these have the same user-visible effect.
+
+## Launcher validation timing
+
 [Vault #478](https://github.com/automic-vault/automic-vault/commit/cde71e9)
-and [#479](https://github.com/automic-vault/automic-vault/commit/3459ae5).
-Measure actual approval delays before adopting an optimization. The full
-fork histories, sandbox and IPC checks, runtime permission comparisons,
-and remaining detector dispositions are still open.
+adds a bounded filesystem read-ahead hint. The [microbenchmark](../../Tests/Build/benchmark-vault-read-ahead.sh)
+ran the pinned strict resource validator with and without that hint on
+macOS 27.2.1 (26B131). A fresh static code object was created for each
+measurement. Each row discards two warm-up pairs, then alternates order
+for 20 pairs. All checks succeeded with targeted validation available.
+
+| Executable | Bytes | Median ms without / with | p95 ms without / with |
+| --- | ---: | ---: | ---: |
+| Codex CLI, run 1 | 293918848 | 136.14 / 138.08 | 138.03 / 141.71 |
+| Codex CLI, run 2 | 293918848 | 137.19 / 138.26 | 147.47 / 147.46 |
+| Finder | 26274368 | 11.01 / 11.08 | 11.34 / 11.28 |
+
+Codex CLI CDHash was `1494a2ca3d55fa48edfd1dae327dd9be3762ecd9`.
+There was no repeatable warm median benefit here. Both variants shared
+the same filesystem cache. These results cannot rule out a cold-start
+benefit or establish end-to-end approval latency. Keep the existing strict
+checks. Compare cold launches and the separate metadata change from
+[Vault #479](https://github.com/automic-vault/automic-vault/commit/3459ae5)
+before considering a port.
+
+The full fork histories, live IPC and revocation checks, runtime permission
+comparisons, and remaining detector dispositions are still open.
