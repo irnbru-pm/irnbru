@@ -71,6 +71,7 @@ import Testing
     try fixture(".railway/config.json", #"{"user":{"accessToken":"@av"},"token":"project metadata"}"#)
     try fixture(".railway/config-dev.json", #"{"user":{"accessToken":"example"}}"#)
     try fixture(".supabase/access-token", "example")
+    try fixture("custom-supabase/access-token", "second")
     try fixture(".vercel/auth.json", #"{"token":"example"}"#)
     try fixture(".local/share/python_keyring/keyring_pass.cfg", "[fixture]\naccount = ZXhhbXBsZQ==\n")
     let github = """
@@ -93,6 +94,17 @@ import Testing
     func scan() -> [CredentialCleanup] {
         CredentialCleanup.scan(tools: Set(CredentialTool.allCases), home: home.path, environment: [:], keychain: keychain)
     }
+    func supabase(_ directory: String) -> [CredentialCleanup] {
+        CredentialCleanup.scan(tools: [.supabase], home: home.path,
+                               environment: ["SUPABASE_HOME": directory], keychain: keychain)
+    }
+    #expect(supabase("").count == 1)
+    #expect(supabase(home.path + "/.supabase/").count == 1)
+    let custom = supabase(home.path + "/custom-supabase")
+    #expect(custom.count == 2)
+    try #require(custom.first { $0.location == "~/custom-supabase/access-token" }).delete()
+    #expect(!FileManager.default.fileExists(atPath: home.path + "/custom-supabase/access-token"))
+    #expect(FileManager.default.fileExists(atPath: home.path + "/.supabase/access-token"))
     let findings = scan()
     #expect(Set(findings.map(\.tool)) == Set(CredentialTool.allCases.filter { $0.packageName != nil }))
     #expect(findings.filter { $0.tool == .railway }.map(\.location) == ["~/.railway/config-dev.json"])
