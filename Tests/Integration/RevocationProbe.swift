@@ -216,12 +216,26 @@ import AppKit
 
         let control = try pending()
         print("timed available", gate.pendingSummaries[0].remembersApproval)
+        let siblingConnection = RequestCancellation()
+        try submit(siblingConnection)
+        let sibling = gate.pendingSummaries.last?.id
+        try check(gate.pendingSummaries.count == 2 && sibling != control, "Expected independent connections")
         try await gate.decide(id: control, action: "allowOnce", configuration: nil)
+        for _ in 0..<100 where replies.count < 2 { try await Task.sleep(for: .milliseconds(30)) }
+        try check(try replies.count == 2 && replies[1].get() == "synthetic" && gate.pendingSummaries.isEmpty,
+                  "Concurrent read did not reuse the decision")
+        try submit(RequestCancellation())
         try check(try replies.count == 1 && replies[0].get() == "synthetic", "No positive control")
         try submit(RequestCancellation())
         try check(try replies.count == 1 && replies[0].get() == "synthetic", "Expected process approval")
         gate.closeApprovalWindows()
-        print("allow once passed", parent.name)
+        gate.setApprovalPreferences(KeychainDefaults(rememberApprovals: false))
+        try await gate.decide(id: pending(), action: "allowOnce", configuration: nil)
+        let fresh = RequestCancellation()
+        _ = try pending(fresh)
+        gate.disconnected(fresh)
+        gate.setApprovalPreferences(KeychainDefaults())
+        print("allow once, concurrent reads and disabling reuse passed", parent.name)
         func views(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap { views($0) } }
         func openEditor() throws -> NSWindow {
             guard let card = NSApp.windows.compactMap({ $0 as? ApprovalCard }).first(where: { $0.isVisible }),
@@ -245,7 +259,14 @@ import AppKit
         try await Task.sleep(for: .milliseconds(400))
         try check(gate.pendingSummaries.first?.id == cancel && replies.isEmpty && grants.isEmpty &&
                   gate.policy(for: scope) == original, "Cancel changed authority")
+        let deniedSibling = RequestCancellation()
+        var deniedReplies = 0
+        try gate.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
+                        cancellation: deniedSibling, notify: {}, finish: { outcome, _ in
+                            if case .failure = outcome { deniedReplies += 1 }
+                        })
         try await refused(cancel, "deny")
+        try check(deniedReplies == 1, "Concurrent denial failed")
         gate.closeApprovalWindows()
         print("editor cancel passed")
 

@@ -79,7 +79,15 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
         "IrnBru verified \(protectedExecutable ?? launcher) by its enrolled path. A root process can replace the executable at that path."
     }
 
+    package var reusesCommandRead: Bool?
+
     public var windowNotice: String? {
+        guard reusesCommandRead == true, !opensWindowByDefault else { return timedWindowNotice }
+        let notice = "Allow once covers identical credential reads by this running command for up to five minutes."
+        return [notice, timedWindowNotice].compactMap { $0 }.joined(separator: " ")
+    }
+
+    private var timedWindowNotice: String? {
         let timerNotice = "Each successful matching use restarts the \(approvalDuration.rawValue)-minute timer."
         let routeNotice = hasVerifiedGitIntermediary == true
             ? "Verified Git processes can restart. All other processes in the chain must stay running."

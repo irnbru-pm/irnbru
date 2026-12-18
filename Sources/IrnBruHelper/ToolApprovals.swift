@@ -443,7 +443,7 @@ struct GateHistory {
                     finish(.success(result), false); return
                 }
             }
-            if let read = entry.processScope?.read, processDecisions.allows(read) {
+            if rememberApprovals, let read = entry.processScope?.read, processDecisions.allows(read) {
                 let result = try fulfill(entry, verification: verification)
                 counts.record(.automaticApproval)
                 record(.allowed, entry: entry, message: "Reused approval for this command.")
@@ -593,6 +593,7 @@ struct GateHistory {
             }
             summary.sshKeyWindowNotice = notice
         }
+        summary.reusesCommandRead = rememberApprovals && entry.processScope?.read != nil
         summary.gitSSHDetails = gitDetails
         summary.gitPushWindow = r.gitSSH?.isPush
         if r.operation == .use && r.classification == .unknown {
@@ -637,6 +638,37 @@ struct GateHistory {
     private func closeCard(_ id: UUID) {
         editors.removeValue(forKey: id)?.dismiss()
         cards.removeValue(forKey: id)?.close()
+    }
+
+    // Concurrent XPC clients can enqueue an identical read before the user decides.
+    // Re-verify each connection independently, including after every suspension.
+    private func approveWaitingReads(_ read: ProcessDecisions.Read) async {
+        defer { refreshCards() }
+        for id in order {
+            guard let waiting = pending[id], waiting.processScope?.read == read,
+                  processDecisions.allows(read) else { continue }
+            let verification: ExecutionVerification
+            do { verification = try await verifyDecision(waiting) }
+            catch {
+                if order.contains(id) {
+                    cancel(id, outcome: failureOutcome(error, cancellation: waiting.cancellation),
+                           message: error.localizedDescription, callerCanceled: callerCanceled(waiting, error: error))
+                }
+                continue
+            }
+            guard order.contains(id), processDecisions.allows(read),
+                  let entry = takePending(id) else { continue }
+            do {
+                let result = try fulfill(entry, verification: verification)
+                counts.record(.automaticApproval)
+                record(.allowed, entry: entry, message: "Reused approval for this command.")
+                entry.finish(.success(result), false)
+            } catch {
+                if callerCanceled(entry, error: error) { counts.record(.canceled) }
+                record(failureOutcome(error, cancellation: entry.cancellation), entry: entry, message: error.localizedDescription)
+                entry.finish(.failure(error), false)
+            }
+        }
     }
 
     private func approveWaitingSigningRequests(in scope: ApprovalWindowScope) async {
@@ -760,9 +792,10 @@ struct GateHistory {
                 }
             }
             let result = try fulfill(entry, replacement: replacement, verification: verification)
-            if (action == "allowOnce" || action == "allow"), reviewedGeneration == windowGeneration,
+            if rememberApprovals, (action == "allowOnce" || action == "allow"), reviewedGeneration == windowGeneration,
                let read = entry.processScope?.read {
                 processDecisions.approve(read)
+                if !order.isEmpty { Task { await approveWaitingReads(read) } }
             }
             var openedWindow = false
             if action == "allowTimed", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
