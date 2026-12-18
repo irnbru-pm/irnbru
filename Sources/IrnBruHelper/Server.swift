@@ -491,7 +491,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     func managedPackageState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"].contains(tool) else { reply(nil, "Unknown managed package."); return }
-        Task { @MainActor in do { reply(try await updates.snapshot(tool: tool), nil) } catch { reply(nil, error.localizedDescription) } }
+        Task { @MainActor in do { reply(try await updates.snapshot(tool: tool, installedOnly: true), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func upgradeManagedPackage(_ tool: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"].contains(tool),

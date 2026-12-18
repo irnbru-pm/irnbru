@@ -208,12 +208,18 @@ pub fn run() -> Result<()> {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            let result = runtime.block_on(async {
+            let mut result = runtime.block_on(async {
                 tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory))
                     .await
             })??;
             if command == "outdated" {
-                write_outdated(&result, &mut std::io::stdout().lock())?;
+                let mut failures = Vec::new();
+                let managed = managed_updates(&mut failures);
+                append_managed_updates(&mut result, &managed)?;
+                if let Err(error) = write_outdated(&result, &mut std::io::stdout().lock()) {
+                    failures.push(error.to_string());
+                }
+                if !failures.is_empty() { return Err(failures.join("\n").into()); }
             } else {
                 println!("{}", serde_json::to_string(&result)?);
             }
@@ -299,16 +305,7 @@ pub fn run() -> Result<()> {
             })??;
             let mut failures = Vec::new();
             if let Err(error) = write_outdated(&updates, &mut std::io::sink()) { failures.push(error.to_string()); }
-            let mut managed = Vec::new();
-            for tool in MANAGED_TOOLS {
-                match request("managed-state", tool) {
-                    Ok(snapshot) => managed.push(snapshot),
-                    Err(error) => {
-                        failures.push(format!("{tool}: {error}"));
-                        managed.push(serde_json::json!({"installation":{"installed":null}}));
-                    }
-                }
-            }
+            let managed = managed_updates(&mut failures);
             let targets = upgrade_targets(&updates, &managed, unsafe { bru_defer_major_upgrades() })?;
             if !failures.is_empty() { eprintln!("Some updates could not be checked:\n{}", failures.join("\n")); }
             if !targets.is_empty() || failures.is_empty() { upgrade_targets_using(&targets, upgrade)?; }
@@ -470,6 +467,37 @@ async fn upgrade_named(
     Ok(())
 }
 
+fn managed_updates(failures: &mut Vec<String>) -> Vec<Value> {
+    MANAGED_TOOLS.into_iter().map(|tool| {
+        match request("managed-state", tool) {
+            Ok(snapshot) => {
+                if let Some(error) = snapshot["installation"]["discoveryError"].as_str() {
+                    failures.push(format!("{tool}: {error}"));
+                }
+                snapshot
+            }
+            Err(error) => {
+                failures.push(format!("{tool}: {error}"));
+                serde_json::json!({"installation":{"installed":null}})
+            }
+        }
+    }).collect()
+}
+
+fn append_managed_updates(result: &mut Value, managed: &[Value]) -> Result<()> {
+    let rows = result["packages"].as_array_mut().ok_or("invalid update results")?;
+    for (tool, snapshot) in MANAGED_TOOLS.into_iter().zip(managed) {
+        let state = &snapshot["installation"];
+        if snapshot["updateAvailable"] == true && !state["installed"].is_null() {
+            rows.push(serde_json::json!({
+                "name": managed_package_name(tool), "status": "available",
+                "installed": state["installed"]["version"], "latest": state["candidate"]["version"]
+            }));
+        }
+    }
+    Ok(())
+}
+
 fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Result<Vec<(String, String)>> {
     let mut targets = Vec::new();
     for package in updates["packages"].as_array().ok_or("invalid update results")? {
@@ -483,9 +511,6 @@ fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Re
         let state = snapshot["installation"].as_object().ok_or("invalid managed package state")?;
         let installed = state.get("installed");
         if let Some(installed) = installed.filter(|value| !value.is_null()) {
-            if let Some(error) = state.get("discoveryError").and_then(Value::as_str) {
-                eprintln!("warning: {tool}: {error}");
-            }
             let old = installed["digest"].as_str().ok_or("invalid installed digest")?;
             let new = state.get("candidate").and_then(|value| value["digest"].as_str()).ok_or("invalid candidate digest")?;
             let update_available = snapshot["updateAvailable"].as_bool().unwrap_or(old != new);
@@ -744,6 +769,18 @@ mod update_tests {
         assert_eq!(super::license_text(&serde_json::Value::Null), None);
     }
     use super::*;
+    #[test]
+    fn outdated_includes_installed_isotope_revisions() {
+        let mut result = serde_json::json!({"packages":[]});
+        let managed = [serde_json::json!({"updateAvailable":true, "installation":{
+            "installed":{"version":"v2.103.3"}, "candidate":{"version":"v2.103.3-irnbru.6"}}})];
+        super::append_managed_updates(&mut result, &managed).unwrap();
+        let mut out = Vec::new();
+        super::write_outdated(&result, &mut out).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("gh") && text.contains("v2.103.3-irnbru.6"));
+    }
+
     #[test]
     fn upgrade_all_includes_dependencies_and_managed_rebuilds() {
         let updates = serde_json::json!({"packages":[
