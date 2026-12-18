@@ -20,6 +20,24 @@ import AppKit
             try await sshPermissions()
             return
         }
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--doctl"] {
+            _ = NSApplication.shared
+            let store = VaultStore(service: "dev.mxcl.irnbru.doctl-sessions")
+            try check(try store.names().isEmpty && VaultStore().names().isEmpty, "Use an empty disposable guest")
+            let gate = ToolApprovals(tool: .doctl)
+            try BlessingService.shared.start(authentication: gate)
+            defer { BlessingService.shared.stop(); gate.cancelAll() }
+            let context = CloudSessionContext(profile: "work")
+            let key = try context.key(for: .doctl)
+            let other = try CloudSessionContext(profile: "personal").key(for: .doctl)
+            try store.write(Data(#"{"access_token":"synthetic"}"#.utf8), account: key)
+            defer { try? store.delete(key) }
+            try store.write(Data(#"{"access_token":"other"}"#.utf8), account: other)
+            defer { try? store.delete(other) }
+            try await savedRules(FileManager.default.currentDirectoryPath + "/Doctl.app/Contents/MacOS/doctl",
+                                 key: key, doctl: context)
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--gcloud"] {
             _ = NSApplication.shared
             let store = VaultStore(service: "dev.mxcl.irnbru.gcloud-oauth")
@@ -443,11 +461,72 @@ import AppKit
         print("gcloud timed grant, revocation, saved account scope and mutation denials passed")
     }
 
-    static func savedRules(_ path: String, key: String, launcher: String? = nil, chain: AWSProfileChain? = nil, google: GcloudContext? = nil) async throws {
+    static func doctlWindow(_ gate: ToolApprovals, prepared: ToolApprovals.PreparedRequest,
+                            context: CloudSessionContext) async throws {
+        let scope = CredentialTool.doctl.gateID(profile: context.profile)
+        let other = CloudSessionContext(profile: "personal")
+        func setAccess(_ access: SecretGateProtection) async throws {
+            let edit = GateEdit(revision: gate.policy(for: scope).revision, launcher: nil,
+                                rule: LauncherRule(access: access, runtime: .hardened))
+            try await gate.editGate(JSONEncoder().encode(edit), for: scope)
+        }
+        var active = [ActiveGrant]()
+        gate.grantsChanged = { active = $0 }
+        var replies = [Result<String?, Error>]()
+        var performed = 0
+        func submit(_ candidate: CloudSessionContext, operation: CredentialOperation = .use) throws {
+            replies.removeAll()
+            try gate.submit(operation: operation, key: candidate.key(for: .doctl), prepared: prepared,
+                            proposed: operation == .save ? "{}" : nil, cancellation: RequestCancellation(),
+                            cloudContext: candidate, performOAuth: { performed += 1; return candidate.profile },
+                            notify: {}, finish: { result, _ in replies.append(result) })
+        }
+        func deny(_ candidate: CloudSessionContext, operation: CredentialOperation = .use) async throws {
+            let before = performed
+            try submit(candidate, operation: operation)
+            guard let request = gate.pendingSummaries.first, replies.isEmpty else {
+                throw AuthorizationFailure("Missing doctl review for " + candidate.profile + " " + operation.rawValue)
+            }
+            do { try await gate.decide(id: request.id, action: "deny", configuration: nil) }
+            catch let error as AuthorizationFailure where error.message.contains("You denied") {}
+            try check(before == performed && gate.pendingSummaries.isEmpty, "Denied doctl operation performed")
+        }
+        func allowed() throws {
+            try check(try replies.count == 1 && replies[0].get() == context.profile, "Expected work context only")
+        }
+        try await setAccess(.noAccess)
+        try submit(context)
+        guard let request = gate.pendingSummaries.first else { throw AuthorizationFailure("Missing doctl prompt") }
+        try await gate.decide(id: request.id, action: "allowTimed", configuration: nil)
+        try allowed()
+        try submit(context)
+        try allowed()
+        try await deny(other)
+        guard let grant = active.first else { throw AuthorizationFailure("Missing doctl grant") }
+        try gate.controlTemporary(grant.id, action: "end")
+        try await deny(context)
+        try await setAccess(.fullIncludingSecretDumps)
+        try submit(context)
+        try allowed()
+        try await deny(other)
+        try await deny(context, operation: .save)
+        try await deny(context, operation: .delete)
+        try await setAccess(.readOnly)
+        try await deny(context)
+        print("doctl grant reuse, context isolation, revocation and mutation denials passed")
+    }
+
+    static func savedRules(_ path: String, key: String, launcher: String? = nil, chain: AWSProfileChain? = nil, google: GcloudContext? = nil,
+                           doctl: CloudSessionContext? = nil) async throws {
         let tool: CredentialTool
         let kind: ManagedTarget
         let commands: [[String]]
-        if google != nil {
+        if doctl != nil {
+            tool = .doctl
+            kind = .doctl
+            commands = [["compute", "droplet", "list"], ["compute", "droplet", "delete", "123"],
+                        ["auth", "token"], ["compute", "droplet", "ssh", "123"]]
+        } else if google != nil {
             tool = .gcloud
             kind = .gcloud
             commands = [["projects", "list"], ["services", "enable", "fixture"],
@@ -502,8 +581,8 @@ import AppKit
                     var replies = [Result<String?, Error>]()
                     do {
                         try reader.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
-                            cancellation: connection, awsChain: chain, gcloudContext: google,
-                            performOAuth: google == nil ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
+                            cancellation: connection, awsChain: chain, gcloudContext: google, cloudContext: doctl,
+                            performOAuth: google == nil && doctl == nil ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
                     } catch let error as AuthorizationFailure where column >= deny && error.message.contains(" denies ") {
                         try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denied request escaped")
                         cases += 1
@@ -517,6 +596,9 @@ import AppKit
                     }
                     cases += 1
                 }
+            }
+            if let doctl, column == 1 {
+                try await doctlWindow(writer, prepared: prepared, context: doctl)
             }
             if let google, column == 1 {
                 try await googleWindow(writer, prepared: prepared, context: google)

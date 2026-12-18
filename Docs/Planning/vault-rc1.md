@@ -451,6 +451,68 @@ contexts directly to the gate with synthetic OAuth callbacks. This verifies
 helper decisions. It excludes SDK dispatch, adapter XPC, Google traffic,
 other launcher identities, GUI editing and a running Vault instance.
 
+## doctl permissions
+
+**Intentionally different.** [Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/doctl.md)
+applies a personal token to its signed 1.175.0 target in the default context.
+[IrnBru's signed 2.9.0 bundle](../Isotopes/azure-and-digitalocean.md) brokers
+sessions for named contexts, including OAuth refresh tokens. The helper
+uses a separate Keychain service and a policy per context. A worker with
+an approved read receives the session for that context. The policy governs
+release to the CLI and does not narrow the token's provider permissions.
+[Saving and deleting](../../Sources/IrnBruHelper/OAuthService.swift) require
+review even with automatic disclosure. Denying a rotated refresh token save
+can force a new login.
+
+### Command comparison
+
+Run `bash Tests/Build/test-vault-doctl.sh /path/to/automic-vault` to replay
+[18 classifier pairs](../../Tests/Build/test-vault-doctl.sh). Both start at
+Read Only and offer write and disclosure levels plus denial thresholds.
+Vault strips its required endpoint and trace flags before matching command
+prefixes. IrnBru checks [complete arguments](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift#L126-L142).
+
+- Nine pairs matched, including droplet list and delete, token disclosure
+  and Unknown for droplet SSH.
+- Six were Unknown in Vault. IrnBru treats project listing and the droplet
+  list alias as reads, cluster upgrade as a write, and database connections,
+  registry configuration and kubeconfig output as disclosure. These can
+  run automatically at the corresponding threshold.
+- Three were Unknown in IrnBru. Vault classified a nonstandard format as a
+  read and tagged creation and forced deletion as writes. These forms need
+  review in IrnBru unless denied. The comparison covers classifier output
+  only. It does not establish CLI acceptance or token delivery.
+
+### Tart results
+
+The [signed probe](../../Tests/Integration/RevocationProbe.swift) passed 56
+saved-policy cases on macOS 27.2 (26B123). It reloaded each of 14 legal
+allow and deny combinations for `compute droplet list`, `compute droplet
+delete 123`, `auth token` and `compute droplet ssh 123`. Each allowed,
+prompted or denied as expected. A timed write repeated for `work` and
+prompted for `personal` with identical arguments. Ending it restored
+review. Saved disclosure access on `work` allowed the write there only.
+Denying credential save and delete left both callbacks untouched. Returning
+to Read Only restored write review.
+
+Use the AWS guest setup with `--doctl` and the complete [pinned Doctl.app](https://github.com/irnbru-pm/doctl/releases/tag/v2.9.0-irnbru.4)
+under the working directory. Deep strict verification passed and the launcher
+CDHash matched `00dd9f19701786cb6b7156e588adee1d5b0b3555`. Signed processes
+stayed suspended. The probe supplied synthetic contexts and callbacks to the
+helper directly. Worker dispatch, adapter XPC, token rotation, other launchers,
+UI editing, live Vault and DigitalOcean traffic were outside this run.
+
+### Legacy credential detection
+
+[Vault's detector](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/detectors/doctl/mod.rs)
+honors `DIGITALOCEAN_CONFIG`. IrnBru missed custom files until `18a464e6`.
+The [regression fixture](../../Tests/IrnBruAuthorizationTests/CredentialCleanupTests.swift)
+failed before the fix and passed afterward. An inherited absolute override
+is now reviewed alongside standard locations. Cleanup refused a stale file,
+removed synthetic tokens after rescan and preserved unrelated settings.
+This is an on-demand check. Relative paths and shell-only variables still
+require manual review.
+
 ## SSH agent permissions
 
 [Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L701-L760)

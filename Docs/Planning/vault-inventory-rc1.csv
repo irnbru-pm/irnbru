@@ -15,7 +15,7 @@ cloudsmith-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope ide
 codex,ungated,,,missing,No corresponding IrnBru Isotope identified
 composer,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
 docker,gated,,,missing,No corresponding IrnBru Isotope identified
-doctl,gated,doctl,v2.9.0-irnbru.4,unresolved,"Compare saved credentials, grants and launch paths"
+doctl,gated,doctl,v2.9.0-irnbru.4,intentionally different,"Named contexts and reviewed command forms. See vault-rc1.md#doctl-permissions"
 emudhra,ungated,,,missing,No corresponding IrnBru Isotope identified
 fastly-cli,gated,,,missing,No corresponding IrnBru Isotope identified
 flyctl,environment wrapper,fly,v0.5.16-irnbru.5,unresolved,"Compare saved credentials, grants and launch paths"
@@ -116,7 +116,7 @@ docker-credential-helper,detector,,,unresolved,"No verified detector mapping | $
 docker-credential-helpers,detector,,,unresolved,"No verified detector mapping | $DOCKER_CONFIG/config.json, ~/.docker/config.json"
 docker-machine,detector,,,unresolved,No verified detector mapping | ~/.docker/machine/**
 docker-registry-credentials,detector,,,unresolved,"No verified detector mapping | $DOCKER_CONFIG/config.json, ~/.docker/config.json, ~/.dockercfg"
-doctl,detector,doctl,v2.9.0-irnbru.4,unresolved,"Compare credential cleanup | $DIGITALOCEAN_CONFIG, ~/Library/Application Support/doctl/config.yaml, $XDG_CONFIG_HOME/doctl/config.yaml, ~/.config/doctl/config.yaml"
+doctl,detector,doctl,v2.9.0-irnbru.4,intentionally different,"On-demand review of standard files and inherited absolute DIGITALOCEAN_CONFIG. See vault-rc1.md#doctl-permissions"
 dropbox-uploader,detector,,,unresolved,No verified detector mapping | ~/.dropbox_uploader
 emudhra,detector,,,unresolved,"No verified detector mapping | /etc/ssl/cert.pem, /opt/homebrew/etc/ca-certificates/cert.pem, /opt/homebrew/etc/openssl*/cert.pem, /usr/local/etc/ca-certificates/cert.pem, /usr/local/etc/openssl*/cert.pem"
 envchain,detector,,,unresolved,"No verified detector mapping | ~/.zsh_history, ~/.bash_history, ~/.history"
