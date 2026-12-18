@@ -1,4 +1,4 @@
-Vault 5.1.0 component,Registration,IrnBru counterpart,IrnBru pin,Disposition,Review scope
+Vault 5.2.0 component,Registration,IrnBru counterpart,IrnBru baseline,Disposition,Review scope
 akamai,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
 algolia,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
 aliyun-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
@@ -45,10 +45,11 @@ pnpm,environment wrapper,,,missing,No managed credential injection. Existing too
 podman,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
 pulumi,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
 qwen-code,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
-railway,gated,railway,v5.75.0-irnbru.4,intentionally different,Production API only. Shared login grants and repeat requests in vault-rc1.md#railway-permissions
+railway,gated,railway,v5.75.0-irnbru.5,intentionally different,Production API only. Shared login grants. See railway-67.md and vault-process-decisions.md
 rclone,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
 runpodctl,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
 s3cmd,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+scw,gated,,,missing,No protected Scaleway server operations or default-account custody. Keep the Vault launcher
 sentry-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
 snowflake-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
 snyk,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
