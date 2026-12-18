@@ -841,19 +841,18 @@ struct GateHistory {
                 }
             })
         if entry.request.operation != .use {
-            // OAuth sessions reuse a key across logins without a window revision.
-            // Retire grants only after the write succeeds, preserving other profiles.
-            switch tool {
-            case .supabase, .gcloud, .doctl:
-                windows.end(gate: entry.gate)
-                publishWindows()
-            case .railway,
-                 .fly where entry.request.key == "FLY_ACCESS_TOKEN":
-                closeApprovalWindows()
-            case .gh:
-                githubInventory = nil
-            default:
-                break
+            if tool == .gh { githubInventory = nil }
+            // OAuth sessions reuse a key without a revision. Retire grants after the
+            // write succeeds, using the same account or shared scope as authorization.
+            // Keyring has its own revisions. Legacy Fly app removals don't change the login.
+            if tool.oauthService != nil, tool != .keyring,
+               tool != .fly || entry.request.key == "FLY_ACCESS_TOKEN" {
+                if tool.hasCredentialGates {
+                    windows.end(gate: entry.gate)
+                    publishWindows()
+                } else {
+                    closeApprovalWindows()
+                }
             }
         }
         if tool != .gpg, tool != .ssh, entry.request.operation == .use {

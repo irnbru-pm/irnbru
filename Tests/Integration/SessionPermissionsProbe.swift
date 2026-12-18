@@ -4,6 +4,45 @@ import Foundation
 @testable import IrnBruAuthorization
 
 extension RevocationProbe {
+    static func sharedLoginProbe(_ tool: CredentialTool) async throws {
+        guard let store = tool.oauthService?.store else { throw AuthorizationFailure("Missing session store") }
+        try check(try store.names().isEmpty && VaultStore().names().isEmpty, "Use an empty disposable guest")
+        let gate = ToolApprovals(tool: tool)
+        try BlessingService.shared.start(authentication: gate)
+        defer { BlessingService.shared.stop(); gate.cancelAll() }
+        let profiles: [String]
+        switch tool {
+        case .az: profiles = ["AzureCloud"]
+        case .firebase: profiles = ["default"]
+        case .vercel: profiles = ["a", "b"].map { String(repeating: $0, count: 64) }
+        case .cf: profiles = ["Work", "Personal"]
+        default: throw AuthorizationFailure("Unsupported session fixture")
+        }
+        var keys = [String]()
+        defer { for key in keys { try? store.delete(key) } }
+        for profile in profiles {
+            let key: String
+            let value: String
+            if tool == .cf {
+                key = CloudflareContext(profile: profile, account: "", zone: "", operation: "auth login").key
+                value = cloudflareToken(profile)
+                try CloudflareContext.validateCredential(value)
+            } else {
+                key = try CloudSessionContext(profile: profile).key(for: tool)
+                value = #"{"token":"fixture-\#(profile)"}"#
+            }
+            try store.write(Data(value.utf8), account: key)
+            keys.append(key)
+        }
+        let executable = tool.rawValue
+        let path = FileManager.default.currentDirectoryPath + "/\(executable.capitalized).app/Contents/MacOS/\(executable)"
+        try await sessionWindow(path, tool: tool, key: keys[0], store: store)
+    }
+
+    static func cloudflareToken(_ token: String) -> String {
+        #"{"oauth_token":"\#(token)","expiration_time":"2035-01-01T00:00:00.000Z","scopes":["fixture"],"refresh_token":"fixture"}"#
+    }
+
     static func sessionWindow(_ path: String, tool: CredentialTool, key: String, store: VaultStore) async throws {
         let gate = ToolApprovals(tool: tool)
         defer { gate.cancelAll() }
@@ -22,6 +61,9 @@ extension RevocationProbe {
             guard let data = try store.read(key) else { throw AuthorizationFailure("Missing Google fixture") }
             replacement = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "fixture", with: "replacement")
             try GcloudContext.validateCredential(replacement)
+        case .cf:
+            replacement = cloudflareToken("replacement")
+            try CloudflareContext.validateCredential(replacement)
         case .doctl: replacement = #"{"access_token":"replacement"}"#
         case .fly: replacement = "replacement"
         default: replacement = #"{"token":"replacement"}"#
@@ -36,13 +78,15 @@ extension RevocationProbe {
             let context = tool == .fly ? FlyContext(app: nil, command: "flyctl " + command) : nil
             let google = tool == .gcloud ? try googleContext(profile ?? "a@example.invalid") : nil
             let cloud = tool.usesCloudSession ? (profile ?? CloudSessionContext.profile(forKey: key)).map { CloudSessionContext(profile: $0) } : nil
-            let key = try cloud?.key(for: tool) ?? google.map { GcloudContext.key(for: $0.account) } ?? key
+            let cf = tool == .cf ? CloudflareContext(profile: profile ?? "Work", account: "", zone: args.first == "zones" ? String(repeating: "a", count: 32) : "",
+                                                       operation: args.prefix(2).joined(separator: " ")) : nil
+            let key = try cloud?.key(for: tool) ?? google.map { GcloudContext.key(for: $0.account) } ?? cf?.key ?? key
             let original = try store.read(key)
             var performed = 0
             var replies = [Result<String?, Error>]()
             try gate.submit(operation: operation, key: key, prepared: prepared,
                             proposed: operation == .save ? replacement : nil, cancellation: RequestCancellation(),
-                            gcloudContext: google, flyContext: context, cloudContext: cloud,
+                            gcloudContext: google, cfContext: cf, flyContext: context, cloudContext: cloud,
                             performOAuth: {
                                 performed += 1
                                 switch operation {
@@ -56,6 +100,10 @@ extension RevocationProbe {
                             },
                             notify: {}, finish: { result, _ in replies.append(result) })
             if review != .automatic {
+                if performed == 1, operation == .use, original == Data(replacement.utf8),
+                   replies.count == 1, try replies[0].get() == replacement {
+                    throw AuthorizationFailure("Old grant released the replacement credential")
+                }
                 guard let request = gate.pendingSummaries.first, replies.isEmpty, performed == 0 else {
                     throw AuthorizationFailure("Expected review for " + args.joined(separator: " "))
                 }
@@ -101,6 +149,16 @@ extension RevocationProbe {
         if tool.hasCredentialGates {
             let write: [String], login: [String], logout: [String], other: String
             switch tool {
+            case .cf:
+                write = ["zones", "delete", "--zone", String(repeating: "a", count: 32)]
+                login = ["auth", "login"]
+                logout = ["auth", "logout"]
+                other = "Personal"
+            case .vercel:
+                write = ["deploy"]
+                login = ["login"]
+                logout = ["logout"]
+                other = String(repeating: "b", count: 64)
             case .gcloud:
                 write = ["services", "enable", "fixture"]
                 login = ["auth", "login"]
@@ -133,6 +191,7 @@ extension RevocationProbe {
             try await exercise(login, "", .once, operation: .save)
             try check(try store.read(key) == Data(replacement.utf8), "Token was not replaced")
             try await exercise(write, "", .deny)
+            try check(active.count == 1, "Grant survived profile login replacement")
             try await exercise(write, "", .automatic, profile: other)
             try await exercise(write, "", .timed)
             try await exercise(logout, "", .once, operation: .delete)
@@ -162,7 +221,7 @@ extension RevocationProbe {
             try await policy(.fullIncludingSecretDumps)
             try await railway(["service", "restart"], .automatic)
             print("Railway project, environment, disclosure and explicit revocation passed")
-        } else {
+        } else if tool == .fly {
             try await exercise(["deploy", "-a", "alpha"], "deploy", .timed)
             try await exercise(["deploy", "-a", "beta"], "deploy", .automatic)
             try await exercise(["auth", "token"], "auth token", .deny)
@@ -176,21 +235,32 @@ extension RevocationProbe {
             try await policy(.fullIncludingSecretDumps)
             try await exercise(["deploy", "-a", "beta"], "deploy", .automatic)
         }
-        let login = tool == .railway ? ["login"] : ["auth", "login"]
-        let logout = tool == .railway ? ["logout"] : ["auth", "logout"]
-        let write = tool == .railway ? ["service", "restart"] : ["deploy", "-a", "alpha"]
+        let login = tool == .fly ? ["auth", "login"] : ["login"]
+        let logout = tool == .fly ? ["auth", "logout"] : ["logout"]
+        let write: [String]
+        switch tool {
+        case .railway: write = ["service", "restart"]
+        case .fly: write = ["deploy", "-a", "alpha"]
+        case .az: write = ["account", "set", "--subscription", "fixture"]
+        case .firebase: write = ["deploy", "--only", "hosting"]
+        default: throw AuthorizationFailure("Missing shared session fixture")
+        }
         try await exercise(login, "auth login", .deny, operation: .save)
         try await exercise(logout, "auth logout", .deny, operation: .delete)
         try await policy(.readOnly)
         try await exercise(write, "deploy", .deny)
         try await exercise(write, "deploy", .timed)
+        let original = try store.read(key)
+        try check(original != nil && original != Data(replacement.utf8), "Missing distinct original")
         try await exercise(login, "auth login", .deny, operation: .save)
         try await exercise(logout, "auth logout", .deny, operation: .delete)
+        try check(try store.read(key) == original && active.count == 1, "Denial changed login or grant")
         try await exercise(write, "deploy", .automatic)
+        print(tool.rawValue, "grant reuse and denied changes passed")
         try await exercise(login, "auth login", .once, operation: .save)
         try check(try store.read(key) == Data(replacement.utf8), "Login was not replaced")
-        try check(active.isEmpty, "Grant survived login replacement")
         try await exercise(write, "deploy", .deny)
+        try check(active.isEmpty, "Grant survived login replacement")
         try await exercise(write, "deploy", .timed)
         try await exercise(logout, "auth logout", .once, operation: .delete)
         try check(try store.read(key) == nil && active.isEmpty, "Logout retained access")

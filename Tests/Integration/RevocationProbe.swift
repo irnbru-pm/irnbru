@@ -20,6 +20,12 @@ import AppKit
             try await sshPermissions()
             return
         }
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--disposable-guest",
+           let tool = [CredentialTool.az, .firebase, .vercel, .cf].first(where: { "--" + $0.rawValue == CommandLine.arguments[2] }) {
+            _ = NSApplication.shared
+            try await sharedLoginProbe(tool)
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--supabase"] {
             _ = NSApplication.shared
             let store = VaultStore(service: "dev.mxcl.irnbru.supabase-sessions")
