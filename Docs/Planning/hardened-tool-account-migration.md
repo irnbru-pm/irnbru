@@ -1,6 +1,6 @@
 # Bring existing CLI accounts into IrnBru
 
-> Superseded. Onboarding now offers optional [local credential cleanup](../../Sources/IrnBruAuthorization/CredentialCleanup.swift) for each detected tool. This document records the earlier import proposal.
+> Superseded. Onboarding offers [native sign-out before migration](../Isotopes/sign-out.md). This document records the earlier import proposal.
 
 A user who installs a hardened tool should be able to keep working as the same account, in the same project or context, without looking up a token. Use the existing **Bring your Accounts** step. Aim for one deliberate **Migrate** action per tool and zero password prompts wherever the source supports an authorized noninteractive import. Keeping a usable login and retiring the exposed local copy are separate outcomes. Show both.
 

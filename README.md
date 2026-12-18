@@ -52,6 +52,8 @@ irnbru: human approval required
 &nbsp;
 
 
+If you already use these CLIs, [review sign-out and provider revocation](Docs/Isotopes/sign-out.md) before migration.
+
 ## Execution Control
 
 - Review the packages and dependencies requested by `bru install`.
@@ -268,7 +270,7 @@ the command line for the first time.
 - [Google Cloud CLI](Docs/Isotopes/gcloud.md) \
   Keeps user OAuth credentials in the helper’s Keychain. Set launcher rules
   and review credential requests in the Google Cloud CLI sidebar page. Setup
-  can migrate the Homebrew cask and its user accounts.
+  can migrate the Homebrew cask. Sign in again after migration.
 - [GPG signing](Docs/Integrations/gpg-signing.md) \
   Lets Git sign commits and tags with a launcher-selected OpenPGP key held by
   IrnBru.

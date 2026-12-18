@@ -20,7 +20,7 @@ The fork patches the CLI’s credential service, including the profile lookup us
 
 The signed launcher starts a bundled Bun executable. Saving or deleting a credential has its own approval. [Fork](https://github.com/irnbru-pm/supabase-cli/tree/irnbru) · [Supabase CLI](https://supabase.com/docs/reference/cli) · [Build and verification](cloud-deployment-isotopes.md)
 
-When switching from an unmanaged installation, review the old token in **Remove Exposed Credentials**. IrnBru checks `~/.supabase/access-token` and an absolute `SUPABASE_HOME` directory if the app inherits it. Check relative or shell-only overrides separately.
+Use [Sign Out Before Migrating](sign-out.md) to sign out of the original CLI. Revoke exposed tokens in Supabase account settings.
 
 ## Credential access levels
 

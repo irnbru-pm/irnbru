@@ -44,7 +44,7 @@ Open **Help → Set Up IrnBru → Migrate from Homebrew**. Both package pickers 
 
 Choose **Migrate hardened tools** or select `gcloud` in **Migrate all Homebrew packages**. Sign in with `/opt/bru/bin/gcloud auth login` to use IrnBru’s protected credential store.
 
-On **Remove Exposed Credentials**, choose **Delete…** beside Google Cloud CLI to review local credentials. Close other gcloud processes before confirming. Cleanup can remove credentials from the SDK databases, application default credentials and legacy account files. Check the listed locations carefully, especially if other tools rely on them. Setup does not import these credentials or revoke access at Google. You can skip cleanup and return later.
+Use [Sign Out Before Migrating](sign-out.md) to review the active Google account. Handle service account keys and application default credentials separately.
 
 ## What the signature covers
 

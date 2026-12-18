@@ -13,7 +13,7 @@
 
 Install either tool from Packages or with `bru install azure-cli` and `bru install doctl`. Start the IrnBru helper, then use the provider’s ordinary login from your terminal.
 
-When moving from another doctl installation, review old tokens in **Remove Exposed Credentials**. IrnBru checks standard configuration files and an absolute `DIGITALOCEAN_CONFIG` path if the app inherits it. Check relative paths and shell-only overrides separately.
+Before migrating doctl, [review each original context](sign-out.md) and revoke exposed tokens in DigitalOcean.
 
 The Azure CLI and doctl sidebar pages use the same launcher policies and approval windows as AWS and GitHub. Selecting a subscription guides the Azure command. The worker still receives the entire AzureCloud user cache. DigitalOcean receives the access token and any refresh token for the requested context. Saving, replacing and deleting a credential require approval. Denying a refreshed credential write can require a fresh login if the provider already rotated its refresh token.
 
