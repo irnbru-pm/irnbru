@@ -1,0 +1,241 @@
+// Disposable guest only. Build and launch instructions are in Docs/Planning/vault-rc1.md.
+import AppKit
+@testable import IrnBruHelper
+@testable import IrnBruAuthorization
+
+@main @MainActor enum RevocationProbe {
+    static func main() async {
+        do { try await run(); print("ALL PASSED"); exit(0) }
+        catch { print("FAIL", error); exit(1) }
+    }
+
+    static func run() async throws {
+        try check(CommandLine.arguments.dropFirst() == ["--disposable-guest"], "Use an isolated guest")
+        _ = NSApplication.shared
+        let store = VaultStore()
+        let key = "GH_TOKEN_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let scope = try CredentialTool.gh.credentialGate(key: key)
+        try check(try store.names().isEmpty, "Use an empty disposable guest")
+        try store.write(JSONEncoder().encode(CredentialValue(value: "synthetic")), account: key)
+        defer { try? store.delete(key) }
+
+        // Keep a genuine signed CLI alive without executing any command.
+        var pid: pid_t = 0
+        var attrs: posix_spawnattr_t?
+        posix_spawnattr_init(&attrs)
+        defer { posix_spawnattr_destroy(&attrs) }
+        posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_START_SUSPENDED))
+        let path = "/opt/bru/pkg/gh/v2.103.3_2/gh"
+        var argv = [path, "pr", "list"].map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        try check(posix_spawn(&pid, path, nil, &attrs, &argv, nil) == 0, "spawn")
+        defer { if pid > 0 { kill(pid, SIGKILL); waitpid(pid, nil, 0) } }
+        let target = try ProcessExecution.capture(pid)
+        let gate = ToolApprovals()
+        try BlessingService.shared.start(authentication: gate)
+        defer { BlessingService.shared.stop() }
+        defer { gate.cancelAll() }
+        let verified = try await ExecutionEvidence.inspect(target, requiredTarget: target.path, kind: .github)
+        let prepared = try await gate.prepareRequest(verified)
+        guard let parent = prepared.evidence.configurableParents.first else { throw AuthorizationFailure("No launcher") }
+        func edit(_ access: SecretGateProtection, launcher: String? = nil) throws -> Data {
+            try JSONEncoder().encode(GateEdit(revision: gate.policy(for: scope).revision, launcher: launcher,
+                rule: LauncherRule(access: access, runtime: .hardened)))
+        }
+        try await gate.editGate(edit(.noAccess), for: scope)
+        var replies = [Result<String?, Error>]()
+        var grants = [ActiveGrant]()
+        gate.grantsChanged = { grants = $0 }
+        func submit(_ connection: RequestCancellation) throws {
+            replies.removeAll()
+            try gate.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
+                cancellation: connection, notify: {}, finish: { result, _ in replies.append(result) })
+        }
+        func pending(_ connection: RequestCancellation = RequestCancellation()) throws -> UUID {
+            try submit(connection)
+            guard let id = gate.pendingSummaries.first?.id, replies.isEmpty else { throw AuthorizationFailure("Expected prompt") }
+            return id
+        }
+        func refused(_ id: UUID, _ action: String, _ data: Data? = nil) async throws {
+            do { try await gate.decide(id: id, action: action, configuration: data) }
+            catch {
+                try check(replies.count == 1 && gate.pendingSummaries.isEmpty && grants.isEmpty, "Reply count or grant")
+                guard case .failure(let reason) = replies[0] else { throw AuthorizationFailure("Released token") }
+                print(action, "refused", reason.localizedDescription)
+                return
+            }
+            throw AuthorizationFailure("Expected refusal")
+        }
+
+        let control = try pending()
+        print("timed available", gate.pendingSummaries[0].remembersApproval)
+        try await gate.decide(id: control, action: "allowOnce", configuration: nil)
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "No positive control")
+        print("allow once passed", parent.name)
+        func views(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap { views($0) } }
+        func openEditor() throws -> NSWindow {
+            guard let card = NSApp.windows.compactMap({ $0 as? ApprovalCard }).first(where: { $0.isVisible }),
+                  let root = card.contentView else { throw AuthorizationFailure("Missing approval card") }
+            for menu in views(root).compactMap({ $0 as? NSPopUpButton }) {
+                guard let item = menu.itemArray.first(where: { $0.representedObject as? String == "configure" }) else { continue }
+                menu.select(item)
+                menu.sendAction(menu.action, to: menu.target)
+                if let sheet = card.attachedSheet { return sheet }
+            }
+            throw AuthorizationFailure("No gate editor")
+        }
+        func click(_ title: String, in sheet: NSWindow) throws {
+            guard let root = sheet.contentView, let button = views(root).compactMap({ $0 as? NSButton })
+                .first(where: { $0.title == title && $0.isEnabled }) else { throw AuthorizationFailure("Missing " + title) }
+            button.performClick(nil)
+        }
+        let original = gate.policy(for: scope)
+        let cancel = try pending()
+        try click("Cancel", in: openEditor())
+        try await Task.sleep(for: .milliseconds(400))
+        try check(gate.pendingSummaries.first?.id == cancel && replies.isEmpty && grants.isEmpty &&
+                  gate.policy(for: scope) == original, "Cancel changed authority")
+        try await refused(cancel, "deny")
+        print("editor cancel passed")
+
+        let connection = RequestCancellation()
+        let stale = try pending(connection)
+        let sheet = try openEditor()
+        gate.disconnected(connection)
+        try click("Save Settings and Approve", in: sheet)
+        try await Task.sleep(for: .milliseconds(400))
+        try await refused(stale, "configureAndAllow", edit(.readOnly, launcher: parent.requirement))
+        try check(gate.policy(for: scope) == original, "Saved stale policy")
+
+        let interrupted = RequestCancellation()
+        let claimed = try pending(interrupted)
+        gate.machineAuthentication = { _, _ in gate.disconnected(interrupted) }
+        try await refused(claimed, "allowOnce")
+        gate.machineAuthentication = nil
+
+        let old = try pending()
+        let proposed = try edit(.readOnly, launcher: parent.requirement)
+        try await gate.editGate(edit(.noAccess), for: scope)
+        let newPolicy = gate.policy(for: scope)
+        try check(newPolicy.revision != original.revision, "Missing policy update")
+        try await refused(old, "configureAndAllow", proposed)
+        try check(gate.policy(for: scope) == newPolicy, "Overwrote newer edit")
+
+        let during = try pending()
+        gate.machineAuthentication = { _, _ in
+            gate.machineAuthentication = nil
+            try await gate.editGate(edit(.noAccess), for: scope)
+        }
+        try await refused(during, "allowOnce")
+        try check(gate.policy(for: scope).revision != newPolicy.revision, "Edit did not land")
+
+        let timed = try pending()
+        try await gate.decide(id: timed, action: "allowTimed", configuration: nil)
+        try check(try grants.count == 1 && replies.count == 1 && replies[0].get() == "synthetic", "No grant")
+        try submit(RequestCancellation())
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "Grant not reused")
+        try gate.controlTemporary(timed, action: "end")
+        try check(grants.isEmpty, "Grant survived End")
+        let reopened = try pending()
+        try await gate.decide(id: reopened, action: "allowTimed", configuration: nil)
+        try check(grants.count == 1, "Second grant missing")
+        try await gate.editGate(edit(.noAccess), for: scope)
+        try check(grants.isEmpty, "Grant survived policy edit")
+        print("timed reuse, End, policy invalidation passed")
+
+        let configured = try pending()
+        try await gate.decide(id: configured, action: "configureAndAllow",
+                              configuration: edit(.readOnly, launcher: parent.requirement))
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "Configuration approval failed")
+        let reopenedGate = ToolApprovals()
+        defer { reopenedGate.cancelAll() }
+        try check(reopenedGate.policy(for: scope).launchers[parent.requirement]?.access == .readOnly, "Policy not saved")
+        try submit(RequestCancellation())
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "Saved rule unused")
+        try await gate.editGate(edit(.noAccess, launcher: parent.requirement), for: scope)
+        let revoked = ToolApprovals()
+        defer { revoked.cancelAll() }
+        try check(revoked.policy(for: scope).launchers[parent.requirement]?.access == .noAccess, "Revocation not saved")
+        print("persistent rule application and revocation passed")
+
+        let exited = try pending()
+        kill(pid, SIGKILL)
+        waitpid(pid, nil, 0)
+        pid = 0
+        for _ in 0..<40 where replies.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
+        try check(replies.count == 1, "Exit did not cancel")
+        try await refused(exited, "allowOnce")
+        print("Direct helper checks passed")
+        let github = GitHubService(approvals: gate)
+        try github.start()
+        defer { github.stop() }
+        let host = "GH_TOKEN_GITHUB_COM"
+        let account = try CredentialTool.gh.credentialGate(key: host)
+        try store.write(JSONEncoder().encode(CredentialValue(value: "synthetic")), account: host)
+        defer { try? store.delete(host) }
+        func launch() async throws -> (Process, Pipe, UUID) {
+            let client = Process(), output = Pipe()
+            client.executableURL = URL(fileURLWithPath: path)
+            client.arguments = ["auth", "token", "--hostname", "github.com"]
+            client.environment = ["HOME": NSHomeDirectory(), "GH_NO_UPDATE_NOTIFIER": "1", "GH_PROMPT_DISABLED": "1"]
+            client.standardOutput = output
+            try client.run()
+            for _ in 0..<100 {
+                if let id = gate.pendingSummaries.first?.id { return (client, output, id) }
+                if !client.isRunning { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            if client.isRunning { client.terminate() }
+            throw AuthorizationFailure("No XPC approval")
+        }
+        func finish(_ client: Process, _ output: Pipe, allowed: Bool) async throws {
+            for _ in 0..<100 where client.isRunning { try await Task.sleep(for: .milliseconds(50)) }
+            guard !client.isRunning else { client.terminate(); throw AuthorizationFailure("CLI did not exit") }
+            let bytes = output.fileHandleForReading.readDataToEndOfFile()
+            try check(allowed ? (client.terminationStatus == 0 && bytes == Data("synthetic\n".utf8))
+                       : (client.terminationStatus != 0 && bytes.isEmpty), "Unexpected CLI output or exit")
+        }
+        let (good, out, goodID) = try await launch()
+        try await gate.decide(id: goodID, action: "allowOnce", configuration: nil)
+        try await finish(good, out, allowed: true)
+        print("XPC control passed")
+        let (dead, empty, deadID) = try await launch()
+        let editor = try openEditor()
+        dead.terminate()
+        try await finish(dead, empty, allowed: false)
+        for _ in 0..<40 where !gate.pendingSummaries.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        try check(gate.pendingSummaries.isEmpty, "Disconnected CLI still pending")
+        let before = gate.policy(for: account)
+        try click("Save Settings and Approve", in: editor)
+        try await Task.sleep(for: .milliseconds(400))
+        try check(gate.policy(for: account) == before && grants.isEmpty, "Stale sheet retained authority")
+        do {
+            try await gate.decide(id: deadID, action: "allowOnce", configuration: nil)
+            throw AuthorizationFailure("Stale request accepted")
+        } catch let e as AuthorizationFailure where e.message == "Request is no longer pending." {}
+        print("XPC disconnect passed")
+        let (revokedCLI, noOutput, revokeID) = try await launch()
+        let change = GateEdit(revision: before.revision, launcher: nil, rule: LauncherRule(access: .noAccess, runtime: .hardened))
+        try await gate.editGate(JSONEncoder().encode(change), for: account)
+        do {
+            try await gate.decide(id: revokeID, action: "allowOnce", configuration: nil)
+            throw AuthorizationFailure("Old approval survived revocation")
+        } catch let e as AuthorizationFailure where e.message == "Authorization context changed." {}
+        try await finish(revokedCLI, noOutput, allowed: false)
+        print("XPC policy revocation passed")
+
+        let (rotated, rotatedOutput, rotatedID) = try await launch()
+        try store.write(JSONEncoder().encode(CredentialValue(value: "replacement")), account: host)
+        do {
+            try await gate.decide(id: rotatedID, action: "allowOnce", configuration: nil)
+            throw AuthorizationFailure("Old approval survived credential rotation")
+        } catch let e as AuthorizationFailure where e.message == "The credential or gate changed during approval." {}
+        try await finish(rotated, rotatedOutput, allowed: false)
+        try check(grants.isEmpty && gate.pendingSummaries.isEmpty, "Unexpected residual authority")
+        print("XPC credential rotation passed")
+    }
+
+    static func check(_ condition: Bool, _ message: String) throws {
+        if !condition { throw AuthorizationFailure(message) }
+    }
+}

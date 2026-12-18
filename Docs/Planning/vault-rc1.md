@@ -6,7 +6,7 @@ is the feature snapshot before publication. Its checked-in version is 0.6.0.
 [Vault d8e7bb71](https://github.com/automic-vault/automic-vault/tree/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168)
 is release 5.1.0. Reconcile the published tag and component pins before sign-off.
 
-## Findings to resolve before final release
+## Findings and dispositions
 
 1. **Custom endpoints rejected after the initial audit.**
    [Vault #477](https://github.com/automic-vault/automic-vault/commit/4c84a59)
@@ -22,9 +22,9 @@ is release 5.1.0. Reconcile the published tag and component pins before sign-off
 2. **Different approval behavior.** [Vault #469](https://github.com/automic-vault/automic-vault/commit/fddf01b)
    denies the pending request before opening launcher configuration.
    [IrnBru](../../Sources/IrnBruHelper/ToolApprovals.swift) offers an explicit
-   Configure and allow action. Compare requester identity and cancellation
-   after the target or its policy changes, including [Vault #473](https://github.com/automic-vault/automic-vault/commit/7c12650).
-   Do not infer that a user opening settings approved the original request.
+   Save Settings and Approve action. The [Tart checks](#approval-cancellation-and-revocation-in-tart)
+   support keeping this difference for GitHub. Same-PID replacement remains
+   unverified in the scope of [Vault #473](https://github.com/automic-vault/automic-vault/commit/7c12650).
 
 Before the fix, the offline AWS probe passed each snippet separately to
 `AWSProfileChain.parse(_:selectedProfile:)` with `fixture` selected.
@@ -189,8 +189,67 @@ Vault [deletes the last policy record](https://github.com/automic-vault/automic-
 through a non-synchronizing Keychain query independent of secret inventory.
 IrnBru [writes policy records](../../Sources/IrnBruHelper/ToolApprovals.swift#L870-L890)
 to a separate device-local service and checks the policy revision before
-fulfillment. Test revocation in a live signed session with a pending request
-before concluding that these have the same user-visible effect.
+fulfillment. The following tests cover GitHub revocation in IrnBru.
+
+## Approval cancellation and revocation in Tart
+
+The [regression probe](../../Tests/Integration/RevocationProbe.swift) passed
+in a disposable macOS 27.2 (26B123) guest. It linked the testable helper
+and used its Developer ID signature, provisioning profile and private Keychain
+group. Only synthetic values were stored. The clean build finished with
+`ALL PASSED` and launchd exit code 0. The guest was deleted.
+
+**Intentional difference.** Opening Configure Gate keeps the original request
+pending. Cancel dismisses the editor without approving or denying that request.
+The user can still explicitly approve or deny it. A disconnected request
+cannot be revived by saving an already open sheet. This supports the combined
+Save Settings and Approve action without requiring a second CLI invocation.
+
+### Signed CLI over XPC
+
+The actual managed GitHub CLI v2.103.3_2 ran `gh auth token --hostname github.com`
+against the [GitHub service](../../Sources/IrnBruHelper/GitHubService.swift).
+The probe compared stdout in memory. No GitHub account was used.
+
+| Pending operation | Observed result |
+|---|---|
+| Allow once with unchanged state | Successful exit and exactly the synthetic token |
+| Terminate CLI with Configure Gate open, then click Save Settings and Approve | Request disappeared, empty stdout, policy unchanged, no grant. A second decision found no pending request |
+| Change default policy to require approval before allowing the pending request | Authorization context changed. Nonzero exit and empty stdout |
+| Replace credential before allowing the pending request | Credential revision check rejected approval. Nonzero exit, empty stdout and no pending request or grant |
+
+### Direct helper controls
+
+A suspended signed CLI supplied real process evidence for `pr list` without
+executing the command. The probe used the normal queue and AppKit controls
+for opening and cancelling the editor. It drove decisions and policy edits
+through [ToolApprovals](../../Sources/IrnBruHelper/ToolApprovals.swift).
+
+- A disconnected caller or process exit cancelled the request exactly once.
+  Disconnecting during simulated authentication also prevented fulfillment.
+- A newer policy revision prevented a stale combined save and approval.
+  Changing policy during simulated authentication stopped an Allow once.
+- A temporary grant authorized a repeat. Both End and a policy edit removed
+  it and restored prompting. A saved read rule authorized a repeat, and
+  revoking it restored prompting. Fresh gate instances loaded both changes.
+
+This covers GitHub in an unlocked guest. The shipping login helper, physical
+Touch ID, same-PID executable replacement, and other providers were not
+exercised. The probe invokes decisions in process and does not automate
+the management app. Vault behavior here is based on source review.
+
+### Reproduction
+
+Build with `bash Tests/Integration/test-keychain.sh --build-revocation-probe`.
+Copy the printed app into a disposable logged-in guest with no IrnBru
+installation or saved credentials. Stage the signed managed CLI at
+`/opt/bru/pkg/gh/v2.103.3_2/gh` with root-owned directories (0755) and
+executable (0555). In that user's GUI launchd domain bootstrap a one-shot
+LaunchAgent with RunAtLoad, MachServices `dev.mxcl.irnbru.approval` and
+`dev.mxcl.irnbru.scripts` both true, and ProgramArguments containing the
+absolute path to `Helper.app/Contents/MacOS/Probe` and `--disposable-guest`.
+Capture stdout and require the final success line and exit code above.
+Discard the guest afterwards because fixture policies remain in its Keychain.
 
 ## Launcher validation timing
 
@@ -215,5 +274,5 @@ checks. Compare cold launches and the separate metadata change from
 [Vault #479](https://github.com/automic-vault/automic-vault/commit/3459ae5)
 before considering a port.
 
-The full fork histories, live IPC and revocation checks, runtime permission
+The full fork histories, other providers’ IPC and revocation checks, runtime permission
 comparisons, and remaining detector dispositions are still open.

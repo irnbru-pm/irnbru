@@ -9,7 +9,7 @@ app="$scratch/Helper.app"
 account="validation-$(uuidgen)"
 mkdir -p "$app/Contents/MacOS"
 fixture=Tests/Integration/KeychainProbe.swift
-if [[ ${1:-} == --build-locked-store-probe ]]; then
+if [[ ${1:-} == --build-locked-store-probe || ${1:-} == --build-revocation-probe ]]; then
     # Build only. This executable belongs in a disposable guest and has
     # no host-side seed or cleanup modes.
     fixture=Tests/Integration/LockedStoreProbe.swift
@@ -18,7 +18,14 @@ else
     trap 'if [[ -x "$app/Contents/MacOS/Probe" ]]; then "$app/Contents/MacOS/Probe" delete "$account" >/dev/null 2>&1 || true; "$app/Contents/MacOS/Probe" delete "$account" dev.mxcl.irnbru.aws-sso >/dev/null 2>&1 || true; "$app/Contents/MacOS/Probe" delete "$account" dev.mxcl.irnbru.gcloud-oauth >/dev/null 2>&1 || true; fi; rm -rf "$scratch"' EXIT
 fi
 python3 Scripts/internal/prepare-helper-signing.py "$profile" "$scratch/entitlements.plist" "$identity"
-if [[ ${1:-} == --build-locked-store-probe ]]; then
+if [[ ${1:-} == --build-revocation-probe ]]; then
+    swift build --scratch-path Build/revocation-probe --disable-automatic-resolution --build-tests >&2
+    d=Build/revocation-probe/debug
+    xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library -package-name irnbru \
+        -I "$d" -Xcc -fmodule-map-file="$PWD/Build/revocation-probe/out/Intermediates.noindex/GeneratedModuleMaps/CProcessInfo.modulemap" \
+        Tests/Integration/RevocationProbe.swift "$d"/ExecutableModules/IrnBruHelper*testable.o "$d"/*.o \
+        -lbsm -o "$app/Contents/MacOS/Probe"
+elif [[ ${1:-} == --build-locked-store-probe ]]; then
     swift build --scratch-path Build/grant-probe --disable-automatic-resolution --target IrnBruAuthorization >&2
     d=Build/grant-probe/debug
     xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library -package-name irnbru \
@@ -36,7 +43,7 @@ PY
 cp "$profile" "$app/Contents/embedded.provisionprofile"
 codesign --force --sign "$identity" --options runtime --entitlements "$scratch/entitlements.plist" "$app"
 codesign --verify --strict "$app"
-if [[ ${1:-} == --build-locked-store-probe ]]; then
+if [[ ${1:-} == --build-locked-store-probe || ${1:-} == --build-revocation-probe ]]; then
     trap - EXIT
     echo "$app"
     exit 0
