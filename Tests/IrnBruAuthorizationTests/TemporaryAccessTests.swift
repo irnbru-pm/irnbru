@@ -59,6 +59,80 @@ import Testing
     #expect(try !windows.allows(scope(blocked)))
 }
 
+@Test func gpgWindowSurvivesVerifiedGitInvocationsUnderTheSameHelper() throws {
+    let helper = try ProcessExecution.capture(getpid())
+    let app = try ProcessExecution.capture(getppid())
+    let launcher = VerifiedLauncher(execution: app, identifier: "app", requirement: "app", runtime: .hardened, name: "ChatGPT")
+    let policy = UUID()
+    let task = AgentTaskContext(provider: .codex, id: UUID())
+
+    func scope(git: ProcessExecution, target: ProcessExecution, intermediary: ProcessExecution) throws -> ApprovalWindowScope {
+        var evidence = ExecutionEvidence(kind: .gpg, target: target, targetCodeHash: Data(),
+            ancestors: [git, intermediary, app], launchers: [],
+            arguments: ["--status-fd=2", "-bsau", "Test <test@example.com>"], workingDirectory: "/")
+        evidence.launcherBehindIntermediary = launcher
+        evidence.launcherInheritanceBlocked = "The test helper needs approval."
+        #expect(!evidence.admitsLauncher(launcher))
+        if intermediary == helper {
+            #expect(evidence.admitsApprovalWindow(launcher, legacyRule: nil))
+        }
+
+        let request = try CredentialRequest(operation: .use, key: GPGConfiguration.account(1), credentialRevision: nil,
+            evidence: evidence, tool: .gpg, sshContext: "Signing fixture")
+        var scope = ApprovalWindowScope(launcher: launcher, gate: "gpg", policyRevision: policy, machineRevision: nil,
+            launcherSettingsRevision: nil, task: task, classification: request.classification,
+            credential: request.key, credentialRevision: nil, awsChain: nil, destinations: [])
+        try scope.bindOperation(request)
+        return scope
+    }
+
+    // Stand in for the signer with a child that waits for EOF. Capture and bind
+    // each real Git execution while it is alive, without invoking a signing key.
+    func withGit(_ body: (ProcessExecution, ProcessExecution) throws -> Void) throws {
+        let process = Process(), input = Pipe(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-c", "alias.probe=!echo $$; read line || exit 0", "probe"]
+        process.environment = ["PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"]
+        process.currentDirectoryURL = URL(fileURLWithPath: "/")
+        process.standardInput = input
+        process.standardOutput = output
+        try process.run()
+        defer {
+            try? input.fileHandleForWriting.close()
+            process.waitUntilExit()
+        }
+        let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+        let pid = try #require(Int32(line.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let git = try ProcessExecution.capture(process.processIdentifier)
+        try #require(try git.isGitSSHParent())
+        try body(git, ProcessExecution.capture(pid))
+    }
+
+    var windows = ApprovalWindows()
+    let id = UUID()
+    try withGit { git, target in
+        let first = try scope(git: git, target: target, intermediary: helper)
+        windows.open(first, title: "Signing", id: id)
+        #expect(windows.allows(first))
+    }
+    var menu = windows
+    #expect(menu.activeGrants().map(\.id) == [id])
+    try withGit { git, target in
+        let next = try scope(git: git, target: target, intermediary: helper)
+        #expect(windows.matching(next) == id)
+
+        // Hold Git constant so a Git mismatch cannot mask a helper mismatch.
+        var control = ApprovalWindows()
+        control.open(next, title: "Signing")
+        #expect(control.allows(next))
+        var replacement = AVProcessIdentity()
+        try #require(av_process_identity(helper.pid, &replacement))
+        replacement.pidversion += 1
+        let changed = try scope(git: git, target: target, intermediary: ProcessExecution(replacement))
+        #expect(!control.allows(changed))
+    }
+}
+
 @Test func approvalWindowMatchesOnlyTheReviewedScope() throws {
     let process = try ProcessExecution.capture(getpid())
     func launcher(_ execution: ProcessExecution) -> VerifiedLauncher {
