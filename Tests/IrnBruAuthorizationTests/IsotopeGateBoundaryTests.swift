@@ -39,6 +39,7 @@ import Testing
         (.gh, ["pr", "merge"], .mutating),
         (.gh, ["auth", "token"], .secretDump),
         (.gh, ["pr", "checkout", "123"], .localWrite),
+        (.gh, ["fixture-unknown"], .unknown),
         (.keyring, ["get", "fixture", "account"], .secretDump),
         (.railway, ["whoami"], .readOnly),
         (.railway, ["run", "npm", "test"], .secretDump),

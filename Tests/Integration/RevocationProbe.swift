@@ -166,6 +166,7 @@ import AppKit
         try check(replies.count == 1, "Exit did not cancel")
         try await refused(exited, "allowOnce")
         print("Direct helper checks passed")
+        try await githubRules(path, key: key, launcher: parent.requirement)
         let github = GitHubService(approvals: gate)
         try github.start()
         defer { github.stop() }
@@ -173,13 +174,18 @@ import AppKit
         let account = try CredentialTool.gh.credentialGate(key: host)
         try store.write(JSONEncoder().encode(CredentialValue(value: "synthetic")), account: host)
         defer { try? store.delete(host) }
-        func launch() async throws -> (Process, Pipe, UUID) {
+        let tokenArgs = ["auth", "token", "--hostname", "github.com"]
+        func startCLI(_ args: [String] = tokenArgs) throws -> (Process, Pipe) {
             let client = Process(), output = Pipe()
             client.executableURL = URL(fileURLWithPath: path)
-            client.arguments = ["auth", "token", "--hostname", "github.com"]
+            client.arguments = args
             client.environment = ["HOME": NSHomeDirectory(), "GH_NO_UPDATE_NOTIFIER": "1", "GH_PROMPT_DISABLED": "1"]
             client.standardOutput = output
             try client.run()
+            return (client, output)
+        }
+        func launch(_ args: [String] = tokenArgs) async throws -> (Process, Pipe, UUID) {
+            let (client, output) = try startCLI(args)
             for _ in 0..<100 {
                 if let id = gate.pendingSummaries.first?.id { return (client, output, id) }
                 if !client.isRunning { break }
@@ -199,6 +205,18 @@ import AppKit
         try await gate.decide(id: goodID, action: "allowOnce", configuration: nil)
         try await finish(good, out, allowed: true)
         print("XPC control passed")
+        let (timedCLI, timedOutput, timedID) = try await launch()
+        try await gate.decide(id: timedID, action: "allowTimed", configuration: nil)
+        try await finish(timedCLI, timedOutput, allowed: true)
+        try check(grants.count == 1, "Disclosure grant missing")
+        let (repeatCLI, repeatOutput) = try startCLI()
+        try await finish(repeatCLI, repeatOutput, allowed: true)
+        let (different, differentOutput, differentID) = try await launch(["auth", "token", "-h", "github.com"])
+        do { try await gate.decide(id: differentID, action: "deny", configuration: nil) }
+        catch let e as AuthorizationFailure where e.message.contains("You denied") {}
+        try await finish(different, differentOutput, allowed: false)
+        try gate.controlTemporary(timedID, action: "end")
+        print("XPC disclosure reuse and argv separation passed")
         let (dead, empty, deadID) = try await launch()
         let editor = try openEditor()
         dead.terminate()
@@ -233,6 +251,93 @@ import AppKit
         try await finish(rotated, rotatedOutput, allowed: false)
         try check(grants.isEmpty && gate.pendingSummaries.isEmpty, "Unexpected residual authority")
         print("XPC credential rotation passed")
+
+        // Only the helper sees the synthetic host labels. gh continues to
+        // request the host default, so changing the mapping exercises the gate.
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: config); unsetenv("GH_CONFIG_DIR") }
+        try "github.com:\n  users:\n    fixture:\n    other:\n".write(to: config.appendingPathComponent("hosts.yml"),
+                                                                      atomically: true, encoding: .utf8)
+        setenv("GH_CONFIG_DIR", config.path, 1)
+        let named = host + "_FIXTURE", other = host + "_OTHER"
+        func put(_ value: String, _ key: String) throws {
+            try store.write(JSONEncoder().encode(CredentialValue(value: value)), account: key)
+        }
+        try put("synthetic", named)
+        try put("synthetic", host)
+        try put("second", other)
+        defer { try? store.delete(named); try? store.delete(other) }
+        let namedGate = try CredentialTool.gh.credentialGate(key: named)
+        let permission = GateEdit(revision: gate.policy(for: namedGate).revision, launcher: nil,
+                                  rule: LauncherRule(access: .fullIncludingSecretDumps, runtime: .hardened))
+        try await gate.editGate(JSONEncoder().encode(permission), for: namedGate)
+        let (matched, matchedOutput) = try startCLI()
+        try await finish(matched, matchedOutput, allowed: true)
+        for value in ["second", "synthetic"] {
+            try put(value, host)
+            if value == "synthetic" { try put(value, other) }
+            let (separate, noToken, separateID) = try await launch()
+            do { try await gate.decide(id: separateID, action: "deny", configuration: nil) }
+            catch let e as AuthorizationFailure where e.message.contains("You denied") {}
+            try await finish(separate, noToken, allowed: false)
+        }
+        print("XPC unique, switched and ambiguous host default passed")
+    }
+
+    // Capture real argument vectors and launcher evidence without executing
+    // remote operations. Read each rule back through a fresh helper gate.
+    static func githubRules(_ path: String, key: String, launcher: String) async throws {
+        let scope = try CredentialTool.gh.credentialGate(key: key)
+        let track = GatePolicyRegions(tool: .gh, protection: .noAccess, denial: nil)
+        let commands = [["pr", "list"], ["pr", "checkout", "123"], ["pr", "merge", "123"],
+                        ["auth", "token"], ["fixture-unknown"]]
+        var cases = 0
+        for (column, command) in commands.enumerated() {
+            var pid: pid_t = 0
+            var attrs: posix_spawnattr_t?
+            posix_spawnattr_init(&attrs)
+            defer { posix_spawnattr_destroy(&attrs) }
+            try check(posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_START_SUSPENDED)) == 0, "suspend")
+            var argv = ([path] + command).map { strdup($0) } + [nil]
+            defer { argv.forEach { free($0) } }
+            try check(posix_spawn(&pid, path, nil, &attrs, &argv, nil) == 0, "spawn")
+            defer { kill(pid, SIGKILL); waitpid(pid, nil, 0) }
+            let target = try ProcessExecution.capture(pid)
+            let verified = try await ExecutionEvidence.inspect(target, requiredTarget: path, kind: .github)
+            let writer = ToolApprovals()
+            defer { writer.cancelAll() }
+            let prepared = try await writer.prepareRequest(verified)
+            for allow in 0...track.levels.count {
+                for deny in allow...track.columnCount {
+                    let rule = LauncherRule(access: track.protection(at: allow), denial: track.denial(at: deny), runtime: .hardened)
+                    let edit = GateEdit(revision: writer.policy(for: scope).revision, launcher: launcher, rule: rule)
+                    try await writer.editGate(JSONEncoder().encode(edit), for: scope)
+                    let reader = ToolApprovals()
+                    defer { reader.cancelAll() }
+                    try check(reader.policy(for: scope).launchers[launcher] == rule, "Rule did not persist")
+                    let connection = RequestCancellation()
+                    var replies = [Result<String?, Error>]()
+                    do {
+                        try reader.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
+                            cancellation: connection, notify: {}, finish: { result, _ in replies.append(result) })
+                    } catch let error as AuthorizationFailure where column >= deny && error.message.contains(" denies ") {
+                        try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denied request escaped")
+                        cases += 1
+                        continue
+                    }
+                    if column < allow {
+                        try check(try replies.count == 1 && replies[0].get() == "synthetic", "Expected saved approval")
+                    } else {
+                        try check(column < deny && replies.isEmpty && reader.pendingSummaries.count == 1, "Expected prompt")
+                        reader.disconnected(connection)
+                    }
+                    cases += 1
+                }
+            }
+        }
+        try check(cases == 100, "Incomplete rule matrix")
+        print("GitHub persisted permissions passed", cases)
     }
 
     static func check(_ condition: Bool, _ message: String) throws {

@@ -159,8 +159,8 @@ different executable trust boundaries.
 | Layer | Result | Remaining evidence |
 | --- | --- | --- |
 | Generic access check | All 42 decisions matched across seven levels and six operation classes. Fourteen allowed automatic use. Neither granted Unknown. | Classifiers and custom permissions can still diverge. |
-| IrnBru launcher rules | 47 synthetic command cases across 12 Isotopes. All 673 combinations of those cases and valid allow/deny boundaries passed after JSON round-trip. Removing the rule restored required approval under the test default. | Exercise actual saved Keychain rules, GUI editing, alternate accounts and temporary grants in the signed builds. |
-| Authorization suite | 217 tests passed in the isolated checkout. | The locked-session probe ran separately. No live cloud calls or cross-product timing comparisons in this pass. |
+| IrnBru launcher rules | 48 synthetic command cases across 12 Isotopes. All 693 combinations of those cases and valid allow/deny boundaries passed after JSON round-trip. Removing the rule restored required approval under the test default. | Exercise actual saved Keychain rules, GUI editing, alternate accounts and temporary grants in the signed builds. |
+| Authorization suite | 220 tests passed in the isolated checkout. | The locked-session probe ran separately. No live cloud calls or cross-product timing comparisons in this pass. |
 
 Reproduce with a Vault checkout containing the pinned revision and an IrnBru
 checkout prepared for Swift tests.
@@ -250,6 +250,80 @@ LaunchAgent with RunAtLoad, MachServices `dev.mxcl.irnbru.approval` and
 absolute path to `Helper.app/Contents/MacOS/Probe` and `--disposable-guest`.
 Capture stdout and require the final success line and exit code above.
 Discard the guest afterwards because fixture policies remain in its Keychain.
+
+## GitHub permissions
+
+Compared [Vault 5.1 gate definitions](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L701-L732)
+and its [denial thresholds](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/LauncherDenial.swift#L5-L12)
+with [IrnBru's editor model](../../Sources/IrnBruAuthorization/GatePolicyPresentation.swift)
+and [gate](../../Sources/IrnBruAuthorization/GateConfiguration.swift).
+Both start at Read Only for an eligible launcher. Each automatic level includes
+the preceding ones. Users can separately choose the first level to deny.
+Anything between automatic access and denial requires approval.
+
+| Automatic access through | Newly eligible example | Still requires review without a denial rule |
+|---|---|---|
+| Approval Required | None | `gh pr list` |
+| Read Only | `gh pr list` | `gh pr checkout 123` |
+| Local Write | `gh pr checkout 123` | `gh pr merge 123` |
+| Write Access | `gh pr merge 123` | `gh auth token` |
+| Secret Disclosure | `gh auth token` | Unrecognized command |
+
+**Covered.** The [signed Tart probe](../../Tests/Integration/RevocationProbe.swift)
+persisted all 20 valid allow/deny boundary pairs for each of the five columns,
+including Unknown. All 100 decisions matched. Each edit went through the
+helper and was loaded by a fresh gate from the guest Keychain. Real signed
+`gh` processes supplied argv while suspended. No checkout or merge ran.
+This tests the editor model and enforcement, without dragging the UI controls.
+The policy governs credential release. It does not narrow a token's GitHub
+scopes or restrict a standing rule to one repository.
+
+**Account scope differs.** Vault registers [one gh gate for GH_TOKEN_*](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/gh_cli.rs#L120-L131).
+IrnBru scopes standing rules to accounts. Over live XPC a unique host-default
+match used the named account's disclosure permission. Switching to another
+account or matching two accounts prompted again. Denying returned no token.
+Users must repeat a broad rule for each account they intend to authorize.
+
+**Temporary access differs.** [Vault's ten-minute write grant](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/TemporaryAccessGrant.swift#L47-L127)
+requires an eligible launcher and a recognized task, covers lower levels
+and excludes disclosure. Vault also supports pausing and extending the timer.
+[IrnBru](../ADR/0057-two-minute-approval-windows.md) uses a renewable
+1, 2, 5 (default) or 10 minute idle interval for a single class, launcher
+process and credential. Unlabeled requests can match each other. A write
+window cannot authorize disclosure. A separate timed disclosure can repeat
+the same command. In the VM, a second identical `gh auth token` returned the
+fixture without prompting. Replacing `--hostname` with `-h` prompted again.
+Ending the window restored prompting. This is intentional under ADR 0057.
+Users who require a fresh decision for every disclosure while retaining
+timed writes lack a separate disclosure reuse preference. No policy changed.
+
+### Offline classifier replay
+
+The [replay](../../Tests/Build/test-vault-github.sh) compiles Vault's pinned
+[gh parser](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelper/main.swift#L11507-L11697)
+and its GraphQL parser alongside IrnBru's classifier. Each counts fixture
+rows, including duplicates, rather than distinct commands.
+
+| Input | Same classification | Difference |
+|---|---:|---|
+| 128 Vault self-check rows | 119 | Nine incomplete, file-backed or ambiguous API/GraphQL requests moved from Write to Unknown |
+| 112 built-in write entries | 112 | None |
+| 1,301 REST operations | 1,266 | 28 disclosures and seven Unknown. With redirect redaction signalled, four log reads match again |
+
+The stricter cases are intentional. No fixture gained automatic access.
+Redirect handling was tested as classifier input only. Neither network
+behavior nor Vault's running GUI was exercised. The deprecated Vault Git
+HTTPS adapter and nested launcher attribution ([#17](https://github.com/irnbru-pm/irnbru/issues/17))
+are outside this direct CLI comparison.
+
+Use [the pinned REST description](https://github.com/github/rest-api-description/blob/b773c8cab42a20659b8aa3a5f26704a23e7bebb2/descriptions/api.github.com/api.github.com.json)
+for both commands. The second checks exceptions by operation ID. All 220
+authorization tests passed with it enabled.
+
+```sh
+Tests/Build/test-vault-github.sh /path/to/automic-vault /path/to/api.github.com.json
+IRNBRU_GITHUB_OPENAPI=/path/to/api.github.com.json swift test --scratch-path Build/audit --disable-automatic-resolution --filter IrnBruAuthorizationTests
+```
 
 ## Launcher validation timing
 
