@@ -51,9 +51,12 @@ char *bru_package_request(const char *operation, const char *name) {
         [connection resume];
         __block NSString *failure;
         __block NSDictionary *state;
+        BOOL changingService = strncmp(operation, "service-", 8) == 0;
         id<PackageService> peer = [connection synchronousRemoteObjectProxyWithErrorHandler:^(NSError *error) {
             (void)error;
-            failure = @"Package service unavailable. Open the current IrnBru app.";
+            failure = changingService
+                ? @"Lost contact with the IrnBru helper. Open IrnBru and check Services before retrying. The change may have completed."
+                : @"Package service unavailable. Open the current IrnBru app.";
         }];
         NSString *package = [NSString stringWithUTF8String:name];
         if (strcmp(operation, "managed-state") == 0) {
@@ -74,7 +77,7 @@ char *bru_package_request(const char *operation, const char *name) {
                 if (error || ![rows isKindOfClass:NSArray.class]) { failure = error ?: @"Invalid services inventory."; return; }
                 state = @{@"services": rows};
             }];
-        } else if (strncmp(operation, "service-", 8) == 0) {
+        } else if (changingService) {
             [peer changeFormulaService:package action:[NSString stringWithUTF8String:operation + 8] reply:^(NSString *message, NSString *error) {
                 if (!message || error) { failure = error ?: @"Service request failed."; return; }
                 state = @{@"result": message};

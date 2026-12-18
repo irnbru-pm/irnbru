@@ -57,6 +57,11 @@ actor FormulaServices {
         process.waitUntilExit()
         let text = String(decoding: bytes, as: UTF8.self)
         guard process.terminationStatus == 0 else {
+            if args[0] == "bootstrap" {
+                // launchctl suggests running as root, which targets the wrong service domain.
+                let detail = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+                throw InstallError.message("launchctl bootstrap failed (\(process.terminationStatus)). \(detail) Check Login Items in System Settings and retry as your login user.")
+            }
             throw InstallError.message("launchctl \(args[0]) failed (\(process.terminationStatus)). \(text.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
         return text
