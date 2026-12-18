@@ -13,7 +13,7 @@ struct OnboardingProgress {
             case .welcome: "Homebrew, rebuilt for agents"
             case .keychain: "Customize IrnBru"
             case .homebrew: "Migrate from Homebrew"
-            case .tools: "Remove Exposed Credentials"
+            case .tools: "Sign Out Before Migrating"
             case .finish: "Onboarding Complete"
             }
         }
@@ -45,6 +45,7 @@ struct OnboardingDiscovery {
         ["/opt/homebrew": homebrewInode, "/usr/local": intelHomebrewInode].compactMapValues { $0 }
     }
     var hasAutomicVaultTap = false
+    var originals: [ManagedPackage: String] = [:]
 
     var canTrashPrefix: Bool { !hasAutomicVaultTap && notes.isEmpty }
 
@@ -82,15 +83,11 @@ struct OnboardingDiscovery {
     static func scan(prefixes: [String] = ["/opt/homebrew", "/usr/local"],
                      paths: [String] = (ProcessInfo.processInfo.environment["PATH"] ?? "").components(separatedBy: ":") + ["/opt/homebrew/bin", "/usr/local/bin", "/opt/bru/bin"]) -> Self {
         let fm = FileManager.default
-        let tools = CredentialTool.allCases.filter { tool in
-            guard tool.packageName != nil else { return false }
-            let names = tool == .cf ? ["cloudflare"] : tool == .fly ? ["flyctl"]
-                : tool == .vercel ? ["vercel", "vc"] : [tool.rawValue]
-            return paths.filter { $0.hasPrefix("/") }.contains { path in
-                (path == "/opt/bru/bin" && fm.isExecutableFile(atPath: path + "/" + tool.rawValue)) ||
-                names.contains { fm.isExecutableFile(atPath: path + "/" + $0) }
-            }
-        }.map(\.rawValue)
+        var originals: [ManagedPackage: String] = [:]
+        for package in ManagedPackage.allCases where package != .jq {
+            originals[package] = SignOutTool.original(package, paths: paths)
+        }
+        let tools = originals.keys.map(\.rawValue).sorted()
         var formulae = Set<String>(), dependencies = Set<String>(), explicit = Set<String>(), notes: [String] = []
         var credentialPackages = Set<String>(), managedCasks = Set<String>()
         var hasAutomicVaultTap = false
@@ -180,7 +177,7 @@ struct OnboardingDiscovery {
         }
         return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencies: dependencies.subtracting(explicit), credentialPackages: credentialPackages.union(managedCasks).sorted(),
                     caskOnlyPackages: managedCasks.subtracting(credentialPackages),
-                    homebrewInode: brewInode("/opt/homebrew"), intelHomebrewInode: brewInode("/usr/local"), hasAutomicVaultTap: hasAutomicVaultTap)
+                    homebrewInode: brewInode("/opt/homebrew"), intelHomebrewInode: brewInode("/usr/local"), hasAutomicVaultTap: hasAutomicVaultTap, originals: originals)
     }
 }
 
@@ -207,18 +204,14 @@ struct OnboardingDiscovery {
     private let content = NSStackView()
     private let heading = NSTextField(wrappingLabelWithString: "")
     private let scroll = NSScrollView()
-    private var accountTools: [String] {
-        Array(Set(discovery.tools).union(installedDuringSetup)).sorted()
-    }
     private var installedDuringSetup = Set<String>()
     private var remainingPackages: [String] {
         discovery.credentialPackages.filter { !migratedPackages.contains($0) }
     }
     private weak var pickerAction: NSButton?
-    private var deleting: CredentialTool?
-    private var cleanupTargets: [CredentialTool: [CredentialCleanup]] = [:]
-    private var scanRevision = UUID()
-    private let scanCredentials: @Sendable (Set<CredentialTool>) -> [CredentialCleanup]
+    private var signOut: SignOutReview?
+    private var pendingMigration: (() -> Void)?
+    private let actions = NSStackView()
     private let counter = NSTextField(labelWithString: "")
     private let back = NSButton(image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back")!, target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
@@ -252,14 +245,12 @@ struct OnboardingDiscovery {
     private weak var trashCheckbox: NSButton?
     private var migrating = false
     private var migrationID = UUID()
-    private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: !accountTools.isEmpty) }
+    private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: signOut != nil) }
     init(peer: @escaping () -> EngineService?, install: @escaping (String, @escaping InstallReply) -> Void, enableHelper: @escaping () -> Void,
          defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(),
-         scanCredentials: @escaping @Sendable (Set<CredentialTool>) -> [CredentialCleanup] = CredentialCleanup.scan,
          uninstallHomebrew: @escaping ([String: UInt64], Set<String>) async -> HomebrewCleanup.Report = HomebrewCleanup.uninstall,
          trashHomebrew: @escaping (UInt64, [String]) async throws -> Bool = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
         self.peer = peer; self.install = install; self.enableHelper = enableHelper; self.finished = finished
-        self.scanCredentials = scanCredentials
         self.trashHomebrew = trashHomebrew
         self.uninstallHomebrew = uninstallHomebrew
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
@@ -297,7 +288,7 @@ struct OnboardingDiscovery {
         packageInfo.setAccessibilityLabel("Manual migration details")
         packageInfo.target = self; packageInfo.action = #selector(showManualMigrationDetails)
         packagePopover.behavior = .transient
-        let footer = NSStackView(views: [back, NSView(), configure, next]); footer.spacing = 12
+        let footer = NSStackView(views: [back, actions, NSView(), configure, next]); footer.spacing = 12
         for view in [closeButton, counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -315,7 +306,10 @@ struct OnboardingDiscovery {
             content.topAnchor.constraint(equalTo: document.topAnchor), content.bottomAnchor.constraint(equalTo: document.bottomAnchor),
             footer.leadingAnchor.constraint(equalTo: heading.leadingAnchor), footer.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -24)
         ])
-        if !steps.contains(progress.step) { progress.step = .finish }
+        if progress.step == .tools {
+            // A restored wizard never resumes a pending migration without selection.
+            progress.step = .homebrew
+        }
         render()
     }
 
@@ -377,8 +371,8 @@ struct OnboardingDiscovery {
     }
     private func render() {
         packagePopover.close()
-        scanRevision = UUID()
-        cleanupTargets.removeAll()
+        for button in actions.arrangedSubviews { actions.removeArrangedSubview(button); button.removeFromSuperview() }
+        actions.isHidden = progress.step != .tools
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
         heading.stringValue = migrating && step == .homebrew ? "Migrating Packages" : step.title
@@ -415,9 +409,15 @@ struct OnboardingDiscovery {
             migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Choose whether to uninstall migrated formulae and move Homebrew to Trash.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !remainingPackages.isEmpty)
             migrationChoice("Migrate hardened tools", "Use IrnBru’s credential and execution controls for selected tools. Keep using Homebrew for everything else.", "Choose Tools…", #selector(chooseCredentialTools), available: !remainingPackages.isEmpty)
             migrationChoice("Skip migration", "Keep your current setup. You can return here from the Help menu.", "Skip", #selector(skipMigration), available: true)
+            if !discovery.tools.isEmpty {
+                add(NSButton(title: "Review Installed CLI Sign-Outs…", target: self, action: #selector(reviewInstalled)))
+            }
         case .tools:
-            note("Other apps running as you can read these local credentials. Delete them only if you can sign in again. You can skip this step and return from Help → Set Up IrnBru.")
-            addCleanupRows()
+            if let signOut {
+                add(signOut.views)
+                actions.addArrangedSubview(signOut.copy)
+                actions.addArrangedSubview(signOut.run)
+            }
         case .finish:
             add(OnboardingArt())
             if chosePackages || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty) {
@@ -479,8 +479,8 @@ struct OnboardingDiscovery {
         let alert = NSAlert()
         alert.messageText = credentialToolsOnly ? "Choose hardened tools to install" : "Choose packages to migrate"
         alert.informativeText = credentialToolsOnly
-            ? "Select hardened tools to install. You can review exposed credentials on the next screen."
-            : "Select packages to install immutably to `/opt/bru`. Google Cloud CLI is the only supported cask. You can review exposed credentials after installation."
+            ? "Select hardened tools to install. You can sign out with the original tools before installation."
+            : "Select packages to install immutably to `/opt/bru`. Google Cloud CLI is the only supported cask. You can sign out before migration."
         let tools = remainingPackages.map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = .on
@@ -511,7 +511,7 @@ struct OnboardingDiscovery {
             table.addCleanupOption(checkbox, "Only after all packages migrate and any requested uninstalls succeed. If you keep Homebrew, some apps may use its tools instead of IrnBru’s. You’re responsible for putting /opt/bru/bin first in PATH and updating app settings.")
         }
         alert.accessoryView = table
-        let action = alert.addButton(withTitle: credentialToolsOnly ? "Install Selected Tools" : "Migrate")
+        let action = alert.addButton(withTitle: credentialToolsOnly ? "Review Selected Tools" : "Migrate")
         alert.addButton(withTitle: "Cancel")
         pickerAction = action
         pickerBoxes = boxes
@@ -526,86 +526,28 @@ struct OnboardingDiscovery {
                 return
             }
             if !credentialToolsOnly { self.uninstallRequested = uninstall.state == .on }
-            self.migratePackages(boxes.filter { $0.state == .on }.map(\.title), hardenedToolsOnly: credentialToolsOnly, moveToTrash: moveToTrash)
-        }
-    }
-    private func addCleanupRows() {
-        let tools = accountTools.compactMap(CredentialTool.init(rawValue:)).filter { $0.packageName != nil }
-        var rows: [CredentialTool: (NSTextField, NSButton)] = [:]
-        for tool in tools {
-            let title = NSTextField(labelWithString: tool.title)
-            title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-            let status = NSTextField(labelWithString: deleting == tool ? "Deleting…" : "Checking…")
-            status.textColor = .secondaryLabelColor
-            let labels = NSStackView(views: [title, status])
-            labels.orientation = .vertical
-            labels.alignment = .leading
-            let button = NSButton(title: "Delete…", target: self, action: #selector(deleteCredentials(_:)))
-            button.identifier = .init(tool.rawValue)
-            button.setAccessibilityLabel("Delete exposed credentials for " + tool.title)
-            button.isEnabled = false
-            add(NSStackView(views: [labels, NSView(), button]))
-            rows[tool] = (status, button)
-        }
-        guard deleting == nil else { return }
-        let revision = scanRevision
-        Task { [weak self, scanCredentials] in
-            let results = await Task.detached(priority: .utility) { scanCredentials(Set(tools)) }.value
-            guard let self, scanRevision == revision else { return }
-            cleanupTargets = Dictionary(grouping: results, by: \.tool)
-            for (tool, (status, button)) in rows {
-                let targets = cleanupTargets[tool, default: []]
-                status.stringValue = switch targets.count {
-                case 0: "No exposed credentials found"
-                case 1: "1 exposed location"
-                default: "\(targets.count) exposed locations"
-                }
-                button.toolTip = targets.map(\.location).joined(separator: "\n")
-                button.isEnabled = !targets.isEmpty
+            let names = boxes.filter { $0.state == .on }.map(\.title)
+            let packages = Set(names.compactMap(ManagedPackage.init(installName:))).subtracting([.jq])
+            self.reviewSignOut(packages) { [weak self] in
+                self?.migratePackages(names, hardenedToolsOnly: credentialToolsOnly, moveToTrash: moveToTrash)
             }
         }
     }
-
-    private static func cleanupConfirmation(_ tool: CredentialTool, locations: [String]) -> NSAlert {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Delete exposed credentials for \(tool.title)?"
-        alert.informativeText = "This permanently removes local credentials for all accounts in the locations below. It won’t copy them into IrnBru or revoke them with the provider. You may need to sign in again."
-        let list = NSTextView.scrollableTextView()
-        list.frame.size = NSSize(width: 360, height: min(160, 24 + 18 * CGFloat(locations.count)))
-        let text = list.documentView as? NSTextView
-        text?.isEditable = false
-        text?.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        text?.string = locations.joined(separator: "\n")
-        alert.accessoryView = list
-        let cancel = alert.addButton(withTitle: "Cancel")
-        cancel.keyEquivalent = "\r"
-        let remove = alert.addButton(withTitle: "Delete Credentials")
-        remove.hasDestructiveAction = true
-        return alert
+    @objc private func reviewInstalled() {
+        reviewSignOut(Set(discovery.originals.keys), migrating: false) { [weak self] in self?.render() }
     }
 
-    @objc private func deleteCredentials(_ sender: NSButton) {
-        guard deleting == nil, window.attachedSheet == nil,
-              let name = sender.identifier?.rawValue, let tool = CredentialTool(rawValue: name),
-              let targets = cleanupTargets[tool], !targets.isEmpty else { return }
-        let alert = Self.cleanupConfirmation(tool, locations: targets.map(\.location))
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertSecondButtonReturn, let self else { return }
-            deleting = tool
-            render()
-            Task {
-                let failure = await Task.detached(priority: .userInitiated) { () -> String? in
-                    do {
-                        for target in targets { try target.delete() }
-                        return nil
-                    } catch { return error.localizedDescription }
-                }.value
-                deleting = nil
-                render()
-                if let failure { Self.showError(failure, in: window) }
-            }
+    private func reviewSignOut(_ packages: Set<ManagedPackage>, migrating: Bool = true, then proceed: @escaping () -> Void) {
+        guard !packages.isEmpty else { proceed(); return }
+        let tools = packages.sorted { $0.name < $1.name }.map {
+            SignOutTool(package: $0, executable: discovery.originals[$0])
         }
+        let review = SignOutReview(tools: tools, migrating: migrating)
+        review.changed = { [weak self] in self?.updateMigrationControls() }
+        signOut = review
+        pendingMigration = proceed
+        progress.step = .tools
+        render()
     }
 
     private var pickerBoxes: [NSButton] = []
@@ -627,10 +569,22 @@ struct OnboardingDiscovery {
     }
     @objc private func goBack() {
         guard !migrating, let index = steps.firstIndex(of: progress.step), index > 0 else { return }
-        progress.step = steps[index - 1]; render()
+        guard signOut?.busy != true else { return }
+        progress.step = steps[index - 1]
+        pendingMigration = nil
+        signOut = nil
+        render()
     }
     @objc private func goNext() {
         guard !migrating, !helperBusy, !settingsBusy, progress.step != .welcome || !helperChecking else { return }
+        if progress.step == .tools {
+            guard signOut?.busy != true, let proceed = pendingMigration else { return }
+            progress.step = .homebrew
+            pendingMigration = nil
+            signOut = nil
+            proceed()
+            return
+        }
         if progress.step == .keychain { chooseSettings(configuring: false); return }
         if progress.step == .welcome && !helperEnabled {
             guard window.attachedSheet == nil else { return }
@@ -679,6 +633,7 @@ struct OnboardingDiscovery {
             else { title = helperEnabled ? "Continue" : "Enable Helper" }
         case .keychain: title = settingsBusy ? "Saving…" : "Use IrnBru Defaults"
         case .homebrew where migrating: title = "Migrating…"
+        case .tools: title = signOut?.reviewed == true ? "Continue" : "Skip"
         case .finish: title = "Finish"
         default: title = "Continue"
         }
@@ -686,7 +641,7 @@ struct OnboardingDiscovery {
         next.isEnabled = !migrating && !settingsBusy && !(progress.step == .welcome && (helperBusy || helperChecking))
         configure.isHidden = progress.step != .keychain
         configure.isEnabled = !settingsBusy
-        if settingsBusy || deleting != nil { back.isEnabled = false; closeButton.isEnabled = false; next.isEnabled = false }
+        if settingsBusy || signOut?.busy == true { back.isEnabled = false; closeButton.isEnabled = false; next.isEnabled = false }
     }
     @objc private func configureSettings() { chooseSettings(configuring: true) }
     private func settingsFailed(_ message: String) {

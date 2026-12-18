@@ -128,11 +128,11 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
-    for step in OnboardingProgress.Step.allCases {
+    for step in OnboardingProgress.Step.allCases where step != .tools {
         progress.step = step
         let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                                 discovery: .init(tools: ["gh", "aws", "gcloud"], formulae: ["jq"], notes: []),
-                                scanCredentials: { _ in [] }, finished: {})
+                                finished: {})
         wizard.window.contentView?.layoutSubtreeIfNeeded()
         let root = wizard.window.contentView!
         let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
@@ -144,63 +144,12 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
         #expect(root.frame.height <= 660)
         if step != .tools { #expect(scroll.frame.height - document.frame.height < 60) }
         #expect(progress.step == step)
-        if step == .tools {
-            let stack = try #require(document.subviews.first as? NSStackView)
-            #expect(stack.arrangedSubviews.count == 4)
-            #expect(migrationButtons(root).filter { $0.title == "Delete…" }.count == 3)
-            #expect(!migrationButtons(root).contains { $0.title == "Delete…" && $0.isEnabled })
-
-        }
     }
     progress.step = .tools
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
-    #expect(progress.step == .finish)
+    #expect(progress.step == .homebrew)
     #expect(wizard.window.title == "IrnBru Onboarding")
-}
-
-@Test @MainActor func onboardingDeletesOnlyTheConfirmedToolsCredentials() async throws {
-    _ = NSApplication.shared
-    let suite = "onboarding-cleanup-\(UUID())"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
-    defer {
-        defaults.removePersistentDomain(forName: suite)
-        try? FileManager.default.removeItem(at: home)
-    }
-    let aws = home.appendingPathComponent(".aws/credentials")
-    let fly = home.appendingPathComponent(".fly/config.yml")
-    for file in [aws, fly] {
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-    }
-    try Data("[work]\naws_secret_access_key = fixture\n".utf8).write(to: aws)
-    try Data("access_token: fixture\n".utf8).write(to: fly)
-    OnboardingProgress(defaults: defaults).step = .tools
-    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
-                            discovery: .init(tools: ["aws", "fly", "az"], formulae: [], notes: []),
-                            scanCredentials: { CredentialCleanup.scan(tools: $0, home: home.path, environment: [:]) }, finished: {})
-    func button(_ tool: String) -> NSButton? {
-        migrationButtons(wizard.window.contentView!).first { $0.identifier?.rawValue == tool && $0.title == "Delete…" }
-    }
-    for _ in 0..<200 where button("aws")?.isEnabled != true { try await Task.sleep(for: .milliseconds(10)) }
-    let remove = try #require(button("aws"))
-    #expect(remove.isEnabled)
-    #expect(button("az")?.isEnabled == false)
-    remove.clickForTest()
-    let sheet = try #require(wizard.window.attachedSheet)
-    #expect(migrationButtons(sheet.contentView!).contains { $0.title == "Delete Credentials" && $0.hasDestructiveAction })
-    wizard.window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
-    for _ in 0..<200 where wizard.window.attachedSheet != nil { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(try String(contentsOf: aws, encoding: .utf8).contains("fixture"))
-    remove.clickForTest()
-    wizard.window.endSheet(try #require(wizard.window.attachedSheet), returnCode: .alertSecondButtonReturn)
-    for _ in 0..<200 where button("aws") === remove || button("fly")?.isEnabled != true {
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    #expect(try String(contentsOf: aws, encoding: .utf8) == "[work]\n")
-    #expect(try String(contentsOf: fly, encoding: .utf8) == "access_token: fixture\n")
-    #expect(button("aws")?.isEnabled == false)
-    #expect(button("fly")?.isEnabled == true)
 }
 
 @Test @MainActor func onboardingButtonsAdvanceAndFinishOrDismiss() throws {
@@ -389,7 +338,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     try #require(buttons.first { $0.title == "Choose Tools…" }).clickForTest()
     let tools = try #require(wizard.window.attachedSheet)
     let entries = migrationButtons(tools.contentView!)
-    #expect(entries.contains { $0.title == "Install Selected Tools" && $0.isEnabled })
+    #expect(entries.contains { $0.title == "Review Selected Tools" && $0.isEnabled })
     #expect(entries.contains { $0.title == "gh" && $0.state == .on })
     #expect(entries.contains { $0.title == "gcloud" && $0.state == .on })
     #expect(!entries.contains { $0.title == "ripgrep" || $0.title == "Move /opt/homebrew to Trash" })
@@ -738,4 +687,48 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(report.contains("Installed\nc/utilities/tool"))
     #expect(report.contains("Skipped by choice\na/tools/widget"))
     #expect(report.contains("b/tools/widget — Denied"))
+}
+
+@Test func signOutUsesOriginalPathsAndStopsOnInterrupt() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("CLI's $(false) " + UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let executable = root.appendingPathComponent("gh")
+    try "#!/bin/sh\n[ \"$*\" = 'auth logout' ] || exit 7\nexit 130\n".write(to: executable, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+    let found = OnboardingDiscovery.scan(prefixes: [], paths: [root.path])
+    let path = try #require(found.originals[.gh])
+    let gh = SignOutTool(package: .gh, executable: path)
+    let run = try SignOutRun([gh, SignOutTool(package: .aws, executable: path)])
+    defer { run.clean() }
+    let process = Process()
+    process.executableURL = run.script
+    try process.run()
+    process.waitUntilExit()
+    #expect(process.terminationStatus == 130)
+    #expect(run.exists("done"))
+    #expect(!run.exists("aws"))
+    #expect(!run.completed(gh))
+    #expect(SignOutTool(package: .gh, executable: nil).command == nil)
+    #expect(SignOutTool(package: .doctl, executable: path).command == nil)
+    #expect(SignOutTool(package: .keyring, executable: path).command == nil)
+}
+
+@Test @MainActor func signOutIsOptInAndIncludesOnlyChosenOriginals() throws {
+    _ = NSApplication.shared
+    let review = SignOutReview(tools: [
+        SignOutTool(package: .aws, executable: "/original cli/aws"),
+        SignOutTool(package: .gh, executable: "/original cli/gh"),
+        SignOutTool(package: .gcloud, executable: nil)
+    ])
+    #expect(review.preview.isEmpty)
+    #expect(!review.copy.isEnabled && !review.run.isEnabled)
+    let buttons = migrationButtons(review.views)
+    let aws = try #require(buttons.first { $0.title == "AWS CLI" })
+    aws.clickForTest()
+    #expect(review.preview == "'/original cli/aws' sso logout")
+    #expect(review.copy.isEnabled && review.run.isEnabled)
+    #expect(buttons.contains { $0.title == "Google Cloud CLI" && !$0.isEnabled })
+    aws.clickForTest()
+    #expect(review.preview.isEmpty)
 }
