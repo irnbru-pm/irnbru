@@ -612,6 +612,56 @@ Fixtures cover a development token, retained project metadata and Vault markers.
   This used a socket fixture. Full launcher XPC, GUI prompts, live Railway
   traffic and a running Vault were outside this pass.
 
+## Supabase permissions
+
+**Fixed in `3f965ea0`.** A timed function deployment grant survived token
+replacement under the same profile. The [helper](../../Sources/IrnBruHelper/ToolApprovals.swift)
+now ends that profile’s temporary grants after a successful save or delete.
+Denial leaves the grant intact. Other profiles keep their grants. Standing
+rules remain in effect.
+
+[Vault](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/supabase.md)
+migrates older CLI tokens. IrnBru stores a Management API token per profile
+in a private Keychain service. The [worker](https://github.com/irnbru-pm/supabase-cli/blob/a87f6d310372a2fd8921d945fc2d8fbef7834089/apps/cli/src/auth/command-credentials.layer.ts#L186-L225)
+requires the production API for managed tokens. Explicit environment tokens
+and project database passwords have separate handling. Both products expose
+read, write and disclosure thresholds with Read Only as the initial level.
+
+### Evidence
+
+- Run `bash Tests/Build/test-vault-supabase.sh /path/to/automic-vault`.
+  [22 classifier pairs](../../Tests/Build/test-vault-supabase.sh) passed.
+  Eleven matched. IrnBru treats two status forms as disclosure because local
+  status can include credentials. Vault classified them as reads. IrnBru
+  recognizes two API-key disclosures, two reads and two writes that Vault
+  left Unknown. The explicit YAML profile, unrecognized inspect operation
+  and linked reset fixtures require review or denial in IrnBru.
+- The [Tart probe](../../Tests/Integration/SessionPermissionsProbe.swift)
+  passed all 56 saved-rule cases on macOS 27.2 (26B123). Fourteen settings
+  were reloaded for project listing, function deployment, API keys and
+  Unknown. A timed deploy covered another project within the same profile.
+  Changing the project argument for API keys prompted. Grants stayed within
+  the selected profile. Explicit revocation restored review. The replacement
+  case failed before the fix and passed afterward alongside logout, denial
+  and simultaneous grants for two profiles. Fly, Railway and doctl passed
+  again. Use the AWS guest setup with `--supabase` and the complete
+  [pinned Supabase.app](../../Isotopes/supabase/release.json) in the working
+  directory. Archive SHA-256 and launcher CDHash matched. Deep strict
+  verification passed. Suspended launchers provided process evidence. The
+  probe supplied resolved profiles and synthetic Keychain callbacks directly.
+- The [signed worker fixture](../../Tests/Integration/test-supabase-denial.py)
+  saw one request each for project listing under the default and named
+  profiles, function listing and API-key lookup. Each exited on denial.
+  A custom API host failed before any token request. Run in the guest with
+  `sandbox-exec -p '(version 1)(allow default)(deny network-outbound)' /usr/bin/python3 test-supabase-denial.py --disposable-guest`.
+  This used a test socket. Live API calls, full launcher XPC, GUI interactions,
+  other launcher identities and a running Vault were outside this pass.
+- [Vault's detector](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/detectors/supabase/mod.rs)
+  checks the default fallback file and nonempty `SUPABASE_HOME`. IrnBru's
+  on-demand cleanup previously mapped an empty override to `/access-token`.
+  Commit `32298e90` accepts only absolute overrides. Fixtures cover empty
+  and duplicate locations and independent removal of a custom token.
+
 ## SSH agent permissions
 
 [Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L701-L760)
