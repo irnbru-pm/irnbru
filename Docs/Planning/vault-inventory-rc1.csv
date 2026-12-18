@@ -1,239 +1,78 @@
 Vault 5.1.0 component,Registration,IrnBru counterpart,IrnBru pin,Disposition,Review scope
-akamai,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-algolia,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-aliyun-cli,gated,,,missing,No corresponding IrnBru Isotope identified
-argocd,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-ast-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-aws,gated,aws,2.43.6,unresolved,"Compare saved credentials, grants and launch paths"
-brew,gated,bru,,unresolved,Package management exists. Compare enforcement separately
-buf,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-censys,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-checkov,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-circleci,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-civo,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-cloudsmith-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-codex,ungated,,,missing,No corresponding IrnBru Isotope identified
-composer,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-docker,gated,,,missing,No corresponding IrnBru Isotope identified
-doctl,gated,doctl,v2.9.0-irnbru.4,intentionally different,"Named contexts and reviewed command forms. See vault-rc1.md#doctl-permissions"
-emudhra,ungated,,,missing,No corresponding IrnBru Isotope identified
-fastly-cli,gated,,,missing,No corresponding IrnBru Isotope identified
-flyctl,environment wrapper,fly,v0.5.16-irnbru.5,intentionally different,"Signed worker and shared login. See vault-rc1.md#flyio-permissions"
-gcloud,gated,gcloud,v592.0.0-irnbru.4,intentionally different,"Reviewed reads can run automatically. See vault-rc1.md#gcloud-permissions for saved account scope and test limits"
-gh,gated,gh,v2.103.3-irnbru.5,unresolved,"Compare saved credentials, grants and launch paths"
-glab,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-goat,gated,,,missing,No corresponding IrnBru Isotope identified
-gotify,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-gptcommit,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-grafanactl,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-hcloud,gated,,,missing,No corresponding IrnBru Isotope identified
-heroku,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-huggingface-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-jfrog-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-k6,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-kubectl,gated,,,missing,No corresponding IrnBru Isotope identified
-luarocks,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-minio-mc,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-netlify-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-node,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-openhue-cli,gated,,,missing,No corresponding IrnBru Isotope identified
-opentofu,gated,,,missing,No corresponding IrnBru Isotope identified
-ordercli,gated,,,missing,No corresponding IrnBru Isotope identified
-oxide-cli,gated,,,missing,No corresponding IrnBru Isotope identified
-plumber,gated,,,missing,No corresponding IrnBru Isotope identified
-pnpm,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-podman,gated,,,missing,No corresponding IrnBru Isotope identified
-pulumi,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-qwen-code,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-railway,gated,railway,v5.75.0-irnbru.4,intentionally different,"Production API only. Shared login grants and repeat requests in vault-rc1.md#railway-permissions"
-rclone,gated,,,missing,No corresponding IrnBru Isotope identified
-runpodctl,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-s3cmd,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-sentry-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-snowflake-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-snyk,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-sqlcmd,gated,,,missing,No corresponding IrnBru Isotope identified
-stripe,gated,,,missing,No corresponding IrnBru Isotope identified
-sudo,ungated,,,missing,No corresponding IrnBru Isotope identified
-supabase,gated,supabase,v3.4.0-irnbru.4,intentionally different,"Per-profile grants and stricter status handling. See vault-rc1.md#supabase-permissions"
-terraform,gated,,,missing,No corresponding IrnBru Isotope identified
-transifex-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-travis,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-twine,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-uaa-cli,gated,,,missing,No corresponding IrnBru Isotope identified
-uv,gated,uv integration,,unresolved,Package management exists. Compare enforcement separately
-vagrant,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-vault,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-virustotal-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-vultr,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-wakatime-cli,gated,,,missing,No corresponding IrnBru Isotope identified
-wrangler,gated,,,missing,No corresponding IrnBru Isotope identified
-wsk,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-,IrnBru only,az,v2.93.0-irnbru.5,intentionally different,No matching Vault hardener. Check for detector overlap separately
-,IrnBru only,cf,v1.0.0-rc.4-irnbru.4,intentionally different,No matching Vault hardener. Check for detector overlap separately
-,IrnBru only,firebase,v15.37.0-irnbru.4,intentionally different,No matching Vault hardener. Check for detector overlap separately
-,IrnBru only,keyring,v25.7.0-irnbru.4,intentionally different,No matching Vault hardener. Check for detector overlap separately
-,IrnBru only,vercel,v58.4.4-irnbru.4,intentionally different,No matching Vault hardener. Check for detector overlap separately
-gpg-signing,signing gate,gpg-signing,bundled,unresolved,Verify per-key and launcher rules
-ssh-agent,signing gate,ssh-agent,bundled,unresolved,Verify per-key and launcher rules
-acli,detector,,,unresolved,"No verified detector mapping | ~/.config/acli/confluence_config.yaml, ~/.config/acli/jira_config.yaml, ~/.config/acli/assets_config.yaml, ~/.config/acli/rovodev_config.yaml, ~/.config/acli/brie_config.yaml, ~/.config/acli/global_auth_config.yaml, ~/.config/acli/global_config.yaml, ~/.config/acli/admin_config.yaml"
-akamai,detector,,,unresolved,No verified detector mapping | ${AKAMAI_EDGERC:-$HOME/.edgerc}
-algolia,detector,,,unresolved,No verified detector mapping | ${XDG_CONFIG_HOME:-$HOME/.config}/algolia/config.toml
-aliyun-cli,detector,,,unresolved,No verified detector mapping | ~/.aliyun/config.json
-ansible,detector,,,unresolved,No verified detector mapping | ${ANSIBLE_GALAXY_TOKEN_PATH:-$HOME/.ansible/galaxy_token}
-antigravity-cockpit,detector,,,unresolved,No verified detector mapping | ~/.antigravity_cockpit/credentials.json
-argocd,detector,,,unresolved,"No verified detector mapping | $ARGOCD_CONFIG_DIR/config, ~/.argocd/config, $XDG_CONFIG_HOME/argocd/config, ~/.config/argocd/config"
-ast-cli,detector,,,unresolved,"No verified detector mapping | $CX_CONFIG_FILE_PATH, ~/.checkmarx/checkmarxcli.yaml"
-astra,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/astra/.astrarc, ~/.config/astra/.astrarc"
-atuin,detector,,,unresolved,"No verified detector mapping | $XDG_DATA_HOME/atuin/key, $XDG_DATA_HOME/atuin/session, ~/.local/share/atuin/key, ~/.local/share/atuin/session"
-aws-cli-credentials-file,detector,aws,2.43.6,unresolved,"Compare credential cleanup | $AWS_SHARED_CREDENTIALS_FILE, ~/.aws/credentials"
-aws-cli-legacy-plugins,detector,,,unresolved,"No verified detector mapping | $AWS_CONFIG_FILE, ~/.aws/config"
-aws-cli-login-cache,detector,aws,2.43.6,unresolved,Compare credential cleanup | ~/.aws/login/cache/*.json
-aws-sso-cli,detector,,,unresolved,"No verified detector mapping | ~/.aws/sso/cache/*.json, ~/.aws/cli/cache/*.json"
-aws-vault,detector,,,unresolved,"No verified detector mapping | ~/.aws/config, ~/.awsvault/keys/*"
-azure-cli,detector,az,v2.93.0-irnbru.5,unresolved,"Compare credential cleanup | $AZURE_CONFIG_DIR/msal_token_cache.json, $AZURE_CONFIG_DIR/service_principal_entries.json, $AZURE_CONFIG_DIR/accessTokens.json, ~/.azure/msal_token_cache.json, ~/.azure/service_principal_entries.json, ~/.azure/accessTokens.json"
-bash,detector,,,unresolved,"No verified detector mapping | ~/.bashrc, ~/.bash_profile, ~/.bash_login, ~/.profile, $BASH_ENV"
-bitwarden-cli,detector,,,unresolved,"No verified detector mapping | $BITWARDENCLI_APPDATA_DIR/data.json, ~/Library/Application Support/Bitwarden CLI/data.json"
-buf,detector,,,unresolved,No verified detector mapping | ~/.netrc
-bun,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/.bunfig.toml, ~/.bunfig.toml"
-cariddi-persisted-output,detector,,,unresolved,No verified detector mapping | ~/output-cariddi/secrets/**
-cariddi-shell-history,detector,,,unresolved,"No verified detector mapping | ~/.zsh_history, ~/.bash_history, ~/.history"
-censys,detector,,,unresolved,No verified detector mapping | ~/.config/censys/censys.cfg
-certbot,detector,,,unresolved,"No verified detector mapping | ~/.config/letsencrypt/**, ~/.letsencrypt/**, ~/Library/Application Support/letsencrypt/**"
-checkov,detector,,,unresolved,No verified detector mapping | ~/.bridgecrew/credentials
-circleci,detector,,,unresolved,No verified detector mapping | ~/.circleci/cli.yml
-civo,detector,,,unresolved,"No verified detector mapping | $CIVO_CONFIG, ~/.civo.json"
-cloudflare-cf,detector,cf,v1.0.0-rc.4-irnbru.4,unresolved,"Compare credential cleanup | ~/Library/Preferences/cloudflare/config/*.json, ~/Library/Preferences/cloudflare/config/*.enc, ~/.config/cloudflare/config/*.json, ~/.config/cloudflare/config/*.enc, $XDG_CONFIG_HOME/cloudflare/config/*.json, $XDG_CONFIG_HOME/cloudflare/config/*.enc"
-cloudflare-wrangler,detector,,,unresolved,"No verified detector mapping | ~/Library/Preferences/.wrangler/config/*.toml, ~/Library/Preferences/.wrangler/config/*.enc, ~/.wrangler/config/*.toml, ~/.wrangler/config/*.enc, ~/.config/.wrangler/config/*.toml, ~/.config/.wrangler/config/*.enc, $XDG_CONFIG_HOME/.wrangler/config/*.toml, $XDG_CONFIG_HOME/.wrangler/config/*.enc"
-cloudflared,detector,,,unresolved,"No verified detector mapping | ~/.cloudflared/**, $XDG_CONFIG_HOME/cloudflared/**, ~/.config/cloudflared/**"
-cloudsmith-cli,detector,,,unresolved,"No verified detector mapping | ~/Library/Application Support/cloudsmith/credentials.ini, ~/.cloudsmith/credentials.ini"
-codex,detector,,,unresolved,No verified detector mapping | ${CODEX_HOME:-$HOME/.codex}/auth.json
-composer,detector,,,unresolved,"No verified detector mapping | $COMPOSER_HOME/auth.json, $XDG_CONFIG_HOME/composer/auth.json, ~/.composer/auth.json, ~/Library/Application Support/Composer/auth.json"
-curl,detector,,,unresolved,"No verified detector mapping | ~/.netrc, ~/.curlrc"
-databricks,detector,,,unresolved,"No verified detector mapping | ~/.databrickscfg, $XDG_CONFIG_HOME/databricks/config, $XDG_CONFIG_HOME/databricks/databrickscfg, ~/.config/databricks/config, ~/.config/databricks/databrickscfg"
-dcos-cli,detector,,,unresolved,"No verified detector mapping | $DCOS_DIR/clusters/*/dcos.toml, ~/.dcos/clusters/*/dcos.toml"
-docker-credential-helper,detector,,,unresolved,"No verified detector mapping | $DOCKER_CONFIG/config.json, ~/.docker/config.json"
-docker-credential-helpers,detector,,,unresolved,"No verified detector mapping | $DOCKER_CONFIG/config.json, ~/.docker/config.json"
-docker-machine,detector,,,unresolved,No verified detector mapping | ~/.docker/machine/**
-docker-registry-credentials,detector,,,unresolved,"No verified detector mapping | $DOCKER_CONFIG/config.json, ~/.docker/config.json, ~/.dockercfg"
-doctl,detector,doctl,v2.9.0-irnbru.4,intentionally different,"On-demand review of standard files and inherited absolute DIGITALOCEAN_CONFIG. See vault-rc1.md#doctl-permissions"
-dropbox-uploader,detector,,,unresolved,No verified detector mapping | ~/.dropbox_uploader
-emudhra,detector,,,unresolved,"No verified detector mapping | /etc/ssl/cert.pem, /opt/homebrew/etc/ca-certificates/cert.pem, /opt/homebrew/etc/openssl*/cert.pem, /usr/local/etc/ca-certificates/cert.pem, /usr/local/etc/openssl*/cert.pem"
-envchain,detector,,,unresolved,"No verified detector mapping | ~/.zsh_history, ~/.bash_history, ~/.history"
-fastlane,detector,,,unresolved,"No verified detector mapping | ~/.fastlane/spaceship/**, ~/.spaceship/**"
-fastly,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/fastly/config.toml, ~/Library/Application Support/fastly/config.toml, ~/.fastly/config.toml"
-fauna-shell,detector,,,unresolved,"No verified detector mapping | ~/.fauna/credentials/account_keys, ~/.fauna/credentials/secret_keys"
-firebase-cli,detector,firebase,v15.37.0-irnbru.4,unresolved,Compare credential cleanup | ~/.config/configstore/firebase-tools.json
-flyctl,detector,fly,v0.5.16-irnbru.5,intentionally different,"On-demand cleanup. FLY_CONFIG_DIR replaces the default search directory. See vault-rc1.md#flyio-permissions"
-gallery-dl,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/gallery-dl/config.json, ~/.config/gallery-dl/config.json, ~/.gallery-dl.conf"
-gcli,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/gcli/config, ~/.config/gcli/config"
-gemini-cli,detector,,,unresolved,No verified detector mapping | ~/.gemini/oauth_creds.json
-gh-cli-hosts-token,detector,gh,v2.103.3-irnbru.5,unresolved,"Compare credential cleanup | $GH_CONFIG_DIR/hosts.yml, $XDG_CONFIG_HOME/gh/hosts.yml, ~/.config/gh/hosts.yml"
-gh-cli-keychain-access,detector,gh,v2.103.3-irnbru.5,unresolved,Compare credential cleanup | No watch paths
-git-credential-fill,detector,,,unresolved,"No verified detector mapping | ~/.gitconfig, $XDG_CONFIG_HOME/git/config, ~/.config/git/config"
-git-credential-oauth,detector,,,unresolved,"No verified detector mapping | ~/.gitconfig, $XDG_CONFIG_HOME/git/config, ~/.config/git/config"
-git-credentials-file,detector,,,unresolved,"No verified detector mapping | ~/.git-credentials, ~/.gitconfig, $XDG_CONFIG_HOME/git/config, ~/.config/git/config"
-glab,detector,,,unresolved,"No verified detector mapping | $GLAB_CONFIG_DIR/config.yml, $XDG_CONFIG_HOME/glab-cli/config.yml, ~/.config/glab-cli/config.yml, ~/Library/Application Support/glab-cli/config.yml"
-goat,detector,,,unresolved,"No verified detector mapping | $XDG_STATE_HOME/goat/auth-session.json, ~/.local/state/goat/auth-session.json"
-gotify,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/gotify/cli.json, ~/.gotify/cli.json"
-gptcommit,detector,,,unresolved,No verified detector mapping | ~/.config/gptcommit/config.toml
-grafanactl,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/grafanactl/config.yaml, ~/.config/grafanactl/config.yaml"
-graphite,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/graphite/auth, $XDG_CONFIG_HOME/graphite/user_config, ~/.config/graphite/auth, ~/.config/graphite/user_config"
-hcloud,detector,,,unresolved,"No verified detector mapping | $HCLOUD_CONFIG, $XDG_CONFIG_HOME/hcloud/cli.toml, ~/.config/hcloud/cli.toml"
-helm,detector,,,unresolved,"No verified detector mapping | $HELM_REPOSITORY_CONFIG, $HELM_CONFIG_HOME/repositories.yaml, ~/Library/Preferences/helm/repositories.yaml"
-heroku,detector,,,unresolved,"No verified detector mapping | $NETRC, ~/.netrc"
-httpie,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/httpie/sessions/**/default.json, ~/.config/httpie/sessions/**/default.json, ~/.httpie/sessions/**/default.json"
-huggingface-cli,detector,,,unresolved,No verified detector mapping | ~/.cache/huggingface/token
-imap-backup,detector,,,unresolved,No verified detector mapping | ~/.imap-backup/config.json
-jfrog-cli,detector,,,unresolved,No verified detector mapping | ~/.jfrog/jfrog-cli.conf.v6
-k6,detector,,,unresolved,"No verified detector mapping | ~/Library/Application Support/k6/config.json, ~/.config/k6/config.json"
-kubernetes-cli,detector,,,unresolved,"No verified detector mapping | $KUBECONFIG, ~/.kube/config"
-luarocks,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/luarocks/upload_config.lua, ~/.config/luarocks/upload_config.lua, ~/.luarocks/upload_config.lua"
-macOS,detector,,,unresolved,No verified detector mapping | No watch paths
-maestro,detector,,,unresolved,"No verified detector mapping | ~/.mobiledev/authtoken, ~/.mobiledev/openaitoken"
-mariadb,detector,,,unresolved,No verified detector mapping | ~/.my.cnf
-maven,detector,,,unresolved,No verified detector mapping | ~/.m2/settings.xml
-mcp-remote,detector,,,unresolved,"No verified detector mapping | $MCP_REMOTE_CONFIG_DIR/**/server_tokens.json, ~/.mcp-auth/**/server_tokens.json"
-mercurial,detector,,,unresolved,"No verified detector mapping | ~/.hgrc, $XDG_CONFIG_HOME/hg/hgrc, ~/.config/hg/hgrc"
-midnight-commander,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/mc/**, ~/.config/mc/**"
-minio-mc,detector,,,unresolved,No verified detector mapping | ~/.mc/config.json
-mkcert,detector,,,unresolved,"No verified detector mapping | $CAROOT/rootCA-key.pem, ~/Library/Application Support/mkcert/rootCA-key.pem"
-mongodb-atlas-cli,detector,,,unresolved,"No verified detector mapping | ~/Library/Application Support/atlascli/config.toml, $XDG_CONFIG_HOME/atlascli/config.toml, ~/.config/atlascli/config.toml"
-mycli,detector,,,unresolved,"No verified detector mapping | ~/.myclirc, $XDG_CONFIG_HOME/mycli/myclirc, ~/.config/mycli/myclirc"
-mysql,detector,,,unresolved,No verified detector mapping | ~/.my.cnf
-mysql-client,detector,,,unresolved,No verified detector mapping | ~/.my.cnf
-mysql@8.0,detector,,,unresolved,No verified detector mapping | ~/.my.cnf
-mysql@8.4,detector,,,unresolved,No verified detector mapping | ~/.my.cnf
-netlify-cli,detector,,,unresolved,"No verified detector mapping | ~/Library/Preferences/netlify/config.json, ~/.netlify/config.json"
-node,detector,,,unresolved,"No verified detector mapping | $NPM_CONFIG_USERCONFIG, ~/.npmrc"
-node@18,detector,,,unresolved,"No verified detector mapping | $NPM_CONFIG_USERCONFIG, ~/.npmrc"
-npm,detector,,,unresolved,"No verified detector mapping | $NPM_CONFIG_USERCONFIG, ~/.npmrc"
-nuget,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/NuGet/NuGet.Config, ~/.config/NuGet/NuGet.Config, ~/.nuget/NuGet/NuGet.Config"
-oauth2l,detector,,,unresolved,No verified detector mapping | ~/.oauth2l
-oci-cli,detector,,,unresolved,"No verified detector mapping | $OCI_CLI_CONFIG_FILE, ~/.oci/config"
-opencode,detector,,,unresolved,"No verified detector mapping | $XDG_DATA_HOME/opencode/auth.json, $XDG_DATA_HOME/opencode/account.json, ~/.local/share/opencode/auth.json, ~/.local/share/opencode/account.json, ~/Library/Application Support/opencode/auth.json, ~/Library/Application Support/opencode/account.json"
-openhue-cli,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/openhue/config.yaml, ~/.openhue/config.yaml"
-openssh,detector,,,unresolved,"No verified detector mapping | ~/.ssh/config, ~/.ssh/id_*"
-openssl@3,detector,,,unresolved,"No verified detector mapping | ~/.ssl/**, ~/.certs/**, ~/certs/**, ~/.config/openssl/**"
-openstackclient,detector,,,unresolved,"No verified detector mapping | ~/.config/openstack/clouds.yaml, ~/.config/openstack/secure.yaml"
-opentofu,detector,,,unresolved,No verified detector mapping | ~/.terraform.d/credentials.tfrc.json
-openvpn,detector,,,unresolved,"No verified detector mapping | ~/.openvpn/**, $XDG_CONFIG_HOME/openvpn/**, ~/.config/openvpn/**, ~/Library/Application Support/OpenVPN/**, ~/Library/Application Support/Tunnelblick/Configurations/**"
-ordercli,detector,,,unresolved,"No verified detector mapping | ~/Library/Application Support/ordercli/config.json, ~/Library/Application Support/foodcli/config.json, ~/Library/Application Support/foodoracli/config.json"
-ossutil,detector,,,unresolved,No verified detector mapping | ~/.ossutilconfig
-oxide-cli,detector,,,unresolved,No verified detector mapping | ~/.config/oxide/credentials.toml
-perl,detector,,,unresolved,"No verified detector mapping | ~/.cpan/CPAN/MyConfig.pm, ~/.cpan/CPAN/Config.pm, ~/.cpan/CPAN/Config_local.pm"
-phylum-cli,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/phylum/settings.yaml, ~/.config/phylum/settings.yaml"
-pianobar,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/pianobar/config, ~/.config/pianobar/config, ~/.pianobar/config"
-plumber,detector,,,unresolved,No verified detector mapping | ~/.batchsh/plumber.json
-pnpm-auth-token,detector,,,unresolved,"No verified detector mapping | $NPM_CONFIG_USERCONFIG, ~/.npmrc"
-pnpm-minimum-release-age,detector,,,unresolved,"No verified detector mapping | $NPM_CONFIG_USERCONFIG, ~/.npmrc, $XDG_CONFIG_HOME/pnpm/rc, ~/.config/pnpm/rc, ~/Library/Preferences/pnpm/rc"
-podman,detector,,,unresolved,"No verified detector mapping | $REGISTRY_AUTH_FILE, $XDG_RUNTIME_DIR/containers/auth.json, $XDG_CONFIG_HOME/containers/auth.json, ~/.config/containers/auth.json"
-poetry,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/pypoetry/auth.toml, ~/.config/pypoetry/auth.toml, ~/Library/Application Support/pypoetry/auth.toml, ~/Library/Preferences/pypoetry/auth.toml"
-pulumi,detector,,,unresolved,"No verified detector mapping | $PULUMI_CREDENTIALS_PATH, $PULUMI_HOME/credentials.json, ~/.pulumi/credentials.json"
-qwen-code,detector,,,unresolved,No verified detector mapping | ~/.qwen/settings.json
-railway,detector,railway,v5.75.0-irnbru.4,intentionally different,"On-demand cleanup of all three user config paths. No automatic migration. See vault-rc1.md#railway-permissions"
-rclone,detector,,,unresolved,"No verified detector mapping | $RCLONE_CONFIG, $XDG_CONFIG_HOME/rclone/rclone.conf, ~/.config/rclone/rclone.conf, ~/.rclone.conf"
-rsync,detector,,,unresolved,"No verified detector mapping | ~/.rsync_pass, ~/.rsync-password, ~/.rsync.pass, ~/.rsyncd.conf, ~/.config/rsync/rsyncd.conf"
-ruby,detector,,,unresolved,No verified detector mapping | ~/.gem/credentials
-runpodctl,detector,,,unresolved,"No verified detector mapping | ~/.runpod/config.toml, ~/.runpod.yaml"
-rust,detector,,,unresolved,"No verified detector mapping | $CARGO_HOME/credentials.toml, $CARGO_HOME/credentials, ~/.cargo/credentials.toml, ~/.cargo/credentials"
-s3cmd,detector,,,unresolved,No verified detector mapping | ~/.s3cfg
-sbt,detector,,,unresolved,No verified detector mapping | ~/.sbt/.credentials
-scw,detector,,,unresolved,"No verified detector mapping | $SCW_CONFIG_PATH, $XDG_CONFIG_HOME/scw/config.yaml, ~/.config/scw/config.yaml"
-secretlint-persisted-report,detector,,,unresolved,"No verified detector mapping | ~/secretlint-report.json, ~/secretlint-output.json"
-secretlint-shell-history,detector,,,unresolved,"No verified detector mapping | ~/.zsh_history, ~/.bash_history, ~/.history"
-sentry-cli,detector,,,unresolved,No verified detector mapping | ~/.sentryclirc
-shodan,detector,,,unresolved,"No verified detector mapping | ~/.shodan/api_key, $XDG_CONFIG_HOME/shodan/api_key, ~/.config/shodan/api_key"
-sip,detector,,,unresolved,No verified detector mapping | No watch paths
-skopeo,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/containers/auth.json, ~/.config/containers/auth.json"
-snowflake-cli,detector,,,unresolved,"No verified detector mapping | ~/.snowflake/config.toml, ~/.snowflake/connections.toml, ~/Library/Application Support/snowflake/config.toml, ~/Library/Application Support/snowflake/connections.toml, ~/.config/snowflake/config.toml, ~/.config/snowflake/connections.toml"
-snyk,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/configstore/snyk.json, ~/.config/configstore/snyk.json"
-soracom-cli,detector,,,unresolved,No verified detector mapping | ~/.soracom/default.json
-sqlcmd,detector,,,unresolved,No verified detector mapping | ~/.sqlcmd/sqlconfig
-sshpass,detector,,,unresolved,"No verified detector mapping | ~/.zsh_history, ~/.bash_history, ~/.history"
-sslmate,detector,,,unresolved,No verified detector mapping | ~/.sslmate
-stripe-cli,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/stripe/config.toml, ~/.config/stripe/config.toml"
-sudo,detector,,,unresolved,"No verified detector mapping | /etc/pam.d/sudo, /etc/pam.d/sudo_local"
-supabase,detector,supabase,v3.4.0-irnbru.4,intentionally different,"On-demand cleanup of default file and absolute SUPABASE_HOME override. See vault-rc1.md#supabase-permissions"
-tailscale,detector,,,unresolved,"No verified detector mapping | /Library/Tailscale/tailscaled.state, ~/.local/share/tailscale/tailscaled.state, /opt/homebrew/var/lib/tailscale/tailscaled.state, /usr/local/var/lib/tailscale/tailscaled.state, $XDG_DATA_HOME/tailscale/tailscaled.state"
-talosctl,detector,,,unresolved,"No verified detector mapping | $TALOSCONFIG, $TALOS_HOME/config, ~/.talos/config"
-terraform,detector,,,unresolved,No verified detector mapping | ~/.terraform.d/credentials.tfrc.json
-terraform-core,detector,,,unresolved,No verified detector mapping | ~/.terraform.d/credentials.tfrc.json
-todoist-cli,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/todoist/config.json, $XDG_CACHE_HOME/todoist/cache.json, ~/.config/todoist/config.json, ~/.cache/todoist/cache.json"
-transifex-cli,detector,,,unresolved,No verified detector mapping | ~/.transifexrc
-travis,detector,,,unresolved,No verified detector mapping | ~/.travis/config.yml
-twine,detector,,,unresolved,No verified detector mapping | ~/.pypirc
-uaa-cli,detector,,,unresolved,No verified detector mapping | ~/.uaa/config.json
-uv,detector,,,unresolved,"No verified detector mapping | $UV_CREDENTIALS_DIR/credentials.toml, $XDG_DATA_HOME/uv/credentials/credentials.toml, ~/.local/share/uv/credentials/credentials.toml"
-vagrant,detector,,,unresolved,"No verified detector mapping | $VAGRANT_HOME/data/vagrant_login_token, ~/.vagrant.d/data/vagrant_login_token"
-vault,detector,,,unresolved,No verified detector mapping | ~/.vault-token
-vercel-cli,detector,vercel,v58.4.4-irnbru.4,unresolved,"Compare credential cleanup | ~/Library/Application Support/com.vercel.cli/auth.json, ~/.local/share/com.vercel.cli/auth.json, ~/.now/auth.json, ~/Library/Application Support/now/auth.json, ~/.local/share/now/auth.json, ~/.vercel/auth.json, $XDG_DATA_HOME/com.vercel.cli/auth.json, $XDG_DATA_HOME/now/auth.json"
-virustotal-cli,detector,,,unresolved,No verified detector mapping | ~/.vt.toml
-vultr,detector,,,unresolved,"No verified detector mapping | ~/Library/Application Support/vultr-cli.yaml, ~/.vultr-cli.yaml"
-wakatime-cli,detector,,,unresolved,No verified detector mapping | ~/.wakatime.cfg
-wget,detector,,,unresolved,"No verified detector mapping | ~/.netrc, ~/.wgetrc"
-wget2,detector,,,unresolved,"No verified detector mapping | ~/.netrc, ~/.wget2rc, $XDG_CONFIG_HOME/wget/wget2rc, $XDG_CONFIG_HOME/wget2/wget2rc, ~/.config/wget/wget2rc, ~/.config/wget2/wget2rc"
-wsk,detector,,,unresolved,No verified detector mapping | ~/.wskprops
-yarn,detector,,,unresolved,No verified detector mapping | ~/.yarnrc.yml
-yt-dlp,detector,,,unresolved,"No verified detector mapping | ~/.netrc, $XDG_CONFIG_HOME/yt-dlp/config, $XDG_CONFIG_HOME/yt-dlp.conf, ~/.config/yt-dlp/config, ~/.config/yt-dlp.conf, ~/.yt-dlp.conf"
-zsh,detector,,,unresolved,"No verified detector mapping | $ZDOTDIR/.zshenv, $ZDOTDIR/.zprofile, $ZDOTDIR/.zshrc, $ZDOTDIR/.zlogin, $ZDOTDIR/.zlogout, ~/.zshenv, ~/.zprofile, ~/.zshrc, ~/.zlogin, ~/.zlogout"
+akamai,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+algolia,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+aliyun-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+argocd,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+ast-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+aws,gated,aws,2.43.6,intentionally different,Same direct levels. Unsupported endpoint profiles rejected. See AWS permissions
+brew,gated,bru,,intentionally different,Bru reviews its own transactions. Existing brew execution is outside its control
+buf,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+censys,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+checkov,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+circleci,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+civo,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+cloudsmith-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+codex,ungated,,,missing,No corresponding hardening workflow. No Vault gate to transfer
+composer,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+docker,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+doctl,gated,doctl,v2.9.0-irnbru.4,intentionally different,Named contexts and reviewed command forms. See vault-rc1.md#doctl-permissions
+emudhra,ungated,,,missing,No corresponding hardening workflow. No Vault gate to transfer
+fastly-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+flyctl,environment wrapper,fly,v0.5.16-irnbru.5,intentionally different,Signed worker and shared login. See vault-rc1.md#flyio-permissions
+gcloud,gated,gcloud,v592.0.0-irnbru.4,intentionally different,Reviewed reads can run automatically. See vault-rc1.md#gcloud-permissions for saved account scope and test limits
+gh,gated,gh,v2.103.3-irnbru.5,intentionally different,Account and launcher policy. See GitHub permissions for classifier differences
+glab,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+goat,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+gotify,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+gptcommit,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+grafanactl,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+hcloud,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+heroku,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+huggingface-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+jfrog-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+k6,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+kubectl,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+luarocks,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+minio-mc,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+netlify-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+node,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+openhue-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+opentofu,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+ordercli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+oxide-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+plumber,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+pnpm,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+podman,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+pulumi,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+qwen-code,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+railway,gated,railway,v5.75.0-irnbru.4,intentionally different,Production API only. Shared login grants and repeat requests in vault-rc1.md#railway-permissions
+rclone,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+runpodctl,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+s3cmd,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+sentry-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+snowflake-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+snyk,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+sqlcmd,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+stripe,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+sudo,ungated,,,missing,No corresponding hardening workflow. No Vault gate to transfer
+supabase,gated,supabase,v3.4.0-irnbru.4,intentionally different,Per-profile grants and stricter status handling. See vault-rc1.md#supabase-permissions
+terraform,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+transifex-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+travis,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+twine,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+uaa-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+uv,gated,uv integration,,intentionally different,Interpreter review only. No equivalent private HTTP Basic credential import established
+vagrant,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+vault,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+virustotal-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+vultr,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+wakatime-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+wrangler,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+wsk,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+,IrnBru only,az,v2.93.0-irnbru.5,intentionally different,Shared AzureCloud cache. See additional permission checks
+,IrnBru only,cf,v1.0.0-rc.4-irnbru.4,intentionally different,Per Cloudflare profile. See additional permission checks
+,IrnBru only,firebase,v15.37.0-irnbru.4,intentionally different,Shared login. See additional permission checks
+,IrnBru only,keyring,v25.7.0-irnbru.4,intentionally different,Per entry. Mutations require approval. See additional permission checks
+,IrnBru only,vercel,v58.4.4-irnbru.4,intentionally different,Per global config directory. See additional permission checks
+gpg-signing,signing gate,gpg-signing,bundled,intentionally different,One automatic key per launcher. Denial per request only
+ssh-agent,signing gate,ssh-agent,bundled,intentionally different,Three cumulative per-key permissions vs one authentication class

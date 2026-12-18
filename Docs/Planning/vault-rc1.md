@@ -1,10 +1,49 @@
 # Automic Vault 5.1.0 comparison for IrnBru 1.0.0-rc.1
 
-First pass for [#56](https://github.com/irnbru-pm/irnbru/issues/56).
+Comparison record for [#56](https://github.com/irnbru-pm/irnbru/issues/56).
 [IrnBru a3a40f3d](https://github.com/irnbru-pm/irnbru/tree/a3a40f3d88041ac653fecfbe4080a3911dadd836)
 is the feature snapshot before publication. Its checked-in version is 0.6.0.
 [Vault d8e7bb71](https://github.com/automic-vault/automic-vault/tree/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168)
-is release 5.1.0. Reconcile the published tag and component pins before sign-off.
+is release 5.1.0. The fixes and probes described below are on the audit branch through
+`2812de66`. Published IrnBru 0.6.0 and the local signed rehearsal are separate
+artifacts. At review, main (`bfb00e6b`) differed from the starting snapshot
+only in formula preparation pins. No public RC tag was available to certify.
+
+## Release decisions
+
+1. **Before shipping**, integrate the AWS destination check and temporary
+   grant fixes below. Verify the actual signed build against this snapshot
+   in [#13](https://github.com/irnbru-pm/irnbru/issues/13) and confirm shipped
+   contents in [#20](https://github.com/irnbru-pm/irnbru/issues/20). Publishing
+   this comparison alone does not put those changes in a release.
+   [#67](https://github.com/irnbru-pm/irnbru/issues/67) tracks Railway's
+   production fallback and whether repeated requests cause repeated prompts.
+2. **Switching costs.** Of 70 Vault hardeners and wrappers, seven have direct
+   Isotope counterparts, two have partial package workflows and 61 are missing.
+   Keep existing protections for unsupported tools. Installing the binary alone
+   cannot preserve the user's Vault policy. The [inventory](vault-inventory-rc1.csv)
+   distinguishes lost gates, absent credential injection and ungated workflows.
+   These integrations are outside the 1.0 feature set. SSH and GPG are counted
+   separately. [#66](https://github.com/irnbru-pm/irnbru/issues/66) owns
+   pre-migration sign-out. No detector parity is planned.
+3. **Later work.** Nested launcher classification remains [#17](https://github.com/irnbru-pm/irnbru/issues/17).
+   Remote approval remains [#30](https://github.com/irnbru-pm/irnbru/issues/30).
+   Metadata authenticity, provenance and receipts remain
+   [#39](https://github.com/irnbru-pm/irnbru/issues/39),
+   [#40](https://github.com/irnbru-pm/irnbru/issues/40) and
+   [#41](https://github.com/irnbru-pm/irnbru/issues/41).
+
+**Vault 5.2 addendum.** The installed version adds a [Scaleway gate](https://github.com/automic-vault/automic-vault/blob/1a3dd907c8ee393998f8fe0176fccab8253d52a1/src/isotopes/hardeners/scw.md).
+It supports a default account and selected server list, get and delete operations.
+IrnBru lacks this integration. This extra missing gate is outside the 5.1 counts.
+
+**Package workflows.** Vault's [deprecated Homebrew protection](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/homebrew.md)
+separates read/update from write for existing installations. [Bru review](../ADR/0048-approve-resolved-bottles-before-preparation.md)
+covers resolved installs and upgrades within Bru. It provides no policy over
+a separate brew installation. Vault's [uv hardener](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/uv_cli.md)
+has a private helper for HTTP Basic credentials. [Bru](../Integrations/uv.md)
+reviews shared interpreter installations and leaves environments writable.
+Do not assume index credentials receive equivalent protection.
 
 ## Findings and dispositions
 
@@ -143,11 +182,7 @@ The table uses the first complete run. Discard the guest after testing.
 The [inventory](vault-inventory-rc1.csv) expands the [earlier matrix](isotope-security-0.3.md).
 It covers 30 [named hardeners](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/mod.rs#L337-L446),
 40 [additional wrappers](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/env_wrapper.rs#L8162)
-after deduplicating doctl and hcloud, two signing gates and all 161
-[detectors](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/detectors/mod.rs#L248-L410).
-The detector names were checked against the metadata catalog. Vault 5.1
-adds Scaleway detection. A matching cleanup path indicates a test candidate,
-not equivalent monitoring. Missing means no matching Isotope identified.
+after deduplicating doctl and hcloud, two signing gates and five IrnBru-only integrations.
 Package installation alone does not confer credential protection.
 
 Seven of twelve IrnBru Isotopes overlap. Five add a distinct integration
@@ -431,8 +466,32 @@ bundle in the working directory (Az.app, Firebase.app, Vercel.app or Cf.app).
 Archive hashes and launcher CDHashes matched the release pins. Deep strict
 signature verification passed. These checks exercised the helper with signed
 suspended processes, supplied contexts and synthetic Keychain callbacks.
-They exclude live accounts, worker IPC, UI and the full access-level review
-for these four integrations.
+They exclude live accounts, worker IPC and GUI interaction.
+
+## Additional permission checks
+
+On a fresh macOS 27.2 (26B123) Tart guest, the [probe](../../Tests/Integration/RevocationProbe.swift)
+exercised the [editor model](../../Sources/IrnBruAuthorization/GatePolicyPresentation.swift),
+saved and reloaded each rule and submitted requests using signed suspended
+processes. Each cloud row passed all 14 valid allow/deny combinations for
+each of four operations. Unknown never ran automatically. All four grant
+replacement tests above passed again.
+
+| Tool | Read | Write | Disclosure | Unknown |
+|---|---|---|---|---|
+| Azure | group list | account set | account get-access-token | future |
+| Firebase | projects:list | deploy | functions:secrets:access | future |
+| Vercel | list | deploy | env pull | future |
+| Cloudflare | zones list | zones delete | accounts tokens create | future |
+
+Use the same setup with Keyring.app and `--keyring`. Keyring starts with
+no automatic access. Five saved policies across get, set and del passed
+15 decisions. A get can disclose the secret. Set and del always prompt
+under [the mutation rule](../../Sources/IrnBruAuthorization/GateConfiguration.swift)
+even when reads are denied. Callbacks were synthetic. This checks the
+decision before execution, without committing a real credential mutation.
+All five bundles passed deep strict verification. The separate local test
+run passed 223 authorization and 90 helper tests, plus 12 selected package tests.
 
 ## gcloud permissions
 
@@ -554,17 +613,6 @@ stayed suspended. The probe supplied synthetic contexts and callbacks to the
 helper directly. Worker dispatch, adapter XPC, token rotation, other launchers,
 UI editing, live Vault and DigitalOcean traffic were outside this run.
 
-### Legacy credential detection
-
-[Vault's detector](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/detectors/doctl/mod.rs)
-honors `DIGITALOCEAN_CONFIG`. IrnBru missed custom files until `18a464e6`.
-The [regression fixture](../../Tests/IrnBruAuthorizationTests/CredentialCleanupTests.swift)
-failed before the fix and passed afterward. An inherited absolute override
-is now reviewed alongside standard locations. Cleanup refused a stale file,
-removed synthetic tokens after rescan and preserved unrelated settings.
-This is an on-demand check. Relative paths and shell-only variables still
-require manual review.
-
 ## Fly.io permissions
 
 **Fixed in `f95aed30`.** A timed deploy approval survived replacement of
@@ -609,11 +657,6 @@ permissions. An implicit app in a project file has no separate boundary.
   pinned fork revision with a socket fixture for login, denied rotation,
   deletion and malformed replies. No live Fly traffic, full adapter XPC,
   GUI interaction, alternate launcher or running Vault was tested.
-- [Vault's detector](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/detectors/flyctl/mod.rs)
-  checks `~/.fly/config.yml`. [IrnBru cleanup](../../Sources/IrnBruAuthorization/CredentialCleanup.swift)
-  checks the same file on demand unless `FLY_CONFIG_DIR` redirects it.
-  When redirected, review the default directory separately. Tests cover
-  the default token field and refusal of symlink replacements.
 
 ## Railway permissions
 
@@ -630,9 +673,7 @@ forwards explicit Railway tokens but omits `RAILWAY_ENV`, so the
 [worker](https://github.com/irnbru-pm/railway-cli/blob/c639b07fc339fb16e6e1c7b583610f57b288473b/src/config.rs#L385-L403)
 selects the production API. Users relying on staging or dev API hosts
 lose that selection. This is separate from deployment environments within
-a project. IrnBru requires a fresh login. Its [on-demand cleanup](../../Sources/IrnBruAuthorization/CredentialCleanup.swift)
-checks the three standard config paths and limits cleanup to user credentials.
-Fixtures cover a development token, retained project metadata and Vault markers.
+a project. IrnBru requires a fresh login.
 
 ### Verification
 
@@ -654,7 +695,7 @@ Fixtures cover a development token, retained project metadata and Vault markers.
   in the working directory. On macOS 27.2 (26B123) the archive hash, deep
   strict signature and launcher CDHash checked out. Launchers stayed suspended.
   The probe used direct helper calls with synthetic Keychain callbacks.
-- **Open follow-up.** The [signed worker test](../../Tests/Integration/test-railway-denial.py)
+- **[Follow-up #67](https://github.com/irnbru-pm/irnbru/issues/67).** The [signed worker test](../../Tests/Integration/test-railway-denial.py)
   returned denial for every request. Each of status, service restart,
   variables list and run env requested the default credential three times
   before exiting unsuccessfully. Check whether this repeats prompts in the
@@ -707,11 +748,6 @@ read, write and disclosure thresholds with Read Only as the initial level.
   `sandbox-exec -p '(version 1)(allow default)(deny network-outbound)' /usr/bin/python3 test-supabase-denial.py --disposable-guest`.
   This used a test socket. Live API calls, full launcher XPC, GUI interactions,
   other launcher identities and a running Vault were outside this pass.
-- [Vault's detector](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/detectors/supabase/mod.rs)
-  checks the default fallback file and nonempty `SUPABASE_HOME`. IrnBru's
-  on-demand cleanup previously mapped an empty override to `/access-token`.
-  Commit `32298e90` accepts only absolute overrides. Fixtures cover empty
-  and duplicate locations and independent removal of a custom token.
 
 ## SSH agent permissions
 
@@ -893,5 +929,51 @@ checks. Compare cold launches and the separate metadata change from
 [Vault #479](https://github.com/automic-vault/automic-vault/commit/3459ae5)
 before considering a port.
 
-The full fork histories, other providers’ IPC and revocation checks, runtime permission
-comparisons, and remaining detector dispositions are still open.
+## Fork history and startup checks
+
+Compared the pinned upstream and source trees from the [release manifests](../../Isotopes)
+and inspected available commit subjects. GitHub has a connected 27-commit
+range including provider errors, repository discovery, refreshable credential
+custody and the removal of the approval deadline. For the following forks
+the local history did not establish ancestry. The tree comparisons are
+complete at the two pins but the visible patch counts are lower bounds.
+
+| Fork | Upstream | IrnBru | Visible commits | Files changed |
+|---|---|---|---:|---:|
+| Azure | 51552fd | 85f2350 | 5 | 11 |
+| Cloudflare | ff9c6ec | 2119393 | 9 | 14 |
+| doctl | 22e6684 | e3ea01d | 4 | 10 |
+| Firebase | 51eb7a7 | b758a13 | 4 | 7 |
+| Fly | fd05051 | a574349 | 7 | 19 |
+| Keyring | 38c0401 | 5f9086d | 4 | 8 |
+| Railway | f3aa334 | c639b07 | 4 | 6 |
+| Supabase | ac6b3b6 | a87f6d3 | 4 | 7 |
+| Vercel | 6331571 | b9e645c | 4 | 7 |
+
+Recurring changes move bundle validation to installation and caller checks
+to the helper, and authenticate helper replies using XPC requirements.
+Dispatch tests changed in Azure, Keyring and doctl, flow and packaging tests
+in Cloudflare, and storage tests in Fly. This inventory does not certify all
+upstream releases or all fork tests. The gcloud checkout exposed one packaging
+commit at 2d6a32e. AWS uses a [vendor manifest](../../Isotopes/aws/manifest.json)
+and a bundled launcher. Neither supplied a comparable fork range.
+
+On the disposable guest above, four sequential invocations per signed bundle
+ran under `/usr/bin/time -l sandbox-exec -p '(version 1)(allow default)(deny network-outbound)' <launcher> --help`.
+All 20 exited successfully. The first sample follows installation, signing
+checks and policy tests, so caches may already be warm.
+
+| CLI | First seconds | Median of next three seconds | Largest reported RSS, MiB |
+|---|---:|---:|---:|
+| Azure | 0.93 | 0.60 | 74 |
+| Cloudflare | 0.49 | 0.26 | 165 |
+| Firebase | 0.84 | 0.62 | 174 |
+| Vercel | 0.42 | 0.24 | 127 |
+| Keyring | 0.30 | 0.30 | 43 |
+
+These are process measurements including sandbox launch overhead. They
+exclude aggregate child memory, idle helper CPU and interactive approval
+latency. No equivalent Vault hardener exists for these five tools. No
+relative speed claim follows. Repeat on the signed build under
+[#13](https://github.com/irnbru-pm/irnbru/issues/13) if a regression is seen.
+Repeated package preparation is tracked in [#38](https://github.com/irnbru-pm/irnbru/issues/38).
