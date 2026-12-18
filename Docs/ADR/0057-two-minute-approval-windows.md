@@ -41,14 +41,23 @@ validation. Code loaded into the process could exercise that temporary
 authority. The window leaves standing policy intact. Missing hardened runtime,
 unsafe entitlements and failures to verify the launcher remain ineligible.
 
-For credential requests across an unendorsed intermediary, the window requires
-an explicit choice and binds the outermost verified parent application and the
-ordered chain of live intermediary executions. A process restart or exec
-breaks the match even if the executable path stays the same. Standing
-launcher permissions still require intermediary endorsement. Remove the window
-from the menu when any required process exits or changes execution. If the
-bound chain includes Git, offer only one-time approval for GPG signing because
-the next Git invocation cannot reuse the grant.
+For credential requests across an unendorsed intermediary, the user must
+explicitly choose a timed approval. Bind it to the outermost verified parent
+application and the ordered route to that application. Keep the full process
+chain for validation of each individual request. A temporary approval never
+grants the intermediary standing launcher permissions.
+
+For GPG signing and managed Git over SSH, record each Git process that
+passes the ancestry check as a verified Git step. Match its executable path,
+user ID, audit session and position in the route. A new invocation must
+independently pass the same check. Adding, removing or reordering steps
+changes the route. A process named `git` alone does not qualify. If a signing
+request would bind an unverified Git process, offer only one-time approval.
+
+Bind every other intermediary to its live execution. A restart or exec breaks
+the match even at the same path. Remove the window from the menu when the
+launcher or any required live execution ends or changes. The exit of a
+verified Git step leaves the window available for the next matching request.
 
 Apply this rule to every approval except package installation and upgrade.
 Detached attribution cannot open or reuse a window. Each request still has to

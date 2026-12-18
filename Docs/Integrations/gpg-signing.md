@@ -73,8 +73,16 @@ launcher assignments and default key unchanged. A timed approval applies only
 to the chosen key at its current revision. If the key changes during review,
 retry the signing request.
 
-The approval binds the exact payload, its size and SHA-256 digest, the selected
-key revision and the calling process.
+For each signing request, the helper checks the exact payload, its size and
+SHA-256 digest, the selected key revision and the calling process. A timed
+approval can cover additional commits or tags, including those in other
+repositories.
+
+For example, a test runner between ChatGPT and Git can block ChatGPT’s
+automatic signing assignment. If you choose **Allow for 5 minutes**, the same
+running test runner can start Git again to sign with the approved key in the
+same task. IrnBru verifies Git on each request. Restarting the test runner
+requires fresh approval. **Allow once** covers just the current request.
 
 The helper keeps the private key and passphrase in its protected Keychain.
 It verifies the bundled adapter and signing process and rechecks authority

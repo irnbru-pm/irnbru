@@ -98,4 +98,9 @@ available outside IrnBru retain their own authority.
 
 A timed Git read approval covers matching reads. A push still requires its own authorization. Approving a timed push replaces matching read windows with one **Git push + read** window. Both operations must use the same key, launcher process, task context, destination and repository. A successful matching push or read restarts the shared timer.
 
+If an unendorsed helper launches Git, that helper must stay running. New Git
+processes can reuse the window when IrnBru verifies each one in the same
+position in the chain. For example, a pull that starts a separate fetch has
+two Git steps. A direct fetch has one and needs its own approval in this case.
+
 End the window from the menu bar to revoke both permissions immediately. Expiry also ends both. Choosing **Allow once** leaves existing windows unchanged. Git approvals never cover ordinary SSH connections.
