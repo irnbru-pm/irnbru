@@ -599,7 +599,7 @@ import SwiftUI
             if let installed = state.installed {
                 let update = state.updateAvailable
                     ? (installed.version == state.candidate.version ? "Integration update available" : "\(state.candidate.version) available")
-                    : "Up to date in reviewed catalog"
+                    : (state.discoveryError ?? "Up to date in reviewed catalog")
                 next.append(Row(name: name, version: installed.version,
                     source: package.source, updates: update,
                     upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil,

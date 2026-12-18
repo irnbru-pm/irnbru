@@ -138,7 +138,7 @@ import IrnBruUI
         if !approvalOnly && NSApp.isActive { window.makeKeyAndOrderFront(nil) }
         else { window.orderFrontRegardless() }
     }
-    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, followUp: Bool = false, authentication: ToolApprovals? = nil, willPresent: () -> Void) async throws {
+    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], catalogs: [ManagedPackage: Catalog] = [:], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, followUp: Bool = false, authentication: ToolApprovals? = nil, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
         guard !finished else { throw InstallError.message("Package operation is no longer active.") }
         if followUp {
@@ -150,7 +150,7 @@ import IrnBruUI
             title.stringValue = window.title
         }
         let initialInstall = !followUp && confirmButton.title == "Install"
-        let content = PackageReviewDetails(review: review, managed: managed, installing: initialInstall)
+        let content = PackageReviewDetails(review: review, managed: managed, catalogs: catalogs, installing: initialInstall)
         reviewDetails = content
         let total = content.packageCount
         details.addArrangedSubview(content)

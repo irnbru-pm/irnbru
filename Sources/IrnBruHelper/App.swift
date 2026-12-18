@@ -86,7 +86,7 @@ import Security
                 let client = BottleInstallationClient(); defer { client.close() }
                 return try await client.inventory()
             case "updates": return try await HomebrewUpdates.check()
-            default: return try await updates.snapshot(tool: key)
+            default: return try await updates.snapshot(tool: key, installedOnly: true)
             }
         }
         listener = NSXPCListener(machServiceName: Identity.service)

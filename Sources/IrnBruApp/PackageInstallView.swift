@@ -5,6 +5,7 @@ import IrnBruUI
 
 @MainActor final class PackageInstallView {
     private let package: ManagedPackage
+    private var reviewedCandidate: Catalog?
     let view = NSStackView()
     let status = SetupStatusField(wrappingLabelWithString: "Checking jq installation…")
     private let install = NSButton(title: "Install jq…", target: nil, action: nil)
@@ -63,7 +64,9 @@ import IrnBruUI
                 do {
                     guard let data, data.count <= 8192 else { throw InstallError.message(error ?? "Installer unavailable. Enable or update it from the GitHub CLI page.") }
                     let state = try JSONDecoder().decode(InstallationState.self, from: data)
-                    guard let candidate = self.package.candidate, state.candidate == candidate else { throw InstallError.message("Update the installer before installing this package.") }
+                    let candidate = state.candidate
+                    try self.package.validate(candidate)
+                    self.reviewedCandidate = candidate
                     self.installer.isHidden = true
                     self.status.stringValue = state.installed.map { "Installed · \($0.version)" } ?? "Available · \(candidate.version)"
                     self.install.isEnabled = state.installed == nil
@@ -89,7 +92,7 @@ import IrnBruUI
             }
             return
         }
-        guard let candidate = package.candidate else { return }
+        guard let candidate = reviewedCandidate else { return }
         let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 414, height: 32), compact: true)
         information.show(package: package.rawValue)
         let approval = ApprovalConfirmation(package: package.name, version: candidate.version, size: candidate.size,

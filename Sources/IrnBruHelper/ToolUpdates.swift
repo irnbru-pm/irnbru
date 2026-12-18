@@ -21,9 +21,9 @@ import IrnBruUI
             Task { @MainActor in await self?.automaticUpdate() }
         }
     }
-    func snapshot(tool: String = "gh") async throws -> Data {
+    func snapshot(tool: String = "gh", installedOnly: Bool = false) async throws -> Data {
         if let startupError { throw startupError }
-        let state = try await installer.state(tool: tool)
+        let state = try await installer.state(tool: tool, installedOnly: installedOnly)
         var snapshot = UpdateSnapshot(installation: state, preferences: preferences)
         if let installed = state.installed,
            let major = MajorUpgradePolicy.initialMajor(installed: installed.version, candidate: state.candidate.version) {
@@ -51,11 +51,11 @@ import IrnBruUI
     }
     func update(candidate: String, replacing: String, tool: String = "gh", allowRunning: Bool? = nil, foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         if let startupError { throw startupError }
-        guard !busy, candidate == ManagedPackage(rawValue: tool)?.candidate?.digest else { throw InstallError.message("Update busy or candidate changed.") }
+        guard !busy, Catalog.validDigest(candidate) else { throw InstallError.message("Update busy or candidate changed.") }
         busy = true; defer { busy = false }
         let name = tool == "aws" ? "awscli" : tool
         let installed = try await installer.state(tool: tool)
-        guard installed.installed?.digest == replacing, let directory = installed.installedDirectory else {
+        guard installed.candidate.digest == candidate, installed.updateAvailable, installed.installed?.digest == replacing, let directory = installed.installedDirectory else {
             throw InstallError.message("The installed package changed. Refresh before retrying.")
         }
         var approved = allowRunning == true
@@ -69,12 +69,12 @@ import IrnBruUI
             guard try await PackageReview.present(window, willPresent: {}) == .alertFirstButtonReturn else { throw InstallError.canceled }
             approved = true
         }
-        return try await publish(replacing: replacing, tool: tool, allowRunning: approved, foreground: foreground, progress: progress)
+        return try await publish(reviewed: installed.candidate, replacing: replacing, tool: tool, allowRunning: approved, foreground: foreground, progress: progress)
     }
-    private func publish(replacing: String, tool: String = "gh", allowRunning: Bool = false, foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
+    private func publish(reviewed: Catalog, replacing: String, tool: String = "gh", allowRunning: Bool = false, foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         defer { PackageSnapshotCache.shared.changed() }
         return try await withCheckedThrowingContinuation { continuation in
-            installer.perform(tool == "gh" ? "update" : tool + "-update", replacing: replacing, allowRunning: allowRunning, foreground: foreground, progress: progress) { result, failure in
+            installer.perform(tool == "gh" ? "update" : tool + "-update", reviewed: reviewed, replacing: replacing, allowRunning: allowRunning, foreground: foreground, progress: progress) { result, failure in
                 if let result { continuation.resume(returning: result) }
                 else { continuation.resume(throwing: InstallError.message(failure ?? "Update failed.")) }
             }
@@ -87,11 +87,11 @@ import IrnBruUI
         guard startupError == nil, !busy, (tool == "aws" ? preferences.awsAutomatic : preferences.ghAutomatic) else { return }
         let revision = preferences.revision
         do {
-            let state = try await installer.state(tool: tool)
+            let state = try await installer.state(tool: tool, installedOnly: true)
             guard !busy, preferences.revision == revision, (tool == "aws" ? preferences.awsAutomatic : preferences.ghAutomatic),
                   state.automaticEligible, let installed = state.installed else { return }
             busy = true; defer { busy = false }
-            _ = try await publish(replacing: installed.digest, tool: tool, foreground: false)
+            _ = try await publish(reviewed: state.candidate, replacing: installed.digest, tool: tool, foreground: false)
         } catch {
             // Running-tool deferral and transient service failures retry quietly.
             // Explicit discovery remains available and reports its own errors.

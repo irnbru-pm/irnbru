@@ -8,7 +8,7 @@ private struct InstallerPeer: @unchecked Sendable { let connection: NSXPCConnect
 
 final class InstallationClient: Sendable {
 
-    func perform(_ operation: String, replacing: String = "", allowRunning: Bool = false, foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }, reply: @escaping @Sendable (String?, String?) -> Void) {
+    func perform(_ operation: String, reviewed: Catalog? = nil, replacing: String = "", allowRunning: Bool = false, foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
             var window: PackageOperationWindow?
             do {
@@ -23,14 +23,14 @@ final class InstallationClient: Sendable {
                 let progressWindow = window
                 let payload: Data?
                 if let artifact {
-                    payload = try await ToolDownload.shared.fetch(artifact) { message in
+                    payload = try await ToolDownload.shared.fetch(artifact, reviewed: reviewed) { message in
                         progress(message)
                         Task { @MainActor in progressWindow?.progress(message) }
                     }
                 } else { payload = nil }
                 progress("Installing verified package…")
                 await window?.progress("Installing verified package…")
-                connect(operation, payload: payload, replacing: replacing, allowRunning: allowRunning) { result, failure in
+                connect(operation, payload: payload, reviewed: reviewed, replacing: replacing, allowRunning: allowRunning) { result, failure in
                     if let warmup = Self.awsWarmup(operation: operation, result: result, failure: failure) {
                         DispatchQueue.global(qos: .utility).async { try? warmup.run() }
                     }
@@ -62,9 +62,9 @@ final class InstallationClient: Sendable {
         return process
     }
 
-    func state(tool: String = "gh") async throws -> InstallationState {
+    func state(tool: String = "gh", installedOnly: Bool = false) async throws -> InstallationState {
         guard tool != "jq" else { throw InstallError.message("Use the general bottle inventory for jq.") }
-        return try await withCheckedThrowingContinuation { continuation in
+        let state: InstallationState = try await withCheckedThrowingContinuation { continuation in
             let connection = NSXPCConnection(machServiceName: InstallationIdentity.service, options: .privileged)
             connection.setCodeSigningRequirement(InstallationIdentity.requirement)
             connection.remoteObjectInterface = NSXPCInterface(with: InstallationService.self)
@@ -86,8 +86,11 @@ final class InstallationClient: Sendable {
             if tool == "keyring" { proxy.keyringInstallationState(reply: finish) } else if tool == "vercel" { proxy.vercelInstallationState(reply: finish) } else if tool == "firebase" { proxy.firebaseInstallationState(reply: finish) } else if tool == "supabase" { proxy.supabaseInstallationState(reply: finish) } else if tool == "railway" { proxy.railwayInstallationState(reply: finish) } else if tool == "az" { proxy.azInstallationState(reply: finish) } else if tool == "doctl" { proxy.doctlInstallationState(reply: finish) } else if tool == "fly" { proxy.flyInstallationState(reply: finish) } else if tool == "cf" { proxy.cfInstallationState(reply: finish) } else if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
             Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Open Packages in IrnBru to enable or update the privileged helper.") }
         }
+        guard let package = ManagedPackage(rawValue: tool) else { throw InstallError.message("Unknown tool.") }
+        if installedOnly && state.installed == nil { return state }
+        return try await ToolReleases.shared.resolve(state, for: package)
     }
-    private func connect(_ operation: String, payload: Data?, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
+    private func connect(_ operation: String, payload: Data?, reviewed: Catalog?, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         let connection = NSXPCConnection(machServiceName: InstallationIdentity.service, options: .privileged)
         connection.setCodeSigningRequirement(InstallationIdentity.requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: InstallationService.self)
@@ -104,9 +107,9 @@ final class InstallationClient: Sendable {
         guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + error.localizedDescription) }) as? InstallationService else {
             finish(nil, "Installer unavailable."); return
         }
-        if case .bundle(let package) = ToolArtifact(operation: operation) {
-            guard let payload else { finish(nil, "Missing package."); return }
-            proxy.publishBundle(payload, package: package.rawValue, digest: package.catalog.digest, replacing: replacing, allowRunning: allowRunning, reply: finish)
+        if let artifact = ToolArtifact(operation: operation), let tool = artifact.isotope {
+            guard let payload, let reviewed, let review = try? JSONEncoder().encode(reviewed) else { finish(nil, "Missing reviewed package."); return }
+            proxy.publishBundle(payload, package: tool.rawValue, review: review, replacing: replacing, allowRunning: allowRunning, reply: finish)
         } else {
             switch operation {
             case "aws-install", "aws-update":

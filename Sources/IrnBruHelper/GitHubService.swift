@@ -127,7 +127,7 @@ private final class GitHubPeer: @unchecked Sendable {
                 verification, redactsRedirects: xpc_dictionary_get_bool(message, "redacts_api_redirects")
             )
             try approvals.submit(operation: operation, key: key, prepared: prepared, proposed: proposed,
-                                 cancellation: peer.cancellation, notify: {
+                                 cancellation: peer.cancellation, validateContext: { try InstallationStore.validateManagedExecutable(target) }, notify: {
                 let event = xpc_dictionary_create_empty()
                 xpc_dictionary_set_string(event, "event", "human-approval-required")
                 xpc_connection_send_message(peer.connection, event)

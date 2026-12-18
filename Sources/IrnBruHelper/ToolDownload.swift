@@ -13,6 +13,14 @@ enum ToolArtifact {
         else { return nil }
     }
 
+    var isotope: ManagedPackage? {
+        switch self {
+        case .github: .gh
+        case .aws: nil
+        case .bundle(let package): ManagedPackage(rawValue: package.rawValue)
+        }
+    }
+
     var name: String {
         switch self { case .github: "GitHub CLI"; case .aws: "AWS CLI"; case .bundle(let package): package.rawValue }
     }
@@ -32,9 +40,10 @@ actor ToolDownload {
     init(cache: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("dev.mxcl.irnbru/downloads")) { self.cache = cache }
 
-    func fetch(_ artifact: ToolArtifact, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Data {
+    func fetch(_ artifact: ToolArtifact, reviewed: Catalog? = nil, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Data {
         let name = artifact.name
-        let (address, digest, limit) = artifact.download
+        if let tool = artifact.isotope, let reviewed { try tool.validate(reviewed) }
+        let (address, digest, limit) = reviewed.flatMap { item in item.isotope.map { ($0.url, item.digest, item.size) } } ?? artifact.download
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let destination = cache.appendingPathComponent(digest)
         func verified(_ url: URL) throws -> Data {
@@ -43,9 +52,9 @@ actor ToolDownload {
             let data = try Data(contentsOf: url)
             switch artifact {
             case .aws: try AWSCatalog.validatePackage(data)
-            case .bundle(let package): try package.catalog.validate(data, requestedDigest: digest)
+            case .bundle(let package): try (reviewed ?? package.catalog).validate(data, requestedDigest: digest)
             case .github:
-                try Catalog.current.validate(data, requestedDigest: digest)
+                try (reviewed ?? Catalog.current).validate(data, requestedDigest: digest)
                 try Catalog.verifySignature(at: url)
             }
             return data

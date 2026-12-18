@@ -6,7 +6,9 @@ public struct Catalog: Codable, Equatable, Sendable {
     public let digest: String
     public let version: String
     public let size: Int
-    public init(digest: String, version: String, size: Int) {
+    public let isotope: IsotopeRelease?
+    public init(digest: String, version: String, size: Int, isotope: IsotopeRelease? = nil) {
+        self.isotope = isotope
         self.digest = digest; self.version = version; self.size = size
     }
     public func validate(_ data: Data, requestedDigest: String) throws {

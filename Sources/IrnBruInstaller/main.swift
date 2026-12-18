@@ -274,10 +274,22 @@ actor Installer {
         try setupStore()
         return try JSONEncoder().encode(store!.bundleState(package))
     }
-    func publishBundle(_ archive: Data, package name: String, digest: String, replacing: String, allowRunning: Bool) throws -> String {
-        guard let package = SignedCLIPackage(rawValue: name), digest == package.catalog.digest, Catalog.validDigest(digest) else { throw InstallError.message("Invalid signed CLI candidate.") }
+    func publishBundle(_ archive: Data, package name: String, review: Data, replacing: String, allowRunning: Bool) throws -> String {
+        guard review.count <= 4096, let tool = ManagedPackage(rawValue: name), tool.manifestURL != nil else { throw InstallError.message("Invalid signed CLI candidate.") }
+        let candidate = try JSONDecoder().decode(Catalog.self, from: review)
+        try tool.validate(candidate)
         try setupStore()
-        return try store!.publishBundle(package, archive: archive, replacing: replacing.isEmpty ? nil : replacing, allowRunning: allowRunning)
+        if tool == .gh {
+            let destination = try InstallationStore(catalog: candidate)
+            if replacing.isEmpty { return try destination.install(archive, digest: candidate.digest) }
+            return try destination.update(archive, digest: candidate.digest, replacing: replacing) { path in
+                let running = av_process_running_under(path)
+                guard running >= 0 else { throw InstallError.message("Cannot check running tools.") }
+                return running > 0 && !allowRunning
+            }
+        }
+        guard let package = SignedCLIPackage(rawValue: name) else { throw InstallError.message("Unknown package.") }
+        return try store!.publishBundle(package, archive: archive, replacing: replacing.isEmpty ? nil : replacing, allowRunning: allowRunning, reviewed: candidate)
     }
     func awsState() throws -> Data {
         try setupStore()
@@ -444,8 +456,8 @@ final class Session: NSObject, InstallationService, Sendable {
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.awsState(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func publishBundle(_ archive: Data, package: String, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishBundle(archive, package: package, digest: digest, replacing: replacing, allowRunning: allowRunning), nil) } catch { reply(nil, error.localizedDescription) } }
+    func publishBundle(_ archive: Data, package: String, review: Data, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishBundle(archive, package: package, review: review, replacing: replacing, allowRunning: allowRunning), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func publishAWS(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task { do { reply(try await installer.publishAWS(payload, digest: digest, replacing: replacing, allowRunning: allowRunning), nil) } catch { reply(nil, error.localizedDescription) } }

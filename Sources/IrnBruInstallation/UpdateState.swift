@@ -10,6 +10,17 @@ public struct InstallationState: Codable, Sendable {
     public let installed: Catalog?
     public let candidate: Catalog
     public var installedDirectory: String? = nil
+    public var discoveryError: String?
+    public func selecting(_ release: Catalog?, for tool: ManagedPackage, failure: String? = nil) throws -> Self {
+        if let release { try tool.validate(release) }
+        var selected = release ?? candidate
+        if let installed, !tool.canReplace(installed, with: selected) { selected = installed }
+        var state = Self(installed: installed, candidate: selected, requiresNewerVersion: requiresNewerVersion)
+        state.installedDirectory = installedDirectory
+        state.installedAt = installedAt
+        state.discoveryError = failure
+        return state
+    }
     public var installedAt: Date? = nil
     private let requiresNewerVersion: Bool
     public var updateAvailable: Bool {
@@ -19,8 +30,10 @@ public struct InstallationState: Codable, Sendable {
         return new > old
     }
     public var automaticEligible: Bool {
-        guard updateAvailable, let installed, let old = StableVersion(installed.version), let new = StableVersion(candidate.version) else { return false }
-        return new.major == old.major && new > old
+        guard discoveryError == nil, updateAvailable, let installed,
+              let old = IsotopeVersion(installed.version), let new = IsotopeVersion(candidate.version),
+              old.rc == nil, new.rc == nil else { return false }
+        return new.upstream.major == old.upstream.major && new.upstream > old.upstream
     }
     public init(installed: Catalog?, candidate: Catalog, requiresNewerVersion: Bool = false) {
         self.installed = installed

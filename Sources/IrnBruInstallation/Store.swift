@@ -70,6 +70,9 @@ public final class InstallationStore {
             catalog: .current, verify: Catalog.verifySignature, create: false)
         let gh = try store.packageDirectory("gh", create: false)
         guard gh >= 0 else { throw Self.failure() }; defer { close(gh) }
+        guard try store.publicLink("bin/gh") == "../pkg/gh/" + directory + "/gh" else {
+            throw InstallError.message("The active GitHub CLI changed.")
+        }
         try store.validateDirectory(gh)
         let generation = try store.treeParent([directory, "gh"], root: gh, create: false, protected: true)
         defer { close(generation) }
@@ -172,7 +175,7 @@ public final class InstallationStore {
             defer { close(bin) }
             let active = try activeGHDirectory(bin)
             let installed = try active.map { try installedCatalog($0, at: gh) }
-            guard installed?.digest == previous else { throw InstallError.message("The managed command changed; refresh before retrying.") }
+            guard installed?.digest == previous, owner != 0 || installed.map({ ManagedPackage.gh.canReplace($0, with: catalog) }) ?? true else { throw InstallError.message("The managed command changed; refresh before retrying.") }
             if let active {
                 guard try !isRunning(base.appendingPathComponent("pkg/gh/" + active).path) else { throw InstallError.message("Update deferred while GitHub CLI is running.") }
             }

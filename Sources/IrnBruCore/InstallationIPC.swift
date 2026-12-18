@@ -30,7 +30,7 @@ public enum InstallationIdentity {
 
     func flyInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
-    func publishBundle(_ archive: Data, package: String, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
+    func publishBundle(_ archive: Data, package: String, review: Data, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
     func publishAWS(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func updateGH(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)

@@ -121,8 +121,8 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         let response = try await present(window, authentication: authentication, willPresent: willPresent, isCurrent: isCurrent)
         try checkResponse(response, isCurrent: isCurrent())
     }
-    static func confirm(_ package: ManagedPackage, requester: ExecutionEvidence?, authentication: ToolApprovals, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
-        guard let candidate = package.candidate else { throw InstallError.message("Use the bottle installation review.") }
+    static func confirm(_ package: ManagedPackage, candidate: Catalog, requester: ExecutionEvidence?, authentication: ToolApprovals, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
+        try package.validate(candidate)
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
         defer { reviewing = false }

@@ -99,8 +99,7 @@ import IrnBruInstallation
         try cancellation.validate()
         let prepared = try await approvals.prepareRequest(verification)
         try cancellation.validate()
-        guard approvals.isAvailable, verification.evidence.targetCodeHash.hexString == package.codeHash,
-              try package.isActive() else { throw AuthorizationFailure("The managed installation changed.") }
+        guard approvals.isAvailable, try package.isActive(executable: execution.path, codeHash: verification.evidence.targetCodeHash.hexString) else { throw AuthorizationFailure("The managed installation changed.") }
         return prepared
     }
 
@@ -157,7 +156,7 @@ import IrnBruInstallation
                 }
                 return nil
             }, validateContext: { [store, package] in
-                guard try store.read(key) == original, try package.isActive() else { throw AuthorizationFailure("The credential or installation changed.") }
+                guard try store.read(key) == original, try package.executable == execution.path else { throw AuthorizationFailure("The credential or installation changed.") }
             }, notify: {
                 let event = xpc_dictionary_create_empty()
                 xpc_dictionary_set_bool(event, "review", true)
@@ -203,7 +202,7 @@ import IrnBruInstallation
                 }
                 return nil
             }, validateContext: { [store, package] in
-                guard try package.isActive(), try store.read(entry.key) == original else {
+                guard try package.executable == execution.path, try store.read(entry.key) == original else {
                     throw AuthorizationFailure("Keyring entry or installation changed.")
                 }
             }, notify: {
@@ -270,7 +269,7 @@ import IrnBruInstallation
                 }
                 return nil
             }, validateContext: { [store] in
-                guard try store.read(key) == original, try SignedCLIPackage.gcloud.isActive() else {
+                guard try store.read(key) == original, try SignedCLIPackage.gcloud.executable == execution.path else {
                     throw AuthorizationFailure("The gcloud installation or credential changed.")
                 }
             }, notify: {

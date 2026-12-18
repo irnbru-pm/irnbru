@@ -18,7 +18,7 @@ import IrnBruUI
     private let sections: [[String]]
     private var rows: [String] { sections[tabs.selectedSegment] }
 
-    init(review: BottleReview?, managed: [ManagedPackage] = [], installing: Bool = false) {
+    init(review: BottleReview?, managed: [ManagedPackage] = [], catalogs: [ManagedPackage: Catalog] = [:], installing: Bool = false) {
         let rustChannel = review?.rustChannel
         let bottles = review?.packages ?? []
         let requested = Set(review?.requested.components(separatedBy: "\n") ?? [])
@@ -35,7 +35,7 @@ import IrnBruUI
             return ByteCountFormatter.string(fromByteCount: value, countStyle: .binary)
         }
         let managedRows = managed.enumerated().map { index, package in
-            let candidate = package.candidate!
+            let candidate = catalogs[package] ?? package.candidate!
             let size = UInt64(candidate.size)
             if size > 512 << 20 { highRows.insert(index) }
             return [package.name, candidate.version, amount(size), package.source]
@@ -85,7 +85,7 @@ import IrnBruUI
             summary = "Download up to " + amount(offer.limit)
             summaryHigh = offer.limit > 512 << 20
         } else if packageRows.count > 1 && (review?.resolved == true || !managed.isEmpty) {
-            let sizes = managed.compactMap { $0.candidate.map { UInt64($0.size) } } + visible.compactMap(\.downloadBytes)
+            let sizes = managed.compactMap { (catalogs[$0] ?? $0.candidate).map { UInt64($0.size) } } + visible.compactMap(\.downloadBytes)
             let unknown = packageRows.count - sizes.count
             // An untrusted Content-Length can be any UInt64.
             let total = sizes.reduce(UInt64(0)) { sum, bytes in
@@ -101,7 +101,7 @@ import IrnBruUI
         }
         highlightedRows = highRows
         let paths = managed.map(\.command) + (review?.destinations ?? []) + (review?.removedDestinations ?? []).map { (review?.cleaning == true ? "Delete directory: " : "Remove link: ") + $0 }
-        let verification = managed.flatMap { ["\($0.name) · IrnBru credential integration for \($0.rawValue)", "\($0.name) · Candidate: \($0.candidate!.digest)"] } + (review.map { ["Approval: \($0.digest)"] } ?? [])
+        let verification = managed.flatMap { ["\($0.name) · IrnBru credential integration for \($0.rawValue)", "\($0.name) · Candidate: \((catalogs[$0] ?? $0.candidate!).digest)"] } + (review.map { ["Approval: \($0.digest)"] } ?? [])
         let formulae = (review?.formulaReviews ?? [:]).sorted { $0.key < $1.key }
         sourceLinks = Set(formulae.map { $0.value.source_url })
         let preview = (review?.formulaSources ?? [:]).sorted { $0.key < $1.key }.flatMap { name, source in

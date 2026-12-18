@@ -483,6 +483,9 @@ fn upgrade_targets(updates: &Value, managed: &[Value], defer_majors: bool) -> Re
         let state = snapshot["installation"].as_object().ok_or("invalid managed package state")?;
         let installed = state.get("installed");
         if let Some(installed) = installed.filter(|value| !value.is_null()) {
+            if let Some(error) = state.get("discoveryError").and_then(Value::as_str) {
+                eprintln!("warning: {tool}: {error}");
+            }
             let old = installed["digest"].as_str().ok_or("invalid installed digest")?;
             let new = state.get("candidate").and_then(|value| value["digest"].as_str()).ok_or("invalid candidate digest")?;
             let update_available = snapshot["updateAvailable"].as_bool().unwrap_or(old != new);

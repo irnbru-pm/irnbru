@@ -154,11 +154,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func addKeyringEntry(_ service: String, account: String, value: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in
             do {
-                guard try SignedCLIPackage.keyring.isActive(), let entry = KeyringEntry(service: service, account: account) else {
+                let executable = try SignedCLIPackage.keyring.executable
+                guard let entry = KeyringEntry(service: service, account: account) else {
                     throw AuthorizationFailure("Install Keyring and enter a valid service and account.")
                 }
                 try await approvals.authenticate()
-                guard try SignedCLIPackage.keyring.isActive() else { throw AuthorizationFailure("Keyring installation changed.") }
+                guard try SignedCLIPackage.keyring.executable == executable else { throw AuthorizationFailure("Keyring installation changed.") }
                 try entry.add(value)
                 reply(nil)
             } catch { reply(error.localizedDescription) }
@@ -370,6 +371,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func packageSnapshot(refresh: Bool, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in
             let cache = PackageSnapshotCache.shared
+            if refresh { await ToolReleases.shared.invalidate() }
             cache.refresh(force: refresh)
             do { reply(try JSONEncoder().encode(cache.snapshot), nil) }
             catch { reply(nil, error.localizedDescription) }
@@ -481,8 +483,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             } catch { reply(nil, error.localizedDescription) }
             return
         }
-        if !reviewPackageInstall, let package = ManagedPackage(installName: name), let candidate = package.candidate {
-            installPackage(package.rawValue, candidate: candidate.digest, reply: reply)
+        if !reviewPackageInstall, let package = ManagedPackage(installName: name), package.candidate != nil {
+            installLatest(package, reply: reply)
             return
         }
         changeBottle(name, upgrading: false, reply: reply)
@@ -502,6 +504,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             do {
                 guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Approval service unavailable or requester disconnected.") }
                 let state = try JSONDecoder().decode(UpdateSnapshot.self, from: await updates.snapshot(tool: tool)).installation
+                if let error = state.discoveryError, !state.updateAvailable { throw InstallError.message(error) }
                 guard let installed = state.installed, state.updateAvailable else { reply("\(tool) is already current.", nil); return }
                 let revision = approvals.currentRevision
                 let caller = callerReview()
@@ -527,18 +530,18 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             reply(nil, "Invalid upgrade request."); return
         }
         var bottles: [String] = []
-        var tools: [ManagedPackage: String] = [:]
+        var tools: [ManagedPackage: (candidate: String, replacing: String)] = [:]
         for target in targets {
             switch target {
             case .bottle(let name):
                 guard BottlePlan.validName(name) else { reply(nil, "Invalid bottle name."); return }
                 bottles.append(name)
             case .tool(let name, let candidate, let replacing):
-                guard let package = ManagedPackage(rawValue: name), package.candidate?.digest == candidate,
+                guard let package = ManagedPackage(rawValue: name), package.candidate != nil, Catalog.validDigest(candidate),
                       Catalog.validDigest(replacing), tools[package] == nil else {
                     reply(nil, "Invalid managed upgrade or changed candidate."); return
                 }
-                tools[package] = replacing
+                tools[package] = (candidate, replacing)
             }
         }
         changeBottle(bottles.joined(separator: "\n"), upgrading: true, showProgressWindow: true, toolUpgrades: tools, reply: reply)
@@ -552,7 +555,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func uninstallPackages(_ names: String, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(names, upgrading: false, removing: true, reply: reply)
     }
-    private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, cleaning: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: String] = [:],
+    private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, cleaning: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: (candidate: String, replacing: String)] = [:],
                               migration: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
         let requesterProcess = try? scriptRequester()
@@ -626,12 +629,13 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
                 let batch = !removing && packageRequest == nil && bottles.count + managed.count > 1
                 var candidates: [ManagedPackage] = []
+                var catalogs: [ManagedPackage: Catalog] = [:]
                 for package in managed {
                     do {
                         let state = try await installation.state(tool: package.rawValue)
-                        guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
-                        if let replacing = toolUpgrades[package] {
-                            guard state.installed?.digest == replacing, state.updateAvailable else { throw InstallError.message("\(package.name) changed. Refresh before upgrading.") }
+                        catalogs[package] = state.candidate
+                        if let upgrade = toolUpgrades[package] {
+                            guard state.candidate.digest == upgrade.candidate, state.installed?.digest == upgrade.replacing, state.updateAvailable else { throw InstallError.message("\(package.name) changed. Refresh before upgrading.") }
                             candidates.append(package)
                         } else if state.installed == nil { candidates.append(package) }
                         else { completed.insert(package.packageName) }
@@ -688,7 +692,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     } else {
                         caller.begin(operation.window.title)
                         let requested = Set(bottles + (reviewed ? [] : managed.map(\.packageName)))
-                        try await operation.review(pending, managed: pendingTools, requested: requested,
+                        try await operation.review(pending, managed: pendingTools, catalogs: catalogs, requested: requested,
                                                    windowSummary: ticket?.summary, authentication: approvals, willPresent: packageApprovalNotice)
                     }
                     if ticket != nil { try await requester?.revalidate() }
@@ -747,14 +751,15 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         throw InstallError.message("Approval settings changed or requester disconnected.")
                     }
                     do {
-                        if let replacing = toolUpgrades[package], let candidate = package.candidate {
+                        guard let candidate = catalogs[package] else { throw InstallError.message("Missing reviewed release.") }
+                        if let replacing = toolUpgrades[package]?.replacing {
                             operation.progress("Upgrading \(package.name)…")
                             let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, foreground: false) { message in
                                 Task { @MainActor in operation.progress(message) }
                             }
                             results.append(result)
                         } else {
-                            results.append(try await publishManagedPackage(package, window: operation))
+                            results.append(try await publishManagedPackage(package, reviewed: candidate, window: operation))
                         }
                         completed.insert(package.packageName)
                     } catch InstallError.canceled { throw InstallError.canceled }
@@ -785,9 +790,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             }
         }
     }
-    private func publishManagedPackage(_ package: ManagedPackage, foreground: Bool = false, window: PackageOperationWindow? = nil) async throws -> String {
+    private func publishManagedPackage(_ package: ManagedPackage, reviewed: Catalog, foreground: Bool = false, window: PackageOperationWindow? = nil) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
-            installation.perform(package == .gh ? "install" : package.rawValue + "-install", foreground: foreground, progress: { [packageProgress] message in
+            installation.perform(package == .gh ? "install" : package.rawValue + "-install", reviewed: reviewed, foreground: foreground, progress: { [packageProgress] message in
                 packageProgress(message)
                 if let window { Task { @MainActor in window.progress(message) } }
             }) { result, failure in
@@ -796,8 +801,16 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             }
         }
     }
+    private func installLatest(_ package: ManagedPackage, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task {
+            do {
+                let state = try await installation.state(tool: package.rawValue)
+                installPackage(package.rawValue, candidate: state.candidate.digest, reply: reply)
+            } catch { reply(nil, error.localizedDescription) }
+        }
+    }
     func installPackage(_ name: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard let package = ManagedPackage(rawValue: name), candidate == package.candidate?.digest else {
+        guard let package = ManagedPackage(rawValue: name), package.candidate != nil, Catalog.validDigest(candidate) else {
             reply(nil, "Unsupported package or changed candidate."); return
         }
         guard installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
@@ -810,14 +823,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard approvals.isAvailable, connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected or approval service unavailable.") }
                 let state = try await installation.state(tool: package.rawValue)
                 guard state.installed == nil else { throw InstallError.message("Package is already installed. Use its supported update controls.") }
-                guard state.candidate == package.candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
+                guard state.candidate.digest == candidate else { throw InstallError.message("Update the installer; its candidate changed.") }
                 let revision = approvals.currentRevision
                 let caller = callerReview()
                 caller.begin("Install " + package.name)
                 defer { caller.finish() }
                 if reviewPackageInstall {
                     let requester = await Self.packageRequester(requesterProcess)
-                    try await PackageReview.confirm(package, requester: requester?.evidence, authentication: approvals, willPresent: packageApprovalNotice) {
+                    try await PackageReview.confirm(package, candidate: state.candidate, requester: requester?.evidence, authentication: approvals, willPresent: packageApprovalNotice) {
                         self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                     }
                 }
@@ -825,7 +838,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 if !reviewPackageInstall { try await approvals.authenticate() }
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
                 try caller.accept()
-                let result = try await publishManagedPackage(package, foreground: !reviewPackageInstall)
+                let result = try await publishManagedPackage(package, reviewed: state.candidate, foreground: !reviewPackageInstall)
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
@@ -840,7 +853,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     func refreshBundledCLI(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("refresh-cli", reply: reply) }
     func ghStatus(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("status", reply: reply) }
     func installGH(reply: @escaping @Sendable (String?, String?) -> Void) {
-        installPackage("gh", candidate: Catalog.current.digest, reply: reply)
+        installLatest(.gh, reply: reply)
     }
     func removeGH(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("remove", reply: reply) }
 
