@@ -513,6 +513,57 @@ removed synthetic tokens after rescan and preserved unrelated settings.
 This is an on-demand check. Relative paths and shell-only variables still
 require manual review.
 
+## Fly.io permissions
+
+**Fixed in `f95aed30`.** A timed deploy approval survived replacement of
+the Fly login in Tart. The helper checked each pending request against
+the current session but matched subsequent requests on the same
+`FLY_ACCESS_TOKEN` key without a revision. [The helper](../../Sources/IrnBruHelper/ToolApprovals.swift)
+now ends temporary Fly approvals on successful saves (including refresh)
+and deletion. Denied changes leave existing grants intact. Saved launcher
+rules persist. Same-key replacement in other OAuth integrations needs
+separate verification.
+
+[Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/env_wrapper.rs#L8189-L8195)
+wraps both CLI names and supplies the token through the environment.
+IrnBru uses a signed launcher and [worker](https://github.com/irnbru-pm/flyctl/blob/a574349ef14ceeb64471bf8d1bc5fc0c4dc42d70/internal/irnbru/store.go)
+with one Keychain login. Caller-supplied tokens can skip that session.
+[Legacy app entries](../../Sources/IrnBruAuthorization/FlyContext.swift)
+support removal only. Both products start at Read Only. IrnBru's saved
+rules and timed writes can span apps. The account token retains its Fly
+permissions. An implicit app in a project file has no separate boundary.
+
+### Verification
+
+- Run `bash Tests/Build/test-vault-fly.sh /path/to/automic-vault`.
+  [18 classifier pairs](../../Tests/Build/test-vault-fly.sh) passed.
+  Eleven agreed. IrnBru recognizes two additional reads, machine stop as a
+  write and deploy-token creation as disclosure. Vault returns Unknown for
+  those four. IrnBru returns Unknown for two unreviewed flag combinations
+  and a mismatched resolved deploy command.
+- The [signed probe](../../Tests/Integration/FlyPermissionsProbe.swift)
+  passed 56 saved-rule cases on macOS 27.2 (26B123). Fourteen settings
+  were reloaded for each of status, deploy, auth token and logs. A timed
+  deploy to `alpha` covered `beta` from the same launcher. Token disclosure
+  and Unknown still prompted. Ending the grant restored review. Repeating
+  `tokens create deploy -a alpha` reused disclosure approval but changing
+  the argument to `beta` prompted. The replacement regression failed before
+  the fix and passed afterward alongside logout and denial controls.
+- Use the AWS guest setup with `--fly` and extract the complete
+  [pinned Fly.app](../../Isotopes/fly/release.json) into the working directory.
+  Archive SHA-256 and launcher CDHash matched. Deep strict signature checks
+  passed. The signed processes stayed suspended. The probe supplied resolved
+  commands and synthetic Keychain callbacks directly to the gate.
+  Separately, `go test -tags irnbru -count=1 ./internal/irnbru` passed at the
+  pinned fork revision with a socket fixture for login, denied rotation,
+  deletion and malformed replies. No live Fly traffic, full adapter XPC,
+  GUI interaction, alternate launcher or running Vault was tested.
+- [Vault's detector](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/detectors/flyctl/mod.rs)
+  checks `~/.fly/config.yml`. [IrnBru cleanup](../../Sources/IrnBruAuthorization/CredentialCleanup.swift)
+  checks the same file on demand unless `FLY_CONFIG_DIR` redirects it.
+  When redirected, review the default directory separately. Tests cover
+  the default token field and refusal of symlink replacements.
+
 ## SSH agent permissions
 
 [Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L701-L760)
