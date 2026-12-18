@@ -143,7 +143,7 @@ import IrnBruInstallation
         else { validateValue = { try CloudflareContext.validateCredential($0) } }
         if let proposed = request.value { try validateValue(proposed) }
         try approvals.submit(operation: request.op, key: key, prepared: prepared, proposed: request.value,
-            cancellation: cancellation, cfContext: cf, flyContext: fly, cloudContext: cloud, performOAuth: { [store] in
+            cancellation: cancellation, cfContext: cf, flyContext: fly, cloudContext: cloud, sessionRecord: original, performOAuth: { [store] in
                 switch request.op {
                 case .use:
                     guard let original else { return nil }
@@ -256,7 +256,7 @@ import IrnBruInstallation
         }
         let operation: CredentialOperation = op == "keys" ? .use : op == "gcloud-save" ? .save : .delete
         try approvals.submit(operation: operation, key: key, prepared: prepared, proposed: proposed,
-            cancellation: cancellation, gcloudContext: context, performOAuth: { [store] in
+            cancellation: cancellation, gcloudContext: context, sessionRecord: original, performOAuth: { [store] in
                 switch operation {
                 case .save:
                     guard let proposed else { throw AuthorizationFailure("Missing Google OAuth credential.") }

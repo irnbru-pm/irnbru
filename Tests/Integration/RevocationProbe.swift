@@ -218,6 +218,9 @@ import AppKit
         print("timed available", gate.pendingSummaries[0].remembersApproval)
         try await gate.decide(id: control, action: "allowOnce", configuration: nil)
         try check(try replies.count == 1 && replies[0].get() == "synthetic", "No positive control")
+        try submit(RequestCancellation())
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "Expected process approval")
+        gate.closeApprovalWindows()
         print("allow once passed", parent.name)
         func views(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap { views($0) } }
         func openEditor() throws -> NSWindow {
@@ -243,6 +246,7 @@ import AppKit
         try check(gate.pendingSummaries.first?.id == cancel && replies.isEmpty && grants.isEmpty &&
                   gate.policy(for: scope) == original, "Cancel changed authority")
         try await refused(cancel, "deny")
+        gate.closeApprovalWindows()
         print("editor cancel passed")
 
         let connection = RequestCancellation()
@@ -531,6 +535,7 @@ import AppKit
         }
         try prompt(googleContext("b@example.invalid"))
         for operation in [CredentialOperation.save, .delete] {
+            gate.closeApprovalWindows()
             let connection = RequestCancellation()
             var performed = false
             try gate.submit(operation: operation, key: GcloudContext.key(for: context.account), prepared: prepared,
@@ -558,16 +563,23 @@ import AppKit
         gate.grantsChanged = { active = $0 }
         var replies = [Result<String?, Error>]()
         var performed = 0
-        func submit(_ candidate: CloudSessionContext, operation: CredentialOperation = .use) throws {
+        func submit(_ candidate: CloudSessionContext, operation: CredentialOperation = .use, client: ToolApprovals.PreparedRequest? = nil) throws {
             replies.removeAll()
-            try gate.submit(operation: operation, key: candidate.key(for: .doctl), prepared: prepared,
+            try gate.submit(operation: operation, key: candidate.key(for: .doctl), prepared: client ?? prepared,
                             proposed: operation == .save ? "{}" : nil, cancellation: RequestCancellation(),
                             cloudContext: candidate, performOAuth: { performed += 1; return candidate.profile },
                             notify: {}, finish: { result, _ in replies.append(result) })
         }
         func deny(_ candidate: CloudSessionContext, operation: CredentialOperation = .use) async throws {
             let before = performed
-            try submit(candidate, operation: operation)
+            // Each denied command must have a distinct execution.
+            let evidence = prepared.evidence
+            let path = evidence.target.path
+            let pid = try suspendedClient(path, arguments: evidence.arguments)
+            defer { kill(pid, SIGKILL); waitpid(pid, nil, 0) }
+            let verified = try await ExecutionEvidence.inspect(ProcessExecution.capture(pid), requiredTarget: path, kind: .doctl)
+            let client = try await gate.prepareRequest(verified)
+            try submit(candidate, operation: operation, client: client)
             guard let request = gate.pendingSummaries.first, replies.isEmpty else {
                 throw AuthorizationFailure("Missing doctl review for " + candidate.profile + " " + operation.rawValue)
             }
@@ -704,13 +716,18 @@ import AppKit
                     }
                     let connection = RequestCancellation()
                     var replies = [Result<String?, Error>]()
-                    do {
+                    func submit(_ prepared: ToolApprovals.PreparedRequest, _ connection: RequestCancellation,
+                                record: Data? = nil) throws {
+                        replies.removeAll()
                         try reader.submit(operation: operation, key: key, prepared: prepared, proposed: operation == .save ? "fixture" : nil,
                             cancellation: connection, awsChain: chain, gcloudContext: google,
                             cfContext: tool == .cf ? CloudflareContext(profile: "Work", account: "", zone: "", operation: command.joined(separator: " ")) : nil,
                             flyContext: session == .fly ? FlyContext(app: nil, command: flyPaths[column]) : nil,
-                            cloudContext: cloud,
+                            cloudContext: cloud, sessionRecord: record,
                             performOAuth: google == nil && doctl == nil && session == nil ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
+                    }
+                    do {
+                        try submit(prepared, connection)
                     } catch let error as AuthorizationFailure where operation == .use && column >= deny && error.message.contains(" denies ") {
                         try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denied request escaped")
                         cases += 1
@@ -721,7 +738,43 @@ import AppKit
                     } else {
                         try check((operation != .use || column < deny) && replies.isEmpty && reader.pendingSummaries.count == 1,
                                   "Expected prompt for \(command) at \(allow)/\(deny)")
-                        reader.disconnected(connection)
+                        if allow == 0 && deny == track.columnCount &&
+                            (index == 0 || (tool == .aws && index == 2)) {
+                            let first = reader.pendingSummaries[0].id
+                            try await reader.decide(id: first, action: "allowOnce", configuration: nil)
+                            try check(try replies.count == 1 && replies[0].get() == "synthetic", "First use failed")
+                            let next = try await reader.prepareRequest(ExecutionEvidence.inspect(target, requiredTarget: path, kind: kind))
+                            try submit(next, RequestCancellation())
+                            if index == 0 {
+                                try check(try replies.count == 1 && replies[0].get() == "synthetic" &&
+                                          reader.pendingSummaries.isEmpty, "Repeat read prompted")
+                                let second = try suspendedClient(path, arguments: prefix + command)
+                                defer { kill(second, SIGKILL); waitpid(second, nil, 0) }
+                                let other = try await reader.prepareRequest(ExecutionEvidence.inspect(ProcessExecution.capture(second), requiredTarget: path, kind: kind))
+                                let otherConnection = RequestCancellation()
+                                try submit(other, otherConnection)
+                                try check(replies.isEmpty && reader.pendingSummaries.count == 1, "Approval crossed processes")
+                                reader.disconnected(otherConnection)
+                                if tool.oauthService != nil && tool != .keyring {
+                                    try submit(next, RequestCancellation(), record: Data("different".utf8))
+                                } else {
+                                    reader.closeApprovalWindows()
+                                    try submit(next, RequestCancellation())
+                                }
+                            }
+                            try check(replies.isEmpty && reader.pendingSummaries.count == 1, "Fresh review expected")
+                            let id = reader.pendingSummaries[0].id
+                            do { try await reader.decide(id: id, action: "deny", configuration: nil) }
+                            catch let error as AuthorizationFailure where error.message.contains("You denied") {}
+                            do {
+                                try submit(next, RequestCancellation())
+                                throw AuthorizationFailure("Denial did not follow process")
+                            } catch let error as AuthorizationFailure where error.message.contains("You denied this command") {}
+                            try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denial escaped")
+                            print(tool.rawValue, "process decisions passed", command)
+                        } else {
+                            reader.disconnected(connection)
+                        }
                     }
                     cases += 1
                 }

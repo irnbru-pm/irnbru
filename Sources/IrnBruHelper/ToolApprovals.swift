@@ -29,7 +29,9 @@ struct GateHistory {
         let script: BlessingService.Context
         fileprivate let verification: ExecutionVerification
     }
+    private var processDecisions = ProcessDecisions()
     struct Pending {
+        var processScope: ProcessDecisions.Scope?
         let gate: String
         let gitSSHNotice: String?
         let launchers: [VerifiedLauncher]
@@ -325,7 +327,7 @@ struct GateHistory {
         return PreparedRequest(redactsRedirects: redactsRedirects, script: script, verification: ExecutionVerification(request: request, controllers: controllers))
     }
 
-    func submit(operation: CredentialOperation, key: String, prepared: PreparedRequest, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingReview: GPGSigningReview? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, prepared: PreparedRequest, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, sessionRecord: Data? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingReview: GPGSigningReview? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         let verification = prepared.verification
         let evidence = verification.request.evidence
@@ -386,6 +388,16 @@ struct GateHistory {
             var entry = Pending(gate: scopeID, gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingReview: signingReview, request: request,
                 cancellation: cancellation, machineRevision: authenticationRevision, policyRevision: effectivePolicy.revision, performOAuth: performOAuth,
                 script: script, validateContext: validateContext, finish: finish)
+            entry.processScope = ProcessDecisions.scope(entry, aws: awsChain,
+                destinations: [gcloudContext?.account, gcloudContext?.project, gcloudContext?.billing_project,
+                               cfContext?.profile, cfContext?.account, cfContext?.zone, cfContext?.operation,
+                               flyContext?.app, flyContext?.command, cloudContext?.profile],
+                service: serviceGeneration, redactsRedirects: prepared.redactsRedirects, session: sessionRecord)
+            if let client = entry.processScope?.client, processDecisions.denies(client) {
+                failure = .denied
+                counts.record(.automaticDenial)
+                throw AuthorizationFailure("You denied this command. Run it again to request approval.")
+            }
             let timedDenial = denials[entry.gate]?.matching(launchers: entry.denialLaunchers, classification: request.classification)
             let intermediaryDenial: String?
             if tool != .gpg, launchers.isEmpty, let launcher = entry.displayLauncher {
@@ -430,6 +442,13 @@ struct GateHistory {
                     record(.allowed, entry: entry, message: "Allowed by a temporary approval.")
                     finish(.success(result), false); return
                 }
+            }
+            if let read = entry.processScope?.read, processDecisions.allows(read) {
+                let result = try fulfill(entry, verification: verification)
+                counts.record(.automaticApproval)
+                record(.allowed, entry: entry, message: "Reused approval for this command.")
+                finish(.success(result), false)
+                return
             }
             entry.denialOffered = tool != .gpg && (launchers.first.map { denials[scopeID, default: LauncherDenials()].presented($0.requirement) } ?? false)
             entry.approvalReason = sshApprovalReason ?? evaluation.reason
@@ -710,7 +729,17 @@ struct GateHistory {
         guard takePending(id) != nil else { throw AuthorizationFailure("Request is no longer pending.") }
         var failure: GateEvent.Outcome?
         do {
-            if action == "deny" { failure = .denied; throw AuthorizationFailure("You denied this request. Run the command again to request approval.") }
+            if action == "deny" {
+                failure = .denied
+                let message = "You denied this request. Run the command again to request approval."
+                if let client = entry.processScope?.client {
+                    processDecisions.deny(client)
+                    for (other, sibling) in pending where sibling.processScope?.client == client {
+                        cancel(other, outcome: .denied, message: message)
+                    }
+                }
+                throw AuthorizationFailure(message)
+            }
             if action == "denyTwoMinutes" {
                 try validate(entry, verification: verification)
                 guard entry.denialOffered, let launcher = entry.launchers.first else { throw AuthorizationFailure("Timed denial is unavailable.") }
@@ -731,6 +760,10 @@ struct GateHistory {
                 }
             }
             let result = try fulfill(entry, replacement: replacement, verification: verification)
+            if (action == "allowOnce" || action == "allow"), reviewedGeneration == windowGeneration,
+               let read = entry.processScope?.read {
+                processDecisions.approve(read)
+            }
             var openedWindow = false
             if action == "allowTimed", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
                 let profile = windowProfile(entry)
@@ -815,6 +848,7 @@ struct GateHistory {
     }
 
     func closeApprovalWindows(duration: ApprovalDuration? = nil) {
+        processDecisions = ProcessDecisions()
         windowGeneration = UUID()
         windows = ApprovalWindows(duration: duration ?? windows.duration)
         reviewWindows = ApprovalWindows(duration: windows.duration)
@@ -841,6 +875,7 @@ struct GateHistory {
                 }
             })
         if entry.request.operation != .use {
+            processDecisions.invalidate(entry.gate)
             if tool == .gh { githubInventory = nil }
             // OAuth sessions reuse a key without a revision. Retire grants after the
             // write succeeds, using the same account or shared scope as authorization.
@@ -981,6 +1016,7 @@ struct GateHistory {
     }
 
     private func expire() {
+        processDecisions.prune()
         for (id, card) in cards where pending[id] == nil && !card.isConfiguring { closeCard(id) }
         refreshCards()
         publishWindows()

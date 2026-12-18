@@ -82,7 +82,7 @@ extension RevocationProbe {
             let message = String(decoding: error.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             print(host ?? "(unset)", args, "visible requests", seen.count)
             if inspectHost {
-                try check(!seen.isEmpty && message.contains("https://backboard.railway.com/graphql/v2"), "Expected production URL")
+                try check(seen.count == 1 && message.contains("https://backboard.railway.com/graphql/v2"), "Expected production URL")
             } else if host == nil || host?.lowercased() == "production" {
                 try check(seen.count == 1 && message.contains("IrnBru denied credential operation"), "Expected one denial")
             } else {
