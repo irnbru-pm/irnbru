@@ -106,7 +106,7 @@ import IrnBruInstallation
         table.setAccessibilityLabel("Packages, Services, Blessed Scripts, hardened tools, integrations and settings")
         scroll.documentView = table; sidebar.view = scroll
         let item = NSSplitViewItem(sidebarWithViewController: sidebar)
-        item.minimumThickness = 180; item.maximumThickness = 300; item.canCollapse = true
+        item.minimumThickness = 204; item.maximumThickness = 300; item.canCollapse = true
         // Divider drags (490) take precedence over the sidebar width, then the page width.
         item.holdingPriority = NSLayoutConstraint.Priority(489)
         splitView.autosaveName = "MainSidebar"
@@ -262,10 +262,14 @@ import IrnBruInstallation
             label.textColor = .secondaryLabelColor
             return label
         }
+        // AppKit includes the symbol's default description in the row even
+        // when its image view is ignored. Keep the separate badge descriptive.
+        let icon = brandImages[pages[row].title] ?? NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
+        icon?.accessibilityDescription = ""
         if let count = openGrantCounts[row], count > 0 {
             let cell = OpenGrantCell()
             cell.textField?.stringValue = pages[row].title
-            cell.imageView?.image = brandImages[pages[row].title] ?? NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
+            cell.imageView?.image = icon
             cell.badge.image = CountBadge.image(count: count, kind: .openGrants)
             cell.toolTip = cell.badge.image?.accessibilityDescription
             return cell
@@ -299,7 +303,7 @@ import IrnBruInstallation
         cell.textField?.textColor = canSelect(row) ? .labelColor : .disabledControlTextColor
         cell.imageView?.alphaValue = canSelect(row) ? 1 : 0.4
         cell.textField?.stringValue = pages[row].title
-        cell.imageView?.image = brandImages[pages[row].title] ?? NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
+        cell.imageView?.image = icon
         return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }

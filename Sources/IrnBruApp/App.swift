@@ -213,7 +213,7 @@ import ServiceManagement
         window.setFrameAutosaveName("MainWindow")
         if !hasSavedSidebar {
             navigation.splitView.layoutSubtreeIfNeeded()
-            navigation.splitView.setPosition(180.5, ofDividerAt: 0)
+            navigation.splitView.setPosition(navigation.splitViewItems[0].minimumThickness + 0.5, ofDividerAt: 0)
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

@@ -678,3 +678,26 @@ import Testing
         #expect(!gate.policyTable.isHidden)
     }
 }
+
+@Test @MainActor func sidebarFitsVerifiedLaunchersWithoutAnnouncingTheShield() throws {
+    _ = NSApplication.shared
+    let navigation = ToolNavigation(pages: [
+        ("Packages", "shippingbox", [NSView()]),
+        ("Verified Launchers", "checkmark.shield", [NSView()]),
+    ])
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 640),
+        styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    window.contentViewController = navigation
+    navigation.splitView.layoutSubtreeIfNeeded()
+    let item = navigation.splitViewItems[0]
+    navigation.splitView.setPosition(item.minimumThickness, ofDividerAt: 0)
+    navigation.splitView.layoutSubtreeIfNeeded()
+    let table = try #require((item.viewController.view as? NSScrollView)?.documentView as? NSTableView)
+    let cell = try #require(table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? NSTableCellView)
+    cell.layoutSubtreeIfNeeded()
+    let title = try #require(cell.textField)
+    #expect(title.stringValue == "Verified Launchers")
+    #expect(title.frame.width >= title.intrinsicContentSize.width)
+    let icon = try #require(cell.imageView?.image)
+    #expect(icon.accessibilityDescription == nil)
+}
