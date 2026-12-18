@@ -39,20 +39,32 @@ public struct AWSProfileChain: Equatable, Sendable {
     static func sections(_ config: String, credentialsFile: Bool = false, ssoSessions: Bool = false) throws -> [String: [String: String]] {
         var sections: [String: [String: String]] = [:]
         var section: String?
-        for (index, rawLine) in config.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+        for (index, rawLine) in config.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") || line.hasPrefix(";") { continue }
-            if line.hasPrefix("[") && line.hasSuffix("]") {
-                let rawName = line.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
-                guard credentialsFile || (ssoSessions ? rawName.hasPrefix("sso-session ") : rawName == "default" || rawName.hasPrefix("profile ")) else { section = nil; continue }
-                section = ssoSessions ? String(rawName.dropFirst(12)) : !credentialsFile && rawName.hasPrefix("profile ") ? String(rawName.dropFirst(8)) : rawName
+            if line.hasPrefix("["), let end = line.firstIndex(of: "]") {
+                let rawName = line[line.index(after: line.startIndex)..<end].trimmingCharacters(in: .whitespaces)
+                if credentialsFile || (!ssoSessions && rawName == "default") {
+                    section = rawName
+                } else {
+                    let parts = rawName.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+                    guard parts.count == 2, parts[0] == (ssoSessions ? "sso-session" : "profile") else {
+                        section = nil
+                        continue
+                    }
+                    var name = parts[1].trimmingCharacters(in: .whitespaces)
+                    if name.count >= 2, name.first == name.last, name.first == "\"" || name.first == "'" {
+                        name = String(name.dropFirst().dropLast())
+                    }
+                    section = name
+                }
                 guard let section, !section.isEmpty, sections[section] == nil else {
                     throw AWSCredentialError.invalidConfig("duplicate or empty section on line \(index + 1)")
                 }
                 sections[section] = [:]
                 continue
             }
-            guard let section, let separator = line.firstIndex(of: "=") else { continue }
+            guard let section, let separator = line.firstIndex(where: { $0 == "=" || $0 == ":" }) else { continue }
             let key = line[..<separator].trimmingCharacters(in: .whitespaces).lowercased()
             let value = line[line.index(after: separator)...].trimmingCharacters(in: .whitespaces)
             guard !key.isEmpty else { continue }
@@ -89,6 +101,11 @@ public struct AWSProfileChain: Equatable, Sendable {
                 throw AWSCredentialError.unsupportedProfile("missing profile \(name)")
             }
             let values = sections[name] ?? [:]
+            // The generated vendor config cannot preserve a custom destination.
+            // Reject the reference itself, even if its services section is missing.
+            for setting in ["endpoint_url", "services"] where values[setting] != nil {
+                throw AWSCredentialError.unsupportedProfile("\(name) uses \(setting)")
+            }
             let consoleLogin = consoleProfiles.contains(name)
             if consoleLogin {
                 guard !storedProfiles.contains(name), ["source_profile", "role_arn", "mfa_serial", "sso_session"].allSatisfy({ values[$0] == nil }) else {
