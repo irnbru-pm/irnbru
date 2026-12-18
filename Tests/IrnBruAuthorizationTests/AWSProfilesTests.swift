@@ -132,3 +132,67 @@ import Testing
     tokens[other] = nil
     #expect(rows().map(\.key) == keys)
 }
+
+@Test func awsCustomEndpointsCannotBeLostDuringImportOrIssuance() throws {
+    let credentials = "[work]\naws_access_key_id=FIXTURE\naws_secret_access_key=SYNTHETIC\n"
+    let role = "[profile deploy]\nrole_arn=role\nsource_profile=work\n"
+    let url = "https://storage.example.invalid"
+    for (key, settings) in [
+        ("endpoint_url", "endpoint_url = \(url)"),
+        ("endpoint_url", "ENDPOINT_URL: \(url)"),
+        ("services", "services = custom\n[services custom]\ns3 =\n  endpoint_url = \(url)"),
+        ("services", "services = missing")
+    ] {
+        let config = role + "[profile work]\nregion=us-east-1\n" + settings + "\n[profile other]\nregion=us-west-2"
+        let error = AWSCredentialError.unsupportedProfile("work uses " + key)
+        for text in [config, config.replacingOccurrences(of: "\n", with: "\r\n")] {
+            let profiles = try AWSProfiles(config: text, credentials: credentials)
+            #expect(throws: error) { try profiles.credential("work") }
+            #expect(throws: error) { try profiles.digest("work") }
+            let rows = profiles.rows(stored: [])
+            for name in ["work", "deploy"] {
+                let row = try #require(rows.first { $0.name == name })
+                #expect(!row.canStore && row.importDigest == nil && row.status == error.localizedDescription)
+                #expect(throws: error) {
+                    try AWSProfileChain.parse(text, selectedProfile: name, storedProfiles: ["work"])
+                }
+            }
+            #expect(throws: error) {
+                try AWSProfileChain.parse(text, selectedProfile: "work", consoleProfiles: ["work"])
+            }
+            #expect(try AWSProfileChain.parse(text, selectedProfile: "other").selected.region == "us-west-2")
+        }
+    }
+}
+
+@Test func awsDefaultAndRoleEndpointOverridesAreRejectedIndependently() throws {
+    let config = """
+    [default]
+    endpoint_url = https://default.example.invalid
+    [profile work]
+    region = us-east-1
+    [profile deploy]
+    source_profile = work
+    role_arn = role
+    services = custom
+    [services custom]
+    sts =
+      endpoint_url = https://sts.example.invalid
+    """
+    #expect(throws: AWSCredentialError.unsupportedProfile("default uses endpoint_url")) {
+        try AWSProfileChain.parse(config, selectedProfile: "default")
+    }
+    #expect(throws: AWSCredentialError.unsupportedProfile("deploy uses services")) {
+        try AWSProfileChain.parse(config, selectedProfile: "deploy")
+    }
+    #expect(try AWSProfileChain.parse(config, selectedProfile: "work").selected.region == "us-east-1")
+}
+
+@Test func awsEndpointProfilesCannotFallBackToStoredKeysWithAlternateHeaders() throws {
+    for header in ["[profile \"work\"]", "[profile  'work']", "[profile\twork]", "[profile work] # custom"] {
+        #expect(throws: AWSCredentialError.unsupportedProfile("work uses endpoint_url")) {
+            try AWSProfileChain.parse(header + "\nendpoint_url = https://example.invalid",
+                                      selectedProfile: "work", storedProfiles: ["work"])
+        }
+    }
+}

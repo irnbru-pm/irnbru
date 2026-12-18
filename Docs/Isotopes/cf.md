@@ -28,6 +28,8 @@ The first Apple Silicon release packages 2,733 generated API commands from Cloud
 
 The app pins the published archive and checks the signer's team, identifier and code hash before activation. Package tests cover signed archive extraction, alias collisions, hostile project settings, helper absence and modified code. Fixture tests exercise two profiles, OAuth login, API read, refresh, denial and logout. Live Cloudflare sign-in remains to be verified on a deployed app. [Release and manifest](https://github.com/irnbru-pm/cf/releases/tag/v1.0.0-rc.4-irnbru.1) · [Fork and build instructions](https://github.com/irnbru-pm/cf/blob/irnbru/IRNBRU.md)
 
+Saving or deleting a Cloudflare login ends temporary approvals for that profile across its accounts and zones. Other profiles keep their approvals. Denying the change leaves existing approvals intact. Saved rules remain in effect.
+
 ## Credential access levels
 
 | Level | Examples |

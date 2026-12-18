@@ -21,6 +21,8 @@ Firebase keeps the default account, tokens and additional accounts together. The
 
 The packaged Node runtime starts the fixed Firebase entry point. Emulators and framework builds that need Application Default Credentials must obtain their own ADC. The managed CLI skips Firebase’s convenience export of a refresh token to an ADC file. Firebase sessions and gcloud sessions have separate policies and Keychain records. [Fork](https://github.com/irnbru-pm/firebase-tools/tree/irnbru) · [Firebase CLI](https://firebase.google.com/docs/cli) · [Build and verification](cloud-deployment-isotopes.md)
 
+Saving or removing the shared Firebase login record ends temporary Firebase approvals for all accounts in that record. Denying the change leaves existing approvals intact. Saved rules remain in effect.
+
 ## Credential access levels
 
 | Level | Examples |

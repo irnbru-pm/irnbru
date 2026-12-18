@@ -97,7 +97,10 @@ public struct CredentialCleanup: Sendable {
             }
         }
 
-        files(.doctl, [support + "/doctl/config.yaml", config + "/doctl/config.yaml", home + "/.config/doctl/config.yaml"], .doctl)
+        var doctlPaths = [support + "/doctl/config.yaml", config + "/doctl/config.yaml", home + "/.config/doctl/config.yaml"]
+        // The app cannot resolve a relative path against the original shell's working directory.
+        if let path = environment["DIGITALOCEAN_CONFIG"], path.hasPrefix("/") { doctlPaths.append(path) }
+        files(.doctl, doctlPaths, .doctl)
         json(.firebase, [config + "/configstore/firebase-tools.json", home + "/.config/configstore/firebase-tools.json"],
              ["access_token", "refresh_token"])
         let fly = environment["FLY_CONFIG_DIR"] ?? home + "/.fly"
@@ -120,7 +123,11 @@ public struct CredentialCleanup: Sendable {
         }
 
         files(.railway, ["config.json", "config-staging.json", "config-dev.json"].map { home + "/.railway/" + $0 }, .railway)
-        files(.supabase, [home + "/.supabase/access-token"] + (environment["SUPABASE_HOME"].map { [$0 + "/access-token"] } ?? []), .token)
+        var supabasePaths = [home + "/.supabase/access-token"]
+        if let directory = environment["SUPABASE_HOME"], directory.hasPrefix("/") {
+            supabasePaths.append(URL(fileURLWithPath: directory, isDirectory: true).appendingPathComponent("access-token").path)
+        }
+        files(.supabase, supabasePaths, .token)
         for account in ["supabase", "access-token"] { legacy(.supabase, "Supabase CLI", account) }
         json(.vercel, [support + "/com.vercel.cli/auth.json", support + "/now/auth.json",
                        data + "/com.vercel.cli/auth.json", data + "/now/auth.json",

@@ -71,6 +71,7 @@ import Testing
     try fixture(".railway/config.json", #"{"user":{"accessToken":"@av"},"token":"project metadata"}"#)
     try fixture(".railway/config-dev.json", #"{"user":{"accessToken":"example"}}"#)
     try fixture(".supabase/access-token", "example")
+    try fixture("custom-supabase/access-token", "second")
     try fixture(".vercel/auth.json", #"{"token":"example"}"#)
     try fixture(".local/share/python_keyring/keyring_pass.cfg", "[fixture]\naccount = ZXhhbXBsZQ==\n")
     let github = """
@@ -93,6 +94,17 @@ import Testing
     func scan() -> [CredentialCleanup] {
         CredentialCleanup.scan(tools: Set(CredentialTool.allCases), home: home.path, environment: [:], keychain: keychain)
     }
+    func supabase(_ directory: String) -> [CredentialCleanup] {
+        CredentialCleanup.scan(tools: [.supabase], home: home.path,
+                               environment: ["SUPABASE_HOME": directory], keychain: keychain)
+    }
+    #expect(supabase("").count == 1)
+    #expect(supabase(home.path + "/.supabase/").count == 1)
+    let custom = supabase(home.path + "/custom-supabase")
+    #expect(custom.count == 2)
+    try #require(custom.first { $0.location == "~/custom-supabase/access-token" }).delete()
+    #expect(!FileManager.default.fileExists(atPath: home.path + "/custom-supabase/access-token"))
+    #expect(FileManager.default.fileExists(atPath: home.path + "/.supabase/access-token"))
     let findings = scan()
     #expect(Set(findings.map(\.tool)) == Set(CredentialTool.allCases.filter { $0.packageName != nil }))
     #expect(findings.filter { $0.tool == .railway }.map(\.location) == ["~/.railway/config-dev.json"])
@@ -166,4 +178,28 @@ private func temporaryKeychain(_ directory: URL) throws -> SecKeychain {
     #expect(throws: AuthorizationFailure.self) { try target.delete() }
     #expect(CredentialCleanup.scan(tools: [.fly], home: root.path, environment: [:]).isEmpty)
     #expect(try Data(contentsOf: other) == body)
+}
+
+@Test func doctlCleanupIncludesExplicitConfigAlongsideDefaultAndRejectsStaleEdits() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let standard = home.appendingPathComponent(".config/doctl/config.yaml")
+    try FileManager.default.createDirectory(at: standard.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let custom = home.appendingPathComponent("work.yaml")
+    let body = "access-token: synthetic\nauth-contexts:\n  work: fixture\noutput: json\n"
+    for url in [standard, custom] { try Data(body.utf8).write(to: url) }
+    func scan(_ path: String) -> [CredentialCleanup] {
+        CredentialCleanup.scan(tools: [.doctl], home: home.path, environment: ["DIGITALOCEAN_CONFIG": path])
+    }
+    #expect(scan(standard.path).count == 1)
+    #expect(scan("work.yaml").count == 1)
+    let items = scan(custom.path)
+    #expect(items.count == 2)
+    let stale = try #require(items.first { $0.location == "~/work.yaml" })
+    try Data((body + "# changed\n").utf8).write(to: custom)
+    #expect(throws: AuthorizationFailure.self) { try stale.delete() }
+    let current = try #require(scan(custom.path).first { $0.location == "~/work.yaml" })
+    try current.delete()
+    #expect(try String(contentsOf: custom, encoding: .utf8) == "auth-contexts:\noutput: json\n# changed\n")
+    #expect(try String(contentsOf: standard, encoding: .utf8) == body)
 }

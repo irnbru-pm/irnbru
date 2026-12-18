@@ -1909,10 +1909,10 @@
   "gcc@12": {
     "name": "gcc@12",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "2b399960e18d8182aca47e1f74fb9b0d111a55ce",
     "ruby_source_path": "Formula/g/gcc@12.rb",
     "ruby_source_checksum": {
-      "sha256": "358a7f12b6e2a85e90533a84292bd39c1946abb59eebeac11c7547d136c8c57e"
+      "sha256": "27f3b2b6e6efecbf05dfa99ff26bfce56cd2ff56318a7361859f28355b822bb8"
     },
     "disabled": false,
     "versions": {
@@ -2000,10 +2000,10 @@
   "gcc@13": {
     "name": "gcc@13",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "2b399960e18d8182aca47e1f74fb9b0d111a55ce",
     "ruby_source_path": "Formula/g/gcc@13.rb",
     "ruby_source_checksum": {
-      "sha256": "c5bc2b380ea12273a95baccbe0fa2d3a0a25d724e221718ded2418b19b5c0195"
+      "sha256": "f4e1e043a029b161f5f10478a4c52a3241602545295b6dc9018a6185304eb3e8"
     },
     "disabled": false,
     "versions": {
@@ -2091,10 +2091,10 @@
   "gcc@14": {
     "name": "gcc@14",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "2b399960e18d8182aca47e1f74fb9b0d111a55ce",
     "ruby_source_path": "Formula/g/gcc@14.rb",
     "ruby_source_checksum": {
-      "sha256": "d9dade76b782cb6f18df7df8ddfaf9dd719242807ba1e51c2aaaf65274eef796"
+      "sha256": "08d008745224fd84ee8cf76009b3f7bd402f58ab0922afc266e0be0663012380"
     },
     "disabled": false,
     "versions": {
@@ -2179,10 +2179,10 @@
   "gcc@15": {
     "name": "gcc@15",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "2b399960e18d8182aca47e1f74fb9b0d111a55ce",
     "ruby_source_path": "Formula/g/gcc@15.rb",
     "ruby_source_checksum": {
-      "sha256": "0da152d645391e5b0fcc50839e6933ee37d14eb57d7258b51519e21f5e7502cb"
+      "sha256": "06a8ddd5c6f89ce98b71acee8036fdbee3d679e7220fc5af6087fdb5bd00cc67"
     },
     "disabled": false,
     "versions": {
@@ -7446,10 +7446,10 @@
   "percona-server@8.4": {
     "name": "percona-server@8.4",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "2b399960e18d8182aca47e1f74fb9b0d111a55ce",
     "ruby_source_path": "Formula/p/percona-server@8.4.rb",
     "ruby_source_checksum": {
-      "sha256": "8b17cbb08f8a8b8136889585f27f3077257165a0f85d71247fd9031272659727"
+      "sha256": "49cf3dbfc01aece03951daf0bcd6ee2a5eb0eb6a7021c5169d1c42ac28e1a815"
     },
     "disabled": false,
     "versions": {

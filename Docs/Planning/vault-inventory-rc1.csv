@@ -1,0 +1,78 @@
+Vault 5.1.0 component,Registration,IrnBru counterpart,IrnBru pin,Disposition,Review scope
+akamai,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+algolia,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+aliyun-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+argocd,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+ast-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+aws,gated,aws,2.43.6,intentionally different,Same direct levels. Unsupported endpoint profiles rejected. See AWS permissions
+brew,gated,bru,,intentionally different,Bru reviews its own transactions. Existing brew execution is outside its control
+buf,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+censys,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+checkov,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+circleci,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+civo,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+cloudsmith-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+codex,ungated,,,missing,No corresponding hardening workflow. No Vault gate to transfer
+composer,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+docker,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+doctl,gated,doctl,v2.9.0-irnbru.4,intentionally different,Named contexts and reviewed command forms. See vault-rc1.md#doctl-permissions
+emudhra,ungated,,,missing,No corresponding hardening workflow. No Vault gate to transfer
+fastly-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+flyctl,environment wrapper,fly,v0.5.16-irnbru.5,intentionally different,Signed worker and shared login. See vault-rc1.md#flyio-permissions
+gcloud,gated,gcloud,v592.0.0-irnbru.4,intentionally different,Reviewed reads can run automatically. See vault-rc1.md#gcloud-permissions for saved account scope and test limits
+gh,gated,gh,v2.103.3-irnbru.5,intentionally different,Account and launcher policy. See GitHub permissions for classifier differences
+glab,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+goat,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+gotify,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+gptcommit,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+grafanactl,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+hcloud,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+heroku,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+huggingface-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+jfrog-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+k6,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+kubectl,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+luarocks,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+minio-mc,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+netlify-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+node,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+openhue-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+opentofu,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+ordercli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+oxide-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+plumber,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+pnpm,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+podman,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+pulumi,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+qwen-code,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+railway,gated,railway,v5.75.0-irnbru.4,intentionally different,Production API only. Shared login grants and repeat requests in vault-rc1.md#railway-permissions
+rclone,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+runpodctl,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+s3cmd,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+sentry-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+snowflake-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+snyk,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+sqlcmd,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+stripe,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+sudo,ungated,,,missing,No corresponding hardening workflow. No Vault gate to transfer
+supabase,gated,supabase,v3.4.0-irnbru.4,intentionally different,Per-profile grants and stricter status handling. See vault-rc1.md#supabase-permissions
+terraform,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+transifex-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+travis,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+twine,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+uaa-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+uv,gated,uv integration,,intentionally different,Interpreter review only. No equivalent private HTTP Basic credential import established
+vagrant,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+vault,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+virustotal-cli,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+vultr,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+wakatime-cli,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+wrangler,gated,,,missing,No corresponding gate. Vault approval and credential policy do not transfer
+wsk,environment wrapper,,,missing,No managed credential injection. Existing tool controls its credentials
+,IrnBru only,az,v2.93.0-irnbru.5,intentionally different,Shared AzureCloud cache. See additional permission checks
+,IrnBru only,cf,v1.0.0-rc.4-irnbru.4,intentionally different,Per Cloudflare profile. See additional permission checks
+,IrnBru only,firebase,v15.37.0-irnbru.4,intentionally different,Shared login. See additional permission checks
+,IrnBru only,keyring,v25.7.0-irnbru.4,intentionally different,Per entry. Mutations require approval. See additional permission checks
+,IrnBru only,vercel,v58.4.4-irnbru.4,intentionally different,Per global config directory. See additional permission checks
+gpg-signing,signing gate,gpg-signing,bundled,intentionally different,One automatic key per launcher. Denial per request only
+ssh-agent,signing gate,ssh-agent,bundled,intentionally different,Three cumulative per-key permissions vs one authentication class

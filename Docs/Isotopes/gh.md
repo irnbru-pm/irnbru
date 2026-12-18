@@ -49,7 +49,15 @@ prints a reusable bearer token. Use `gh auth status` to check a login.
 
 With approval windows enabled, choosing **Allow** on a standard write request lets the same launcher process
 repeat that access level for the same credential. Each successful use of the approval
-restarts the timer set in General settings. A token disclosure cannot use this window. [Approval windows](../ADR/0057-two-minute-approval-windows.md)
+restarts the timer set in General settings. A write approval cannot release a token.
+
+A timed approval for **Secret Disclosure** has its own window. The same
+launcher can repeat `gh auth token` for the same credential and task with
+the same executable path and arguments. Changing an argument falls outside
+that window. For a single disclosure, choose **Allow once** when offered
+or disable approval windows in General settings before requesting the
+token. Choose **End window** in the menu bar to stop reuse. Ending a window does not revoke
+a token already printed. [Approval windows](../ADR/0057-two-minute-approval-windows.md)
 
 The GitHub Credentials table shows each account, when its credential was first
 saved, and how often a token was returned to `gh auth token` on this Mac.

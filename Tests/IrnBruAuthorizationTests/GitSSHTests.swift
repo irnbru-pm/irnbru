@@ -330,3 +330,28 @@ func timedGitPushSharesOneWindowWithMatchingReads(readFirst: Bool) throws {
     summary.gitPushWindow = true
     #expect(summary.windowNotice == nil)
 }
+
+@Test func sshSavedPermissionBoundaries() throws {
+    let process = try ProcessExecution.capture(getpid())
+    let launcher = VerifiedLauncher(execution: process, identifier: "terminal", requirement: "terminal",
+                                    runtime: .hardened, name: "Terminal")
+    let track = GatePolicyRegions(tool: .ssh, protection: .noAccess, denial: nil)
+    #expect(track.columnCount == 3)
+    for (column, service) in [(0, "git-upload-pack"), (0, "git-upload-archive"), (1, "git-receive-pack"), (2, "")] {
+        let args = service.isEmpty ? ["host"] : GitSSHOperation.transport + ["host", "\(service) 'repo'"]
+        let evidence = ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
+                                         launchers: [launcher], arguments: args, workingDirectory: "/")
+        let request = try CredentialRequest(operation: .use, key: "BRU_SSH_CREDENTIAL_TEST", credentialRevision: nil,
+            evidence: evidence, tool: .ssh, gitSSH: service.isEmpty ? nil : GitSSHOperation.parse(args), sshContext: "fixture")
+        for allow in 0...track.columnCount {
+            for deny in allow...track.columnCount {
+                let rule = LauncherRule(access: track.protection(at: allow), denial: track.denial(at: deny), runtime: .hardened)
+                let policy = GateConfiguration(defaultAccess: .noAccess, launchers: [launcher.requirement: rule])
+                let saved = try JSONDecoder().decode(GateConfiguration.self, from: JSONEncoder().encode(policy))
+                try saved.validateSSH()
+                let expected: GateDecision = column >= deny ? .deny : column < allow ? .allow : .approvalRequired
+                #expect(saved.decision(for: request) == expected, "\(service) allow=\(allow) deny=\(deny)")
+            }
+        }
+    }
+}
