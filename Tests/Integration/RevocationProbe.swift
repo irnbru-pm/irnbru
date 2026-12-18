@@ -20,6 +20,24 @@ import AppKit
             try await sshPermissions()
             return
         }
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--supabase"] {
+            _ = NSApplication.shared
+            let store = VaultStore(service: "dev.mxcl.irnbru.supabase-sessions")
+            try check(try store.names().isEmpty && VaultStore().names().isEmpty, "Use an empty disposable guest")
+            let gate = ToolApprovals(tool: .supabase)
+            try BlessingService.shared.start(authentication: gate)
+            defer { BlessingService.shared.stop(); gate.cancelAll() }
+            let key = try CloudSessionContext(profile: "supabase").key(for: .supabase)
+            let other = try CloudSessionContext(profile: "work").key(for: .supabase)
+            try store.write(Data(#"{"token":"synthetic"}"#.utf8), account: key)
+            defer { try? store.delete(key) }
+            try store.write(Data(#"{"token":"other"}"#.utf8), account: other)
+            defer { try? store.delete(other) }
+            let path = FileManager.default.currentDirectoryPath + "/Supabase.app/Contents/MacOS/supabase"
+            try await savedRules(path, key: key, session: .supabase)
+            try await sessionWindow(path, tool: .supabase, key: key, store: store)
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--railway"] {
             _ = NSApplication.shared
             let store = VaultStore(service: "dev.mxcl.irnbru.railway-sessions")
@@ -564,7 +582,11 @@ import AppKit
         let kind: ManagedTarget
         let commands: [[String]]
         let flyPaths = ["flyctl status", "flyctl deploy", "flyctl auth token", "flyctl logs"]
-        if session == .railway {
+        if session == .supabase {
+            tool = .supabase
+            kind = .supabase
+            commands = [["projects", "list"], ["functions", "deploy", "hello"], ["projects", "api-keys"], ["future"]]
+        } else if session == .railway {
             tool = .railway
             kind = .railway
             commands = [["status"], ["service", "restart"], ["variables", "list"], ["future"]]
@@ -592,6 +614,7 @@ import AppKit
             kind = .github
             commands = [["pr", "list"], ["pr", "checkout", "123"], ["pr", "merge", "123"], ["auth", "token"], ["fixture-unknown"]]
         }
+        let cloud = tool.usesCloudSession ? CloudSessionContext.profile(forKey: key).map { CloudSessionContext(profile: $0) } : nil
         let scope = try tool.hasCredentialGates ? tool.credentialGate(key: key, awsChain: chain) : tool.rawValue
         guard let policyTool = GatePolicyTool(rawValue: tool.rawValue) else { throw AuthorizationFailure("Missing UI policy") }
         let track = GatePolicyRegions(tool: policyTool, protection: .noAccess, denial: nil)
@@ -626,7 +649,7 @@ import AppKit
                         try reader.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
                             cancellation: connection, awsChain: chain, gcloudContext: google,
                             flyContext: session == .fly ? FlyContext(app: nil, command: flyPaths[column]) : nil,
-                            cloudContext: session == .railway ? CloudSessionContext(profile: "default") : doctl,
+                            cloudContext: cloud,
                             performOAuth: google == nil && doctl == nil && session == nil ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
                     } catch let error as AuthorizationFailure where column >= deny && error.message.contains(" denies ") {
                         try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denied request escaped")

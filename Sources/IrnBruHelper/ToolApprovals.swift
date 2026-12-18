@@ -840,13 +840,22 @@ struct GateHistory {
                 case .delete: try self.credentials.delete(entry.request.key); return nil
                 }
             })
-        // These shared sessions reuse a key across logins without a window revision.
-        // Exclude legacy Fly app deletions and retire grants only after a successful change.
-        if entry.request.operation != .use,
-           tool == .railway || (tool == .fly && entry.request.key == "FLY_ACCESS_TOKEN") {
-            closeApprovalWindows()
+        if entry.request.operation != .use {
+            // OAuth sessions reuse a key across logins without a window revision.
+            // Retire grants only after the write succeeds, preserving other profiles.
+            switch tool {
+            case .supabase:
+                windows.end(gate: entry.gate)
+                publishWindows()
+            case .railway,
+                 .fly where entry.request.key == "FLY_ACCESS_TOKEN":
+                closeApprovalWindows()
+            case .gh:
+                githubInventory = nil
+            default:
+                break
+            }
         }
-        if tool == .gh, entry.request.operation != .use { githubInventory = nil }
         if tool != .gpg, tool != .ssh, entry.request.operation == .use {
             let evidence = entry.request.evidence
             let candidates = launcherCandidates(evidence)
