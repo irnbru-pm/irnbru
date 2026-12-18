@@ -5,11 +5,19 @@ import AppKit
 
 @main @MainActor enum RevocationProbe {
     static func main() async {
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--railway-ui"] {
+            runRailwayUI()
+            return
+        }
         do { try await run(); print("ALL PASSED"); exit(0) }
         catch { print("FAIL", error); exit(1) }
     }
 
     static func run() async throws {
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--install-railway"] {
+            try installRailway()
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--gpg"] {
             _ = NSApplication.shared
             try await gpgPermissions()

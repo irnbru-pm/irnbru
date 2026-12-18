@@ -24,8 +24,8 @@ extension SignedCLIPackage {
             (Catalog(digest: "863ca929804c5448eac8bbfa7638a28ad2366987924bb6497f8b3ca0b564b68c", version: "25.7.0-irnbru.4", size: 18407975),
              "https://github.com/irnbru-pm/keyring/releases/download/v25.7.0-irnbru.4/keyring-darwin-arm64.tar.gz", "cc94b51fcea3fa4cb2add0790fb0e1a39351249c")
         case .railway:
-            (Catalog(digest: "fdd2e1ce82e1183e43c2c29c79a448bb2658858e7fb514ae0ce5b185bfa4804c", version: "5.75.0-irnbru.4", size: 9748044),
-             "https://github.com/irnbru-pm/railway-cli/releases/download/v5.75.0-irnbru.4/railway-darwin-arm64.tar.gz", "235b95254aeb7213795dea84f15496a12f624318")
+            (Catalog(digest: "294f05abc915dc0582c3526ed14977bd9a0f01e8af6f4a819fff67a44f52eefe", version: "5.75.0-irnbru.5", size: 9751406),
+             "https://github.com/irnbru-pm/railway-cli/releases/download/v5.75.0-irnbru.5/railway-darwin-arm64.tar.gz", "d7a4af1ce90afcae748522dcca4d09c98f077d0f")
         case .supabase:
             (Catalog(digest: "d400fca95c40ec6037bdb5702c5b4084e30f1629b7b18ebd6c665e653e8a10ca", version: "3.4.0-irnbru.4", size: 47779511),
              "https://github.com/irnbru-pm/supabase-cli/releases/download/v3.4.0-irnbru.4/supabase-darwin-arm64.tar.gz", "101929d92a8ecdfc5dea1518040206725b4d29d3")

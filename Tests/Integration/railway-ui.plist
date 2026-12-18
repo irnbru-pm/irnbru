@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>test.irnbru.revocation</string>
+<key>ProgramArguments</key><array><string>/Users/admin/rev/Helper.app/Contents/MacOS/Probe</string><string>--disposable-guest</string><string>--railway-ui</string></array>
+<key>WorkingDirectory</key><string>/Users/admin/rev</string>
+<key>StandardOutPath</key><string>/Users/admin/rev/output</string>
+<key>StandardErrorPath</key><string>/Users/admin/rev/stderr</string>
+<key>RunAtLoad</key><true/>
+<key>MachServices</key><dict><key>dev.mxcl.irnbru.railway-approval</key><true/><key>dev.mxcl.irnbru.scripts</key><true/></dict>
+</dict></plist>

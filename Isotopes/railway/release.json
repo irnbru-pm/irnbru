@@ -5,20 +5,20 @@
   "upstream_repository": "railwayapp/cli",
   "upstream_tag": "v5.75.0",
   "upstream_commit": "f3aa33472afe4b8f26b88edc540039afe2505ea0",
-  "source_commit": "c639b07fc339fb16e6e1c7b583610f57b288473b",
-  "release": "v5.75.0-irnbru.4",
-  "revision": 4,
+  "source_commit": "1bf8ac490ee4b702a0e5eb9a6f6ced06aacdcd79",
+  "release": "v5.75.0-irnbru.5",
+  "revision": 5,
   "artifact": "railway-darwin-arm64.tar.gz",
-  "sha256": "fdd2e1ce82e1183e43c2c29c79a448bb2658858e7fb514ae0ce5b185bfa4804c",
-  "size": 9748044,
+  "sha256": "294f05abc915dc0582c3526ed14977bd9a0f01e8af6f4a819fff67a44f52eefe",
+  "size": 9751406,
   "identifier": "dev.mxcl.irnbru.railway",
   "team": "ZU76A67LGU",
   "architecture": "arm64",
   "minimum_macos": "27.0",
   "approval_service": "dev.mxcl.irnbru.railway-approval",
-  "xcode": "Xcode 27.2\nBuild version 27B52",
+  "xcode": "Xcode 27.3\nBuild version 27C47",
   "build": {
     "script": "isotope/build.py"
   },
-  "cdhash": "235b95254aeb7213795dea84f15496a12f624318"
+  "cdhash": "d7a4af1ce90afcae748522dcca4d09c98f077d0f"
 }
