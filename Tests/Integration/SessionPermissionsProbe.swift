@@ -36,6 +36,7 @@ extension RevocationProbe {
         }
         let executable = tool.rawValue
         let path = FileManager.default.currentDirectoryPath + "/\(executable.capitalized).app/Contents/MacOS/\(executable)"
+        try await savedRules(path, key: keys[0], session: tool)
         try await sessionWindow(path, tool: tool, key: keys[0], store: store)
     }
 

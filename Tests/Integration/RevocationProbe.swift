@@ -26,6 +26,20 @@ import AppKit
             try await sharedLoginProbe(tool)
             return
         }
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--keyring"] {
+            _ = NSApplication.shared
+            let store = VaultStore.CredentialService.keyring.store
+            try check(try store.names().isEmpty && VaultStore().names().isEmpty, "Use an empty disposable guest")
+            let gate = ToolApprovals(tool: .keyring)
+            try BlessingService.shared.start(authentication: gate)
+            defer { BlessingService.shared.stop(); gate.cancelAll() }
+            let key = "fixture/account"
+            try store.write(JSONEncoder().encode(CredentialValue(value: "synthetic")), account: key)
+            defer { try? store.delete(key) }
+            let path = FileManager.default.currentDirectoryPath + "/Keyring.app/Contents/MacOS/keyring"
+            try await savedRules(path, key: key, session: .keyring)
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--supabase"] {
             _ = NSApplication.shared
             let store = VaultStore(service: "dev.mxcl.irnbru.supabase-sessions")
@@ -596,7 +610,27 @@ import AppKit
         let kind: ManagedTarget
         let commands: [[String]]
         let flyPaths = ["flyctl status", "flyctl deploy", "flyctl auth token", "flyctl logs"]
-        if session == .supabase {
+        if session == .az {
+            tool = .az
+            kind = .az
+            commands = [["group", "list"], ["account", "set", "--subscription", "fixture"], ["account", "get-access-token"], ["future"]]
+        } else if session == .firebase {
+            tool = .firebase
+            kind = .firebase
+            commands = [["projects:list"], ["deploy"], ["functions:secrets:access", "key"], ["future"]]
+        } else if session == .vercel {
+            tool = .vercel
+            kind = .vercel
+            commands = [["list"], ["deploy"], ["env", "pull"], ["future"]]
+        } else if session == .cf {
+            tool = .cf
+            kind = .cf
+            commands = [["zones", "list"], ["zones", "delete"], ["accounts", "tokens", "create"], ["future"]]
+        } else if session == .keyring {
+            tool = .keyring
+            kind = .keyring
+            commands = [["get", "fixture", "account"], ["set", "fixture", "account"], ["del", "fixture", "account"]]
+        } else if session == .supabase {
             tool = .supabase
             kind = .supabase
             commands = [["projects", "list"], ["functions", "deploy", "hello"], ["projects", "api-keys"], ["future"]]
@@ -633,7 +667,10 @@ import AppKit
         guard let policyTool = GatePolicyTool(rawValue: tool.rawValue) else { throw AuthorizationFailure("Missing UI policy") }
         let track = GatePolicyRegions(tool: policyTool, protection: .noAccess, denial: nil)
         var cases = 0
-        for (column, command) in commands.enumerated() {
+        for (index, command) in commands.enumerated() {
+            // Keyring mutations require an explicit prompt regardless of the use policy.
+            let column = tool == .keyring ? min(index, 1) : index
+            let operation: CredentialOperation = tool == .keyring ? [.use, .save, .delete][index] : .use
             // Vary the resolved AWS chain with identical write arguments.
             let prefix = column == 1 ? [] : chain.map { ["--profile", $0.selected.name] } ?? []
             let pid = try suspendedClient(path, arguments: prefix + command)
@@ -660,20 +697,22 @@ import AppKit
                     let connection = RequestCancellation()
                     var replies = [Result<String?, Error>]()
                     do {
-                        try reader.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
+                        try reader.submit(operation: operation, key: key, prepared: prepared, proposed: operation == .save ? "fixture" : nil,
                             cancellation: connection, awsChain: chain, gcloudContext: google,
+                            cfContext: tool == .cf ? CloudflareContext(profile: "Work", account: "", zone: "", operation: command.joined(separator: " ")) : nil,
                             flyContext: session == .fly ? FlyContext(app: nil, command: flyPaths[column]) : nil,
                             cloudContext: cloud,
                             performOAuth: google == nil && doctl == nil && session == nil ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
-                    } catch let error as AuthorizationFailure where column >= deny && error.message.contains(" denies ") {
+                    } catch let error as AuthorizationFailure where operation == .use && column >= deny && error.message.contains(" denies ") {
                         try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denied request escaped")
                         cases += 1
                         continue
                     }
-                    if column < allow {
+                    if operation == .use && column < allow {
                         try check(try replies.count == 1 && replies[0].get() == "synthetic", "Expected saved approval")
                     } else {
-                        try check(column < deny && replies.isEmpty && reader.pendingSummaries.count == 1, "Expected prompt")
+                        try check((operation != .use || column < deny) && replies.isEmpty && reader.pendingSummaries.count == 1,
+                                  "Expected prompt for \(command) at \(allow)/\(deny)")
                         reader.disconnected(connection)
                     }
                     cases += 1
@@ -689,7 +728,7 @@ import AppKit
                 try await roleWindow(writer, prepared: prepared, key: key, chain: chain)
             }
         }
-        try check(cases == (tool == .gh ? 100 : 56), "Incomplete rule matrix")
+        try check(cases == (tool == .gh ? 100 : tool == .keyring ? 15 : 56), "Incomplete rule matrix")
         print(tool.rawValue, "persisted permissions passed", cases)
     }
 
