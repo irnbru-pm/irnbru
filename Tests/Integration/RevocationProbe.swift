@@ -20,6 +20,22 @@ import AppKit
             try await sshPermissions()
             return
         }
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--gcloud"] {
+            _ = NSApplication.shared
+            let store = VaultStore(service: "dev.mxcl.irnbru.gcloud-oauth")
+            try check(try store.names().isEmpty && VaultStore().names().isEmpty, "Use an empty disposable guest")
+            let gate = ToolApprovals(tool: .gcloud)
+            try BlessingService.shared.start(authentication: gate)
+            defer { BlessingService.shared.stop(); gate.cancelAll() }
+            let context = try googleContext()
+            let key = GcloudContext.key(for: context.account)
+            let value = #"{"type":"authorized_user","client_id":"fixture","client_secret":"synthetic","refresh_token":"fixture","universe_domain":"googleapis.com","token_uri":"https://oauth2.googleapis.com/token","revoke_uri":"https://oauth2.googleapis.com/revoke"}"#
+            try GcloudContext.validateCredential(value)
+            try store.write(Data(value.utf8), account: key)
+            defer { try? store.delete(key) }
+            try await savedRules(FileManager.default.currentDirectoryPath + "/Gcloud.app/Contents/MacOS/gcloud", key: key, google: context)
+            return
+        }
         let aws = CommandLine.arguments.dropFirst() == ["--disposable-guest", "--aws"]
         try check(aws || CommandLine.arguments.dropFirst() == ["--disposable-guest"], "Use an isolated guest")
         _ = NSApplication.shared
@@ -364,13 +380,91 @@ import AppKit
         print("AWS profile, role, region and policy revision isolation passed")
     }
 
-    static func savedRules(_ path: String, key: String, launcher: String? = nil, chain: AWSProfileChain? = nil) async throws {
-        let tool: CredentialTool = chain == nil ? .gh : .aws
+    static func googleContext(_ account: String = "a@example.invalid", project: String = "alpha",
+                              billing: String = "bill") throws -> GcloudContext {
+        let fields = ["account": account, "universe": "googleapis.com", "project": project, "billing_project": billing]
+        return try JSONDecoder().decode(GcloudContext.self, from: JSONEncoder().encode(fields))
+    }
+
+    static func googleWindow(_ gate: ToolApprovals, prepared: ToolApprovals.PreparedRequest,
+                             context: GcloudContext) async throws {
+        let scope = CredentialTool.gcloud.gateID(profile: context.account)
+        let edit = GateEdit(revision: gate.policy(for: scope).revision, launcher: nil,
+                            rule: LauncherRule(access: .noAccess, runtime: .hardened))
+        try await gate.editGate(JSONEncoder().encode(edit), for: scope)
+        var active = [ActiveGrant]()
+        gate.grantsChanged = { active = $0 }
+        var replies = [Result<String?, Error>]()
+        func submit(_ candidate: GcloudContext) throws -> RequestCancellation {
+            let connection = RequestCancellation()
+            replies.removeAll()
+            try gate.submit(operation: .use, key: GcloudContext.key(for: candidate.account), prepared: prepared,
+                            proposed: nil, cancellation: connection, gcloudContext: candidate,
+                            performOAuth: { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
+            return connection
+        }
+        func prompt(_ candidate: GcloudContext) throws {
+            let connection = try submit(candidate)
+            try check(replies.isEmpty && gate.pendingSummaries.count == 1, "Unexpected gcloud grant reuse")
+            gate.disconnected(connection)
+        }
+        _ = try submit(context)
+        guard let request = gate.pendingSummaries.first else { throw AuthorizationFailure("Missing gcloud prompt") }
+        try await gate.decide(id: request.id, action: "allowTimed", configuration: nil)
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "gcloud approval failed")
+        _ = try submit(context)
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "Matching grant not reusable")
+        try prompt(googleContext(project: "beta"))
+        try prompt(googleContext(billing: "other"))
+        try prompt(googleContext("b@example.invalid"))
+        guard let grant = active.first else { throw AuthorizationFailure("Missing gcloud grant") }
+        try gate.controlTemporary(grant.id, action: "end")
+        try prompt(context)
+        let saved = GateEdit(revision: gate.policy(for: scope).revision, launcher: nil,
+                             rule: LauncherRule(access: .fullExceptSecretDumps, runtime: .hardened))
+        try await gate.editGate(JSONEncoder().encode(saved), for: scope)
+        for destination in [try googleContext(project: "beta"), try googleContext(billing: "other")] {
+            _ = try submit(destination)
+            try check(try replies.count == 1 && replies[0].get() == "synthetic", "Saved account rule lost")
+        }
+        try prompt(googleContext("b@example.invalid"))
+        for operation in [CredentialOperation.save, .delete] {
+            let connection = RequestCancellation()
+            var performed = false
+            try gate.submit(operation: operation, key: GcloudContext.key(for: context.account), prepared: prepared,
+                            proposed: operation == .save ? "fixture" : nil, cancellation: connection,
+                            gcloudContext: context, performOAuth: { performed = true; return nil },
+                            notify: {}, finish: { _, _ in })
+            guard let pending = gate.pendingSummaries.first else { throw AuthorizationFailure("Missing mutation prompt") }
+            do { try await gate.decide(id: pending.id, action: "deny", configuration: nil) }
+            catch let error as AuthorizationFailure where error.message.contains("You denied") {}
+            try check(!performed && gate.pendingSummaries.isEmpty, "Denied mutation performed")
+        }
+        print("gcloud timed grant, revocation, saved account scope and mutation denials passed")
+    }
+
+    static func savedRules(_ path: String, key: String, launcher: String? = nil, chain: AWSProfileChain? = nil, google: GcloudContext? = nil) async throws {
+        let tool: CredentialTool
+        let kind: ManagedTarget
+        let commands: [[String]]
+        if google != nil {
+            tool = .gcloud
+            kind = .gcloud
+            commands = [["projects", "list"], ["services", "enable", "fixture"],
+                        ["secrets", "versions", "access", "latest", "--secret", "fixture"],
+                        ["run", "services", "describe", "fixture"]]
+        } else if chain != nil {
+            tool = .aws
+            kind = .aws
+            commands = [["s3", "ls"], ["ec2", "start-instances"], ["iam", "list-users"], ["s3", "fixture-unknown"]]
+        } else {
+            tool = .gh
+            kind = .github
+            commands = [["pr", "list"], ["pr", "checkout", "123"], ["pr", "merge", "123"], ["auth", "token"], ["fixture-unknown"]]
+        }
         let scope = try tool.credentialGate(key: key, awsChain: chain)
-        let track = GatePolicyRegions(tool: chain == nil ? .gh : .aws, protection: .noAccess, denial: nil)
-        let commands = chain == nil
-            ? [["pr", "list"], ["pr", "checkout", "123"], ["pr", "merge", "123"], ["auth", "token"], ["fixture-unknown"]]
-            : [["s3", "ls"], ["ec2", "start-instances"], ["iam", "list-users"], ["s3", "fixture-unknown"]]
+        guard let policyTool = GatePolicyTool(rawValue: tool.rawValue) else { throw AuthorizationFailure("Missing UI policy") }
+        let track = GatePolicyRegions(tool: policyTool, protection: .noAccess, denial: nil)
         var cases = 0
         for (column, command) in commands.enumerated() {
             var pid: pid_t = 0
@@ -386,7 +480,7 @@ import AppKit
             try check(posix_spawn(&pid, path, nil, &attrs, &argv, nil) == 0, "spawn")
             defer { kill(pid, SIGKILL); waitpid(pid, nil, 0) }
             let target = try ProcessExecution.capture(pid)
-            let verified = try await ExecutionEvidence.inspect(target, requiredTarget: path, kind: chain == nil ? .github : .aws)
+            let verified = try await ExecutionEvidence.inspect(target, requiredTarget: path, kind: kind)
             let writer = ToolApprovals(tool: tool)
             defer { writer.cancelAll() }
             let prepared = try await writer.prepareRequest(verified)
@@ -408,7 +502,8 @@ import AppKit
                     var replies = [Result<String?, Error>]()
                     do {
                         try reader.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
-                            cancellation: connection, awsChain: chain, notify: {}, finish: { result, _ in replies.append(result) })
+                            cancellation: connection, awsChain: chain, gcloudContext: google,
+                            performOAuth: google == nil ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
                     } catch let error as AuthorizationFailure where column >= deny && error.message.contains(" denies ") {
                         try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denied request escaped")
                         cases += 1
@@ -423,11 +518,14 @@ import AppKit
                     cases += 1
                 }
             }
+            if let google, column == 1 {
+                try await googleWindow(writer, prepared: prepared, context: google)
+            }
             if let chain, column == 1 {
                 try await roleWindow(writer, prepared: prepared, key: key, chain: chain)
             }
         }
-        try check(cases == (chain == nil ? 100 : 56), "Incomplete rule matrix")
+        try check(cases == (tool == .gh ? 100 : 56), "Incomplete rule matrix")
         print(tool.rawValue, "persisted permissions passed", cases)
     }
 

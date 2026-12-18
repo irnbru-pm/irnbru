@@ -19,7 +19,7 @@ doctl,gated,doctl,v2.9.0-irnbru.4,unresolved,"Compare saved credentials, grants 
 emudhra,ungated,,,missing,No corresponding IrnBru Isotope identified
 fastly-cli,gated,,,missing,No corresponding IrnBru Isotope identified
 flyctl,environment wrapper,fly,v0.5.16-irnbru.5,unresolved,"Compare saved credentials, grants and launch paths"
-gcloud,gated,gcloud,v592.0.0-irnbru.4,unresolved,"Compare saved credentials, grants and launch paths"
+gcloud,gated,gcloud,v592.0.0-irnbru.4,intentionally different,"Reviewed reads can run automatically. See vault-rc1.md#gcloud-permissions for saved account scope and test limits"
 gh,gated,gh,v2.103.3-irnbru.5,unresolved,"Compare saved credentials, grants and launch paths"
 glab,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
 goat,gated,,,missing,No corresponding IrnBru Isotope identified

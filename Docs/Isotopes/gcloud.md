@@ -28,6 +28,8 @@ Service commands and their flags use Google's normal dispatcher. For example, us
 
 Open **Google Cloud CLI** in the sidebar after installation to see saved accounts, edit launcher rules, review pending requests or end open approval windows. Gcloud has its own policy. It uses the same approval window, launcher verification, allow and deny controls, and machine-wide Touch ID setting as GitHub CLI and AWS CLI. An eligible approval can be reused by the same launcher process and task for the same account, project, billing project and access level. Each successful use restarts the timer set in General settings. [Approval windows](../ADR/0057-two-minute-approval-windows.md)
 
+A saved rule for an account applies across its projects and billing projects. If you want to review writes separately for each project, keep the account at **Read Only** and use temporary approvals for writes.
+
 The initial policy allows read-only use by an admitted launcher. The signed bootstrap rejects `--flags-file` before dispatch.
 
 The approval shows the operation, account, project, billing project, command, working directory and observed launcher. **Deny** ends the credential request. An approval and any configured biometric check must complete while the original process, credential, policy revision and installed generation are still current. Help and account listing can run without releasing an OAuth credential.

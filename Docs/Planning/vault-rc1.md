@@ -403,6 +403,54 @@ This excludes live provider traffic, AWS launcher XPC, interactive login,
 management UI gestures and a running Vault instance. The GitHub controls
 also passed again after sharing the test harness. The guest was discarded.
 
+## gcloud permissions
+
+**Intentionally different.** Both products start at Read Only and offer
+write, disclosure and denial thresholds. Vault 5.1's [dispatcher](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelper/main.swift#L10993-L11004)
+returns Unknown for gcloud. None of its [ordinary allow levels](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L479-L494)
+automatically grants Unknown. IrnBru [recognizes reviewed commands](../../Sources/IrnBruAuthorization/CloudCommandPolicy.swift#L234-L253).
+An admitted launcher can therefore read automatically by default. To review
+even recognized reads, set automatic access to none. Denying only Unknown
+in IrnBru blocks fewer commands than the same setting in Vault.
+
+Both [Vault](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/GcloudCredential.swift)
+and [IrnBru](../../Sources/IrnBruAuthorization/GcloudContext.swift) restrict stored
+credentials to Google user OAuth with approved endpoints. Vault accepts up to
+1 MiB and requires Global Values. IrnBru limits the record to 64 KiB in its
+private Keychain service. Its [adapter](../../Sources/IrnBruHelper/OAuthService.swift)
+checks the previous value before mutation and rechecks the record and active
+installation before release. Oversized records remain a compatibility limit.
+
+### Tart results
+
+The [signed helper probe](../../Tests/Integration/RevocationProbe.swift) passed
+all 56 saved-policy cases on macOS 27.2 (26B123). It wrote each of 14 legal
+allow/deny combinations and reloaded the account rule in a fresh gate for
+each command. It checked automatic fulfillment, pending review or denial.
+
+| Fixture | Class |
+| --- | --- |
+| `projects list` | Read |
+| `services enable fixture` | Write |
+| `secrets versions access latest --secret fixture` | Disclosure |
+| `run services describe fixture` | Unknown |
+
+A timed write repeated without review. Changing just the account, project
+or billing project restored review. Ending the grant also restored review.
+A saved write rule followed the account across both destination changes.
+A different account still prompted. Denying save and delete left both
+synthetic callbacks untouched. Keep saved rules at Read Only when writes
+need separate project review.
+
+Use the AWS guest setup with `--gcloud` instead of `--aws` and extract the
+[pinned archive](https://github.com/irnbru-pm/gcloud/releases/tag/v592.0.0-irnbru.4)
+under the working directory. Use the complete `Gcloud.app` bundle. The
+executable CDHash matched `eec6ea3992940294411f72710f2f1b24a558dd0f`.
+The probe inspected suspended signed processes and submitted resolved
+contexts directly to the gate with synthetic OAuth callbacks. This verifies
+helper decisions. It excludes SDK dispatch, adapter XPC, Google traffic,
+other launcher identities, GUI editing and a running Vault instance.
+
 ## SSH agent permissions
 
 [Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L701-L760)
