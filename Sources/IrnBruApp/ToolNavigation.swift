@@ -25,7 +25,7 @@ import IrnBruInstallation
     func setOutdatedCount(_ count: Int) {
         packagesBadge.image = CountBadge.image(count: count, kind: .outdated)
         selectedPackagesCount.stringValue = count.formatted()
-        selectedPackagesCount.setAccessibilityLabel("\(count.formatted()) outdated")
+        selectedPackagesCount.setAccessibilityLabel("outdated")
         updatePackagesCountVisibility()
     }
 
@@ -35,6 +35,14 @@ import IrnBruInstallation
         let hasUpdates = packagesBadge.image != nil
         packagesBadge.isHidden = !hasUpdates || selected
         selectedPackagesCount.isHidden = !hasUpdates || !selected
+        if let cell = packagesBadge.superview as? NSTableCellView {
+            exposeSidebarContent(cell)
+        }
+    }
+
+    private func exposeSidebarContent(_ cell: NSTableCellView) {
+        // Explicit children bypass AppKit's filtering of hidden count views.
+        cell.setAccessibilityChildren(cell.subviews.filter { $0 !== cell.imageView && !$0.isHidden })
     }
 
     var didSelectPage: ((String) -> Void)?
@@ -270,7 +278,7 @@ import IrnBruInstallation
             cell.textField?.stringValue = pages[row].title
             cell.imageView?.image = icon
             cell.badge.image = CountBadge.image(count: count, kind: .openGrants)
-            cell.setAccessibilityChildren([cell.textField, cell.badge].compactMap { $0 })
+            exposeSidebarContent(cell)
             cell.toolTip = cell.badge.image?.accessibilityDescription
             return cell
         }
@@ -304,7 +312,7 @@ import IrnBruInstallation
         cell.imageView?.alphaValue = canSelect(row) ? 1 : 0.4
         cell.textField?.stringValue = pages[row].title
         cell.imageView?.image = icon
-        cell.setAccessibilityChildren(cell.subviews.filter { $0 !== cell.imageView })
+        exposeSidebarContent(cell)
         return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }

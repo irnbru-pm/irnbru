@@ -420,9 +420,13 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(!selectedCount.isHidden)
     #expect(selectedCount.stringValue == "1")
     #expect(selectedCount.textColor == .secondaryLabelColor)
+    let title = try #require(cell.textField)
+    #expect(cell.accessibilityChildren() as? [NSView] == [title, selectedCount])
+    #expect(selectedCount.accessibilityLabel() == "outdated")
     navigation.selectGeneral()
     #expect(!badge.isHidden)
     #expect(selectedCount.isHidden)
+    #expect(cell.accessibilityChildren() as? [NSView] == [title, badge])
     navigation.selectPackages()
     packages.rows = [deferred]
     #expect(selectedCount.isHidden)
