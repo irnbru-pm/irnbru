@@ -82,8 +82,9 @@ import AppKit
             defer { try? store.delete(key) }
             try store.write(Data(#"{"access_token":"other"}"#.utf8), account: other)
             defer { try? store.delete(other) }
-            try await savedRules(FileManager.default.currentDirectoryPath + "/Doctl.app/Contents/MacOS/doctl",
-                                 key: key, doctl: context)
+            let path = FileManager.default.currentDirectoryPath + "/Doctl.app/Contents/MacOS/doctl"
+            try await savedRules(path, key: key, doctl: context)
+            try await sessionWindow(path, tool: .doctl, key: key, store: store)
             return
         }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--gcloud"] {
@@ -99,7 +100,14 @@ import AppKit
             try GcloudContext.validateCredential(value)
             try store.write(Data(value.utf8), account: key)
             defer { try? store.delete(key) }
-            try await savedRules(FileManager.default.currentDirectoryPath + "/Gcloud.app/Contents/MacOS/gcloud", key: key, google: context)
+            let other = GcloudContext.key(for: "b@example.invalid")
+            let second = value.replacingOccurrences(of: "fixture", with: "second")
+            try GcloudContext.validateCredential(second)
+            try store.write(Data(second.utf8), account: other)
+            defer { try? store.delete(other) }
+            let path = FileManager.default.currentDirectoryPath + "/Gcloud.app/Contents/MacOS/gcloud"
+            try await savedRules(path, key: key, google: context)
+            try await sessionWindow(path, tool: .gcloud, key: key, store: store)
             return
         }
         let aws = CommandLine.arguments.dropFirst() == ["--disposable-guest", "--aws"]

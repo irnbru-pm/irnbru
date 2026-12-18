@@ -451,7 +451,28 @@ contexts directly to the gate with synthetic OAuth callbacks. This verifies
 helper decisions. It excludes SDK dispatch, adapter XPC, Google traffic,
 other launcher identities, GUI editing and a running Vault instance.
 
+### Login replacement and removal in gcloud and doctl
+
+The [session probe](../../Tests/Integration/SessionPermissionsProbe.swift)
+reproduced a stale approval on both providers. Under a Read Only standing
+rule it opened two independent timed write grants. Replacing the first
+credential kept the same account or context key. The next simulated
+`gcloud services enable fixture` or `doctl compute droplet delete 123`
+reached the credential callback without a new review.
+
+The [helper](../../Sources/IrnBruHelper/ToolApprovals.swift) now retires the
+affected account or context's temporary grants after a successful save or
+delete. The probe checked that a replacement restored review, removal
+left only the second grant active and denied changes preserved the original
+credential and both grants. It reused the signed guest setups described
+here with two synthetic Keychain records per provider. The targets stayed
+suspended throughout. The probe exercised helper decisions and Keychain
+callbacks without executing cloud operations or contacting providers.
+
 ## doctl permissions
+
+See the [two-context login replacement regression](#login-replacement-and-removal-in-gcloud-and-doctl)
+for the temporary grant fix shared with gcloud.
 
 **Intentionally different.** [Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/doctl.md)
 applies a personal token to its signed 1.175.0 target in the default context.

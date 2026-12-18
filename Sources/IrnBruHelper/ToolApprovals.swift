@@ -844,7 +844,7 @@ struct GateHistory {
             // OAuth sessions reuse a key across logins without a window revision.
             // Retire grants only after the write succeeds, preserving other profiles.
             switch tool {
-            case .supabase:
+            case .supabase, .gcloud, .doctl:
                 windows.end(gate: entry.gate)
                 publishWindows()
             case .railway,
