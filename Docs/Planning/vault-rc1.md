@@ -8,7 +8,7 @@ is release 5.1.0. Reconcile the published tag and component pins before sign-off
 
 ## Findings to resolve before final release
 
-1. **Missing destination handling for named S3-compatible profiles.**
+1. **Custom endpoints rejected after the initial audit.**
    [Vault #477](https://github.com/automic-vault/automic-vault/commit/4c84a59)
    introduced named provider profiles with a displayed HTTPS destination.
    IrnBru's [profile parser](../../Sources/IrnBruAuthorization/AWSCredentials.swift)
@@ -17,8 +17,8 @@ is release 5.1.0. Reconcile the published tag and component pins before sign-off
    emits just the section, region and credential process. The [launcher](../../Sources/IrnBruAWS/main.swift)
    replaces the vendor config with that output. A user can therefore lose
    their intended destination without a warning. A live request and the final
-   network destination were not tested. Recommend rejecting unsupported
-   endpoint settings before credential use until destination binding is reviewed.
+   network destination were not tested. The fix in `c1a3e004` rejects
+   these profiles during resolution. Custom routing remains unsupported.
 2. **Different approval behavior.** [Vault #469](https://github.com/automic-vault/automic-vault/commit/fddf01b)
    denies the pending request before opening launcher configuration.
    [IrnBru](../../Sources/IrnBruHelper/ToolApprovals.swift) offers an explicit
@@ -26,7 +26,7 @@ is release 5.1.0. Reconcile the published tag and component pins before sign-off
    after the target or its policy changes, including [Vault #473](https://github.com/automic-vault/automic-vault/commit/7c12650).
    Do not infer that a user opening settings approved the original request.
 
-The offline AWS probe passed each snippet separately to
+Before the fix, the offline AWS probe passed each snippet separately to
 `AWSProfileChain.parse(_:selectedProfile:)` with `fixture` selected.
 The follow-up used a synthetic access-key pair in a separate credentials
 string. Both profile rows offered import and returned a nonempty import
@@ -38,10 +38,13 @@ called the mock STS closure once for GetSessionToken in us-east-1. The
 constructs an AWS STS hostname from the region. No request was sent.
 This does not establish that an S3 operation completed or a secret leaked.
 
-A regression test for a fix should cover direct endpoints, services blocks,
-an endpoint in a role source, and an unrelated profile with an endpoint.
-Before supporting custom destinations, refuse affected imports and requests
-before STS. Preserve ordinary profiles. Do not echo potentially sensitive URLs.
+The [regression tests](../../Tests/IrnBruAuthorizationTests/AWSProfilesTests.swift)
+reproduced the failure and now pass alongside the full authorization suite
+(220 tests). Direct endpoints and services references on the selected profile
+or any source prevent import and chain construction before STS. The error
+identifies the profile and setting without printing its value. Unrelated
+profiles still resolve. This check covers the managed config path. It does
+not add support for custom destinations or change explicit CLI flag policy.
 
 ```ini
 [profile fixture]
