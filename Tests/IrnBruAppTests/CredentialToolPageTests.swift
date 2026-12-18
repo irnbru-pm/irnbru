@@ -698,6 +698,7 @@ import Testing
     let title = try #require(cell.textField)
     #expect(title.stringValue == "Verified Launchers")
     #expect(title.frame.width >= title.intrinsicContentSize.width)
-    let icon = try #require(cell.imageView?.image)
-    #expect(icon.accessibilityDescription == nil)
+    let children = try #require(cell.accessibilityChildren() as? [NSView])
+    #expect(children.contains(title))
+    #expect(!children.contains { $0 === cell.imageView })
 }

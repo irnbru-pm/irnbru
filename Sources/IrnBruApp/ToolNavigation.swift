@@ -265,12 +265,12 @@ import IrnBruInstallation
         // AppKit includes the symbol's default description in the row even
         // when its image view is ignored. Keep the separate badge descriptive.
         let icon = brandImages[pages[row].title] ?? NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
-        icon?.accessibilityDescription = ""
         if let count = openGrantCounts[row], count > 0 {
             let cell = OpenGrantCell()
             cell.textField?.stringValue = pages[row].title
             cell.imageView?.image = icon
             cell.badge.image = CountBadge.image(count: count, kind: .openGrants)
+            cell.setAccessibilityChildren([cell.textField, cell.badge].compactMap { $0 })
             cell.toolTip = cell.badge.image?.accessibilityDescription
             return cell
         }
@@ -304,6 +304,7 @@ import IrnBruInstallation
         cell.imageView?.alphaValue = canSelect(row) ? 1 : 0.4
         cell.textField?.stringValue = pages[row].title
         cell.imageView?.image = icon
+        cell.setAccessibilityChildren(cell.subviews.filter { $0 !== cell.imageView })
         return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }
