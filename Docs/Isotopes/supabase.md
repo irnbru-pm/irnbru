@@ -20,7 +20,13 @@ The fork patches the CLI’s credential service, including the profile lookup us
 
 The signed launcher starts a bundled Bun executable. Saving or deleting a credential has its own approval. [Fork](https://github.com/irnbru-pm/supabase-cli/tree/irnbru) · [Supabase CLI](https://supabase.com/docs/reference/cli) · [Build and verification](cloud-deployment-isotopes.md)
 
+When switching from an unmanaged installation, review the old token in **Remove Exposed Credentials**. IrnBru checks `~/.supabase/access-token` and an absolute `SUPABASE_HOME` directory if the app inherits it. Check relative or shell-only overrides separately.
+
 ## Credential access levels
+
+Rules and temporary grants apply to a profile. A timed write approval can cover a deployment to another project under that profile. Choose **Allow Once** to review each deployment separately. A temporary disclosure approval requires matching arguments, so changing an explicit project reference for API keys prompts again. Implicit project selection does not create a separate grant boundary.
+
+Saving or deleting the token ends that profile’s temporary grants. Other profiles and saved rules are unaffected. An explicit `--profile work.yaml` can make an otherwise recognized command Unknown and require review.
 
 | Level | Examples |
 | --- | --- |

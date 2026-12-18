@@ -55,7 +55,7 @@ snyk,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
 sqlcmd,gated,,,missing,No corresponding IrnBru Isotope identified
 stripe,gated,,,missing,No corresponding IrnBru Isotope identified
 sudo,ungated,,,missing,No corresponding IrnBru Isotope identified
-supabase,gated,supabase,v3.4.0-irnbru.4,unresolved,"Compare saved credentials, grants and launch paths"
+supabase,gated,supabase,v3.4.0-irnbru.4,intentionally different,"Per-profile grants and stricter status handling. See vault-rc1.md#supabase-permissions"
 terraform,gated,,,missing,No corresponding IrnBru Isotope identified
 transifex-cli,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
 travis,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
@@ -214,7 +214,7 @@ sshpass,detector,,,unresolved,"No verified detector mapping | ~/.zsh_history, ~/
 sslmate,detector,,,unresolved,No verified detector mapping | ~/.sslmate
 stripe-cli,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/stripe/config.toml, ~/.config/stripe/config.toml"
 sudo,detector,,,unresolved,"No verified detector mapping | /etc/pam.d/sudo, /etc/pam.d/sudo_local"
-supabase,detector,supabase,v3.4.0-irnbru.4,unresolved,"Compare credential cleanup | $SUPABASE_HOME/access-token, ~/.supabase/access-token"
+supabase,detector,supabase,v3.4.0-irnbru.4,intentionally different,"On-demand cleanup of default file and absolute SUPABASE_HOME override. See vault-rc1.md#supabase-permissions"
 tailscale,detector,,,unresolved,"No verified detector mapping | /Library/Tailscale/tailscaled.state, ~/.local/share/tailscale/tailscaled.state, /opt/homebrew/var/lib/tailscale/tailscaled.state, /usr/local/var/lib/tailscale/tailscaled.state, $XDG_DATA_HOME/tailscale/tailscaled.state"
 talosctl,detector,,,unresolved,"No verified detector mapping | $TALOSCONFIG, $TALOS_HOME/config, ~/.talos/config"
 terraform,detector,,,unresolved,No verified detector mapping | ~/.terraform.d/credentials.tfrc.json
