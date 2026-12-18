@@ -52,7 +52,7 @@ import Testing
 
     // A live launcher alone cannot keep a stale process chain in the menu.
     var live = try scope(blocked)
-    live.intermediaryRoute = [target]
+    live.intermediaryRoute = [.process(target)]
     let id = UUID()
     windows.open(live, title: "Live", id: id)
     #expect(windows.activeGrants().map(\.id) == [id])
@@ -70,6 +70,9 @@ import Testing
         var evidence = ExecutionEvidence(kind: .gpg, target: target, targetCodeHash: Data(),
             ancestors: [git, intermediary, app], launchers: [],
             arguments: ["--status-fd=2", "-bsau", "Test <test@example.com>"], workingDirectory: "/")
+        _ = try ExecutionEvidence.ancestry(of: target, kind: .gpg, settings: LauncherSettings(),
+            onVerifiedGit: { evidence.verifiedGitParents.insert($0) })
+        try #require(evidence.verifiedGitParents == [git])
         evidence.launcherBehindIntermediary = launcher
         evidence.launcherInheritanceBlocked = "The test helper needs approval."
         #expect(!evidence.admitsLauncher(launcher))
@@ -112,6 +115,15 @@ import Testing
     let id = UUID()
     try withGit { git, target in
         let first = try scope(git: git, target: target, intermediary: helper)
+        var summary = ApprovalSummary(id: id, title: "Allow GPG signing?", credential: first.credential,
+            launcher: launcher.name, classification: "Local Write", details: "",
+            remembersApproval: true, canDenyTwoMinutes: false)
+        summary.signingKeyName = "Test"
+        summary.describeLauncher(launcher)
+        summary.describeIntermediaries(first.intermediaryRoute)
+        #expect(summary.offersWindowChoice)
+        #expect(summary.primaryAllowAction == "allowOnce")
+        #expect(summary.windowNotice?.contains("Verified Git processes can restart") == true)
         windows.open(first, title: "Signing", id: id)
         #expect(windows.allows(first))
     }
@@ -120,6 +132,13 @@ import Testing
     try withGit { git, target in
         let next = try scope(git: git, target: target, intermediary: helper)
         #expect(windows.matching(next) == id)
+        var different = next
+        different.intermediaryRoute = [.process(helper)]
+        #expect(!windows.allows(different))
+        different.intermediaryRoute = [.process(helper), .verifiedGit(path: git.path, uid: git.uid, session: git.session)]
+        #expect(!windows.allows(different))
+        different.intermediaryRoute = [.process(git), .process(helper)]
+        #expect(!windows.allows(different))
 
         // Hold Git constant so a Git mismatch cannot mask a helper mismatch.
         var control = ApprovalWindows()
@@ -371,7 +390,7 @@ import Testing
     #expect(notice.contains("Humans (default)"))
     #expect(notice.contains("commits or tags in other repositories"))
     #expect(notice.contains("restarts the 5-minute timer"))
-    #expect(notice.contains("The same running processes") == hasIntermediary)
+    #expect(notice.contains("the same running processes") == hasIntermediary)
     #expect(request.primaryAllowAction == (hasIntermediary ? "allowOnce" : "allowTimed"))
     #expect(request.offersWindowChoice == hasIntermediary)
     #expect(summary(remembersApproval: false).windowNotice == nil)

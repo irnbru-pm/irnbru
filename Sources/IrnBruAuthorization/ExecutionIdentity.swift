@@ -100,10 +100,22 @@ public struct ExecutionEvidence: Equatable, Sendable {
     package internal(set) var launcherInheritanceBlocked: String?
     package internal(set) var launcherBehindIntermediary: VerifiedLauncher?
 
-    package func intermediaryRoute(to launcher: VerifiedLauncher) -> [ProcessExecution]? {
+    // Keep the full executions in ancestors for request validation. Only a
+    // timed grant can match a newly verified Git process in the same position.
+    var verifiedGitParents: Set<ProcessExecution> = []
+
+    package enum Intermediary: Equatable, Sendable {
+        case process(ProcessExecution)
+        case verifiedGit(path: String, uid: UInt32, session: UInt32)
+    }
+
+    package func intermediaryRoute(to launcher: VerifiedLauncher) -> [Intermediary]? {
         guard launcher == launcherBehindIntermediary,
               let index = ancestors.firstIndex(of: launcher.execution) else { return nil }
-        return Array(ancestors[..<index])
+        return ancestors[..<index].map { execution in
+            guard verifiedGitParents.contains(execution) else { return .process(execution) }
+            return .verifiedGit(path: execution.path, uid: execution.uid, session: execution.session)
+        }
     }
 
     private static func capture(process target: ProcessExecution, requiredTarget: String, kind: ManagedTarget, authenticated: Bool, seals: RequestSeals? = nil) throws -> Self {
@@ -132,8 +144,10 @@ public struct ExecutionEvidence: Equatable, Sendable {
         func record(_ reason: String) { if failure == nil { failure = reason } }
         let arguments = try processArguments(pid)
         var claudeShell: ProcessExecution?
+        var gitParents = Set<ProcessExecution>()
         let (ancestors, launchers, application) = try ancestry(of: target, kind: kind, settings: settings,
-            arguments: arguments, seals: seals, onClaudeGitShell: { claudeShell = $0 }, onFailure: record) {
+            arguments: arguments, seals: seals, onClaudeGitShell: { claudeShell = $0 },
+            onVerifiedGit: { gitParents.insert($0) }, onFailure: record) {
             inheritanceBlocked = $0
         }
         let cwd = try workingDirectory(of: pid)
@@ -141,6 +155,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
                           launchers: launchers, arguments: arguments,
                           workingDirectory: cwd)
         result.claudeGitShell = claudeShell
+        result.verifiedGitParents = gitParents
         result.launcherVerificationFailure = failure
         result.launcherInheritanceBlocked = inheritanceBlocked
         result.launcherBehindIntermediary = application
@@ -164,6 +179,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
 
     static func ancestry(of target: ProcessExecution, kind: ManagedTarget = .github, settings: LauncherSettings,
                          arguments: [String] = [], seals: RequestSeals? = nil, onClaudeGitShell: (ProcessExecution) -> Void = { _ in },
+                         onVerifiedGit: (ProcessExecution) -> Void = { _ in },
                          onFailure: (String) -> Void = { _ in },
                          onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher], VerifiedLauncher?) {
         var launchers: [VerifiedLauncher] = []
@@ -193,7 +209,10 @@ public struct ExecutionEvidence: Equatable, Sendable {
             if isDirectParent, kind == .aws, try execution.isManagedAWSRelay(for: target) { return }
             // Git can start another Git process before launching SSH (for example, pull starts fetch).
             if inGitSSHChain || (launchers.isEmpty && python == nil && kind == .gpg) {
-                if try execution.isGitSSHParent() { return }
+                if try execution.isGitSSHParent() {
+                    onVerifiedGit(execution)
+                    return
+                }
             }
             inGitSSHChain = false
             let executable = URL(fileURLWithPath: execution.path).lastPathComponent

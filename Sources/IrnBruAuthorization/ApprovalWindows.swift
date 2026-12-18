@@ -97,12 +97,12 @@ package struct ApprovalWindowScope: Equatable {
     package var scriptProcesses: [ProcessExecution] = []
     package var scriptRevisions: [UUID] = []
     package var serviceGeneration: UUID?
-    package var intermediaryRoute: [ProcessExecution]?
+    package var intermediaryRoute: [ExecutionEvidence.Intermediary]?
 
     func validateProcesses() throws {
         try launcher.execution.validate()
         try launcher.applePythonIntermediary?.validate()
-        try intermediaryRoute?.forEach { try $0.validate() }
+        for case let .process(execution) in intermediaryRoute ?? [] { try execution.validate() }
         try scriptProcesses.forEach { try $0.validate() }
     }
 

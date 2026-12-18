@@ -220,9 +220,11 @@ extension ExecutionEvidence {
 
     public func admitsApprovalWindow(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?) -> Bool {
         let route = intermediaryRoute(to: launcher)
-        // A new Git invocation cannot reuse a signing grant bound to this one.
-        if kind == .gpg, let route, route.contains(where: { URL(fileURLWithPath: $0.path).lastPathComponent == "git" }) {
-            return false
+        // An unverified Git invocation stays process-bound and cannot be reused.
+        if kind == .gpg, let route {
+            for case let .process(execution) in route where URL(fileURLWithPath: execution.path).lastPathComponent == "git" {
+                return false
+            }
         }
         return (launchers.contains(launcher) || route != nil) && launcher.runtime.secretGateAdmissionRequirement != nil &&
             launcherAdmissionFailure(launcher, legacyRule: legacyRule, forApprovalWindow: true) == nil

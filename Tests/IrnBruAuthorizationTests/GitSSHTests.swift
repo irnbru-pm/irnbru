@@ -125,9 +125,12 @@ import Testing
     defer { if (try? ssh.validate()) != nil { kill(sshPID, SIGTERM) } }
 
     var reason: String?
+    var verifiedGit: [ProcessExecution] = []
     let (ancestors, _, _) = try ExecutionEvidence.ancestry(of: ssh, kind: .sshClient, settings: LauncherSettings(),
+                                                          onVerifiedGit: { verifiedGit.append($0) },
                                                           onBlock: { reason = $0 })
     try #require(ancestors.count >= 3)
+    #expect(verifiedGit == Array(ancestors.prefix(2)))
     #expect(try ancestors.prefix(2).allSatisfy { try $0.isGitSSHParent() })
     #expect(ancestors[1].pid == pull.processIdentifier)
     #expect(reason == "\"\(URL(fileURLWithPath: ancestors[2].path).lastPathComponent)\" isn’t approved to pass through launcher permissions.")
@@ -291,7 +294,7 @@ func timedGitPushSharesOneWindowWithMatchingReads(readFirst: Bool) throws {
     #expect(rejects { $0.credentialRevision = UUID() })
     #expect(rejects { $0.gate = "ssh-agent/other" })
     #expect(rejects { $0.policyRevision = UUID() })
-    #expect(rejects { $0.intermediaryRoute = [process] })
+    #expect(rejects { $0.intermediaryRoute = [.process(process)] })
     #expect(rejects { $0.scriptRevisions = [UUID()] })
     let parent = try ProcessExecution.capture(getppid())
     #expect(rejects { $0.launcher = VerifiedLauncher(execution: parent, identifier: "test", requirement: "test", runtime: .hardened, name: "Test") })

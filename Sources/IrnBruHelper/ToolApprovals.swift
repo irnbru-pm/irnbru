@@ -590,7 +590,7 @@ struct GateHistory {
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
         summary.describeLauncher(entry.displayLauncher)
         summary.approvalDuration = windows.duration
-        summary.hasUnendorsedIntermediary = entry.windowScope?.intermediaryRoute != nil
+        summary.describeIntermediaries(entry.windowScope?.intermediaryRoute)
         return summary
     }
     var quitInterruptions: [String] {

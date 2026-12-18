@@ -51,6 +51,16 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
     public var sshKeyWindowNotice: String?
     public var hasUnendorsedIntermediary: Bool?
+    private var hasVerifiedGitIntermediary: Bool?
+
+    package mutating func describeIntermediaries(_ route: [ExecutionEvidence.Intermediary]?) {
+        hasUnendorsedIntermediary = route != nil
+        hasVerifiedGitIntermediary = route?.contains {
+            if case .verifiedGit = $0 { return true }
+            return false
+        }
+    }
+
     public var approvalDuration: ApprovalDuration = .standard
     public var opensWindowByDefault: Bool { remembersApproval && sshKeyWindowNotice == nil && hasUnendorsedIntermediary != true && launcherRuntime == .hardened }
     public var offersWindowChoice: Bool { remembersApproval && !opensWindowByDefault }
@@ -71,7 +81,10 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
 
     public var windowNotice: String? {
         let timerNotice = "Each successful matching use restarts the \(approvalDuration.rawValue)-minute timer."
-        let renewal = (hasUnendorsedIntermediary == true ? "The window covers matching requests through the same running processes. " : "") + timerNotice
+        let routeNotice = hasVerifiedGitIntermediary == true
+            ? "Verified Git processes can restart. All other processes in the chain must stay running."
+            : "The window covers matching requests through the same running processes."
+        let renewal = (hasUnendorsedIntermediary == true ? routeNotice + " " : "") + timerNotice
         let keyNotice: String?
         if let sshKeyWindowNotice {
             keyNotice = sshKeyWindowNotice + " " + renewal
@@ -81,7 +94,7 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
         } else if remembersApproval, let signingKeyName {
             let button = opensWindowByDefault ? "Allow" : approvalDuration.allowTitle
             let scope = hasUnendorsedIntermediary == true
-                ? "The same running processes and any task ID must match."
+                ? routeNotice + " Any task ID must match."
                 : "The same launcher process and any task ID must match."
             keyNotice = "\(button) lets this launcher sign additional data with \(signingKeyName), including commits or tags in other repositories. \(scope) \(timerNotice)"
         } else {
