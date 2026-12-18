@@ -77,10 +77,11 @@ backboard.railway.com on loopback and rejected the handshake. There was no
 live provider authentication. The other ten tools have direct helper
 evidence here, without a full test of each worker's IPC.
 
-## Other differences worth deciding
+## Decisions for 1.0
 
-These are source comparisons. The first two deserve behavior checks before
-a release decision. They are independent of credential scanning and migration.
+The [final comparison](vault-1.0.md) records the disposition. The first four
+features are deliberately deferred. The lifecycle and target observations
+below are source findings, without claims of equivalent runtime behavior.
 
 1. **Session changes and display sleep.** Vault's [handlers](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelper/main.swift#L231-L251)
    abort the active prompt and end temporary access grants on session
@@ -104,7 +105,6 @@ a release decision. They are independent of credential scanning and migration.
 4. **Grant controls.** Vault supports [suspension and extension](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/docs/authorization.md#temporary-access-grants).
    IrnBru supports ending grants and configurable rolling durations.
    Consider pause only if users need to step away without ending a grant.
-5. **Independent tool updates.** [#68](https://github.com/irnbru-pm/irnbru/issues/68)
-   remains scheduled for v1.0. Vault [separates update from hardening](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/docs/adr/0072-managed-tool-updates.md).
-   IrnBru still compiles release pins into the app. Validate a signed
-   upgrade under a fixed app build with current receipt and caller checks.
+5. **Independent tool updates.** [#68](isotope-updates-68.md) is complete.
+   The signed doctl upgrade preserved the saved policy on a fixed app build.
+   See [distribution exceptions](../../Isotopes/README.md) for AWS and Railway.

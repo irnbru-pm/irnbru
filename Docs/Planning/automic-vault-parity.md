@@ -1,5 +1,7 @@
 # Automic Vault compatibility audit
 
+See the [1.0 comparison and dispositions](vault-1.0.md) for the current inventory.
+
 IrnBru’s credential classifiers are tested against command fixtures from Automic Vault 4.25.3 (`b5c492d6`). The publish script’s three GitHub release lookups qualify as reads.
 
 ## Access levels before the 1.0 candidate

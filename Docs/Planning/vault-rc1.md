@@ -1,6 +1,9 @@
 # Automic Vault 5.1.0 comparison for IrnBru 1.0.0-rc.1
 
-See the [process decision follow-up](vault-process-decisions.md) for updated approval behavior and Tart results.
+See the [final comparison](vault-1.0.md) for Vault 5.2, the updated inventory,
+release decisions and final replay. The figures below describe the earlier
+Vault 5.1 snapshot. The [process decision follow-up](vault-process-decisions.md)
+records the additional Tart checks.
 
 Comparison record for [#56](https://github.com/irnbru-pm/irnbru/issues/56).
 [IrnBru a3a40f3d](https://github.com/irnbru-pm/irnbru/tree/a3a40f3d88041ac653fecfbe4080a3911dadd836)
@@ -23,7 +26,7 @@ only in formula preparation pins. No public RC tag was available to certify.
 2. **Switching costs.** Of 70 Vault hardeners and wrappers, seven have direct
    Isotope counterparts, two have partial package workflows and 61 are missing.
    Keep existing protections for unsupported tools. Installing the binary alone
-   cannot preserve the user's Vault policy. The [inventory](vault-inventory-rc1.csv)
+   cannot preserve the user's Vault policy. The [inventory](https://github.com/irnbru-pm/irnbru/blob/08631767/Docs/Planning/vault-inventory-rc1.csv)
    distinguishes lost gates, absent credential injection and ungated workflows.
    These integrations are outside the 1.0 feature set. SSH and GPG are counted
    separately. [#66](https://github.com/irnbru-pm/irnbru/issues/66) owns
@@ -181,7 +184,7 @@ The table uses the first complete run. Discard the guest after testing.
 
 ## Coverage and limits
 
-The [inventory](vault-inventory-rc1.csv) expands the [earlier matrix](isotope-security-0.3.md).
+The [inventory](https://github.com/irnbru-pm/irnbru/blob/08631767/Docs/Planning/vault-inventory-rc1.csv) expands the [earlier matrix](isotope-security-0.3.md).
 It covers 30 [named hardeners](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/mod.rs#L337-L446),
 40 [additional wrappers](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/env_wrapper.rs#L8162)
 after deduplicating doctl and hcloud, two signing gates and five IrnBru-only integrations.
