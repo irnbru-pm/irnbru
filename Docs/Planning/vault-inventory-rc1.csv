@@ -45,7 +45,7 @@ pnpm,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
 podman,gated,,,missing,No corresponding IrnBru Isotope identified
 pulumi,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
 qwen-code,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
-railway,gated,railway,v5.75.0-irnbru.4,unresolved,"Compare saved credentials, grants and launch paths"
+railway,gated,railway,v5.75.0-irnbru.4,intentionally different,"Production API only. Shared login grants and repeat requests in vault-rc1.md#railway-permissions"
 rclone,gated,,,missing,No corresponding IrnBru Isotope identified
 runpodctl,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
 s3cmd,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
@@ -191,7 +191,7 @@ podman,detector,,,unresolved,"No verified detector mapping | $REGISTRY_AUTH_FILE
 poetry,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/pypoetry/auth.toml, ~/.config/pypoetry/auth.toml, ~/Library/Application Support/pypoetry/auth.toml, ~/Library/Preferences/pypoetry/auth.toml"
 pulumi,detector,,,unresolved,"No verified detector mapping | $PULUMI_CREDENTIALS_PATH, $PULUMI_HOME/credentials.json, ~/.pulumi/credentials.json"
 qwen-code,detector,,,unresolved,No verified detector mapping | ~/.qwen/settings.json
-railway,detector,railway,v5.75.0-irnbru.4,unresolved,"Compare credential cleanup | ~/.railway/config.json, ~/.railway/config-staging.json, ~/.railway/config-dev.json"
+railway,detector,railway,v5.75.0-irnbru.4,intentionally different,"On-demand cleanup of all three user config paths. No automatic migration. See vault-rc1.md#railway-permissions"
 rclone,detector,,,unresolved,"No verified detector mapping | $RCLONE_CONFIG, $XDG_CONFIG_HOME/rclone/rclone.conf, ~/.config/rclone/rclone.conf, ~/.rclone.conf"
 rsync,detector,,,unresolved,"No verified detector mapping | ~/.rsync_pass, ~/.rsync-password, ~/.rsync.pass, ~/.rsyncd.conf, ~/.config/rsync/rsyncd.conf"
 ruby,detector,,,unresolved,No verified detector mapping | ~/.gem/credentials

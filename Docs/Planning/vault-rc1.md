@@ -541,7 +541,7 @@ permissions. An implicit app in a project file has no separate boundary.
   write and deploy-token creation as disclosure. Vault returns Unknown for
   those four. IrnBru returns Unknown for two unreviewed flag combinations
   and a mismatched resolved deploy command.
-- The [signed probe](../../Tests/Integration/FlyPermissionsProbe.swift)
+- The [signed probe](../../Tests/Integration/SessionPermissionsProbe.swift)
   passed 56 saved-rule cases on macOS 27.2 (26B123). Fourteen settings
   were reloaded for each of status, deploy, auth token and logs. A timed
   deploy to `alpha` covered `beta` from the same launcher. Token disclosure
@@ -563,6 +563,54 @@ permissions. An implicit app in a project file has no separate boundary.
   checks the same file on demand unless `FLY_CONFIG_DIR` redirects it.
   When redirected, review the default directory separately. Tests cover
   the default token field and refusal of symlink replacements.
+
+## Railway permissions
+
+**Fixed in `2b95205f`.** Replacing the synthetic login left a timed write
+grant usable for `service restart` under the new login. Railway uses one
+`default` record without a revision in the approval window. The helper now
+ends Railway windows after successful saves (including refresh) and deletes.
+Denied mutations leave the original grant intact. Saved launcher rules persist.
+
+[Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/railway.md)
+migrates credentials separately for three API hosts. IrnBru's
+[launcher](https://github.com/irnbru-pm/railway-cli/blob/c639b07fc339fb16e6e1c7b583610f57b288473b/isotope/launcher.mm#L58-L63)
+forwards explicit Railway tokens but omits `RAILWAY_ENV`, so the
+[worker](https://github.com/irnbru-pm/railway-cli/blob/c639b07fc339fb16e6e1c7b583610f57b288473b/src/config.rs#L385-L403)
+selects the production API. Users relying on staging or dev API hosts
+lose that selection. This is separate from deployment environments within
+a project. IrnBru requires a fresh login. Its [on-demand cleanup](../../Sources/IrnBruAuthorization/CredentialCleanup.swift)
+checks the three standard config paths and limits cleanup to user credentials.
+Fixtures cover a development token, retained project metadata and Vault markers.
+
+### Verification
+
+- Run `bash Tests/Build/test-vault-railway.sh /path/to/automic-vault`.
+  [Twenty classifier pairs](../../Tests/Build/test-vault-railway.sh) passed.
+  Fourteen agreed, including Write for service status and volume list and
+  Disclosure for run, shell and local. IrnBru identifies two more variable
+  disclosures and a deployment list read. SSH, connect and the tested logs
+  flag require review or denial in IrnBru. This compares classification only.
+- The [signed helper probe](../../Tests/Integration/SessionPermissionsProbe.swift)
+  passed 56 persisted cases (14 settings across status, service restart,
+  variables list and Unknown). A timed service status approval covered
+  changes to either project or environment. Disclosure and Unknown still
+  prompted. Ending the grant restored review. Repeating `run --environment
+  dev env` reused disclosure approval. Changing the explicit environment or
+  child command prompted. Replacement failed the pre-fix check and passed
+  afterward alongside logout and denial controls. Fly passed again too.
+- Use the AWS guest setup with `--railway` and the complete [pinned bundle](../../Isotopes/railway/release.json)
+  in the working directory. On macOS 27.2 (26B123) the archive hash, deep
+  strict signature and launcher CDHash checked out. Launchers stayed suspended.
+  The probe used direct helper calls with synthetic Keychain callbacks.
+- **Open follow-up.** The [signed worker test](../../Tests/Integration/test-railway-denial.py)
+  returned denial for every request. Each of status, service restart,
+  variables list and run env requested the default credential three times
+  before exiting unsuccessfully. Check whether this repeats prompts in the
+  installed app. Run in the guest with Railway.app present using
+  `sandbox-exec -p '(version 1)(allow default)(deny network-outbound)' /usr/bin/python3 test-railway-denial.py --disposable-guest`.
+  This used a socket fixture. Full launcher XPC, GUI prompts, live Railway
+  traffic and a running Vault were outside this pass.
 
 ## SSH agent permissions
 

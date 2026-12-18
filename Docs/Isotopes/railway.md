@@ -20,7 +20,13 @@ The signed Rust worker loads its user credential from the helper. Login, refresh
 
 Project processes launched by Railway do not inherit its credential channel. [Fork](https://github.com/irnbru-pm/railway-cli/tree/irnbru) · [Railway CLI](https://docs.railway.com/cli) · [Build and verification](cloud-deployment-isotopes.md)
 
+The managed launcher uses Railway’s production API. It does not forward `RAILWAY_ENV` to select a staging or development API host. You can still select a deployment environment within a project.
+
 ## Credential access levels
+
+Saved rules and temporary read or write approvals can cover different projects and deployment environments under one login. Choose **Allow Once** to review each request individually. A temporary disclosure approval requires matching command arguments. Changing an explicit environment flag or child command triggers a new review. Project links stored in local configuration do not create a separate grant boundary.
+
+A successful login save, token refresh save or logout deletion ends temporary Railway grants. Denying the change preserves them. Saved launcher rules remain in effect.
 
 | Level | Examples |
 | --- | --- |
