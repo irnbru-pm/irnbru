@@ -840,9 +840,10 @@ struct GateHistory {
                 case .delete: try self.credentials.delete(entry.request.key); return nil
                 }
             })
-        // Fly reuses one key across logins and has no credential revision in the window scope.
-        // Only a successful change to the shared session retires its temporary grants.
-        if tool == .fly, entry.request.key == "FLY_ACCESS_TOKEN", entry.request.operation != .use {
+        // These shared sessions reuse a key across logins without a window revision.
+        // Exclude legacy Fly app deletions and retire grants only after a successful change.
+        if entry.request.operation != .use,
+           tool == .railway || (tool == .fly && entry.request.key == "FLY_ACCESS_TOKEN") {
             closeApprovalWindows()
         }
         if tool == .gh, entry.request.operation != .use { githubInventory = nil }

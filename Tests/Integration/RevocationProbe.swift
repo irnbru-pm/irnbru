@@ -20,6 +20,21 @@ import AppKit
             try await sshPermissions()
             return
         }
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--railway"] {
+            _ = NSApplication.shared
+            let store = VaultStore(service: "dev.mxcl.irnbru.railway-sessions")
+            try check(try store.names().isEmpty && VaultStore().names().isEmpty, "Use an empty disposable guest")
+            let gate = ToolApprovals(tool: .railway)
+            try BlessingService.shared.start(authentication: gate)
+            defer { BlessingService.shared.stop(); gate.cancelAll() }
+            let key = try CloudSessionContext(profile: "default").key(for: .railway)
+            try store.write(Data(#"{"token":"synthetic"}"#.utf8), account: key)
+            defer { try? store.delete(key) }
+            let path = FileManager.default.currentDirectoryPath + "/Railway.app/Contents/MacOS/railway"
+            try await savedRules(path, key: key, session: .railway)
+            try await sessionWindow(path, tool: .railway, key: key, store: store)
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--fly"] {
             _ = NSApplication.shared
             let store = VaultStore(service: "dev.mxcl.irnbru.fly-tokens")
@@ -31,8 +46,8 @@ import AppKit
             try store.write(Data("synthetic".utf8), account: key)
             defer { try? store.delete(key) }
             let path = FileManager.default.currentDirectoryPath + "/Fly.app/Contents/MacOS/fly"
-            try await savedRules(path, key: key, fly: true)
-            try await flyWindow(path)
+            try await savedRules(path, key: key, session: .fly)
+            try await sessionWindow(path, tool: .fly, key: key, store: store)
             return
         }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--doctl"] {
@@ -544,12 +559,16 @@ import AppKit
     }
 
     static func savedRules(_ path: String, key: String, launcher: String? = nil, chain: AWSProfileChain? = nil, google: GcloudContext? = nil,
-                           doctl: CloudSessionContext? = nil, fly: Bool = false) async throws {
+                           doctl: CloudSessionContext? = nil, session: CredentialTool? = nil) async throws {
         let tool: CredentialTool
         let kind: ManagedTarget
         let commands: [[String]]
         let flyPaths = ["flyctl status", "flyctl deploy", "flyctl auth token", "flyctl logs"]
-        if fly {
+        if session == .railway {
+            tool = .railway
+            kind = .railway
+            commands = [["status"], ["service", "restart"], ["variables", "list"], ["future"]]
+        } else if session == .fly {
             tool = .fly
             kind = .fly
             commands = [["status", "-a", "alpha"], ["deploy", "-a", "alpha"], ["auth", "token"], ["logs", "-a", "alpha"]]
@@ -606,8 +625,9 @@ import AppKit
                     do {
                         try reader.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
                             cancellation: connection, awsChain: chain, gcloudContext: google,
-                            flyContext: fly ? FlyContext(app: nil, command: flyPaths[column]) : nil, cloudContext: doctl,
-                            performOAuth: google == nil && doctl == nil && !fly ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
+                            flyContext: session == .fly ? FlyContext(app: nil, command: flyPaths[column]) : nil,
+                            cloudContext: session == .railway ? CloudSessionContext(profile: "default") : doctl,
+                            performOAuth: google == nil && doctl == nil && session == nil ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
                     } catch let error as AuthorizationFailure where column >= deny && error.message.contains(" denies ") {
                         try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denied request escaped")
                         cases += 1
