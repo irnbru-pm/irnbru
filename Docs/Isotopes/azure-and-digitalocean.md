@@ -17,6 +17,8 @@ When moving from another doctl installation, review old tokens in **Remove Expos
 
 The Azure CLI and doctl sidebar pages use the same launcher policies and approval windows as AWS and GitHub. Selecting a subscription guides the Azure command. The worker still receives the entire AzureCloud user cache. DigitalOcean receives the access token and any refresh token for the requested context. Saving, replacing and deleting a credential require approval. Denying a refreshed credential write can require a fresh login if the provider already rotated its refresh token.
 
+Saving or removing the shared AzureCloud cache ends temporary Azure approvals across the accounts and tenants in that cache. Denying the change leaves existing approvals intact. Saved rules remain in effect.
+
 For doctl, saving or removing a login ends temporary approvals for that context. This includes a successful refresh save. Denying the change leaves the approvals intact. Other contexts and saved rules are unaffected.
 
 | Level | Azure CLI | doctl |

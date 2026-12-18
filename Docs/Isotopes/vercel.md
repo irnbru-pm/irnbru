@@ -22,6 +22,8 @@ The signed launcher runs the bundled Node interpreter with a fixed copy of the C
 
 Review the launcher and operation on the sidebar. [Fork](https://github.com/irnbru-pm/vercel/tree/irnbru) · [Vercel CLI](https://vercel.com/docs/cli) · [Build and verification](cloud-deployment-isotopes.md)
 
+Saving or deleting a Vercel login ends temporary approvals for that global configuration directory. Other directories keep their approvals. Denying the change leaves existing approvals intact. Saved rules remain in effect.
+
 ## Credential access levels
 
 | Level | Examples |

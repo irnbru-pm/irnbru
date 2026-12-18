@@ -403,6 +403,37 @@ This excludes live provider traffic, AWS launcher XPC, interactive login,
 management UI gestures and a running Vault instance. The GitHub controls
 also passed again after sharing the test harness. The guest was discarded.
 
+## OAuth login replacement
+
+**Fixed in `fca149c4`.** Before the fix, the [signed probe](../../Tests/Integration/SessionPermissionsProbe.swift)
+confirmed that a timed write grant released a replacement credential without
+review on Azure, Firebase, Vercel and Cloudflare. Checking only the credential
+value during a pending request missed changes between requests. The
+[helper](../../Sources/IrnBruHelper/ToolApprovals.swift) now uses the same scope
+for ending temporary grants after successful saves and deletes as it uses
+for granting access. Standing policy remains unchanged.
+
+| Guest argument | Suspended write fixture | Grants retired |
+| --- | --- | --- |
+| `--az` | `account set --subscription fixture` | Shared AzureCloud cache |
+| `--firebase` | `deploy --only hosting` | Shared Firebase record |
+| `--vercel` | `deploy` | Selected global config directory only |
+| `--cf` | `zones delete --zone <fixture>` | Selected Cloudflare profile only |
+
+On macOS 27.2 (26B123) all four prompted on the first matching write
+after login replacement. Removal ended the new grant. Denied changes
+preserved the previous credential and grants. Simultaneous Vercel and
+Cloudflare grants for a second profile remained usable. The shared Azure
+and Firebase caches have no independent per-account grant to preserve.
+
+Use the AWS guest setup with the argument above and the matching complete
+bundle in the working directory (Az.app, Firebase.app, Vercel.app or Cf.app).
+Archive hashes and launcher CDHashes matched the release pins. Deep strict
+signature verification passed. These checks exercised the helper with signed
+suspended processes, supplied contexts and synthetic Keychain callbacks.
+They exclude live accounts, worker IPC, UI and the full access-level review
+for these four integrations.
+
 ## gcloud permissions
 
 **Intentionally different.** Both products start at Read Only and offer
@@ -542,8 +573,7 @@ the current session but matched subsequent requests on the same
 `FLY_ACCESS_TOKEN` key without a revision. [The helper](../../Sources/IrnBruHelper/ToolApprovals.swift)
 now ends temporary Fly approvals on successful saves (including refresh)
 and deletion. Denied changes leave existing grants intact. Saved launcher
-rules persist. Same-key replacement in other OAuth integrations needs
-separate verification.
+rules persist. See the [cross-provider regression](#oauth-login-replacement) for the other OAuth integrations.
 
 [Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/env_wrapper.rs#L8189-L8195)
 wraps both CLI names and supplies the token through the environment.
