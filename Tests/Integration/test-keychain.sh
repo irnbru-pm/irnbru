@@ -23,7 +23,7 @@ if [[ ${1:-} == --build-revocation-probe ]]; then
     d=Build/revocation-probe/debug
     xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library -package-name irnbru \
         -I "$d" -Xcc -fmodule-map-file="$PWD/Build/revocation-probe/out/Intermediates.noindex/GeneratedModuleMaps/CProcessInfo.modulemap" \
-        Tests/Integration/RevocationProbe.swift Tests/Integration/SSHPermissionsProbe.swift "$d"/ExecutableModules/IrnBruHelper*testable.o "$d"/*.o \
+        Tests/Integration/RevocationProbe.swift Tests/Integration/SSHPermissionsProbe.swift Tests/Integration/GPGPermissionsProbe.swift "$d"/ExecutableModules/IrnBruHelper*testable.o "$d"/*.o \
         -lbsm -o "$app/Contents/MacOS/Probe"
 elif [[ ${1:-} == --build-locked-store-probe ]]; then
     swift build --scratch-path Build/grant-probe --disable-automatic-resolution --target IrnBruAuthorization >&2
@@ -42,6 +42,9 @@ with open(sys.argv[1],'wb') as f:
 PY
 if [[ ${1:-} == --build-revocation-probe && -n ${IRNBRU_SSH_PROCESSOR:-} ]]; then
     cp "$IRNBRU_SSH_PROCESSOR" "$app/Contents/MacOS/IrnBruSSHKey"
+fi
+if [[ ${1:-} == --build-revocation-probe && -n ${IRNBRU_GPG_PROCESSOR:-} ]]; then
+    cp "$IRNBRU_GPG_PROCESSOR" "$app/Contents/MacOS/IrnBruGPGKey"
 fi
 cp "$profile" "$app/Contents/embedded.provisionprofile"
 codesign --force --sign "$identity" --options runtime --entitlements "$scratch/entitlements.plist" "$app"

@@ -17,7 +17,7 @@ with [IrnBru’s controls](../../Sources/IrnBruAuthorization/GatePolicyPresentat
 | GitHub | Read, local write, write, disclosure | Same four levels | Allow a cached GET without allowing a remote write. Allow a remote write without exposing a token. |
 | Cloud credentials | Standard keyed gates offer read, write and disclosure | AWS, Azure, doctl, Vercel, Firebase, Supabase, Railway, Fly, Cloudflare and gcloud expose three levels | Check each counterpart separately. For AWS include elevated secret use even when no secret is printed. |
 | SSH agent | Approve, allow or deny signing | Git reads, Git pushes and other SSH have separate boundaries | Verify that a Git read grant cannot authorize a push or an unrelated SSH connection. |
-| GPG signing | Approve, allow or deny | Same three choices | Exercise signing, denial and revocation for each selected key. |
+| GPG signing | Approve, allow or deny | Prompt, timed approval or automatic signing with one assigned key per launcher | [Tart results](vault-rc1.md#gpg-signing-permissions). Persistent denial is intentionally outside 1.0. |
 | Homebrew | Read and update is distinct from write | Package review follows the installer path | Check whether metadata refresh can be granted independently of installs and upgrades. |
 | Docker | Includes local write | No corresponding Docker gate in the IrnBru control list | Record as a missing integration and assess the cost of switching. |
 

@@ -10,6 +10,11 @@ import AppKit
     }
 
     static func run() async throws {
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--gpg"] {
+            _ = NSApplication.shared
+            try await gpgPermissions()
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--ssh"] {
             _ = NSApplication.shared
             try await sshPermissions()

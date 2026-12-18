@@ -509,6 +509,57 @@ the fixture directory, only the scripts Mach service and an extra `--ssh`
 argument after `--disposable-guest`. The probe creates and rotates its own
 authorized public key. Discard the entire guest when finished.
 
+## GPG signing permissions
+
+**Decision for 1.0.** Keep denial per request. Vault 5.1 has a
+[saved signing policy](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L701-L781)
+and [treats signing as a local write](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelper/main.swift#L10997-L11003).
+IrnBru prompts by default and allows one automatic signing key per launcher.
+The helper rejects generic GPG gate edits. A saved “Always Deny” rule is
+intentionally out of scope. A timed approval can sign different content with
+the approved key until the grant ends.
+
+### Disposable guest results
+
+On macOS 27.2 (26B123), the [signed probe](../../Tests/Integration/GPGPermissionsProbe.swift)
+ran the helper's GPG service over XPC with the staged RC.1 signed `bru-gpg`
+and `IrnBruGPGKey`. It generated two synthetic keys in the guest. The final
+run passed 15 direct adapter cases and one Git commit.
+
+- Denial returned no signature. Allow Once used key 1. Switching to key 2
+  invalidated the old approval ID. An explicit full fingerprint fixed the
+  selection. An unknown fingerprint and a relocated adapter failed.
+- Assigning key 2 signed both an implicit request and a real Apple Git
+  `commit -S` without prompting. Explicitly requesting key 1 still prompted.
+- Clearing the assignment restored review. Editing key settings during
+  review invalidated the pending approval and produced no signature.
+- A timed approval for key 1 covered a new payload. Key 2 still prompted.
+  Ending the grant restored prompting for key 1.
+- Deleting the reassigned key 2 blocked its fingerprint. An implicit request
+  prompted and signed with key 1 only after approval.
+
+All eight refused operations exited unsuccessfully with empty signature output.
+The [independent verifier](../../Tests/Integration/verify-gpg-permissions.mjs)
+checked seven detached signatures and the reconstructed Git commit with
+OpenPGP.js 6.3.3. Each passed with its expected key and failed with the other
+key or modified content. Private keys stayed in the disposable guests.
+
+### Reproduction and limits
+
+Build with `IRNBRU_GPG_PROCESSOR="$helper/Contents/MacOS/IrnBruGPGKey" bash Tests/Integration/test-keychain.sh --build-revocation-probe`
+where `helper` points to the staged helper app. In a clean guest, place the
+signed adapter at `IrnBru.app/Contents/MacOS/bru-gpg` under the working
+directory, copy it to `outside` and run `git init client`. Launch the probe as
+a GUI LaunchAgent with that working directory, `--disposable-guest --gpg`
+and Mach services `dev.mxcl.irnbru.gpg` and `dev.mxcl.irnbru.scripts`.
+Run `git -C client cat-file commit HEAD > results/commit`. Copy only the
+public results (commit, .asc, .data and .sig files) to a scratch directory
+with the verifier and openpgp@6.3.3. Run `node verify-gpg-permissions.mjs`.
+
+The probe used helper APIs for decisions and wrote launcher settings directly.
+Coverage excludes the full app UI, physical Touch ID, Blessed Scripts, encrypted
+key import, signed tags and GnuPG verification. Vault comparison was by source.
+
 ## Launcher validation timing
 
 [Vault #478](https://github.com/automic-vault/automic-vault/commit/cde71e9)
