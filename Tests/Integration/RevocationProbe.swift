@@ -10,6 +10,11 @@ import AppKit
     }
 
     static func run() async throws {
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--ssh"] {
+            _ = NSApplication.shared
+            try await sshPermissions()
+            return
+        }
         let aws = CommandLine.arguments.dropFirst() == ["--disposable-guest", "--aws"]
         try check(aws || CommandLine.arguments.dropFirst() == ["--disposable-guest"], "Use an isolated guest")
         _ = NSApplication.shared

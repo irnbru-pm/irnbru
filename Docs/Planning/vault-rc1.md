@@ -160,7 +160,7 @@ different executable trust boundaries.
 | --- | --- | --- |
 | Generic access check | All 42 decisions matched across seven levels and six operation classes. Fourteen allowed automatic use. Neither granted Unknown. | Classifiers and custom permissions can still diverge. |
 | IrnBru launcher rules | 48 synthetic command cases across 12 Isotopes. All 693 combinations of those cases and valid allow/deny boundaries passed after JSON round-trip. Removing the rule restored required approval under the test default. | Exercise actual saved Keychain rules, GUI editing, alternate accounts and temporary grants in the signed builds. |
-| Authorization suite | 221 tests passed in the isolated checkout. | The locked-session probe ran separately. No live cloud calls or cross-product timing comparisons in this pass. |
+| Authorization suite | 222 tests passed in the isolated checkout. | The locked-session probe ran separately. No live cloud calls or cross-product timing comparisons in this pass. |
 
 Reproduce with a Vault checkout containing the pinned revision and an IrnBru
 checkout prepared for Swift tests.
@@ -402,6 +402,112 @@ synthetic credentials and resolved chains directly to the helper gate.
 This excludes live provider traffic, AWS launcher XPC, interactive login,
 management UI gestures and a running Vault instance. The GitHub controls
 also passed again after sharing the test harness. The guest was discarded.
+
+## SSH agent permissions
+
+[Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L701-L760)
+and IrnBru default to review for a new key. Vault's
+[per-key gate](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/SSHAgent.swift#L10-L18)
+treats [signing as one authentication class](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelper/main.swift#L10997).
+IrnBru maps this to three cumulative [permissions](../../Sources/IrnBruAuthorization/GateConfiguration.swift)
+for each key. The verified launcher can have its own rule or inherit the
+default. A denial threshold takes precedence. No SSH Unknown column exists.
+
+| Vault choice | IrnBru equivalent | Effect |
+|---|---|---|
+| Approval Required | Approval Required | Ask before signing |
+| Allow Authentication | Allow through Other SSH | Includes Git reads, pushes and ordinary SSH |
+| Deny authentication | Deny from Git reads | Blocks all three |
+| No separate Git boundary | Allow through Git reads | Review pushes and ordinary SSH |
+| No separate Git boundary | Allow through Git pushes | Review ordinary SSH |
+
+**Covered with additional granularity.** The [rule tests](../../Tests/IrnBruAuthorizationTests/GitSSHTests.swift)
+round-tripped all ten valid boundary pairs across upload-pack, upload-archive,
+receive-pack and ordinary authentication (40 decisions). A standing permission
+can span repositories. The Git-specific levels require a verified Git parent
+and the [managed transport](../../Sources/IrnBruAuthorization/GitSSH.swift).
+A custom Git SSH command prompted for one-time review even under Other SSH.
+[Script permissions](../Integrations/blessed-scripts.md) can cover Git reads
+or writes, all SSH keys or one key. Explicit key denials still apply.
+
+**Intentional difference in reuse.** Vault [excludes SSH from decision reuse](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelper/main.swift#L16927-L16937).
+IrnBru supports temporary approvals. A Git window binds the key, launcher,
+task when present, destination and repository. A timed push supersedes
+a matching read window. Ending it revokes both. Ordinary SSH has its own
+window that can authorize other commands and destinations using the same
+key, launcher and task. Choose Allow once for a single connection. No
+rule disconnects an already authenticated connection.
+
+### Live SSH fixture
+
+The [signed probe](../../Tests/Integration/SSHPermissionsProbe.swift) used
+Apple Git 2.54.0 (Apple Git-157), OpenSSH, a signed IrnBruSSHKey processor,
+two disposable Ed25519 keys and two bare repositories in macOS 27.2 (26B123).
+Only the guest loopback interface was used for the server. Each case required
+both the expected client status and a new matching helper history outcome.
+A preliminary run encountered server throttling after intentional denials.
+The final probe spaces out failed authentications and never treats a transport
+failure alone as evidence of denial.
+
+All 30 client operations in the final run matched their expected outcome.
+The probe exited 0. The client HEAD, pushed branch and FETCH_HEAD matched.
+
+| Live case | Observed |
+|---|---|
+| New key, then standing Git read permission | First connection prompted. Listing refs then succeeded automatically. An explicit push denial blocked the push |
+| Git pushes, then Other SSH | Push and read succeeded. Ordinary SSH prompted until Other SSH was allowed |
+| Same launcher, second key | Prompted independently |
+| Read window | Listing refs and fetching reused it. Archive prompted separately. Another repository, push and ordinary SSH all prompted |
+| Push window | Replaced both read windows. Read, archive and push all succeeded without a prompt |
+| End push window | Listing refs, archive and push each prompted again |
+| Timed ordinary SSH | A different command reused the approval. Managed Git still prompted. A policy edit restored the SSH prompt |
+| Explicit deny all | Listing refs failed without prompting, with a new denial in history |
+
+The probe used the real agent socket and signed key processor. It selected
+decisions in the test helper and seeded generated keys directly in its
+guest Keychain. It did not test the shipping app's enrollment UI, physical
+Touch ID, live forwarding, file-backed keys or Vault's running agent.
+All 222 authorization tests passed. The VM was deleted.
+
+#### Reproducing the SSH checks
+
+Use a fresh disposable guest only. The fixture enables the SSH agent and
+changes the guest's Git and SSH routing. It expects an empty IrnBru
+configuration, no enrolled keys and an empty working directory owned by
+the logged-in `admin` user. Use the signed processor from the candidate.
+
+```sh
+IRNBRU_SSH_PROCESSOR="$helper/Contents/MacOS/IrnBruSSHKey" \
+  bash Tests/Integration/test-keychain.sh --build-revocation-probe
+```
+
+Copy the printed app into the guest. In the guest's fixture directory,
+initialize bare `alpha.git` and `beta.git` repositories and a `client`
+repository with one commit. Generate a guest-only Ed25519 server host
+key. Pin its public key as a separate `[127.0.0.1]:32222` line in the
+guest user's known_hosts. Start a separate sshd with these settings,
+replacing `DIR` with the absolute fixture directory. Leave the normal
+guest SSH service alone.
+
+```text
+ListenAddress 127.0.0.1
+Port 32222
+HostKey DIR/host
+PidFile DIR/server.pid
+AuthorizedKeysFile DIR/authorized
+AllowUsers admin
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+DisableForwarding yes
+PermitTTY no
+UsePAM yes
+```
+
+Use the GUI LaunchAgent instructions above with WorkingDirectory set to
+the fixture directory, only the scripts Mach service and an extra `--ssh`
+argument after `--disposable-guest`. The probe creates and rotates its own
+authorized public key. Discard the entire guest when finished.
 
 ## Launcher validation timing
 
