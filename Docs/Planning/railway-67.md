@@ -1,5 +1,7 @@
 # Railway host selection and denial in Tart
 
+See the [process decision follow-up](vault-process-decisions.md) for updated approval behavior and Tart results.
+
 [Issue 67](https://github.com/irnbru-pm/irnbru/issues/67) follows up on
 [the socket-only test](vault-rc1.md#railway-permissions). The original
 worker still loads configuration repeatedly. The [launcher fix](https://github.com/irnbru-pm/railway-cli/commit/1bf8ac490ee4b702a0e5eb9a6f6ced06aacdcd79)

@@ -73,7 +73,7 @@ pass the gate’s denial checks. Additional matching rules depend on the operati
   Established connections can outlive the window.
 - GPG binds the signing key and configuration generation. Each signature covers
   its own payload. The window can authorize signing a different payload.
-- Credential use, save and delete have distinct windows. Approvals for unknown classifications apply to one request only.
+- Credential use, save and delete have distinct windows. Unknown classifications cannot open a timed launcher window. An exact repeat within the [same command](../Planning/vault-process-decisions.md) can reuse its decision.
   Elevated requests bind the executable path and arguments. Script-scoped credential
   requests also bind the script processes and blessing revisions.
 - Script execution binds the reviewed blessing, arguments and working directory.

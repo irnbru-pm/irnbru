@@ -90,6 +90,15 @@ choose 1, 2, 5 or 10 minutes. The default is 5 minutes. Changing the duration
 or turning reuse off closes all active windows immediately. With reuse off,
 each approval applies once.
 
+**Allow once** covers matching credential reads by that running command for
+up to five minutes when reuse is enabled. Repeated reads do not reset this
+limit. Starting the same command again requires a new decision unless a
+separate rule or timed window applies. **Deny** blocks the same command's
+further requests for up to five minutes. Rerun the command to try again.
+
+Saves, deletions and sensitive AWS operations do not inherit a read approval.
+SSH, GPG and Git credential helper requests have separate rules.
+
 For an eligible request from a signed, hardened launcher with library
 validation enabled, **Allow** opens a window after the request succeeds.
 The helper card and tool page offer **Allow once** and a timed option such as **Allow for 5 minutes**

@@ -1,5 +1,7 @@
 # Automic Vault 5.1.0 comparison for IrnBru 1.0.0-rc.1
 
+See the [process decision follow-up](vault-process-decisions.md) for updated approval behavior and Tart results.
+
 Comparison record for [#56](https://github.com/irnbru-pm/irnbru/issues/56).
 [IrnBru a3a40f3d](https://github.com/irnbru-pm/irnbru/tree/a3a40f3d88041ac653fecfbe4080a3911dadd836)
 is the feature snapshot before publication. Its checked-in version is 0.6.0.
