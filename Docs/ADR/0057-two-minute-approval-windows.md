@@ -88,4 +88,11 @@ setting. Windows live in helper memory and expire on launcher exit or helper
 restart. A timed denial expires two minutes after issuance, even if requests
 keep matching it.
 
+A separate decision can cover repeated credential reads within one live
+command. With reuse enabled, Allow once covers matching reads for up to
+five minutes. Deny blocks matching retries in that command for up to five
+minutes. Neither limit slides. These decisions end at process exit and
+do not authorize saves, deletions or sensitive AWS operations. SSH, GPG
+and Git credential helpers have their own rules.
+
 [Approval controls](../Integrations/verified-launchers.md#approval-windows)

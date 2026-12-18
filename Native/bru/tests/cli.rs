@@ -68,7 +68,7 @@ fn help_uses_canonical_commands_and_plain_output() {
             let help = String::from_utf8(output.stdout).unwrap();
             assert!(!help.contains('\x1b'));
             assert!(help.contains("install FORMULA..."));
-            assert!(help.lines().any(|line| line.trim_start().starts_with("outdated ") && line.contains("List outdated Homebrew packages")));
+            assert!(help.lines().any(|line| line.trim_start().starts_with("outdated ") && line.contains("List outdated Homebrew packages and Isotopes")));
             assert_eq!(help.contains("plan FORMULA"), cfg!(debug_assertions));
             assert!(help.contains("secret NAME"));
             assert!(help.contains("bless [-e] PATH"));

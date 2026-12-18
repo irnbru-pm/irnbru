@@ -24,9 +24,14 @@ stop them storing their secrets in plaintext.
 
 ## Getting Started
 
-Download and drag the `.app` to `/Applications`
+Download the [latest stable build](https://github.com/irnbru-pm/irnbru/releases/latest)
+or choose a release candidate from [Releases](https://github.com/irnbru-pm/irnbru/releases).
+RC builds also check for prereleases. Stable builds only check for stable releases.
 
-https://github.com/irnbru-pm/irnbru/releases/latest
+Drag IrnBru to `/Applications`, open it and enable the helper when prompted.
+Open a new Terminal window and run `/opt/bru/bin/bru doctor`. Check where
+your commands resolve before removing any existing tools. Put `/opt/bru/bin`
+before Homebrew in your PATH. GUI apps may need their own PATH configuration.
 
 > [!NOTE]
 > Requires Apple Silicon and macOS 27+.
@@ -38,14 +43,14 @@ lrwxr-xr-x  root wheel  /opt/bru/bin/node -> ../pkg/node/26.15.0/bin/node
 
 $ npm i -g typescript   # approve in IrnBru
 $ which tsc
-/opt/bru/pkg/npm.typescript/7.0.2/bin/tsc
+/opt/bru/bin/tsc
 
 $ bru i aws
 $ aws login
 $ aws s3 ls   # your AWS rules decide whether to ask
 bucket.com
 hole-with-sides.net
-$ aws s3 rm bucket.com
+$ aws s3 rm s3://bucket.com/example.txt
 irnbru: human approval required
 ```
 
@@ -103,8 +108,8 @@ We categorize use of secrets in applicable tools so you can configure sensible
 defaults that prevent agents and malware deleting prod without a human in the
 loop.
 
-This happens at the *packaging layer* so it requires no plugins or
-configuration. IrnBru brings just-works to approval policy for *all* tools.
+IrnBru integrates credential approval into [supported Hardened Tools](./Isotopes/README.md).
+Approving a package installation grants no access to credentials.
 
 > [!NOTE]
 > We go all out. Our AWS credential provider exchanges access keys for short-lived
@@ -175,7 +180,7 @@ with an `opt` link that points to the active version.
 - **Who owns the install?** You run `bru` as your normal user. A dedicated
   account prepares packages in a sandbox, and a privileged macOS helper
   installs the approved files under `/opt/bru`. The files belong to root,
-  so an agent (or supply chain attach) running as you can’t overwrite an
+  so an agent (or supply chain attack) running as you can’t overwrite an
   installed tool.
 - **What runs during installation?** We install Homebrew Core formulae from bottles
   and translate their install hooks into deterministic, sandboxed file operations.

@@ -552,7 +552,7 @@ fn help() {
     --allow-running      Allow replacement of a running package
   cleanup [FORMULA...]   Review and remove unused versions of installed packages
   uninstall FORMULA...   Remove installed package files and links
-  outdated               List outdated Homebrew packages
+  outdated               List outdated Homebrew packages and Isotopes
   list [FORMULA...]      List installed packages or files in a formula
   services [COMMAND]     List and control formula services
   doctor                 Check helper setup, command paths and Git signing

@@ -5,6 +5,10 @@ or later. Core installs use JSON metadata. Source builds, unreviewed post-instal
 and service management remain outside the installer. Declarative file operations
 run inside the unpublished keg; reviewed script exemptions inherit the isolated preparation job’s sandbox. Unknown operations and paths outside the keg fail closed. The first supported third-party formula is HashiCorp Terraform.
 
+On macOS 27, the core bottle selector recognizes Apple Silicon releases
+through `arm64_tahoe`. A formula with only a macOS 27 bottle needs a
+selector update before IrnBru can install it.
+
 ## Installing and updating
 
 Run as your normal user, without sudo:
@@ -26,6 +30,12 @@ generations and link changes appear in the same review; old payloads are retaine
 Packages → Refresh reloads inventory and checks for updates. Select a Homebrew
 package and choose Upgrade to review it. An already-current upgrade succeeds
 without another approval. Old generations are retained. Use `bru upgrade` to review eligible updates for installed packages and managed tools. Bulk upgrades honor the major-upgrade deferral setting.
+
+Check installed [Isotopes](../../Isotopes/README.md) with `bru outdated`.
+A higher `-irnbru.N` revision can fix a tool without changing its upstream
+version. Run `bru upgrade doctl` to review a compatible signed release
+independently of the app. AWS still uses the bundled launcher and pinned
+vendor distribution. If a check fails, retry before assuming the tool is current.
 
 Run `bru cleanup` to review old versions of installed Homebrew formulae and
 binary casks, or limit the review with `bru cleanup jq tree`. Approval deletes
