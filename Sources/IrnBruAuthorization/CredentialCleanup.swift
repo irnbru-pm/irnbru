@@ -97,7 +97,10 @@ public struct CredentialCleanup: Sendable {
             }
         }
 
-        files(.doctl, [support + "/doctl/config.yaml", config + "/doctl/config.yaml", home + "/.config/doctl/config.yaml"], .doctl)
+        var doctlPaths = [support + "/doctl/config.yaml", config + "/doctl/config.yaml", home + "/.config/doctl/config.yaml"]
+        // The app cannot resolve a relative path against the original shell's working directory.
+        if let path = environment["DIGITALOCEAN_CONFIG"], path.hasPrefix("/") { doctlPaths.append(path) }
+        files(.doctl, doctlPaths, .doctl)
         json(.firebase, [config + "/configstore/firebase-tools.json", home + "/.config/configstore/firebase-tools.json"],
              ["access_token", "refresh_token"])
         let fly = environment["FLY_CONFIG_DIR"] ?? home + "/.fly"

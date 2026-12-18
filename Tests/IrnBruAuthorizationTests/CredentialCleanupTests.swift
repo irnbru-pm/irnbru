@@ -167,3 +167,27 @@ private func temporaryKeychain(_ directory: URL) throws -> SecKeychain {
     #expect(CredentialCleanup.scan(tools: [.fly], home: root.path, environment: [:]).isEmpty)
     #expect(try Data(contentsOf: other) == body)
 }
+
+@Test func doctlCleanupIncludesExplicitConfigAlongsideDefaultAndRejectsStaleEdits() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let standard = home.appendingPathComponent(".config/doctl/config.yaml")
+    try FileManager.default.createDirectory(at: standard.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let custom = home.appendingPathComponent("work.yaml")
+    let body = "access-token: synthetic\nauth-contexts:\n  work: fixture\noutput: json\n"
+    for url in [standard, custom] { try Data(body.utf8).write(to: url) }
+    func scan(_ path: String) -> [CredentialCleanup] {
+        CredentialCleanup.scan(tools: [.doctl], home: home.path, environment: ["DIGITALOCEAN_CONFIG": path])
+    }
+    #expect(scan(standard.path).count == 1)
+    #expect(scan("work.yaml").count == 1)
+    let items = scan(custom.path)
+    #expect(items.count == 2)
+    let stale = try #require(items.first { $0.location == "~/work.yaml" })
+    try Data((body + "# changed\n").utf8).write(to: custom)
+    #expect(throws: AuthorizationFailure.self) { try stale.delete() }
+    let current = try #require(scan(custom.path).first { $0.location == "~/work.yaml" })
+    try current.delete()
+    #expect(try String(contentsOf: custom, encoding: .utf8) == "auth-contexts:\noutput: json\n# changed\n")
+    #expect(try String(contentsOf: standard, encoding: .utf8) == body)
+}
