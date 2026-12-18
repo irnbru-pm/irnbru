@@ -45,7 +45,10 @@ For credential requests across an unendorsed intermediary, the window requires
 an explicit choice and binds the outermost verified parent application and the
 ordered chain of live intermediary executions. A process restart or exec
 breaks the match even if the executable path stays the same. Standing
-launcher permissions still require intermediary endorsement.
+launcher permissions still require intermediary endorsement. Remove the window
+from the menu when any required process exits or changes execution. If the
+bound chain includes Git, offer only one-time approval for GPG signing because
+the next Git invocation cannot reuse the grant.
 
 Apply this rule to every approval except package installation and upgrade.
 Detached attribution cannot open or reuse a window. Each request still has to

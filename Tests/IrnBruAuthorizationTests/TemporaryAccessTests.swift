@@ -30,6 +30,9 @@ import Testing
     #expect(blocked.admitsApprovalWindow(launcher, legacyRule: nil))
     #expect(!blocked.admitsLauncher(launcher))
     #expect(blocked.configurableParents.isEmpty)
+    let git = evidence(version: 1, includesIntermediary: true, path: "/usr/bin/git")
+    #expect(!git.admitsApprovalWindow(launcher, legacyRule: nil))
+    #expect(evidence(version: 1, includesIntermediary: false).admitsApprovalWindow(launcher, legacyRule: nil))
     let policy = UUID()
     func scope(_ evidence: ExecutionEvidence) throws -> ApprovalWindowScope {
         let request = try CredentialRequest(operation: .use, key: GPGConfiguration.account(1), credentialRevision: nil,
@@ -46,6 +49,14 @@ import Testing
     #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: true))))
     #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: true, path: "/other/Python"))))
     #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: false))))
+
+    // A live launcher alone cannot keep a stale process chain in the menu.
+    var live = try scope(blocked)
+    live.intermediaryRoute = [target]
+    let id = UUID()
+    windows.open(live, title: "Live", id: id)
+    #expect(windows.activeGrants().map(\.id) == [id])
+    #expect(try !windows.allows(scope(blocked)))
 }
 
 @Test func approvalWindowMatchesOnlyTheReviewedScope() throws {
@@ -286,10 +297,12 @@ import Testing
     #expect(notice.contains("Humans (default)"))
     #expect(notice.contains("commits or tags in other repositories"))
     #expect(notice.contains("restarts the 5-minute timer"))
-    #expect(notice.contains("A new Git process in this chain needs a new approval.") == hasIntermediary)
+    #expect(notice.contains("The same running processes") == hasIntermediary)
     #expect(request.primaryAllowAction == (hasIntermediary ? "allowOnce" : "allowTimed"))
     #expect(request.offersWindowChoice == hasIntermediary)
     #expect(summary(remembersApproval: false).windowNotice == nil)
+    #expect(!summary(remembersApproval: false).offersWindowChoice)
+    #expect(summary(remembersApproval: false).primaryAllowAction == "allowOnce")
 }
 
 @Test func ordinarySSHWindowAlwaysOffersAnExplicitDuration() {

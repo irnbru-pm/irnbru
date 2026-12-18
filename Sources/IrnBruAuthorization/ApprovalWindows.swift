@@ -99,6 +99,13 @@ package struct ApprovalWindowScope: Equatable {
     package var serviceGeneration: UUID?
     package var intermediaryRoute: [ProcessExecution]?
 
+    func validateProcesses() throws {
+        try launcher.execution.validate()
+        try launcher.applePythonIntermediary?.validate()
+        try intermediaryRoute?.forEach { try $0.validate() }
+        try scriptProcesses.forEach { try $0.validate() }
+    }
+
     package func covers(_ request: Self) -> Bool {
         if self == request { return true }
         // SSH signing is always .mutating. Only the verified Git transport service may differ.
@@ -212,7 +219,7 @@ package struct ApprovalWindows {
     }
 
     package mutating func activeGrants(now: ContinuousClock.Instant = .now) -> [ActiveGrant] {
-        windows = windows.filter { $0.value.deadline > now && (try? $0.value.scope.launcher.execution.validate()) != nil }
+        windows = windows.filter { $0.value.deadline > now && (try? $0.value.scope.validateProcesses()) != nil }
         return windows.map { id, window in
             let remaining = now.duration(to: window.deadline).components
             return ActiveGrant(id: id, title: window.title, task: window.scope.task, remaining: Int(remaining.seconds) + (remaining.attoseconds > 0 ? 1 : 0))

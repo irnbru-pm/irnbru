@@ -81,7 +81,7 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
         } else if remembersApproval, let signingKeyName {
             let button = opensWindowByDefault ? "Allow" : approvalDuration.allowTitle
             let scope = hasUnendorsedIntermediary == true
-                ? "The same running processes and any task ID must match. A new Git process in this chain needs a new approval."
+                ? "The same running processes and any task ID must match."
                 : "The same launcher process and any task ID must match."
             keyNotice = "\(button) lets this launcher sign additional data with \(signingKeyName), including commits or tags in other repositories. \(scope) \(timerNotice)"
         } else {
