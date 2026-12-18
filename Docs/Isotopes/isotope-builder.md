@@ -18,7 +18,7 @@ The helper verifies the live script blessing and launcher authority. Re-bless a 
 
 The default tool is `gh`. Use `--tool cf` for Cloudflare’s CLI. Select `--tool flyctl` to discover releases from
 `superfly/flyctl` and maintain the `irnbru` branch of `irnbru-pm/flyctl`.
-Use `--tool az` or `--tool doctl` for Azure and DigitalOcean. Both participate in `--all`. Azure upstream uses tags such as `azure-cli-2.93.0`; DigitalOcean uses `v2.8.0`. Each fork’s `isotope/build.py` tests and signs the reviewed checkout. After reviewing a published update, advance the app’s [release pin](../../Isotopes/README.md).
+Use `--tool az` or `--tool doctl` for Azure and DigitalOcean. Both participate in `--all`. Azure upstream uses tags such as `azure-cli-2.93.0`; DigitalOcean uses `v2.8.0`. Each fork’s `isotope/build.py` tests and signs the reviewed checkout. To retire an older baseline, advance the app’s [release pin](../../Isotopes/README.md).
 
 The dedicated clones live under `Build/isotope-maintenance/<fork-repository-name>`. Use `--clone-root` for another maintenance directory.
 
@@ -53,7 +53,7 @@ and runs the fork’s signed bundle build. The assets are `fly-darwin-arm64.tar.
 and `manifest.json`. Verification checks the bundle seal, both Developer ID
 identifiers, Hardened Runtime, entitlements, architecture and reported version
 before publication and again on download. Fly artifacts use the separate
-`flyctl-releases` directory. The app pins the published archive.
+`flyctl-releases` directory. Publish the manifest beside the signed archive.
 
 For Cloudflare, run `Scripts/build-isotopes.sh --tool cf --dry-run`. An upstream
 tag such as `cf@1.0.0-rc.4` maps to `v1.0.0-rc.4-irnbru.1` in `irnbru-pm/cf`.
@@ -62,8 +62,7 @@ the locked pnpm dependencies, runs the reviewed fork’s bundle build, then runs
 its package and credential-flow tests. The release contains
 `cf-darwin-arm64.tar.gz` and `cf-release.json`. Verification checks the launcher
 code hash against the manifest and permits the JIT entitlement only on the
-signed Node executable. Shipping new bytes requires updating the app’s reviewed
-pin in `Isotopes/cf/release.json`.
+signed Node executable. Publish `cf-release.json` alongside the archive under a new revision.
 
 An interrupted upload can resume the same draft and fill missing assets.
 Different existing bytes, an unexpected asset, changed source, moved upstream
@@ -72,7 +71,7 @@ Inspect the failure; do not force-push or clobber the release to bypass it.
 
 ## Distribution boundary
 
-Release publication makes an artifact available. Installation uses the release selected by the app’s checked-in pin. Review the manifest and verify the signed archive before advancing that pin.
+Publishing a stable release makes it eligible for independent discovery. Test against the shipping helper before marking it latest. Preserve the approval service, executable identity, signing team and protocol. Publish a new upstream tag or increment the numeric integration revision for changed bytes. Never replace an existing asset. Upload the matching schema 1 manifest and signed artifact together before publishing. Check the [distribution rules and exceptions](../../Isotopes/README.md). Raise the checked-in minimum separately when older releases must be retired.
 
 Third-party taps are a separate planned compatibility increment. See
 [ADR 0037](../ADR/0037-reentrant-isotope-release-maintenance.md).

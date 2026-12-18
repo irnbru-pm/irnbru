@@ -32,7 +32,7 @@ The native launcher verifies the signed bundle, starts its bundled worker with a
 
 The package builds Fly’s own command tree at v0.5.16. The macOS Isotope build enables the credential adapter. An ordinary build of the fork keeps upstream token storage. The predecessor’s live test established that adding a single-app read caveat broke Fly’s GraphQL status lookup. This build preserves the issued session and uses upstream GraphQL and Machines clients for status. [IrnBru fork](https://github.com/irnbru-pm/flyctl/tree/a574349ef14ceeb64471bf8d1bc5fc0c4dc42d70) · [AV’s flyctl wrapper and boundary fixtures](https://github.com/automic-vault/automic-vault/blob/6d64d5c4/src/isotopes/hardeners/env_wrapper.rs) · [AV’s credential migration](https://github.com/automic-vault/automic-vault/blob/6d64d5c4/src/isotopes/hardeners/migrations/flyctl.rs)
 
-The [release pin](../../Isotopes/fly/release.json) identifies the signed worker and launcher used for installation. Use `swift test --scratch-path Build/swift-debug` for helper policy and installation checks. Live acceptance of a new generation requires installing the matching helper and CLI, signing in through Fly, exercising Allow and Deny, and logging out.
+The [release pin](../../Isotopes/fly/release.json) sets the minimum supported release. Use `swift test --scratch-path Build/swift-debug` for helper policy and installation checks. Live acceptance of a new generation requires installing the matching helper and CLI, signing in through Fly, exercising Allow and Deny, and logging out.
 
 ## Credential access levels
 

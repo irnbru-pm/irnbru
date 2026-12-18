@@ -81,10 +81,9 @@ requests** under **GitHub CLI → Credentials**.
 
 ## Installation and updates
 
-First installation requires internet access. IrnBru verifies the pinned
+First installation requires internet access. IrnBru verifies the selected
 artifact’s digest and signing identity. Installing or updating the binary
-does not grant it standing permission to use a credential. Maintainers review
-and adopt each new pin separately. See the [Isotope source and verification
+does not grant it standing permission to use a credential. Compatible updates are available independently of app releases. See the [Isotope source and verification
 details](../../Isotopes/README.md) and [release maintenance guide](isotope-builder.md).
 
 ## Credential access levels

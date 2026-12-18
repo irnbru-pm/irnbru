@@ -14,6 +14,11 @@ import AppKit
     }
 
     static func run() async throws {
+        if CommandLine.arguments.count == 4, Array(CommandLine.arguments[1...2]) == ["--disposable-guest", "--isotope-update"] {
+            _ = NSApplication.shared
+            try await isotopeUpdate(CommandLine.arguments[3])
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--install-railway"] {
             try installRailway()
             return
