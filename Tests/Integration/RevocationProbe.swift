@@ -20,6 +20,21 @@ import AppKit
             try await sshPermissions()
             return
         }
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--fly"] {
+            _ = NSApplication.shared
+            let store = VaultStore(service: "dev.mxcl.irnbru.fly-tokens")
+            try check(try store.names().isEmpty && VaultStore().names().isEmpty, "Use an empty disposable guest")
+            let gate = ToolApprovals(tool: .fly)
+            try BlessingService.shared.start(authentication: gate)
+            defer { BlessingService.shared.stop(); gate.cancelAll() }
+            let key = FlyContext(app: nil, command: nil).key
+            try store.write(Data("synthetic".utf8), account: key)
+            defer { try? store.delete(key) }
+            let path = FileManager.default.currentDirectoryPath + "/Fly.app/Contents/MacOS/fly"
+            try await savedRules(path, key: key, fly: true)
+            try await flyWindow(path)
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--doctl"] {
             _ = NSApplication.shared
             let store = VaultStore(service: "dev.mxcl.irnbru.doctl-sessions")
@@ -516,12 +531,29 @@ import AppKit
         print("doctl grant reuse, context isolation, revocation and mutation denials passed")
     }
 
+    static func suspendedClient(_ path: String, arguments: [String]) throws -> pid_t {
+        var pid: pid_t = 0
+        var attrs: posix_spawnattr_t?
+        try check(posix_spawnattr_init(&attrs) == 0, "spawn attributes")
+        defer { posix_spawnattr_destroy(&attrs) }
+        try check(posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_START_SUSPENDED)) == 0, "suspend")
+        var argv = ([path] + arguments).map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        try check(posix_spawn(&pid, path, nil, &attrs, &argv, nil) == 0, "spawn")
+        return pid
+    }
+
     static func savedRules(_ path: String, key: String, launcher: String? = nil, chain: AWSProfileChain? = nil, google: GcloudContext? = nil,
-                           doctl: CloudSessionContext? = nil) async throws {
+                           doctl: CloudSessionContext? = nil, fly: Bool = false) async throws {
         let tool: CredentialTool
         let kind: ManagedTarget
         let commands: [[String]]
-        if doctl != nil {
+        let flyPaths = ["flyctl status", "flyctl deploy", "flyctl auth token", "flyctl logs"]
+        if fly {
+            tool = .fly
+            kind = .fly
+            commands = [["status", "-a", "alpha"], ["deploy", "-a", "alpha"], ["auth", "token"], ["logs", "-a", "alpha"]]
+        } else if doctl != nil {
             tool = .doctl
             kind = .doctl
             commands = [["compute", "droplet", "list"], ["compute", "droplet", "delete", "123"],
@@ -541,22 +573,14 @@ import AppKit
             kind = .github
             commands = [["pr", "list"], ["pr", "checkout", "123"], ["pr", "merge", "123"], ["auth", "token"], ["fixture-unknown"]]
         }
-        let scope = try tool.credentialGate(key: key, awsChain: chain)
+        let scope = try tool.hasCredentialGates ? tool.credentialGate(key: key, awsChain: chain) : tool.rawValue
         guard let policyTool = GatePolicyTool(rawValue: tool.rawValue) else { throw AuthorizationFailure("Missing UI policy") }
         let track = GatePolicyRegions(tool: policyTool, protection: .noAccess, denial: nil)
         var cases = 0
         for (column, command) in commands.enumerated() {
-            var pid: pid_t = 0
-            var attrs: posix_spawnattr_t?
-            posix_spawnattr_init(&attrs)
-            defer { posix_spawnattr_destroy(&attrs) }
-            try check(posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_START_SUSPENDED)) == 0, "suspend")
-            // The helper also receives a resolved profile when argv omits --profile.
-            // Keep write argv identical while changing the supplied profile chain.
+            // Vary the resolved AWS chain with identical write arguments.
             let prefix = column == 1 ? [] : chain.map { ["--profile", $0.selected.name] } ?? []
-            var argv = ([path] + prefix + command).map { strdup($0) } + [nil]
-            defer { argv.forEach { free($0) } }
-            try check(posix_spawn(&pid, path, nil, &attrs, &argv, nil) == 0, "spawn")
+            let pid = try suspendedClient(path, arguments: prefix + command)
             defer { kill(pid, SIGKILL); waitpid(pid, nil, 0) }
             let target = try ProcessExecution.capture(pid)
             let verified = try await ExecutionEvidence.inspect(target, requiredTarget: path, kind: kind)
@@ -581,8 +605,9 @@ import AppKit
                     var replies = [Result<String?, Error>]()
                     do {
                         try reader.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
-                            cancellation: connection, awsChain: chain, gcloudContext: google, cloudContext: doctl,
-                            performOAuth: google == nil && doctl == nil ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
+                            cancellation: connection, awsChain: chain, gcloudContext: google,
+                            flyContext: fly ? FlyContext(app: nil, command: flyPaths[column]) : nil, cloudContext: doctl,
+                            performOAuth: google == nil && doctl == nil && !fly ? nil : { "synthetic" }, notify: {}, finish: { result, _ in replies.append(result) })
                     } catch let error as AuthorizationFailure where column >= deny && error.message.contains(" denies ") {
                         try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denied request escaped")
                         cases += 1
