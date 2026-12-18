@@ -24,6 +24,15 @@ or enter a key pair manually under the desired profile name. The table reads
 file takes precedence. Import copies the pair into the helper’s protected
 Keychain. Any plaintext copies in the original files still need separate care.
 
+IrnBru generates a temporary AWS configuration for managed commands. It
+cannot preserve custom destinations set with `endpoint_url` or `services`
+in `~/.aws/config`. If either setting appears on the selected profile or
+any of its role sources, IrnBru blocks import, manual key entry and managed
+credential requests for that chain. This includes references to missing
+services sections. Other profiles remain available. Use a separate profile
+with AWS credentials intended for standard AWS endpoints. Keep custom
+provider keys with their intended destination.
+
 Select the profile explicitly or set `AWS_PROFILE` in your shell. For example,
 with a protected profile named `work`, this prints the account and ARN in use:
 

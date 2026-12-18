@@ -39,6 +39,7 @@ import Testing
         (.gh, ["pr", "merge"], .mutating),
         (.gh, ["auth", "token"], .secretDump),
         (.gh, ["pr", "checkout", "123"], .localWrite),
+        (.gh, ["fixture-unknown"], .unknown),
         (.keyring, ["get", "fixture", "account"], .secretDump),
         (.railway, ["whoami"], .readOnly),
         (.railway, ["run", "npm", "test"], .secretDump),
@@ -81,6 +82,7 @@ import Testing
                                             awsChain: tool == .aws ? chain : nil, gcloudContext: google, cfContext: cloudflare,
                                             flyContext: fly, cloudContext: session)
         #expect(request.classification == expected, "\(tool) \(args)")
+        try checkSavedBoundaries(tool: tool, request: request, expected: expected, launcher: launcher)
         for (access, permitted): (SecretGateProtection, [SecretGateRequestClassification]) in [
             (.noAccess, []), (.readOnly, [.readOnly]), (.readOnlyAndLocalWrites, [.readOnly, .localWrite]),
             (.fullExceptSecretDumps, [.readOnly, .localWrite, .mutating]),
@@ -92,4 +94,35 @@ import Testing
         #expect(GateConfiguration(defaultAccess: .fullIncludingSecretDumps, defaultDenial: .noAccess).decision(for: request) == .deny)
     }
     #expect(FlyContext(app: nil, command: "flyctl deploy").classify(["secrets", "import"]) == .unknown)
+}
+
+// Walk the boundaries offered by the control, serialize the rule, then ask
+// the helper's decision code. Derive expectations from the fixture, never
+// from the classifier result or the production allows/denies functions.
+private func checkSavedBoundaries(tool: CredentialTool, request: CredentialRequest,
+                                  expected: SecretGateRequestClassification, launcher: VerifiedLauncher) throws {
+    let gate = try #require(GatePolicyTool(rawValue: tool.rawValue))
+    let track = GatePolicyRegions(tool: gate, protection: .noAccess, denial: nil)
+    let level: SecretGateProtection = switch expected {
+    case .readOnly: .readOnly
+    case .localWrite: .readOnlyAndLocalWrites
+    case .mutating: .fullExceptSecretDumps
+    case .secretDump: .fullIncludingSecretDumps
+    case .unknown: .unknownOnly
+    case .update: .readOnlyAndUpdates
+    }
+    let column = try #require((track.levels + [.unknownOnly]).firstIndex(of: level))
+    for allowEnd in 0...track.levels.count {
+        for denyStart in allowEnd...track.columnCount {
+            let rule = LauncherRule(access: track.protection(at: allowEnd), denial: track.denial(at: denyStart),
+                                    runtime: .hardened)
+            let policy = GateConfiguration(defaultAccess: .noAccess, launchers: [launcher.requirement: rule])
+            var saved = try JSONDecoder().decode(GateConfiguration.self, from: JSONEncoder().encode(policy))
+            try saved.validate()
+            let decision: GateDecision = column >= denyStart ? .deny : column < allowEnd ? .allow : .approvalRequired
+            #expect(saved.decision(for: request) == decision, "\(tool) \(expected) at \(allowEnd), \(denyStart)")
+            saved.launchers.removeValue(forKey: launcher.requirement)
+            #expect(saved.decision(for: request) == .approvalRequired)
+        }
+    }
 }

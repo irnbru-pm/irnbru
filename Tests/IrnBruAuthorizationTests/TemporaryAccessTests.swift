@@ -104,6 +104,7 @@ import Testing
     #expect(windows.allows(git, now: start + .seconds(1)))
     for changed in [
         GitSSHOperation(service: "git-receive-pack", destination: read.destination, repository: read.repository),
+        GitSSHOperation(service: "git-upload-archive", destination: read.destination, repository: read.repository),
         GitSSHOperation(service: read.service, destination: "git@other", repository: read.repository),
         GitSSHOperation(service: read.service, destination: read.destination, repository: "work/other"),
         nil

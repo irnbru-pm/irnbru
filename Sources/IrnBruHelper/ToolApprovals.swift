@@ -840,7 +840,21 @@ struct GateHistory {
                 case .delete: try self.credentials.delete(entry.request.key); return nil
                 }
             })
-        if tool == .gh, entry.request.operation != .use { githubInventory = nil }
+        if entry.request.operation != .use {
+            if tool == .gh { githubInventory = nil }
+            // OAuth sessions reuse a key without a revision. Retire grants after the
+            // write succeeds, using the same account or shared scope as authorization.
+            // Keyring has its own revisions. Legacy Fly app removals don't change the login.
+            if tool.oauthService != nil, tool != .keyring,
+               tool != .fly || entry.request.key == "FLY_ACCESS_TOKEN" {
+                if tool.hasCredentialGates {
+                    windows.end(gate: entry.gate)
+                    publishWindows()
+                } else {
+                    closeApprovalWindows()
+                }
+            }
+        }
         if tool != .gpg, tool != .ssh, entry.request.operation == .use {
             let evidence = entry.request.evidence
             let candidates = launcherCandidates(evidence)
