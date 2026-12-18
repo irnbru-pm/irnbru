@@ -18,7 +18,7 @@ docker,gated,,,missing,No corresponding IrnBru Isotope identified
 doctl,gated,doctl,v2.9.0-irnbru.4,intentionally different,"Named contexts and reviewed command forms. See vault-rc1.md#doctl-permissions"
 emudhra,ungated,,,missing,No corresponding IrnBru Isotope identified
 fastly-cli,gated,,,missing,No corresponding IrnBru Isotope identified
-flyctl,environment wrapper,fly,v0.5.16-irnbru.5,unresolved,"Compare saved credentials, grants and launch paths"
+flyctl,environment wrapper,fly,v0.5.16-irnbru.5,intentionally different,"Signed worker and shared login. See vault-rc1.md#flyio-permissions"
 gcloud,gated,gcloud,v592.0.0-irnbru.4,intentionally different,"Reviewed reads can run automatically. See vault-rc1.md#gcloud-permissions for saved account scope and test limits"
 gh,gated,gh,v2.103.3-irnbru.5,unresolved,"Compare saved credentials, grants and launch paths"
 glab,environment wrapper,,,missing,No corresponding IrnBru Isotope identified
@@ -124,7 +124,7 @@ fastlane,detector,,,unresolved,"No verified detector mapping | ~/.fastlane/space
 fastly,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/fastly/config.toml, ~/Library/Application Support/fastly/config.toml, ~/.fastly/config.toml"
 fauna-shell,detector,,,unresolved,"No verified detector mapping | ~/.fauna/credentials/account_keys, ~/.fauna/credentials/secret_keys"
 firebase-cli,detector,firebase,v15.37.0-irnbru.4,unresolved,Compare credential cleanup | ~/.config/configstore/firebase-tools.json
-flyctl,detector,fly,v0.5.16-irnbru.5,unresolved,Compare credential cleanup | ~/.fly/config.yml
+flyctl,detector,fly,v0.5.16-irnbru.5,intentionally different,"On-demand cleanup. FLY_CONFIG_DIR replaces the default search directory. See vault-rc1.md#flyio-permissions"
 gallery-dl,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/gallery-dl/config.json, ~/.config/gallery-dl/config.json, ~/.gallery-dl.conf"
 gcli,detector,,,unresolved,"No verified detector mapping | $XDG_CONFIG_HOME/gcli/config, ~/.config/gcli/config"
 gemini-cli,detector,,,unresolved,No verified detector mapping | ~/.gemini/oauth_creds.json
