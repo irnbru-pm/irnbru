@@ -306,7 +306,15 @@ The helper reviews service changes. Eligible core receipts describe an immediate
 
 A successful start means launchd accepted the job. Check `bru services info memcached` for the current process and last exit code. If the job is loaded but keeps exiting, check for another process listening on its port. For memcached, use `lsof -nP -iTCP:11211 -sTCP:LISTEN`. A running job can still show a previous exit code after recovery.
 
+If launchd rejects a start, check Login Items in System Settings and retry as
+your login user. Running the command as root would target a different account.
+If the helper disconnects during a service change, check Services or
+`bru services info FORMULA` before retrying. The change may have completed.
+
 Stop running services before uninstalling their packages. Login jobs check the pinned receipt at launch. After a package changes, restart its service to use the new generation.
+If a different account uninstalls a formula while you are logged out, a stale
+job can keep retrying at login. Use `bru services stop FORMULA` from your own
+account to remove its registration even if the formula is missing.
 
 ## Uninstall
 
@@ -325,8 +333,8 @@ for uninstall reviews of older installations. They are informational, not eviden
 about the installed version or an input to authorization. A failed lookup does not
 block the review; homepages open only when clicked.
 
-If a foreground `bru` command cannot reach the package service or privileged
-helper, it opens IrnBru with an Enable/Repair Privileged Helper dialog. Setup
+If a foreground package operation cannot reach the package service or privileged
+helper, it can open IrnBru with an Enable/Repair Privileged Helper dialog. Setup
 requires a separate click and any system approval macOS requires. Retry the CLI
 command after setup; IrnBru does not replay it automatically. Background update
 checks do not open this dialog. The `irnbru://setup-helper` URL only presents setup
