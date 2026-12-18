@@ -160,7 +160,7 @@ different executable trust boundaries.
 | --- | --- | --- |
 | Generic access check | All 42 decisions matched across seven levels and six operation classes. Fourteen allowed automatic use. Neither granted Unknown. | Classifiers and custom permissions can still diverge. |
 | IrnBru launcher rules | 48 synthetic command cases across 12 Isotopes. All 693 combinations of those cases and valid allow/deny boundaries passed after JSON round-trip. Removing the rule restored required approval under the test default. | Exercise actual saved Keychain rules, GUI editing, alternate accounts and temporary grants in the signed builds. |
-| Authorization suite | 220 tests passed in the isolated checkout. | The locked-session probe ran separately. No live cloud calls or cross-product timing comparisons in this pass. |
+| Authorization suite | 221 tests passed in the isolated checkout. | The locked-session probe ran separately. No live cloud calls or cross-product timing comparisons in this pass. |
 
 Reproduce with a Vault checkout containing the pinned revision and an IrnBru
 checkout prepared for Swift tests.
@@ -324,6 +324,84 @@ authorization tests passed with it enabled.
 Tests/Build/test-vault-github.sh /path/to/automic-vault /path/to/api.github.com.json
 IRNBRU_GITHUB_OPENAPI=/path/to/api.github.com.json swift test --scratch-path Build/audit --disable-automatic-resolution --filter IrnBruAuthorizationTests
 ```
+
+## AWS permissions
+
+**Covered for direct CLI permission levels.** [Vault 5.1](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelperCore/DashboardSnapshot.swift#L701-L766)
+and [IrnBru](../../Sources/IrnBruAuthorization/GatePolicyPresentation.swift)
+offer the same cumulative levels. Both start at Read Only for an eligible
+launcher. A denial threshold blocks that column and higher operations.
+Users can also deny Unknown alone. The gap between automatic and denied
+operations prompts for approval.
+
+| Automatic access through | Newly allowed example | Next example still requires review |
+|---|---|---|
+| Approval Required | None | `aws s3 ls` |
+| Read Only | `aws s3 ls` | `aws ec2 start-instances` |
+| Write Access | `aws ec2 start-instances` | `aws iam list-users` |
+| Elevated Secret Application | `aws iam list-users` | An unrecognized operation |
+
+**Profile scope differs.** Vault registers [one AWS gate](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/isotopes/hardeners/aws_cli.rs#L275-L303).
+IrnBru uses the selected profile's rules even when the credential comes
+from a different profile. A deployment role can have a narrower rule than
+its source. Standing approval covers an operation class. Restrictions on
+specific resources still depend on the AWS permissions of the identity.
+IrnBru's timed grants use the same idle interval and process rules described
+for GitHub, plus the resolved AWS profile chain. Elevated approvals additionally
+match executable path and arguments. Vault's temporary write grant excludes
+elevated use. Unknown cannot open a window in either product.
+
+### Direct classifier replay
+
+Run `Tests/Build/test-vault-aws.sh /path/to/automic-vault`. This compiles
+the pinned [Vault dispatch](https://github.com/automic-vault/automic-vault/blob/d8e7bb718d419ec88c2e2cd77ffd781afe2d3168/src/menu-helper/Sources/MenubarHelper/main.swift#L11041-L11043),
+long-lived key predicate and AWS argument parser. The read catalogs were
+byte-identical. The harness supplies direct AWS arguments and compares
+[IrnBru's classification](../../Sources/IrnBruAuthorization/AWSInvocation.swift)
+on the union of both read catalogs and IrnBru's write, elevated and disclosure
+tables. These are bare service/operation pairs. Some require additional
+arguments to run. This is not an enumeration of every CLI option or AWS API.
+
+| Vault | IrnBru | Distinct pairs |
+|---|---|---:|
+| Read | Read | 7,570 |
+| Write | Write | 8,793 |
+| Elevated | Elevated | 189 |
+| Write | Elevated | 19 |
+
+**Intentionally stricter.** Of 16,571 pairs, 16,552 matched. The other
+19 include assuming a role, exporting credentials, reading secrets and
+generating signed URLs. A user with Write Access needs additional approval
+for these operations. The [issuer test](../../Tests/IrnBruAuthorizationTests/AWSCredentialIssuerTests.swift)
+names all 19. With a synthetic static-key profile each used a mocked
+GetSessionToken exchange and returned the temporary credentials. In contrast,
+a direct IAM operation on an ordinary static-key profile can receive the
+original keys. All 221 authorization tests passed.
+
+Of 25 additional Vault fixtures, 15 matched the direct gate, two were
+credential-free metadata, three writes became elevated and five writes
+became Unknown. These counts include incomplete inputs. No tested pair
+moved to a broader automatic level. Vault's separate `aws-s3` route is
+outside this comparison. Custom endpoints remain unsupported as noted above.
+
+### Signed Tart controls
+
+The [probe](../../Tests/Integration/RevocationProbe.swift) passed all 56 cases
+in macOS 27.2 (26B123). It saved each of 14 valid default allow/deny pairs
+on a role profile and reloaded each from Keychain for all four columns.
+The source profile retained Read Only. A timed write worked again with the
+same chain. Changing only the selected profile, role ARN or configured region
+required review, as did a new policy revision. This does not establish
+resource or per-command `--region` isolation.
+
+Use the disposable guest instructions above with an additional `--aws`
+argument, only the scripts Mach service, and the Amazon-signed 2.43.6
+vendor executable named `aws` in the agent's working directory. It stays
+suspended. The signed probe verifies live process evidence and submits
+synthetic credentials and resolved chains directly to the helper gate.
+This excludes live provider traffic, AWS launcher XPC, interactive login,
+management UI gestures and a running Vault instance. The GitHub controls
+also passed again after sharing the test harness. The guest was discarded.
 
 ## Launcher validation timing
 

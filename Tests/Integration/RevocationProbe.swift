@@ -10,9 +10,28 @@ import AppKit
     }
 
     static func run() async throws {
-        try check(CommandLine.arguments.dropFirst() == ["--disposable-guest"], "Use an isolated guest")
+        let aws = CommandLine.arguments.dropFirst() == ["--disposable-guest", "--aws"]
+        try check(aws || CommandLine.arguments.dropFirst() == ["--disposable-guest"], "Use an isolated guest")
         _ = NSApplication.shared
         let store = VaultStore()
+        if aws {
+            try check(try store.names().isEmpty, "Use an empty disposable guest")
+            let gate = ToolApprovals(tool: .aws)
+            try BlessingService.shared.start(authentication: gate)
+            defer { BlessingService.shared.stop(); gate.cancelAll() }
+            let source = try AWSProfiles.key("source")
+            try store.write(JSONEncoder().encode(CredentialValue(value: "synthetic")), account: source)
+            defer { try? store.delete(source) }
+            let chain = try AWSProfileChain.parse("""
+            [profile source]
+            region = us-east-1
+            [profile deploy]
+            role_arn = arn:aws:iam::123456789012:role/Deploy
+            source_profile = source
+            """, selectedProfile: "deploy")
+            try await savedRules(FileManager.default.currentDirectoryPath + "/aws", key: source, chain: chain)
+            return
+        }
         let key = "GH_TOKEN_" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
         let scope = try CredentialTool.gh.credentialGate(key: key)
         try check(try store.names().isEmpty, "Use an empty disposable guest")
@@ -166,7 +185,7 @@ import AppKit
         try check(replies.count == 1, "Exit did not cancel")
         try await refused(exited, "allowOnce")
         print("Direct helper checks passed")
-        try await githubRules(path, key: key, launcher: parent.requirement)
+        try await savedRules(path, key: key, launcher: parent.requirement)
         let github = GitHubService(approvals: gate)
         try github.start()
         defer { github.stop() }
@@ -287,11 +306,61 @@ import AppKit
 
     // Capture real argument vectors and launcher evidence without executing
     // remote operations. Read each rule back through a fresh helper gate.
-    static func githubRules(_ path: String, key: String, launcher: String) async throws {
-        let scope = try CredentialTool.gh.credentialGate(key: key)
-        let track = GatePolicyRegions(tool: .gh, protection: .noAccess, denial: nil)
-        let commands = [["pr", "list"], ["pr", "checkout", "123"], ["pr", "merge", "123"],
-                        ["auth", "token"], ["fixture-unknown"]]
+    static func roleWindow(_ gate: ToolApprovals, prepared: ToolApprovals.PreparedRequest,
+                           key: String, chain: AWSProfileChain) async throws {
+        let scope = CredentialTool.aws.gateID(profile: chain.selected.name)
+        func reset() async throws {
+            let edit = GateEdit(revision: gate.policy(for: scope).revision, launcher: nil,
+                                rule: LauncherRule(access: .noAccess, runtime: .hardened))
+            try await gate.editGate(JSONEncoder().encode(edit), for: scope)
+        }
+        var replies = [Result<String?, Error>]()
+        func submit(_ candidate: AWSProfileChain) throws -> RequestCancellation {
+            let connection = RequestCancellation()
+            replies.removeAll()
+            try gate.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
+                            cancellation: connection, awsChain: candidate, notify: {},
+                            finish: { result, _ in replies.append(result) })
+            return connection
+        }
+        func expectPrompt(_ candidate: AWSProfileChain) throws {
+            let connection = try submit(candidate)
+            try check(replies.isEmpty && gate.pendingSummaries.count == 1, "Unexpected AWS grant reuse")
+            gate.disconnected(connection)
+        }
+        try await reset()
+        _ = try submit(chain)
+        guard let request = gate.pendingSummaries.first else { throw AuthorizationFailure("Missing AWS prompt") }
+        try await gate.decide(id: request.id, action: "allowTimed", configuration: nil)
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "AWS approval failed")
+        _ = try submit(chain)
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "Matching role not reusable")
+        for (profile, region, role) in [("staging", "us-east-1", "Deploy"),
+                                       ("deploy", "us-west-2", "Deploy"),
+                                       ("deploy", "us-east-1", "Other")] {
+            let changed = try AWSProfileChain.parse("""
+            [profile source]
+            region = \(region)
+            [profile \(profile)]
+            role_arn = arn:aws:iam::123456789012:role/\(role)
+            source_profile = source
+            """, selectedProfile: profile)
+            try expectPrompt(changed)
+        }
+        _ = try submit(chain)
+        try check(try replies.count == 1 && replies[0].get() == "synthetic", "Original grant disappeared")
+        try await reset()
+        try expectPrompt(chain)
+        print("AWS profile, role, region and policy revision isolation passed")
+    }
+
+    static func savedRules(_ path: String, key: String, launcher: String? = nil, chain: AWSProfileChain? = nil) async throws {
+        let tool: CredentialTool = chain == nil ? .gh : .aws
+        let scope = try tool.credentialGate(key: key, awsChain: chain)
+        let track = GatePolicyRegions(tool: chain == nil ? .gh : .aws, protection: .noAccess, denial: nil)
+        let commands = chain == nil
+            ? [["pr", "list"], ["pr", "checkout", "123"], ["pr", "merge", "123"], ["auth", "token"], ["fixture-unknown"]]
+            : [["s3", "ls"], ["ec2", "start-instances"], ["iam", "list-users"], ["s3", "fixture-unknown"]]
         var cases = 0
         for (column, command) in commands.enumerated() {
             var pid: pid_t = 0
@@ -299,13 +368,16 @@ import AppKit
             posix_spawnattr_init(&attrs)
             defer { posix_spawnattr_destroy(&attrs) }
             try check(posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_START_SUSPENDED)) == 0, "suspend")
-            var argv = ([path] + command).map { strdup($0) } + [nil]
+            // The helper also receives a resolved profile when argv omits --profile.
+            // Keep write argv identical while changing the supplied profile chain.
+            let prefix = column == 1 ? [] : chain.map { ["--profile", $0.selected.name] } ?? []
+            var argv = ([path] + prefix + command).map { strdup($0) } + [nil]
             defer { argv.forEach { free($0) } }
             try check(posix_spawn(&pid, path, nil, &attrs, &argv, nil) == 0, "spawn")
             defer { kill(pid, SIGKILL); waitpid(pid, nil, 0) }
             let target = try ProcessExecution.capture(pid)
-            let verified = try await ExecutionEvidence.inspect(target, requiredTarget: path, kind: .github)
-            let writer = ToolApprovals()
+            let verified = try await ExecutionEvidence.inspect(target, requiredTarget: path, kind: chain == nil ? .github : .aws)
+            let writer = ToolApprovals(tool: tool)
             defer { writer.cancelAll() }
             let prepared = try await writer.prepareRequest(verified)
             for allow in 0...track.levels.count {
@@ -313,14 +385,20 @@ import AppKit
                     let rule = LauncherRule(access: track.protection(at: allow), denial: track.denial(at: deny), runtime: .hardened)
                     let edit = GateEdit(revision: writer.policy(for: scope).revision, launcher: launcher, rule: rule)
                     try await writer.editGate(JSONEncoder().encode(edit), for: scope)
-                    let reader = ToolApprovals()
+                    let reader = ToolApprovals(tool: tool)
                     defer { reader.cancelAll() }
-                    try check(reader.policy(for: scope).launchers[launcher] == rule, "Rule did not persist")
+                    let saved = reader.policy(for: scope)
+                    let loaded = launcher.map { saved.launchers[$0] } ?? saved.defaultRule
+                    try check(loaded == rule, "Rule did not persist")
+                    if let chain {
+                        let sourceGate = tool.gateID(profile: chain.profiles[0].name)
+                        try check(reader.policy(for: sourceGate).defaultAccess == .readOnly, "Role changed source permissions")
+                    }
                     let connection = RequestCancellation()
                     var replies = [Result<String?, Error>]()
                     do {
                         try reader.submit(operation: .use, key: key, prepared: prepared, proposed: nil,
-                            cancellation: connection, notify: {}, finish: { result, _ in replies.append(result) })
+                            cancellation: connection, awsChain: chain, notify: {}, finish: { result, _ in replies.append(result) })
                     } catch let error as AuthorizationFailure where column >= deny && error.message.contains(" denies ") {
                         try check(replies.isEmpty && reader.pendingSummaries.isEmpty, "Denied request escaped")
                         cases += 1
@@ -335,9 +413,12 @@ import AppKit
                     cases += 1
                 }
             }
+            if let chain, column == 1 {
+                try await roleWindow(writer, prepared: prepared, key: key, chain: chain)
+            }
         }
-        try check(cases == 100, "Incomplete rule matrix")
-        print("GitHub persisted permissions passed", cases)
+        try check(cases == (chain == nil ? 100 : 56), "Incomplete rule matrix")
+        print(tool.rawValue, "persisted permissions passed", cases)
     }
 
     static func check(_ condition: Bool, _ message: String) throws {
