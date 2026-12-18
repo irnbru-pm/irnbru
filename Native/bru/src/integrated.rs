@@ -517,7 +517,7 @@ fn status() -> Result<()> {
 
 fn help() {
     println!(
-        "bru: Homebrew rebuilt for agents
+        "bru: Homebrew, rebuilt for agents
 
   install FORMULA...     Review installation
   upgrade [FORMULA...]   Upgrade named packages or all outdated packages
