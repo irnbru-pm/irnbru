@@ -390,8 +390,8 @@ struct OnboardingDiscovery {
             var options = [
                 (OnboardingSettingsView.rememberTitle, OnboardingSettingsView.rememberExplanation(.standard)),
                 (OnboardingSettingsView.flashTitle, OnboardingSettingsView.flashExplanation),
-                ("Sync with iCloud Keychain", "Save credentials and tokens once and use them on your other Macs."),
-                ("Allow access while locked", "After the first unlock, tools can keep using saved credentials when you lock your Mac."),
+                (OnboardingSettingsView.syncTitle, OnboardingSettingsView.syncExplanation),
+                (OnboardingSettingsView.unlockedTitle, OnboardingSettingsView.unlockedExplanation),
                 (OnboardingSettingsView.majorUpgradeTitle, OnboardingSettingsView.majorUpgradeExplanation)
             ]
             if touchIDAvailable { options.insert((OnboardingSettingsView.touchIDTitle, OnboardingSettingsView.touchIDExplanation), at: 0) }

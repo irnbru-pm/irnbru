@@ -6,6 +6,10 @@ import IrnBruAuthorization
     static let touchIDTitle = "Require Touch ID for approvals"
     static let touchIDExplanation = "Confirm approvals with Touch ID when available on this Mac."
     let touchID = NSButton(checkboxWithTitle: OnboardingSettingsView.touchIDTitle, target: nil, action: nil)
+    static let unlockedTitle = "Allow access while locked"
+    static let unlockedExplanation = "After the first unlock, approved tools can use newly saved credentials while this Mac is locked."
+    static let syncTitle = "Sync with iCloud Keychain"
+    static let syncExplanation = "Sync new credentials across your Macs. Approval rules stay on this Mac."
     static let rememberTitle = "Remember matching approvals"
     static func rememberExplanation(_ duration: ApprovalDuration) -> String {
         "Each matching use by the same Hardened Tool and Verified Launcher restarts the \(duration.rawValue)-minute timer. Change the duration in General settings."
@@ -17,8 +21,8 @@ import IrnBruAuthorization
     static let majorUpgradeTitle = "Defer new major upgrades"
     static let majorUpgradeExplanation = "The package filter and Upgrade All skip a new major version for two weeks or until a patch arrives. You can still upgrade it manually."
     let deferMajors = NSButton(checkboxWithTitle: OnboardingSettingsView.majorUpgradeTitle, target: nil, action: nil)
-    let sync = NSButton(checkboxWithTitle: "Sync with iCloud Keychain", target: nil, action: nil)
-    let unlocked = NSButton(checkboxWithTitle: "Allow access while locked", target: nil, action: nil)
+    let sync = NSButton(checkboxWithTitle: OnboardingSettingsView.syncTitle, target: nil, action: nil)
+    let unlocked = NSButton(checkboxWithTitle: OnboardingSettingsView.unlockedTitle, target: nil, action: nil)
     private let current: KeychainDefaults
 
     init(current: KeychainDefaults, deferMajorUpgrades: Bool, touchIDAvailable: Bool) {
@@ -35,8 +39,8 @@ import IrnBruAuthorization
         var options = [
             (remember, Self.rememberExplanation(current.approvalDuration)),
             (flash, Self.flashExplanation),
-            (sync, "Sync new credentials across your devices using iCloud Keychain."),
-            (unlocked, "Keeps Hardened Tools working behind the lock screen. If you use Agents you probably want this."),
+            (sync, OnboardingSettingsView.syncExplanation),
+            (unlocked, OnboardingSettingsView.unlockedExplanation),
             (deferMajors, Self.majorUpgradeExplanation)
         ]
         if touchIDAvailable { options.insert((touchID, Self.touchIDExplanation), at: 0) }
