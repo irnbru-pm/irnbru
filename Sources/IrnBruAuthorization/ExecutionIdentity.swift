@@ -218,13 +218,14 @@ public struct ExecutionEvidence: Equatable, Sendable {
                 }
                 // Never search past an unknown parent or compose multiple exceptions.
                 if launchers.isEmpty, kind != .managementApp, kind != .scriptRunner,
-                   try execution.canForward(interpreter), let index = ancestors.firstIndex(of: execution),
+                   let identity = try execution.intermediaryIdentity(seals: seals),
+                   let index = ancestors.firstIndex(of: execution),
                    let parent = ancestors.dropFirst(index + 1).first {
                     let identities = try verifiedLaunchers(parent, settings: settings, seals: seals, onFailure: onFailure)
                     if parent.interpreter(identities) == nil, let owner = identities.first,
                        owner.runtime.secretGateAdmissionRequirement != nil,
                        !owner.requirement.hasPrefix("bru-tool:") {
-                        let route = LauncherIntermediary(path: execution.path, launcher: owner)
+                        let route = LauncherIntermediary(path: execution.path, identity: identity, launcher: owner)
                         onIntermediary(route)
                         if route.isAllowed(in: settings) {
                             launchers = identities
@@ -384,18 +385,21 @@ extension ProcessExecution {
         return nil
     }
 
-    fileprivate func canForward(_ interpreter: Interpreter) throws -> Bool {
+    // Interpreters never become independent launchers through this check.
+    // Use their own signing identity, never a parent endorsement or a tool alias.
+    func intermediaryIdentity(seals: RequestSeals? = nil) throws -> IntermediaryIdentity? {
         let url = URL(fileURLWithPath: path)
-        let name = url.lastPathComponent
-        if interpreter == .shell {
-            if path == "/bin/" + name { return try matchesAppleTool("com.apple." + name) }
-            return ProtectedLauncher.isInstalledTool(path, formula: name, executable: name)
+        if av_process_signing_status(pid) == AV_PROCESS_SIGNING_UNTRUSTED {
+            guard ProtectedLauncher.accepts(url), isLauncherHelperExecutable(at: url) else { return nil }
+            try validate()
+            return .protectedPath(path)
         }
-        if ToolLauncher.bottle(at: url) == .python { return ProtectedLauncher.accepts(url) }
-        if path == "/usr/bin/python3" || path.firstMatch(
-            of: /\/(?:Contents\/Developer|CommandLineTools)\/Library\/Frameworks\/Python3\.framework\/Versions\/[0-9]+\.[0-9]+\/(?:bin\/python3(?:\.[0-9]+)?|Resources\/Python\.app\/Contents\/MacOS\/Python)$/
-        ) != nil { return try matchesAppleTool("com.apple.python3") }
-        return false
+        guard let live = processSigningInformation(pid: pid, requirement: try requirement(launcherAnchor), mode: .launcher),
+              live.matchesRequirement,
+              let code = signedLauncherCode(self, live: live, seals: seals, onFailure: { _ in }),
+              let runtime = code.runtime.secretGateAdmissionRequirement else { return nil }
+        try validate()
+        return .signed(requirement: code.identity.key, identifier: code.signer.identifier, runtime: runtime)
     }
 
     fileprivate func isTrustedLauncherRelay() throws -> Bool {
@@ -440,6 +444,29 @@ let excludedLauncherIdentifiers: Set<String> = [
     "com.apple.zsh", "com.apple.bash", "com.apple.sh", "com.apple.login",
 ]
 
+private func signedLauncherCode(_ execution: ProcessExecution, live: LiveProcessSigningInformation,
+                                seals: RequestSeals?, onFailure: (String) -> Void)
+    -> (identity: SignedLauncherIdentity, signer: HelperSigner, hash: Data, runtime: LauncherRuntimeProtection)? {
+    let info = live.information
+    let runtime = launcherRuntimeProtection(signingInformation: info)
+    guard let liveHash = info[kSecCodeInfoUnique] as? Data,
+          let identifier = info[kSecCodeInfoIdentifier] as? String,
+          let value = info[kSecCodeInfoDesignatedRequirement] else { return nil }
+    let designated = value as! SecRequirement
+    var text: CFString?
+    guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return nil }
+    let url = URL(fileURLWithPath: execution.path)
+    guard let identity = SignedLauncherIdentity(designated: text as String, information: info, isBundle: live.bundleURL != nil),
+          identity.executable == nil || identity.executable == url.lastPathComponent else { return nil }
+    let signer = HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String, executableName: identity.executable)
+    if let bundle = live.bundleURL, bundle.pathExtension == "app",
+       let failure = LauncherScan.mainSealFailure(bundle: bundle, executable: url, liveHash: liveHash, execution: execution, seals: seals) {
+        onFailure(failure)
+        return nil
+    }
+    return (identity, signer, liveHash, runtime)
+}
+
 func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings, seals: RequestSeals? = nil, onFailure: (String) -> Void = { _ in }) throws -> [VerifiedLauncher] {
     // An interpreter or arbitrary nested helper does not gain the containing app's identity.
     var name = [CChar](repeating: 0, count: 1024)
@@ -469,24 +496,11 @@ func verifiedLaunchers(_ execution: ProcessExecution, settings: LauncherSettings
         return [VerifiedLauncher(execution: execution, identifier: key, requirement: key,
                                  runtime: .protectedInstallation, name: selected.name, individualToolKey: key == pathKey ? nil : pathKey)]
     }
-    let info = live.information
-    let runtime = launcherRuntimeProtection(signingInformation: info)
-    guard let liveHash = info[kSecCodeInfoUnique] as? Data,
-          let identifier = info[kSecCodeInfoIdentifier] as? String,
-          let value = info[kSecCodeInfoDesignatedRequirement] else { return [] }
-    guard !excludedLauncherIdentifiers.contains(identifier) else { return [] }
-    let designated = value as! SecRequirement
-    var text: CFString?
-    guard SecRequirementCopyString(designated, [], &text) == errSecSuccess, let text else { return [] }
+    guard let code = signedLauncherCode(execution, live: live, seals: seals, onFailure: onFailure),
+          !excludedLauncherIdentifiers.contains(code.signer.identifier) else { return [] }
+    let (identity, signer, liveHash, runtime) = code
+    let identifier = signer.identifier
     let url = URL(fileURLWithPath: execution.path)
-    guard let identity = SignedLauncherIdentity(designated: text as String, information: info, isBundle: live.bundleURL != nil),
-          identity.executable == nil || identity.executable == url.lastPathComponent else { return [] }
-    let signer = HelperSigner(identifier: identifier, team: info[kSecCodeInfoTeamIdentifier] as? String, executableName: identity.executable)
-    if let bundle = live.bundleURL, bundle.pathExtension == "app",
-       let failure = LauncherScan.mainSealFailure(bundle: bundle, executable: url, liveHash: liveHash, execution: execution, seals: seals) {
-        onFailure(failure)
-        return []
-    }
     let parents = try settings.parent(for: execution, identity: identity, signer: signer, liveHash: liveHash, runtime: runtime, seals: seals, onFailure: onFailure).map { [$0] } ?? []
     if let signer = ToolLauncher.signer(identifier: identifier), settings.launchers[signer.tool.key] != nil,
        let verified = processSigningInformation(pid: execution.pid, requirement: try requirement(signer.requirement), mode: .launcher),

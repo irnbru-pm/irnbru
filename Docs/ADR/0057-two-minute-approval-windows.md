@@ -65,7 +65,11 @@ can act under its own rules. Do not infer forwarding from a command string.
 The exact Claude Git transport remains a separately verified built-in case.
 
 Allow a single [intermediary](../Integrations/intermediaries.md) only after
-explicit confirmation for the exact launcher identity and executable path.
+explicit confirmation for the exact launcher and intermediary identities.
+For signed code, use the Verified Launcher signing requirement, bundle and
+runtime checks across paths. For ad hoc code, require the exact resolved
+root-protected path under `/opt/bru`. Never fall back to path matching
+when verification of a trusted signature fails.
 Recheck the live chain on every use. Never retain this route as detached
 authority. The first decision covers one request. Save the permission at
 final release and change the launcher settings revision. Settings can

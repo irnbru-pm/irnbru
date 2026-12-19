@@ -51,12 +51,17 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
     public var sshKeyWindowNotice: String?
     package var intermediaryPath: String?
+    package var intermediaryIdentity: IntermediaryIdentity?
     package static var intermediaryGuide: URL {
         Bundle.main.url(forResource: "Intermediaries", withExtension: "txt") ?? URL(string: "https://github.com/irnbru-pm/irnbru/blob/main/Docs/Integrations/intermediaries.md")!
     }
     package var intermediaryWarning: String? {
-        guard let path = intermediaryPath else { return nil }
-        return "Always Allow permanently lets any code run through \(path) by \(launcher) use its permissions across all tools and projects. This includes untrusted project scripts and dependencies. Access can happen without another prompt."
+        guard let path = intermediaryPath, let intermediaryIdentity else { return nil }
+        let scope = switch intermediaryIdentity {
+        case .signed: "This includes matching signed copies at other paths. " + intermediaryIdentity.label
+        case .protectedPath: "Only this root-protected path qualifies. Root can replace its contents."
+        }
+        return "Always Allow permanently lets any code run through \(path) by \(launcher) use its permissions across all tools and projects. This includes untrusted project scripts and dependencies. Access can happen without another prompt. " + scope
     }
     public var hasUnendorsedIntermediary: Bool?
     public var approvalDuration: ApprovalDuration = .standard

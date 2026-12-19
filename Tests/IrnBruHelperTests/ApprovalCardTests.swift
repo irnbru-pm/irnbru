@@ -17,6 +17,7 @@ import Testing
             launcher: "Example", classification: "Local Write", details: "", remembersApproval: false, canDenyTwoMinutes: false)
         summary.hasUnendorsedIntermediary = true
         summary.intermediaryPath = "/bin/zsh"
+        summary.intermediaryIdentity = .signed(requirement: "zsh", identifier: "com.apple.zsh", runtime: .hardened)
         let slot = try #require(ApprovalCard.availableSlot)
         var decision: String?
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decision = $0 })
@@ -27,6 +28,8 @@ import Testing
         let warning = try #require(children.compactMap { $0 as? NSTextView }.first { $0.string.contains("all tools and projects") })
         #expect(warning.string.contains("Example"))
         #expect(warning.string.contains("/bin/zsh"))
+        #expect(warning.string.contains("com.apple.zsh"))
+        #expect(warning.string.contains("other paths"))
         #expect(buttons.contains { $0.title == "Intermediary risks ↗" })
         #expect(buttons.contains { $0.title == "Allow once" })
         let always = try #require(buttons.first { $0.title == "Always Allow…" })

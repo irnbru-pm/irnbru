@@ -563,26 +563,28 @@ import IrnBruUI
     }
 
     @objc private func revokeIntermediary(_ button: NSButton) {
-        guard isEditable, let path = button.identifier?.rawValue else { return }
-        draft.intermediaries?.remove(path)
-        if draft.intermediaries?.isEmpty == true { draft.intermediaries = nil }
+        guard isEditable, let key = button.identifier?.rawValue,
+              let identity = draft.allowedIntermediaries?.first(where: { $0.key.utf8.elementsEqual(key.utf8) }) else { return }
+        draft.allowedIntermediaries?.remove(identity)
+        if draft.allowedIntermediaries?.isEmpty == true { draft.allowedIntermediaries = nil }
         renderIntermediaries()
         didEdit?()
     }
 
     private func renderIntermediaries() {
         for child in intermediaryList.arrangedSubviews { child.removeFromSuperview() }
-        intermediaryList.isHidden = draft.intermediaries?.isEmpty != false
+        intermediaryList.isHidden = draft.allowedIntermediaries?.isEmpty != false
         guard !intermediaryList.isHidden else { return }
         intermediaryList.addArrangedSubview(helperDetail("Always allowed intermediaries · All projects and tools"))
-        for path in (draft.intermediaries ?? []).sorted() {
-            let label = NSTextField(wrappingLabelWithString: path)
+        for identity in (draft.allowedIntermediaries ?? []).sorted(by: { $0.key < $1.key }) {
+            let label = NSTextField(wrappingLabelWithString: identity.label)
+            label.toolTip = identity.key
             label.lineBreakMode = .byCharWrapping
             label.isSelectable = true
             label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             let revoke = NSButton(title: "Revoke", target: self, action: #selector(revokeIntermediary))
-            revoke.identifier = .init(path)
-            revoke.setAccessibilityLabel("Revoke " + path + " for " + name)
+            revoke.identifier = .init(identity.key)
+            revoke.setAccessibilityLabel("Revoke " + identity.label + " for " + name)
             revoke.isEnabled = isEditable
             let row = NSStackView(views: [label, NSView(), revoke])
             intermediaryList.addArrangedSubview(row)

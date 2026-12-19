@@ -627,6 +627,7 @@ struct GateHistory {
         summary.describeLauncher(entry.displayLauncher)
         summary.approvalDuration = windows.duration
         summary.intermediaryPath = entry.offer?.path
+        summary.intermediaryIdentity = entry.offer?.identity
         summary.hasUnendorsedIntermediary = entry.launchers.isEmpty && r.evidence.launcherInheritanceBlocked != nil
         return summary
     }

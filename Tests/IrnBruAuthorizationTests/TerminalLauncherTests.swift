@@ -157,15 +157,15 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
 @Test func intermediaryPermissionRequiresExactLauncherAndPath() throws {
     let execution = try ProcessExecution.capture(getpid())
     func route(_ id: String, _ path: String) -> LauncherIntermediary {
-        .init(path: path, launcher: .init(execution: execution, identifier: id, requirement: id, runtime: .hardened, name: "Agent"))
+        .init(path: path, identity: .protectedPath(path), launcher: .init(execution: execution, identifier: id, requirement: id, runtime: .hardened, name: "Agent"))
     }
     let initial = LauncherSettings()
-    let shell = route("agent", "/bin/zsh")
+    let shell = route("agent", "/opt/bru/bin/zsh")
     let saved = try JSONDecoder().decode(LauncherSettings.self, from: JSONEncoder().encode(shell.adding(to: initial)))
     #expect(saved.revision != initial.revision)
     #expect(shell.isAllowed(in: saved))
-    #expect(!route("other", "/bin/zsh").isAllowed(in: saved))
-    #expect(!route("agent", "/bin/bash").isAllowed(in: saved))
+    #expect(!route("other", "/opt/bru/bin/zsh").isAllowed(in: saved))
+    #expect(!route("agent", "/opt/bru/bin/bash").isAllowed(in: saved))
     #expect(!route("agent", "/tmp/zsh").isAllowed(in: saved))
     #expect(throws: AuthorizationFailure.self) { try saved.validateIntermediaryEdit(from: initial) }
     try initial.validateIntermediaryEdit(from: saved)
@@ -177,7 +177,7 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
     let target = try ProcessExecution.capture(getpid())
     let owner = VerifiedLauncher(execution: execution, identifier: "app", requirement: "app", runtime: .hardened, name: "Agent")
     let helper = VerifiedLauncher(execution: execution, identifier: "child", requirement: "child", runtime: .hardened, name: "Agent")
-    let route = LauncherIntermediary(path: "/bin/zsh", launcher: owner)
+    let route = LauncherIntermediary(path: "/bin/zsh", identity: .signed(requirement: "zsh", identifier: "com.apple.zsh", runtime: .hardened), launcher: owner)
     var evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
         ancestors: [execution], launchers: [owner, helper], arguments: [], workingDirectory: "/")
     evidence.intermediary = route
@@ -196,4 +196,47 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
     evidence.settings = original
     #expect(!evidence.admitsLauncher(owner))
     #expect(!evidence.admitsApprovalWindow(owner, legacyRule: nil))
+}
+
+@Test func signedIntermediaryFollowsIdentityAcrossLocations() throws {
+    let execution = try ProcessExecution.capture(getpid())
+    let owner = VerifiedLauncher(execution: execution, identifier: "app", requirement: "app", runtime: .hardened, name: "Agent")
+    func route(_ path: String, _ requirement: String, runtime: LauncherRuntimeRequirement = .hardened) -> LauncherIntermediary {
+        .init(path: path, identity: .signed(requirement: requirement, identifier: "python", runtime: runtime), launcher: owner)
+    }
+    let original = "/Applications/Example/Python"
+    let saved = try JSONEncoder().encode(route(original, "vendor A").adding(to: LauncherSettings()))
+    #expect(!String(decoding: saved, as: UTF8.self).contains("Example"))
+    let settings = try JSONDecoder().decode(LauncherSettings.self, from: saved)
+    #expect(route("/Applications/Updated/Python", "vendor A").isAllowed(in: settings))
+    #expect(!route(original, "vendor B").isAllowed(in: settings))
+    #expect(!route(original, "vendor A", runtime: .hardenedAllowingLibraryValidationDisabled).isAllowed(in: settings))
+    #expect(!LauncherIntermediary(path: original, identity: .protectedPath(original), launcher: owner).isAllowed(in: settings))
+}
+
+@Test func liveIntermediaryRejectsAdHocCopiesOutsideProtectedTree() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let copy = dir.appendingPathComponent("zsh")
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/zsh"), to: copy)
+    func identity(_ path: String) throws -> IntermediaryIdentity? {
+        let shell = Process(), input = Pipe()
+        shell.executableURL = URL(fileURLWithPath: path)
+        shell.arguments = ["-f", "-c", "read line"]
+        shell.standardInput = input
+        try shell.run()
+        defer { try? input.fileHandleForWriting.close(); shell.waitUntilExit() }
+        return try ProcessExecution.capture(shell.processIdentifier).intermediaryIdentity()
+    }
+    let system = try #require(try identity("/bin/zsh"))
+    guard case .signed(_, "com.apple.zsh", _) = system else { Issue.record("Missing signed shell identity"); return }
+    #expect(try identity(copy.path) == system)
+    let sign = Process()
+    sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+    sign.arguments = ["--force", "--sign", "-", copy.path]
+    try sign.run()
+    sign.waitUntilExit()
+    try #require(sign.terminationStatus == 0)
+    #expect(try identity(copy.path) == nil)
 }

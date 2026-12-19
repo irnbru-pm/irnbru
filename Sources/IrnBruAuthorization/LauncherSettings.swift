@@ -135,7 +135,7 @@ public struct LauncherSettingsSnapshot: Codable, Sendable {
     public var gateNamesByLauncher: [String: Set<String>]?
     public func isListed(_ id: String) -> Bool {
         // A launcher saved directly in Verified Launchers has no initial assignment.
-        if let prefs = settings.launchers[id], prefs.listedTools == nil || prefs.intermediaries?.isEmpty == false { return true }
+        if let prefs = settings.launchers[id], prefs.listedTools == nil || prefs.allowedIntermediaries?.isEmpty == false { return true }
         return !references(for: id).isEmpty
     }
 
@@ -221,7 +221,7 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var listedTools: Set<String>?
     public var toolReferences: Set<String> { listedTools ?? [] }
     public var automaticSigningSlot: Int?
-    public var intermediaries: Set<String>?
+    package var allowedIntermediaries: Set<IntermediaryIdentity>?
     public var detached: Bool?
     public var isChatGPT: Bool {
         guard let signer = parentSigner else { return false }
@@ -349,7 +349,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         if var prefs = launchers[launcher] {
             prefs.listedTools = prefs.toolReferences.subtracting([gate])
             prefs.initialPolicies?.removeValue(forKey: gate)
-            launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && prefs.intermediaries?.isEmpty != false && !hasOtherRule ? nil : prefs
+            launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && prefs.allowedIntermediaries?.isEmpty != false && !hasOtherRule ? nil : prefs
         }
         revision = UUID()
     }
@@ -575,18 +575,42 @@ func isLauncherHelperExecutable(at url: URL) -> Bool {
 }
 
 
+package enum IntermediaryIdentity: Codable, Hashable, Sendable {
+    case signed(requirement: String, identifier: String, runtime: LauncherRuntimeRequirement)
+    case protectedPath(String)
+
+    package var label: String {
+        switch self {
+        case let .signed(_, identifier, runtime):
+            return "Signed · " + identifier + (runtime == .hardenedAllowingLibraryValidationDisabled ? " · Library validation disabled" : "")
+        case let .protectedPath(path): return "Root-protected · " + path
+        }
+    }
+
+    package var key: String {
+        switch self {
+        case let .signed(requirement, _, runtime): return runtime.rawValue + ":" + requirement
+        case let .protectedPath(path): return ProtectedLauncher.key(for: path)
+        }
+    }
+
+    // String equality alone folds distinct Unicode encodings of paths.
+    func matches(_ other: Self) -> Bool { self == other && key.utf8.elementsEqual(other.key.utf8) }
+}
+
 package struct LauncherIntermediary: Equatable, Sendable {
-    package let path: String
+    package let path: String // Current request display only.
+    package let identity: IntermediaryIdentity
     package let launcher: VerifiedLauncher
 
     func isAllowed(in settings: LauncherSettings) -> Bool {
-        settings.launchers[launcher.requirement]?.intermediaries?.contains { $0.utf8.elementsEqual(path.utf8) } == true
+        settings.launchers[launcher.requirement]?.allowedIntermediaries?.contains(where: identity.matches) == true
     }
 
     func adding(to current: LauncherSettings) -> LauncherSettings {
         var next = current
         var prefs = current.launchers[launcher.requirement] ?? LauncherPreferences(name: launcher.name, path: "")
-        prefs.intermediaries = (prefs.intermediaries ?? []).union([path])
+        prefs.allowedIntermediaries = (prefs.allowedIntermediaries ?? []).union([identity])
         next.launchers[launcher.requirement] = prefs
         next.revision = UUID()
         return next
@@ -602,8 +626,8 @@ extension LauncherSettings {
     // Settings may revoke a rule. Only a reviewed live process chain can add one.
     package func validateIntermediaryEdit(from previous: Self) throws {
         for (id, prefs) in launchers {
-            let old = previous.launchers[id]?.intermediaries ?? []
-            for path in prefs.intermediaries ?? [] where !old.contains(where: { $0.utf8.elementsEqual(path.utf8) }) {
+            let old = previous.launchers[id]?.allowedIntermediaries ?? []
+            for identity in prefs.allowedIntermediaries ?? [] where !old.contains(where: identity.matches) {
                 throw AuthorizationFailure("Approve a new intermediary in the live request.")
             }
         }

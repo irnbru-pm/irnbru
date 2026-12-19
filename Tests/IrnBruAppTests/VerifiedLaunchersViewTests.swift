@@ -338,14 +338,15 @@ import Testing
 @Test @MainActor func revokeOneIntermediaryPreservesOtherRules() throws {
     _ = NSApplication.shared
     var prefs = LauncherPreferences(name: "Agent", path: "")
-    prefs.intermediaries = ["/bin/zsh", "/bin/bash"]
+    let signed = IntermediaryIdentity.signed(requirement: "zsh", identifier: "com.apple.zsh", runtime: .hardened)
+    prefs.allowedIntermediaries = [signed, .protectedPath("/opt/bru/bin/bash")]
     prefs.detached = false
     let row = LauncherSettingsRow(id: "agent", preferences: prefs, references: [], legacy: false, observedPath: nil)
     func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
-    let button = try #require(descendants(row).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "/bin/zsh" })
+    let button = try #require(descendants(row).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == signed.key })
     #expect(!row.hasEdits)
     button.clickForTest()
-    prefs.intermediaries = ["/bin/bash"]
+    prefs.allowedIntermediaries = [.protectedPath("/opt/bru/bin/bash")]
     #expect(row.hasEdits)
     #expect(row.storageDraft == prefs)
 }
