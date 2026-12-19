@@ -1,0 +1,147 @@
+[
+  {
+    "paths": [
+      {
+        "base": "var",
+        "path": "mariadb"
+      }
+    ],
+    "symlink_target_contains": "var/mysql",
+    "guards": [
+      {
+        "base": "var",
+        "path": "mysql/mysql.ibd",
+        "condition": "if_exists",
+        "id": "1"
+      }
+    ],
+    "type": "remove"
+  },
+  {
+    "paths": [
+      {
+        "base": "etc",
+        "path": "mariadb/my.cnf.d/all-interfaces.cnf"
+      },
+      {
+        "base": "etc",
+        "path": "mariadb/my.cnf.d/shared.cnf"
+      }
+    ],
+    "guards": [
+      {
+        "base": "var",
+        "path": "mysql/mysql.ibd",
+        "condition": "if_exists",
+        "id": "1"
+      }
+    ],
+    "type": "remove"
+  },
+  {
+    "source": {
+      "base": "var",
+      "path": "mysql"
+    },
+    "target": {
+      "base": "var",
+      "path": "mariadb"
+    },
+    "guards": [
+      {
+        "base": "var",
+        "path": "mariadb",
+        "condition": "unless_exists",
+        "id": "2"
+      },
+      {
+        "base": "var",
+        "path": "mysql/aria_log_control",
+        "condition": "if_exists",
+        "id": "3"
+      },
+      {
+        "base": "var",
+        "path": "mysql/mysql/user.frm",
+        "condition": "if_exists",
+        "id": "4"
+      }
+    ],
+    "type": "symlink"
+  },
+  {
+    "path": {
+      "base": "etc",
+      "path": "mariadb/my.cnf.d/all-interfaces.cnf"
+    },
+    "guards": [
+      {
+        "base": "var",
+        "path": "mariadb",
+        "condition": "unless_exists",
+        "id": "2"
+      },
+      {
+        "base": "var",
+        "path": "mysql/aria_log_control",
+        "condition": "if_exists",
+        "id": "3"
+      },
+      {
+        "base": "var",
+        "path": "mysql/mysql/user.frm",
+        "condition": "if_exists",
+        "id": "4"
+      }
+    ],
+    "type": "write",
+    "content": "[mysqld]\nbind-address = *\n",
+    "overwrite": true
+  },
+  {
+    "source": {
+      "base": "etc",
+      "path": "my.cnf"
+    },
+    "target": {
+      "base": "etc",
+      "path": "mariadb/my.cnf.d/shared.cnf"
+    },
+    "force": true,
+    "guards": [
+      {
+        "base": "var",
+        "path": "mariadb",
+        "condition": "unless_exists",
+        "id": "2"
+      },
+      {
+        "base": "var",
+        "path": "mysql/aria_log_control",
+        "condition": "if_exists",
+        "id": "3"
+      },
+      {
+        "base": "var",
+        "path": "mysql/mysql/user.frm",
+        "condition": "if_exists",
+        "id": "4"
+      },
+      {
+        "base": "etc",
+        "path": "my.cnf",
+        "condition": "if_exists",
+        "id": "5"
+      }
+    ],
+    "type": "symlink"
+  },
+  {
+    "path": {
+      "base": "var",
+      "path": "mariadb"
+    },
+    "using": "mariadb_install_db",
+    "type": "init_data_dir"
+  }
+]

@@ -1484,10 +1484,10 @@
   "fastlane": {
     "name": "fastlane",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/f/fastlane.rb",
     "ruby_source_checksum": {
-      "sha256": "c75603ca4a333a2759a4a39fe2e9fc083ba660013149eb773aa787324ea8dfa1"
+      "sha256": "f8799e6e0b4e6e94d355ba50ab1dd92ecf1167333fd0d96e30568f68ffcde96b"
     },
     "disabled": false,
     "versions": {
@@ -1498,22 +1498,41 @@
     "version_scheme": 0,
     "revision": 0,
     "dependencies": [
+      "openssl@4",
       "ruby",
       "terminal-notifier"
     ],
     "build_dependencies": [],
     "uses_from_macos": [],
-    "requirements": [],
+    "requirements": [
+      {
+        "name": "xcode",
+        "cask": null,
+        "download": null,
+        "version": null,
+        "contexts": [
+          "build"
+        ],
+        "specs": [
+          "stable",
+          "head"
+        ]
+      }
+    ],
     "variations": {
       "x86_64_linux": {
         "dependencies": [
+          "openssl@4",
           "ruby"
-        ]
+        ],
+        "requirements": []
       },
       "arm64_linux": {
         "dependencies": [
+          "openssl@4",
           "ruby"
-        ]
+        ],
+        "requirements": []
       }
     },
     "keg_only": false,
@@ -1528,8 +1547,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/fastlane/blobs/sha256:63e86887b0a006d69d808903c12ac891e7b0587fafc167a27fab48e1f7be95a0",
-            "sha256": "63e86887b0a006d69d808903c12ac891e7b0587fafc167a27fab48e1f7be95a0"
+            "url": "https://ghcr.io/v2/homebrew/core/fastlane/blobs/sha256:42ff0e1364ce3d9cb17460dff9dff20164cc33540438cf521739bf2d1bde587a",
+            "sha256": "42ff0e1364ce3d9cb17460dff9dff20164cc33540438cf521739bf2d1bde587a"
           }
         }
       }
@@ -3717,10 +3736,10 @@
   "gnupg": {
     "name": "gnupg",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/g/gnupg.rb",
     "ruby_source_checksum": {
-      "sha256": "030f6430fe051f3c5502a03f6ccd4e964050b7cc3f05dccc1921682be0cea6bd"
+      "sha256": "878e74f460f94c5938e164042135952250720f53219918ff56e481633cb16fe2"
     },
     "disabled": false,
     "versions": {
@@ -3729,7 +3748,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 1,
+    "revision": 2,
     "dependencies": [
       "gnutls",
       "libassuan",
@@ -3809,8 +3828,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gnupg/blobs/sha256:16b53990074dfe23dbe2342a548e8b72a91a5697c522d1eef3410fe8be5c1e0a",
-            "sha256": "16b53990074dfe23dbe2342a548e8b72a91a5697c522d1eef3410fe8be5c1e0a"
+            "url": "https://ghcr.io/v2/homebrew/core/gnupg/blobs/sha256:0595db3544e4e50044e50a89bbcba49fb7a6683680f0e32d4396e5ded6adb38b",
+            "sha256": "0595db3544e4e50044e50a89bbcba49fb7a6683680f0e32d4396e5ded6adb38b"
           }
         }
       }
@@ -5161,10 +5180,10 @@
   "mariadb": {
     "name": "mariadb",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/m/mariadb.rb",
     "ruby_source_checksum": {
-      "sha256": "5419e2fe57f08fbd2727f0368faf757a0befe32b2fb526e99f25e50e9d67c3e1"
+      "sha256": "cb0b96a5bd5f1de0467ed08bf9f8673f12ed2342ba12db9ccfdd3b7053affa67"
     },
     "disabled": false,
     "versions": {
@@ -5173,7 +5192,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 0,
+    "revision": 1,
     "dependencies": [
       "groonga",
       "lz4",
@@ -5248,9 +5267,146 @@
     "post_install_defined": false,
     "post_install_steps": [
       {
-        "path": {
+        "paths": [
+          {
+            "base": "var",
+            "path": "mariadb"
+          }
+        ],
+        "symlink_target_contains": "var/mysql",
+        "guards": [
+          {
+            "base": "var",
+            "path": "mysql/mysql.ibd",
+            "condition": "if_exists",
+            "id": "1"
+          }
+        ],
+        "type": "remove"
+      },
+      {
+        "paths": [
+          {
+            "base": "etc",
+            "path": "mariadb/my.cnf.d/all-interfaces.cnf"
+          },
+          {
+            "base": "etc",
+            "path": "mariadb/my.cnf.d/shared.cnf"
+          }
+        ],
+        "guards": [
+          {
+            "base": "var",
+            "path": "mysql/mysql.ibd",
+            "condition": "if_exists",
+            "id": "1"
+          }
+        ],
+        "type": "remove"
+      },
+      {
+        "source": {
           "base": "var",
           "path": "mysql"
+        },
+        "target": {
+          "base": "var",
+          "path": "mariadb"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "mariadb",
+            "condition": "unless_exists",
+            "id": "2"
+          },
+          {
+            "base": "var",
+            "path": "mysql/aria_log_control",
+            "condition": "if_exists",
+            "id": "3"
+          },
+          {
+            "base": "var",
+            "path": "mysql/mysql/user.frm",
+            "condition": "if_exists",
+            "id": "4"
+          }
+        ],
+        "type": "symlink"
+      },
+      {
+        "path": {
+          "base": "etc",
+          "path": "mariadb/my.cnf.d/all-interfaces.cnf"
+        },
+        "guards": [
+          {
+            "base": "var",
+            "path": "mariadb",
+            "condition": "unless_exists",
+            "id": "2"
+          },
+          {
+            "base": "var",
+            "path": "mysql/aria_log_control",
+            "condition": "if_exists",
+            "id": "3"
+          },
+          {
+            "base": "var",
+            "path": "mysql/mysql/user.frm",
+            "condition": "if_exists",
+            "id": "4"
+          }
+        ],
+        "type": "write",
+        "content": "[mysqld]\nbind-address = *\n",
+        "overwrite": true
+      },
+      {
+        "source": {
+          "base": "etc",
+          "path": "my.cnf"
+        },
+        "target": {
+          "base": "etc",
+          "path": "mariadb/my.cnf.d/shared.cnf"
+        },
+        "force": true,
+        "guards": [
+          {
+            "base": "var",
+            "path": "mariadb",
+            "condition": "unless_exists",
+            "id": "2"
+          },
+          {
+            "base": "var",
+            "path": "mysql/aria_log_control",
+            "condition": "if_exists",
+            "id": "3"
+          },
+          {
+            "base": "var",
+            "path": "mysql/mysql/user.frm",
+            "condition": "if_exists",
+            "id": "4"
+          },
+          {
+            "base": "etc",
+            "path": "my.cnf",
+            "condition": "if_exists",
+            "id": "5"
+          }
+        ],
+        "type": "symlink"
+      },
+      {
+        "path": {
+          "base": "var",
+          "path": "mariadb"
         },
         "using": "mariadb_install_db",
         "type": "init_data_dir"
@@ -5259,7 +5415,7 @@
     "service": {
       "run": [
         "$HOMEBREW_PREFIX/opt/mariadb/bin/mariadbd-safe",
-        "--datadir=$HOMEBREW_PREFIX/var/mysql"
+        "--datadir=$HOMEBREW_PREFIX/var/mariadb"
       ],
       "run_type": "immediate",
       "keep_alive": {
@@ -5272,8 +5428,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mariadb/blobs/sha256:8b31e117671db68de7d93ed506b300a137c48e1f39b86f1e2307611fae29ef7b",
-            "sha256": "8b31e117671db68de7d93ed506b300a137c48e1f39b86f1e2307611fae29ef7b"
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/blobs/sha256:3815ca54ac42c49f3bd86194ad3f15b44c93d21c74691a7d76ff5f460c7f8185",
+            "sha256": "3815ca54ac42c49f3bd86194ad3f15b44c93d21c74691a7d76ff5f460c7f8185"
           }
         }
       }
@@ -6637,10 +6793,10 @@
   "opensearch": {
     "name": "opensearch",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/o/opensearch.rb",
     "ruby_source_checksum": {
-      "sha256": "32e8e88fad866f8bbc35b467ca0f08eb8220387aec0c9f1ad0c25d6915af71db"
+      "sha256": "e76bbe2c41748c66809ab483ce6dcd2078f98870da3f89e5be1a0e45869839dd"
     },
     "disabled": false,
     "versions": {
@@ -7579,14 +7735,14 @@
   "php": {
     "name": "php",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/p/php.rb",
     "ruby_source_checksum": {
-      "sha256": "b027828c560e44000f1efacdb3e552f26a3b0c07f42a418190da0ddaed1712f0"
+      "sha256": "32c46fd1d524a770f9e0d94a67e45a51dae817fa4251e75c9146cf440d7d66c3"
     },
     "disabled": false,
     "versions": {
-      "stable": "8.6.0",
+      "stable": "8.6.1",
       "head": "HEAD",
       "bottle": true
     },
@@ -7823,8 +7979,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/blobs/sha256:8849e95ed67e53a2f7b5c78635aee5efb1a55da18479745673bc94cfcd5730d9",
-            "sha256": "8849e95ed67e53a2f7b5c78635aee5efb1a55da18479745673bc94cfcd5730d9"
+            "url": "https://ghcr.io/v2/homebrew/core/php/blobs/sha256:3474c4d122f8253b7645d2b9ec48dd8c381d3df4a14f87c230c29e61359396ee",
+            "sha256": "3474c4d122f8253b7645d2b9ec48dd8c381d3df4a14f87c230c29e61359396ee"
           }
         }
       }
@@ -7993,14 +8149,14 @@
   "php@8.2": {
     "name": "php@8.2",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/p/php@8.2.rb",
     "ruby_source_checksum": {
-      "sha256": "6b7a99b9c3b0249ed0280fe633558168d1300ed10cf73ea100c3bd4bfca8e69f"
+      "sha256": "a8143f2352cf94741ca063b31b80ca47b2fea0c59689ad14f0fddb4f38eb676f"
     },
     "disabled": false,
     "versions": {
-      "stable": "8.2.36",
+      "stable": "8.2.37",
       "head": null,
       "bottle": true
     },
@@ -8131,8 +8287,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/8.2/blobs/sha256:44a8c87bd76513e0eb991d388c625047e35dbe4adcb67a9d47d840f477bf6a29",
-            "sha256": "44a8c87bd76513e0eb991d388c625047e35dbe4adcb67a9d47d840f477bf6a29"
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.2/blobs/sha256:329aacbbc7f6a12a44d4f12ee43953f466458624b4aca0f48d13407d85c79d5e",
+            "sha256": "329aacbbc7f6a12a44d4f12ee43953f466458624b4aca0f48d13407d85c79d5e"
           }
         }
       }
@@ -8141,14 +8297,14 @@
   "php@8.3": {
     "name": "php@8.3",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/p/php@8.3.rb",
     "ruby_source_checksum": {
-      "sha256": "b4a018c8efd20f72475ea5a1a6c544c6a8d529a4decc6de0438bdf692fa0fb85"
+      "sha256": "28208478bbd98206ac458270d21c091c0c412355e31f703c6978e17791f3d4c3"
     },
     "disabled": false,
     "versions": {
-      "stable": "8.3.37",
+      "stable": "8.3.38",
       "head": null,
       "bottle": true
     },
@@ -8279,8 +8435,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/8.3/blobs/sha256:87fa8eba6173be4668f9decb0b802733c77844e28530245343fe93328dff89f3",
-            "sha256": "87fa8eba6173be4668f9decb0b802733c77844e28530245343fe93328dff89f3"
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.3/blobs/sha256:e3b609d862cbe3dd7f9294d97f9b9c0924a9575b5d648cd58dcf6f83a4e472ae",
+            "sha256": "e3b609d862cbe3dd7f9294d97f9b9c0924a9575b5d648cd58dcf6f83a4e472ae"
           }
         }
       }
@@ -8289,14 +8445,14 @@
   "php@8.4": {
     "name": "php@8.4",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/p/php@8.4.rb",
     "ruby_source_checksum": {
-      "sha256": "0715e892fd8cd330cf1736fbaf7d1d2d5ea6074df5823a52e14e99960ccce2b6"
+      "sha256": "c5c340e93a955036d962ecdd0df7d4529194e73bb39fd82630bec048fc20bda7"
     },
     "disabled": false,
     "versions": {
-      "stable": "8.4.28",
+      "stable": "8.4.29",
       "head": null,
       "bottle": true
     },
@@ -8422,8 +8578,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/8.4/blobs/sha256:25b725388712e0fa450e5fc3d6a2b21ff30eb1151d017539cbd046b3fae33e3e",
-            "sha256": "25b725388712e0fa450e5fc3d6a2b21ff30eb1151d017539cbd046b3fae33e3e"
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.4/blobs/sha256:fa1490862f546040ec2d2aea444f69719f0c2fa61dd334a554397941051eb33f",
+            "sha256": "fa1490862f546040ec2d2aea444f69719f0c2fa61dd334a554397941051eb33f"
           }
         }
       }
@@ -8432,14 +8588,14 @@
   "php@8.5": {
     "name": "php@8.5",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/p/php@8.5.rb",
     "ruby_source_checksum": {
-      "sha256": "b52cc4d8601c4f3c93bdc443471cf54b12b9999820672d374c453d15661021e8"
+      "sha256": "136d610f7fb1e6502c865d4ed5e462b2d7ddaf7ef19bb4c9b7e60f2523ee18ba"
     },
     "disabled": false,
     "versions": {
-      "stable": "8.5.13",
+      "stable": "8.5.14",
       "head": null,
       "bottle": true
     },
@@ -8565,8 +8721,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/8.5/blobs/sha256:e704d0a36976c379e856ddfda8f1782f43b1aa6fba523bc0d8c7aa8f1d7ac7a9",
-            "sha256": "e704d0a36976c379e856ddfda8f1782f43b1aa6fba523bc0d8c7aa8f1d7ac7a9"
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.5/blobs/sha256:3664d156564fa2f940137c07ca464d7e29fc23cc2ad8487de360704700d9126d",
+            "sha256": "3664d156564fa2f940137c07ca464d7e29fc23cc2ad8487de360704700d9126d"
           }
         }
       }
@@ -10525,14 +10681,14 @@
   "rustup": {
     "name": "rustup",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "da493688742816ea38e5a754760422b8874a78a2",
     "ruby_source_path": "Formula/r/rustup.rb",
     "ruby_source_checksum": {
-      "sha256": "f413238c5b45459b817825bb18a9e00103705f07359dfe8cbc5717e3e995bb62"
+      "sha256": "215eda2de09a03b6766473b3ec254f30476936ec3f683b894d24e98dca49b009"
     },
     "disabled": false,
     "versions": {
-      "stable": "1.29.3",
+      "stable": "1.29.4",
       "head": "HEAD",
       "bottle": true
     },
@@ -10681,8 +10837,8 @@
         "files": {
           "arm64_tahoe": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/rustup/blobs/sha256:e54ec7231a85215d201a032cf04f2c407e5da2f653e471ce40b7a72b125923cd",
-            "sha256": "e54ec7231a85215d201a032cf04f2c407e5da2f653e471ce40b7a72b125923cd"
+            "url": "https://ghcr.io/v2/homebrew/core/rustup/blobs/sha256:f139152a752c60c690a5023ef7dca72df4769ce668b3e4275d6824cea26fc2ef",
+            "sha256": "f139152a752c60c690a5023ef7dca72df4769ce668b3e4275d6824cea26fc2ef"
           }
         }
       }
