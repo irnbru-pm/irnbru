@@ -420,6 +420,7 @@ struct GateHistory {
             }
             if rememberApprovals, request.classification.permitsApprovalWindow, task != .unavailable, gitReviewReason == nil,
                let launcher = entry.launchers.first,
+               gitSSH == nil || evidence.admitsLauncher(launcher),
                evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
                 var scope = ApprovalWindowScope(launcher: launcher, gate: scopeID, policyRevision: effectivePolicy.revision,
                     machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
