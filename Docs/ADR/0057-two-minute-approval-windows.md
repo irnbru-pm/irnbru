@@ -41,23 +41,28 @@ validation. Code loaded into the process could exercise that temporary
 authority. The window leaves standing policy intact. Missing hardened runtime,
 unsafe entitlements and failures to verify the launcher remain ineligible.
 
-For credential requests across an unendorsed intermediary, the user must
-explicitly choose a timed approval. Bind it to the outermost verified parent
-application and the ordered route to that application. Keep the full process
-chain for validation of each individual request. A temporary approval never
-grants the intermediary standing launcher permissions.
+An approval follows one live Verified Launcher execution, including when
+a selected helper is the execution representing an application. Another
+instance with identical signing information cannot use it. Bind the protected
+endpoint by kind, executable path and code hash when available. Check each
+new target and its complete ancestry again before use. The target's PID
+can change. The launcher's identity cannot.
 
-For GPG signing and managed Git over SSH, record each Git process that
-passes the ancestry check as a verified Git step. Match its executable path,
-user ID, audit session and position in the route. A new invocation must
-independently pass the same check. Adding, removing or reordering steps
-changes the route. A process named `git` alone does not qualify. If a signing
-request would bind an unverified Git process, offer only one-time approval.
+Only direct launches and built-in verified routes qualify. For AWS, validate
+the managed launcher directly above its matching vendor CLI. For GPG and
+Git over SSH, verify every Git step and match the ordered executable paths
+within the same user and audit session. Distinguish the restricted Claude
+SSH transport. These processes may exit and be replaced between requests.
+The current request still requires its own live chain.
 
-Bind every other intermediary to its live execution. A restart or exec breaks
-the match even at the same path. Remove the window from the menu when the
-launcher or any required live execution ends or changes. The exit of a
-verified Git step leaves the window available for the next matching request.
+A blocked route can identify the outer application for the prompt and
+denial checks. It cannot authorize a request or create a timed window.
+A shell or Python script could otherwise use the parent application's
+credential rules. A running interpreter's arguments cannot establish
+what already ran, including startup hooks and imports. Remove the global
+shell exception and the ChatGPT Python exception. Python enrolled separately
+can act under its own rules. Do not infer forwarding from a command string.
+The exact Claude Git transport remains a separately verified built-in case.
 
 Apply this rule to every approval except package installation and upgrade.
 Detached attribution cannot open or reuse a window. Each request still has to

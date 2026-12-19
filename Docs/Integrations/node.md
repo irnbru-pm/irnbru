@@ -59,10 +59,9 @@ require an install script to build or download their CLI may be unusable.
 A local `npm install` runs npm directly. Its lifecycle scripts can run
 commands as you. Starting npm opens no credential prompt. If a script calls
 a managed tool such as `gh`, IrnBru evaluates the credential request when it
-arrives. With shell intermediaries disabled, a lifecycle shell blocks
-inheritance of the parent application’s standing rule. An explicit timed
-approval through an unendorsed chain applies only while those same processes
-are running. A new npm process cannot reuse that window.
+arrives. A lifecycle shell blocks inheritance of the parent application's
+rules and approval windows. An approval for that command cannot authorize
+another invocation from the script.
 
 IrnBru does not yet verify the npm entry script as a distinct nested launcher.
 A verified Node executable alone does not identify which script it runs.

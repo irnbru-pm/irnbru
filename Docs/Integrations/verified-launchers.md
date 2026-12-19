@@ -54,11 +54,9 @@ new path and save again. Root can replace an executable at an enrolled path.
 ### Using herdr
 
 Choose **herdr** and check that the path matches the executable behind
-`/opt/bru/bin/herdr`. For commands started from a shell in a herdr pane,
-**Allow shell-like intermediaries** must be enabled. This setting applies
-to all launchers. Leave it off if you want the shell to break the chain
-of trust. After assigning a rule to a credential, run a managed command
-such as `gh pr list` in a pane and check the tool’s Authorization History.
+`/opt/bru/bin/herdr`. A command launched directly by herdr can use its
+rules. A shell running in a pane cannot pass those rules to a child.
+Check the recorded caller in the tool’s Authorization History.
 
 ## Approval window focus and keyboard shortcuts
 
@@ -103,15 +101,20 @@ For an eligible request from a signed, hardened launcher with library
 validation enabled, **Allow** opens a window after the request succeeds.
 The helper card and tool page offer **Allow once** and a timed option such as **Allow for 5 minutes**
 when an eligible request uses a launcher with library validation disabled, a
-launcher verified by its protected path, an unendorsed intermediary, or
+launcher verified by its protected path, or
 ordinary SSH authentication. If library validation is disabled, the prompt
 warns that code loaded into the launcher could use the approved access.
-For a credential request through an unendorsed intermediary, the prompt names
-the outermost verified parent application. A timed approval requires the same
-launcher and intermediaries to stay running, with one exception. For
-[GPG signing](gpg-signing.md) and [Git over SSH](ssh-agent.md#repeat-approvals),
-IrnBru can verify a new Git process in the same place in the chain on each
-request. Restarting the unendorsed intermediary requires a fresh decision.
+
+A window belongs to one running launcher. Starting a second copy of the
+same app or restarting the launcher requires a separate decision. IrnBru
+verifies the managed AWS launcher and supported Git steps on every request.
+New invocations can reuse a window for the same verified endpoint and scope.
+
+If an unverified process sits between the launcher and the tool, IrnBru can
+show the parent app for context. **Allow once** applies to this invocation.
+A shell or Python script cannot inherit ChatGPT’s permissions. The old
+interpreter switches have been removed. Enrolling Python itself gives its
+scripts access under Python’s own rules, so review those rules carefully.
 
 Each successful matching use restarts the selected timer. The IrnBru menu
 bar menu counts open windows and shows the scope and time left for each one.
