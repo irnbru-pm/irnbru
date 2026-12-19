@@ -224,6 +224,11 @@ extension ExecutionEvidence {
 
     private func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?, forApprovalWindow: Bool) -> String? {
         if let launcherVerificationFailure { return launcherVerificationFailure }
+        // The helper may also have a separate gate rule. Its denials still
+        // apply, but it cannot borrow a permission saved for the parent.
+        if let intermediary, intermediary.launcher != launcher || !intermediary.isAllowed(in: settings) {
+            return launcherInheritanceBlocked ?? "The intermediary was not approved for this launcher."
+        }
         if launcher == launcherBehindIntermediary {
             return launcherInheritanceBlocked ?? "This launcher cannot inherit standing permissions through this process chain."
         }

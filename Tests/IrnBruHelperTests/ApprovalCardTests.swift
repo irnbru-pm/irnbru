@@ -8,6 +8,33 @@ import Testing
 
 // These panels share three process-wide slots, including while a test awaits.
 @Suite(.serialized, AppKitTestLoop()) @MainActor struct ApprovalCardTests {
+    @Test func intermediaryCardSeparatesPermanentConsentFromOrdinaryApproval() throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let evidence = ExecutionEvidence(kind: .gpg, target: target, targetCodeHash: Data(),
+                                         ancestors: [], launchers: [], arguments: [], workingDirectory: "/")
+        var summary = ApprovalSummary(id: UUID(), title: "Allow GPG signing?", credential: "work",
+            launcher: "Example", classification: "Local Write", details: "", remembersApproval: false, canDenyTwoMinutes: false)
+        summary.hasUnendorsedIntermediary = true
+        summary.intermediaryPath = "/bin/zsh"
+        let slot = try #require(ApprovalCard.availableSlot)
+        var decision: String?
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decision = $0 })
+        defer { card.close() }
+        func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
+        let children = descendants(try #require(card.contentView))
+        let buttons = children.compactMap { $0 as? NSButton }
+        let warning = try #require(children.compactMap { $0 as? NSTextView }.first { $0.string.contains("all tools and projects") })
+        #expect(warning.string.contains("Example"))
+        #expect(warning.string.contains("/bin/zsh"))
+        #expect(buttons.contains { $0.title == "Intermediary risks ↗" })
+        #expect(buttons.contains { $0.title == "Allow once" })
+        let always = try #require(buttons.first { $0.title == "Always Allow…" })
+        #expect(always.keyEquivalent.isEmpty)
+        always.sendAction(always.action, to: always.target)
+        #expect(decision == "allowIntermediary")
+    }
+
     @Test func deviceFarmApprovalShowsProfileAndUploadRiskWithoutArgumentValues() throws {
         _ = NSApplication.shared
         let evidence = ExecutionEvidence(kind: .aws, target: try ProcessExecution.capture(getpid()), targetCodeHash: Data(),

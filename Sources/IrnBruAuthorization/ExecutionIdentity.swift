@@ -97,6 +97,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     private(set) var authenticatedPeer = false
     public internal(set) var launcherVerificationFailure: String?
     package internal(set) var launcherInheritanceBlocked: String?
+    package internal(set) var intermediary: LauncherIntermediary?
     package internal(set) var launcherBehindIntermediary: VerifiedLauncher?
 
     // Every request revalidates the full ancestry. Only verified Git steps
@@ -129,10 +130,11 @@ public struct ExecutionEvidence: Equatable, Sendable {
         func record(_ reason: String) { if failure == nil { failure = reason } }
         let arguments = try processArguments(pid)
         var claudeShell: ProcessExecution?
+        var intermediary: LauncherIntermediary?
         var gitParents = Set<ProcessExecution>()
         let (ancestors, launchers, application) = try ancestry(of: target, kind: kind, settings: settings,
             arguments: arguments, seals: seals, onClaudeGitShell: { claudeShell = $0 },
-            onVerifiedGit: { gitParents.insert($0) }, onFailure: record) {
+            onVerifiedGit: { gitParents.insert($0) }, onIntermediary: { intermediary = $0 }, onFailure: record) {
             inheritanceBlocked = $0
         }
         let cwd = try workingDirectory(of: pid)
@@ -145,6 +147,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         result.launcherInheritanceBlocked = inheritanceBlocked
         result.launcherBehindIntermediary = application
         result.authenticatedPeer = authenticated
+        result.intermediary = intermediary
         result.settings = settings
         try target.validate()
         return result
@@ -165,6 +168,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     static func ancestry(of target: ProcessExecution, kind: ManagedTarget = .github, settings: LauncherSettings,
                          arguments: [String] = [], seals: RequestSeals? = nil, onClaudeGitShell: (ProcessExecution) -> Void = { _ in },
                          onVerifiedGit: (ProcessExecution) -> Void = { _ in },
+                         onIntermediary: (LauncherIntermediary) -> Void = { _ in },
                          onFailure: (String) -> Void = { _ in },
                          onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher], VerifiedLauncher?) {
         var launchers: [VerifiedLauncher] = []
@@ -201,25 +205,36 @@ public struct ExecutionEvidence: Equatable, Sendable {
             }
             inGitSSHChain = false
             let executable = URL(fileURLWithPath: execution.path).lastPathComponent
-            if ["sh", "bash", "zsh", "dash"].contains(executable) {
-                block("A shell cannot pass through launcher permissions.", at: execution)
-                break
-            }
             if try execution.isTrustedLauncherRelay() { continue }
             let candidates = try verifiedLaunchers(execution, settings: settings, seals: seals, onFailure: onFailure)
-            // Even Apple's Python can qualify as an application. A script cannot
-            // borrow its parent's rule, including through a helper endorsement.
-            // Keep an explicitly enrolled interpreter's own identity and rules.
-            if executable.lowercased().wholeMatch(of: /python([0-9]+(\.[0-9]+)?)?/) != nil ||
-                candidates.contains(where: { ToolLauncher.signer(identifier: $0.identifier)?.tool == .python }) {
+            if let interpreter = execution.interpreter(candidates) {
+                // An independent interpreter enrollment takes precedence over forwarding.
                 let enrolled = candidates.filter {
                     $0.endorsedHelperRequirement == nil && settings.launchers[$0.requirement] != nil
                 }
-                if enrolled.isEmpty {
-                    block("Python cannot pass through launcher permissions.", at: execution)
-                } else {
+                if !enrolled.isEmpty {
                     launchers += enrolled
+                    break
                 }
+                // Never search past an unknown parent or compose multiple exceptions.
+                if launchers.isEmpty, kind != .managementApp, kind != .scriptRunner,
+                   try execution.canForward(interpreter), let index = ancestors.firstIndex(of: execution),
+                   let parent = ancestors.dropFirst(index + 1).first {
+                    let identities = try verifiedLaunchers(parent, settings: settings, seals: seals, onFailure: onFailure)
+                    if parent.interpreter(identities) == nil, let owner = identities.first,
+                       owner.runtime.secretGateAdmissionRequirement != nil,
+                       !owner.requirement.hasPrefix("bru-tool:") {
+                        let route = LauncherIntermediary(path: execution.path, launcher: owner)
+                        onIntermediary(route)
+                        if route.isAllowed(in: settings) {
+                            launchers = identities
+                            break
+                        }
+                        block("\(execution.path) needs permission to use \(owner.name)’s launcher rules.", at: execution)
+                        return (ancestors, [], owner)
+                    }
+                }
+                block(interpreter == .shell ? "A shell cannot pass through launcher permissions." : "Python cannot pass through launcher permissions.", at: execution)
                 break
             } else if !candidates.isEmpty {
                 launchers += candidates
@@ -355,6 +370,32 @@ extension ProcessExecution {
         guard liveProcessSigningInformation(pid: pid, requirement: expected)?.matchesRequirement == true else { return false }
         try validate()
         return true
+    }
+
+    fileprivate enum Interpreter { case shell, python }
+
+    fileprivate func interpreter(_ candidates: [VerifiedLauncher]) -> Interpreter? {
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        if ["sh", "bash", "zsh", "dash"].contains(name) { return .shell }
+        if name.lowercased().wholeMatch(of: /python([0-9]+(\.[0-9]+)?)?/) != nil ||
+            candidates.contains(where: { ToolLauncher.signer(identifier: $0.identifier)?.tool == .python }) {
+            return .python
+        }
+        return nil
+    }
+
+    fileprivate func canForward(_ interpreter: Interpreter) throws -> Bool {
+        let url = URL(fileURLWithPath: path)
+        let name = url.lastPathComponent
+        if interpreter == .shell {
+            if path == "/bin/" + name { return try matchesAppleTool("com.apple." + name) }
+            return ProtectedLauncher.isInstalledTool(path, formula: name, executable: name)
+        }
+        if ToolLauncher.bottle(at: url) == .python { return ProtectedLauncher.accepts(url) }
+        if path == "/usr/bin/python3" || path.firstMatch(
+            of: /\/(?:Contents\/Developer|CommandLineTools)\/Library\/Frameworks\/Python3\.framework\/Versions\/[0-9]+\.[0-9]+\/(?:bin\/python3(?:\.[0-9]+)?|Resources\/Python\.app\/Contents\/MacOS\/Python)$/
+        ) != nil { return try matchesAppleTool("com.apple.python3") }
+        return false
     }
 
     fileprivate func isTrustedLauncherRelay() throws -> Bool {

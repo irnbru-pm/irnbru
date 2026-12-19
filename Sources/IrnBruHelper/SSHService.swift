@@ -231,9 +231,10 @@ import IrnBruAuthorization
             let prepared = try await gate.prepareRequest(validation, gitSSH: git)
             let script = prepared.script
             try validatePeer(peer, evidence, generation, authenticationRevision)
+            let enrollment = ToolApprovals.IntermediaryEnrollment()
             let (value, revision, keyRevision): (String, UUID, UUID?) = try await withCheckedThrowingContinuation { continuation in
                 do {
-                    try gate.submit(operation: .use, key: credential.secretName, prepared: prepared, proposed: nil, cancellation: peer.cancellation,
+                    try gate.submit(operation: .use, key: credential.secretName, prepared: prepared, proposed: nil, cancellation: peer.cancellation, enrollment: enrollment,
                         gitSSH: git, gitSSHNotice: gitNotice, gitReviewReason: gitReviewReason, sshContext: "SSH key: \(credential.name) · \(credential.fingerprint)\n\(arguments.joined(separator: "\n"))\nShared or forwarded connections inherit the local client’s Launcher attribution.", validateContext: { [self] in try validatePeer(peer, evidence, generation, authenticationRevision) }, notify: {}, finish: { result, _ in
                             continuation.resume(with: Result {
                                 guard let value = try result.get() else { throw AuthorizationFailure("SSH credential disappeared.") }
@@ -257,6 +258,7 @@ import IrnBruAuthorization
             try script.validate(using: controllers)
             try gate.validateSSHRelease(evidence: evidence, validation: releaseValidation, revision: revision, credentialRevision: keyRevision)
             guard signature.first == 14 else { throw AuthorizationFailure("SSH signing failed.") }
+            try enrollment.save?()
             try peer.send(signature)
         } catch { try? peer.send(Data([5])) }
     }

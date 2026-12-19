@@ -21,6 +21,16 @@ extension ApprovalCardTests {
             return request.id
         }
 
+        @Test func intermediaryDecisionCannotBeInjectedForAnIneligibleRequest() async throws {
+            let gate = ToolApprovals(counts: ApprovalCounts())
+            defer { gate.cancelAll() }
+            let id = try enqueue(on: gate, connection: RequestCancellation()) { _, _ in }
+            await #expect(throws: AuthorizationFailure.self) {
+                try await gate.decide(id: id, action: "allowIntermediary", configuration: Data("/bin/zsh".utf8))
+            }
+            #expect(gate.pendingSummaries.map(\.id) == [id])
+        }
+
         @Test func menuQuitKeepsOrStopsThePendingGate() throws {
             let gate = ToolApprovals(counts: ApprovalCounts())
             defer { gate.cancelAll() }

@@ -153,3 +153,47 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
     #expect(launchers.isEmpty)
     #expect(blocked == "A shell cannot pass through launcher permissions.")
 }
+
+@Test func intermediaryPermissionRequiresExactLauncherAndPath() throws {
+    let execution = try ProcessExecution.capture(getpid())
+    func route(_ id: String, _ path: String) -> LauncherIntermediary {
+        .init(path: path, launcher: .init(execution: execution, identifier: id, requirement: id, runtime: .hardened, name: "Agent"))
+    }
+    let initial = LauncherSettings()
+    let shell = route("agent", "/bin/zsh")
+    let saved = try JSONDecoder().decode(LauncherSettings.self, from: JSONEncoder().encode(shell.adding(to: initial)))
+    #expect(saved.revision != initial.revision)
+    #expect(shell.isAllowed(in: saved))
+    #expect(!route("other", "/bin/zsh").isAllowed(in: saved))
+    #expect(!route("agent", "/bin/bash").isAllowed(in: saved))
+    #expect(!route("agent", "/tmp/zsh").isAllowed(in: saved))
+    #expect(throws: AuthorizationFailure.self) { try saved.validateIntermediaryEdit(from: initial) }
+    try initial.validateIntermediaryEdit(from: saved)
+    #expect(saved.launchers["agent"]?.toolReferences == [])
+}
+
+@Test func intermediaryCannotTransferToAnotherIdentityOrDetachedProvenance() throws {
+    let execution = try ProcessExecution.capture(getppid())
+    let target = try ProcessExecution.capture(getpid())
+    let owner = VerifiedLauncher(execution: execution, identifier: "app", requirement: "app", runtime: .hardened, name: "Agent")
+    let helper = VerifiedLauncher(execution: execution, identifier: "child", requirement: "child", runtime: .hardened, name: "Agent")
+    let route = LauncherIntermediary(path: "/bin/zsh", launcher: owner)
+    var evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
+        ancestors: [execution], launchers: [owner, helper], arguments: [], workingDirectory: "/")
+    evidence.intermediary = route
+    let original = evidence.settings
+    evidence.settings = route.adding(to: original)
+    #expect(evidence.admitsLauncher(owner))
+    #expect(evidence.admitsApprovalWindow(owner, legacyRule: nil))
+    #expect(!evidence.admitsLauncher(helper))
+    #expect(!evidence.admitsApprovalWindow(helper, legacyRule: nil))
+    var retained = RetainedProvenance()
+    retained.remember(evidence, launchers: evidence.launchers)
+    var detached = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
+        ancestors: [], launchers: [], arguments: [], workingDirectory: "/")
+    detached.settings = evidence.settings
+    #expect(retained.resolve(detached).isEmpty)
+    evidence.settings = original
+    #expect(!evidence.admitsLauncher(owner))
+    #expect(!evidence.admitsApprovalWindow(owner, legacyRule: nil))
+}

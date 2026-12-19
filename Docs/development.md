@@ -224,7 +224,7 @@ SHA-256 remained unchanged.
 
 ### [herdr launcher attribution](https://github.com/irnbru-pm/irnbru/issues/50) · both builds
 
-These results predate the removal of shell inheritance. See the
+These results predate the removal of the global shell switch. See the
 [current herdr rules](Integrations/verified-launchers.md#using-herdr).
 
 In both guests, bru installed herdr 0.9.5 and the gh 2.103.3-irnbru.4

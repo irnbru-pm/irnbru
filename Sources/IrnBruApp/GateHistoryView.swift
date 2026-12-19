@@ -93,6 +93,13 @@ private struct PendingApprovalRow: View {
                 Text("Signing key: " + name)
             }
             if let git = request.gitSSHDetails { Text(git) }
+            if let warning = request.intermediaryWarning {
+                Text(warning).bold().foregroundStyle(.red)
+                HStack {
+                    Button("Intermediary risks") { NSWorkspace.shared.open(ApprovalSummary.intermediaryGuide) }.buttonStyle(.link)
+                    Button("Always Allow…") { decide("allowIntermediary") }.disabled(!canDecide)
+                }
+            }
             if let reason = request.approvalReason { Text(reason) }
             if let notice = request.windowNotice {
                 Text(notice).foregroundStyle(.secondary)

@@ -55,7 +55,7 @@ new path and save again. Root can replace an executable at an enrolled path.
 
 Choose **herdr** and check that the path matches the executable behind
 `/opt/bru/bin/herdr`. A command launched directly by herdr can use its
-rules. A shell running in a pane cannot pass those rules to a child.
+rules. A shell in a pane needs a separate [intermediary permission](intermediaries.md) to pass on those rules.
 Check the recorded caller in the tool’s Authorization History.
 
 ## Approval window focus and keyboard shortcuts
@@ -118,9 +118,11 @@ Running the same command from a different launcher cannot use that window.
 
 If an unverified process sits between the launcher and the tool, IrnBru can
 show the parent app for context. **Allow once** applies to this invocation.
-A shell or Python script cannot inherit ChatGPT’s permissions. The old
-interpreter switches have been removed. Enrolling Python itself gives its
-scripts access under Python’s own rules, so review those rules carefully.
+For an eligible shell or Python executable, **Always Allow** saves a
+permanent exception under **Verified Launchers**. Any project code run
+through that executable by the launcher can use its permissions. Read
+[the risks and alternatives](intermediaries.md) before enabling it.
+Use **Revoke** and save to remove an exception.
 
 Each successful matching use restarts the selected timer. The IrnBru menu
 bar menu counts open windows and shows the scope and time left for each one.

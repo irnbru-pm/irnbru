@@ -334,3 +334,18 @@ import Testing
     #expect(scan.preferences.path == bin.resolvingSymlinksInPath().path)
     #expect(scan.preferences.parentSigner == nil)
 }
+
+@Test @MainActor func revokeOneIntermediaryPreservesOtherRules() throws {
+    _ = NSApplication.shared
+    var prefs = LauncherPreferences(name: "Agent", path: "")
+    prefs.intermediaries = ["/bin/zsh", "/bin/bash"]
+    prefs.detached = false
+    let row = LauncherSettingsRow(id: "agent", preferences: prefs, references: [], legacy: false, observedPath: nil)
+    func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
+    let button = try #require(descendants(row).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "/bin/zsh" })
+    #expect(!row.hasEdits)
+    button.clickForTest()
+    prefs.intermediaries = ["/bin/bash"]
+    #expect(row.hasEdits)
+    #expect(row.storageDraft == prefs)
+}

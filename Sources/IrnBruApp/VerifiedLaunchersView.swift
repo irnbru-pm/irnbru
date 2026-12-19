@@ -39,7 +39,7 @@ import IrnBruUI
         choose.showsIndicator = false
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: nil)
         let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, Claude Code, or herdr.")
-        let guidance = NSTextField(wrappingLabelWithString: "Add a helper to share its parent’s policies. To give it separate gate rules, add its executable as a launcher instead.\n\nTo remove a launcher, remove it from the gates and assignments listed in its row. It disappears from this list when you remove the last reference.")
+        let guidance = NSTextField(wrappingLabelWithString: "Add a helper to share its parent’s policies. To give it separate gate rules, add its executable as a launcher instead.\n\nTo remove a launcher, remove it from the gates and assignments listed in its row. Review allowed intermediaries here. Scripts run through them can use the launcher’s permissions across projects.")
         overview.textColor = .secondaryLabelColor
         guidance.textColor = .secondaryLabelColor
         guidance.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
@@ -395,6 +395,7 @@ import IrnBruUI
     private let title = NSTextField(labelWithString: "")
     private let identity = NSTextField(wrappingLabelWithString: "")
     private let details = NSStackView()
+    private let intermediaryList = NSStackView()
     private let helperList = NSStackView()
     private let disclosure = NSButton()
     private let includeClaudeCode = NSButton(checkboxWithTitle: "Include Claude Code", target: nil, action: nil)
@@ -435,6 +436,9 @@ import IrnBruUI
         identity.font = .systemFont(ofSize: NSFont.smallSystemFontSize); identity.textColor = .secondaryLabelColor
         identity.isSelectable = true; identity.lineBreakMode = .byCharWrapping; identity.toolTip = id
         details.orientation = .vertical; details.alignment = .leading; details.spacing = 5
+        intermediaryList.orientation = .vertical
+        intermediaryList.alignment = .leading
+        intermediaryList.spacing = 5
         helperList.orientation = .vertical; helperList.alignment = .leading; helperList.spacing = 5
         disclosure.isBordered = false; disclosure.imagePosition = .imageLeading
         disclosure.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
@@ -459,7 +463,7 @@ import IrnBruUI
             : "Used by " + references.joined(separator: ", "))
         usage.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         usage.textColor = .secondaryLabelColor
-        for item in [header, identity, usage, remove, includeClaudeCode, disclosure, helperList, add] { details.addArrangedSubview(item) }
+        for item in [header, identity, usage, remove, intermediaryList, includeClaudeCode, disclosure, helperList, add] { details.addArrangedSubview(item) }
         details.setCustomSpacing(9, after: identity)
         let line = NSBox(); line.boxType = .separator
         for child in [icon, details, line] { child.translatesAutoresizingMaskIntoConstraints = false; addSubview(child) }
@@ -470,6 +474,7 @@ import IrnBruUI
             details.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 16), details.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             details.topAnchor.constraint(equalTo: icon.topAnchor), details.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
             header.widthAnchor.constraint(equalTo: details.widthAnchor), identity.widthAnchor.constraint(equalTo: details.widthAnchor),
+            intermediaryList.widthAnchor.constraint(equalTo: details.widthAnchor),
             helperList.widthAnchor.constraint(equalTo: details.widthAnchor)
         ])
         renderHelpers(); updateControls()
@@ -557,7 +562,36 @@ import IrnBruUI
         updateControls()
     }
 
+    @objc private func revokeIntermediary(_ button: NSButton) {
+        guard isEditable, let path = button.identifier?.rawValue else { return }
+        draft.intermediaries?.remove(path)
+        if draft.intermediaries?.isEmpty == true { draft.intermediaries = nil }
+        renderIntermediaries()
+        didEdit?()
+    }
+
+    private func renderIntermediaries() {
+        for child in intermediaryList.arrangedSubviews { child.removeFromSuperview() }
+        intermediaryList.isHidden = draft.intermediaries?.isEmpty != false
+        guard !intermediaryList.isHidden else { return }
+        intermediaryList.addArrangedSubview(helperDetail("Always allowed intermediaries · All projects and tools"))
+        for path in (draft.intermediaries ?? []).sorted() {
+            let label = NSTextField(wrappingLabelWithString: path)
+            label.lineBreakMode = .byCharWrapping
+            label.isSelectable = true
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let revoke = NSButton(title: "Revoke", target: self, action: #selector(revokeIntermediary))
+            revoke.identifier = .init(path)
+            revoke.setAccessibilityLabel("Revoke " + path + " for " + name)
+            revoke.isEnabled = isEditable
+            let row = NSStackView(views: [label, NSView(), revoke])
+            intermediaryList.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: intermediaryList.widthAnchor).isActive = true
+        }
+    }
+
     private func renderHelpers() {
+        renderIntermediaries()
         for child in helperList.arrangedSubviews { child.removeFromSuperview() }
         var locations = draft.helpers
         var located = Set(locations.values)

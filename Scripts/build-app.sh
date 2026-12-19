@@ -48,6 +48,9 @@ python3 Scripts/internal/prepare-formula-ruby.py "$app/Contents/Helpers/FormulaR
 swift Scripts/prepare-app-icon.swift
 swift Scripts/prepare-menu-icon.swift
 rm -rf "$app/Contents/Resources/"{HashiCorpTap,OpenAIToolsTap,MongoDBTap,AWSTap,PopularTaps}
+for bundle in "$app" "$helper"; do
+    cp Docs/Integrations/intermediaries.md "$bundle/Contents/Resources/Intermediaries.txt"
+done
 cp Native/bru/src/tap/LICENSE-Homebrew "$app/Contents/Resources/"
 cp LICENSE Build/Icons/AppIcon.icns "$component_catalog" "$app/Contents/Resources/"
 ln -f "$app/Contents/Resources/AppIcon.icns" "$helper/Contents/Resources/AppIcon.icns"

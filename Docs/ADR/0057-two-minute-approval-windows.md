@@ -48,7 +48,7 @@ endpoint by kind, executable path and code hash when available. Check each
 new target and its complete ancestry again before use. The target's PID
 can change. The launcher's identity cannot.
 
-Only direct launches and built-in verified routes qualify. For AWS, validate
+Direct launches, verified built-in routes and explicitly approved intermediaries qualify. For AWS, validate
 the managed launcher directly above its matching vendor CLI. For GPG and
 Git over SSH, verify every Git step and match the ordered executable paths
 within the same user and audit session. Distinguish the restricted Claude
@@ -63,6 +63,13 @@ what already ran, including startup hooks and imports. Remove the global
 shell exception and the ChatGPT Python exception. Python enrolled separately
 can act under its own rules. Do not infer forwarding from a command string.
 The exact Claude Git transport remains a separately verified built-in case.
+
+Allow a single [intermediary](../Integrations/intermediaries.md) only after
+explicit confirmation for the exact launcher identity and executable path.
+Recheck the live chain on every use. Never retain this route as detached
+authority. The first decision covers one request. Save the permission at
+final release and change the launcher settings revision. Settings can
+remove approvals but cannot originate them.
 
 Apply this rule to every approval except package installation and upgrade.
 Detached attribution cannot open or reuse a window. Each request still has to

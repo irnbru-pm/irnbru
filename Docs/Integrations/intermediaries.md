@@ -1,0 +1,25 @@
+# Before you choose Always Allow
+
+**Any code the launcher runs through this executable can use the launcher's permissions.** Choose **Allow once** if you only mean to approve the request in front of you.
+
+Suppose ChatGPT runs Python to call gh. If you always allow that Python for ChatGPT, a Python project ChatGPT runs through the same executable can also call gh with ChatGPT’s access. The same applies to imported dependencies, startup files, tests and shell scripts. An agent can run code it did not write. A new project or chat does not isolate these permissions.
+
+## What changes
+
+- **Always Allow** approves this request once and saves the intermediary for future requests from this verified launcher, including its endorsed helpers. The exception lasts across restarts until you revoke it. It applies across tools, accounts, projects and tasks. It does not grant permanent access to this credential.
+- The launcher’s gate rules, automatic signing assignments and matching timed approvals can now apply through that executable. They can permit access without asking again. A shell running Git could trigger signing for another repository. Review what the launcher can already do before accepting.
+- A timed approval still requires the same running launcher, task context and other matching details. The interpreter may restart. Turning off **Remember matching approvals** or ending a window leaves permanent intermediary permissions in place.
+- IrnBru checks the actual executable path and its Apple identity or protected installation every time. A different path requires its own permission. A verified update at the same path can keep the permission. A privileged administrator can replace protected packages.
+- The offer covers a single supported shell or Python executable immediately below a verified launcher. It cannot bridge an unknown process or a stack of interpreters. A separately enrolled interpreter uses its own rules. Check the launcher shown in the prompt, especially when an agent uses a separate helper.
+
+## A narrower alternative for agents
+
+Keep the exception off. Put instructions like these in AGENTS.md at the root of the project or in your agent’s global instructions.
+
+> Invoke credentialed tools directly, one command per tool call. Avoid Python subprocess wrappers, shell scripts, pipelines and compound commands for these operations. If a wrapper is necessary, explain why and ask first.
+
+Instructions can reduce prompts. They cannot enforce access control. A launcher may still start a shell, and project code can ignore instructions.
+
+## Revoke access
+
+Open **Verified Launchers**, find the launcher, choose **Revoke** beside the executable and save. Future requests through that intermediary lose the exception. Revocation cannot undo a signature or recover an issued credential. End active sessions or revoke credentials with the provider if exposure is possible.

@@ -23,6 +23,12 @@ struct GateHistory {
         let request: ExecutionEvidence.Verification
         let controllers: [ExecutionEvidence.Verification]
     }
+    // Signing and AWS issuance revalidate the original settings after approval.
+    // Delay the write until their final release check has succeeded.
+    @MainActor final class IntermediaryEnrollment {
+        var save: (() throws -> Void)?
+    }
+
     struct PreparedRequest {
         var evidence: ExecutionEvidence { verification.request.evidence }
         let redactsRedirects: Bool
@@ -31,6 +37,14 @@ struct GateHistory {
     }
     private var processDecisions = ProcessDecisions()
     struct Pending {
+        var enrollment: IntermediaryEnrollment?
+        var offer: LauncherIntermediary? {
+            let evidence = request.evidence
+            guard launchers.isEmpty, evidence.launcherVerificationFailure == nil,
+                  let route = evidence.intermediary, evidence.launcherBehindIntermediary == route.launcher else { return nil }
+            return route
+        }
+
         var processScope: ProcessDecisions.Scope?
         let gate: String
         let gitSSHNotice: String?
@@ -328,7 +342,7 @@ struct GateHistory {
         return PreparedRequest(redactsRedirects: redactsRedirects, script: script, verification: ExecutionVerification(request: request, controllers: controllers))
     }
 
-    func submit(operation: CredentialOperation, key: String, prepared: PreparedRequest, proposed: String?, cancellation: RequestCancellation, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, sessionRecord: Data? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingReview: GPGSigningReview? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
+    func submit(operation: CredentialOperation, key: String, prepared: PreparedRequest, proposed: String?, cancellation: RequestCancellation, enrollment: IntermediaryEnrollment? = nil, awsChain: AWSProfileChain? = nil, gcloudContext: GcloudContext? = nil, cfContext: CloudflareContext? = nil, flyContext: FlyContext? = nil, cloudContext: CloudSessionContext? = nil, sessionRecord: Data? = nil, performOAuth: (() throws -> String?)? = nil, gitSSH: GitSSHOperation? = nil, gitSSHNotice: String? = nil, gitReviewReason: String? = nil, sshContext: String? = nil, signingReview: GPGSigningReview? = nil, automaticSigner: String? = nil, serviceGeneration: UUID? = nil, validateContext: @escaping () throws -> Void = {},
                 notify: () -> Void, finish: @escaping (Result<String?, Error>, Bool) -> Void) throws {
         let verification = prepared.verification
         let evidence = verification.request.evidence
@@ -389,6 +403,7 @@ struct GateHistory {
             var entry = Pending(gate: scopeID, gitSSHNotice: gitSSHNotice, launchers: launchers, task: task, denialOffered: false, windowScope: nil, signingReview: signingReview, request: request,
                 cancellation: cancellation, machineRevision: authenticationRevision, policyRevision: effectivePolicy.revision, performOAuth: performOAuth,
                 script: script, validateContext: validateContext, finish: finish)
+            entry.enrollment = enrollment
             entry.processScope = ProcessDecisions.scope(entry, aws: awsChain,
                 destinations: [gcloudContext?.account, gcloudContext?.project, gcloudContext?.billing_project,
                                cfContext?.profile, cfContext?.account, cfContext?.zone, cfContext?.operation,
@@ -611,6 +626,7 @@ struct GateHistory {
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
         summary.describeLauncher(entry.displayLauncher)
         summary.approvalDuration = windows.duration
+        summary.intermediaryPath = entry.offer?.path
         summary.hasUnendorsedIntermediary = entry.launchers.isEmpty && r.evidence.launcherInheritanceBlocked != nil
         return summary
     }
@@ -727,9 +743,25 @@ struct GateHistory {
             try changeSigningKey(id: id, slot: slot, revision: credentialRevision)
             return
         }
-        guard tool != .gpg || ["allow", "allowOnce", "allowTimed", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
+        guard tool != .gpg || ["allow", "allowOnce", "allowTimed", "allowIntermediary", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
         guard let position = order.firstIndex(of: id), let entry = pending[id] else {
             throw AuthorizationFailure("Request is no longer pending.")
+        }
+        if action == "allowIntermediary" {
+            guard let offer = entry.offer, let warning = summary(entry).intermediaryWarning else {
+                throw AuthorizationFailure("No verified intermediary is available.")
+            }
+            let alert = NSAlert()
+            alert.window.level = .modalPanel
+            alert.alertStyle = .critical
+            alert.messageText = "Always allow " + offer.path + " for " + offer.launcher.name + "?"
+            alert.informativeText = warning + "\n\nThis approves the current request once. Future commands follow the launcher’s rules. Remove this permission in Verified Launchers.\n\nLauncher executable\n" + offer.launcher.execution.path
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Always Allow")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+            guard order.indices.contains(position), order[position] == id, pending[id]?.offer == offer else {
+                throw AuthorizationFailure("The request changed during review.")
+            }
         }
         // Claim the decision, but keep the request reachable by disconnect and exit handlers
         // until all asynchronous checks finish.
@@ -743,9 +775,10 @@ struct GateHistory {
             switch action {
             case "deny": verification = nil
             case "denyTwoMinutes": verification = try await verifyDecision(entry)
-            case "allow", "allowOnce", "allowTimed", "configureAndAllow":
+            case "allow", "allowOnce", "allowTimed", "allowIntermediary", "configureAndAllow":
                 let title = switch action {
                 case "allowTimed": windows.duration.allowTitle
+                case "allowIntermediary": "Always Allow"
                 case "configureAndAllow": "Configure and allow"
                 default: "Allow once"
                 }
@@ -793,6 +826,14 @@ struct GateHistory {
                 }
             }
             let result = try fulfill(entry, replacement: replacement, verification: verification)
+            if action == "allowIntermediary", let offer = entry.offer {
+                let settings = entry.request.evidence.settings
+                if let enrollment = entry.enrollment {
+                    enrollment.save = { try offer.save(in: settings) }
+                } else {
+                    try offer.save(in: settings)
+                }
+            }
             if rememberApprovals, (action == "allowOnce" || action == "allow"), reviewedGeneration == windowGeneration,
                let read = entry.processScope?.read {
                 processDecisions.approve(read)
@@ -812,7 +853,13 @@ struct GateHistory {
                 }
             }
             counts.record(.manualApproval)
-            record(.allowed, entry: entry, message: openedWindow ? "Approved by user for \(windows.duration.label)." : "Approved by user.")
+            let message: String
+            if action == "allowIntermediary", let route = entry.offer {
+                message = "Approved once and requested permanent permission for " + route.path + " under " + route.launcher.name + "."
+            } else {
+                message = openedWindow ? "Approved by user for \(windows.duration.label)." : "Approved by user."
+            }
+            record(.allowed, entry: entry, message: message)
             entry.finish(.success(result), true)
         } catch {
             failDecision(entry, error: error, outcome: failure)
@@ -1307,6 +1354,12 @@ struct GateHistory {
         paragraph.paragraphSpacing = 6
         let prose: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor,
                                                   .paragraphStyle: paragraph]
+        if let warning = summary.intermediaryWarning {
+            body.append(NSAttributedString(string: warning + "\n", attributes: [
+                .font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: NSColor.systemRed,
+                .paragraphStyle: paragraph
+            ]))
+        }
         if let reason = summary.approvalReason {
             body.append(NSAttributedString(string: reason + "\n", attributes: [
                 .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.labelColor,
@@ -1377,6 +1430,13 @@ struct GateHistory {
         let actions = ApprovalLayout.actions(leading: [deny, more], trailing: trailing)
         touchID = ApprovalTouchID(actions: actions, approvalDuration: summary.approvalDuration)
         var fullWidth: [NSView] = [request, identity, scroll]
+        if summary.intermediaryWarning != nil {
+            let guide = NSButton(title: "Intermediary risks ↗", target: self, action: #selector(openIntermediaryGuide))
+            guide.isBordered = false
+            guide.contentTintColor = .linkColor
+            let always = NSButton(title: "Always Allow…", target: self, action: #selector(allowIntermediary))
+            fullWidth.append(NSStackView(views: [guide, NSView(), always]))
+        }
         if requiresTouchID && summary.offersWindowChoice {
             timedButton = timed
             fullWidth.append(touchID.duration)
@@ -1428,6 +1488,8 @@ struct GateHistory {
         touchID.end()
         onDecide(action)
     }
+    @objc private func allowIntermediary() { onDecide("allowIntermediary") }
+    @objc private func openIntermediaryGuide() { NSWorkspace.shared.open(ApprovalSummary.intermediaryGuide) }
     @objc private func allowOnce() { onDecide("allowOnce") }
     @objc private func allowTimed() { onDecide("allowTimed") }
     @objc private func allowRequest() { onDecide("allow") }

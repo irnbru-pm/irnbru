@@ -201,10 +201,11 @@ private final class AWSPeer: @unchecked Sendable {
     }
     private func authorize(_ verification: ExecutionEvidence.Verification, registration: Registration, peer: AWSPeer, finish: @escaping (Result<String, Error>) -> Void) async throws {
         let evidence = verification.evidence
+        let enrollment = ToolApprovals.IntermediaryEnrollment()
         let prepared = try await approvals.prepareRequest(verification)
         let script = prepared.script
         try registration.cancellation.validate()
-        try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), prepared: prepared, proposed: nil, cancellation: peer.cancellation, awsChain: registration.chain, validateContext: { try registration.cancellation.validate() }, notify: {}, finish: { [weak self] result, _ in
+        try approvals.submit(operation: .use, key: try AWSProfiles.key(registration.chain.profiles[0].name), prepared: prepared, proposed: nil, cancellation: peer.cancellation, enrollment: enrollment, awsChain: registration.chain, validateContext: { try registration.cancellation.validate() }, notify: {}, finish: { [weak self] result, _ in
             guard let self else { finish(.failure(AuthorizationFailure("Approval service stopped."))); return }
             switch result {
             case .failure(let error): finish(.failure(error))
@@ -219,7 +220,9 @@ private final class AWSPeer: @unchecked Sendable {
                     }
                     let authorization = Authorization(evidence: evidence, base: base,
                         revision: self.approvals.policy(for: CredentialTool.aws.gateID(profile: registration.chain.selected.name)).revision, machineRevision: self.approvals.machineRevision?(), credentialRevision: credentialRevision, ssoRevision: self.sso.revision, script: script)
-                    self.issue(authorization, registration: registration, peer: peer, finish: finish)
+                    self.issue(authorization, registration: registration, peer: peer) { result in
+                        finish(result.flatMap { value in Result { try enrollment.save?(); return value } })
+                    }
                 } catch { finish(.failure(error)) }
             }
         })

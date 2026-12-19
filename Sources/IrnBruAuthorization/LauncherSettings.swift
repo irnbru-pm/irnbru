@@ -135,7 +135,7 @@ public struct LauncherSettingsSnapshot: Codable, Sendable {
     public var gateNamesByLauncher: [String: Set<String>]?
     public func isListed(_ id: String) -> Bool {
         // A launcher saved directly in Verified Launchers has no initial assignment.
-        if let prefs = settings.launchers[id], prefs.listedTools == nil { return true }
+        if let prefs = settings.launchers[id], prefs.listedTools == nil || prefs.intermediaries?.isEmpty == false { return true }
         return !references(for: id).isEmpty
     }
 
@@ -221,6 +221,7 @@ public struct LauncherPreferences: Codable, Equatable, Sendable {
     public var listedTools: Set<String>?
     public var toolReferences: Set<String> { listedTools ?? [] }
     public var automaticSigningSlot: Int?
+    public var intermediaries: Set<String>?
     public var detached: Bool?
     public var isChatGPT: Bool {
         guard let signer = parentSigner else { return false }
@@ -348,7 +349,7 @@ public struct LauncherSettings: Codable, Equatable, Sendable {
         if var prefs = launchers[launcher] {
             prefs.listedTools = prefs.toolReferences.subtracting([gate])
             prefs.initialPolicies?.removeValue(forKey: gate)
-            launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && !hasOtherRule ? nil : prefs
+            launchers[launcher] = prefs.toolReferences.isEmpty && prefs.automaticSigningSlot == nil && prefs.intermediaries?.isEmpty != false && !hasOtherRule ? nil : prefs
         }
         revision = UUID()
     }
@@ -573,3 +574,38 @@ func isLauncherHelperExecutable(at url: URL) -> Bool {
     return true
 }
 
+
+package struct LauncherIntermediary: Equatable, Sendable {
+    package let path: String
+    package let launcher: VerifiedLauncher
+
+    func isAllowed(in settings: LauncherSettings) -> Bool {
+        settings.launchers[launcher.requirement]?.intermediaries?.contains { $0.utf8.elementsEqual(path.utf8) } == true
+    }
+
+    func adding(to current: LauncherSettings) -> LauncherSettings {
+        var next = current
+        var prefs = current.launchers[launcher.requirement] ?? LauncherPreferences(name: launcher.name, path: "")
+        prefs.intermediaries = (prefs.intermediaries ?? []).union([path])
+        next.launchers[launcher.requirement] = prefs
+        next.revision = UUID()
+        return next
+    }
+
+    @MainActor package func save(in reviewed: LauncherSettings) throws {
+        guard try LauncherSettings.load() == reviewed else { throw AuthorizationFailure("Launcher settings changed.") }
+        try LauncherSettings.store.write(JSONEncoder().encode(adding(to: reviewed)), account: "settings")
+    }
+}
+
+extension LauncherSettings {
+    // Settings may revoke a rule. Only a reviewed live process chain can add one.
+    package func validateIntermediaryEdit(from previous: Self) throws {
+        for (id, prefs) in launchers {
+            let old = previous.launchers[id]?.intermediaries ?? []
+            for path in prefs.intermediaries ?? [] where !old.contains(where: { $0.utf8.elementsEqual(path.utf8) }) {
+                throw AuthorizationFailure("Approve a new intermediary in the live request.")
+            }
+        }
+    }
+}
