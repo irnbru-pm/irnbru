@@ -42,7 +42,8 @@ def run(worker, args, home, allow, records=None):
     # dup the child socket onto fd 3 inside the subprocess, before starting the worker.
     shell = 'exec 3<&' + str(remote.fileno()) + '; exec "$@"'
     child = subprocess.Popen(['/bin/sh', '-c', shell, 'broker-test', *worker, *args],
-                             env={'HOME': str(home), 'PATH': '/usr/bin:/bin', 'CI': '1', 'NO_UPDATE_NOTIFIER': '1'},
+                             env={'HOME': str(home), 'PATH': '/usr/bin:/bin', 'CI': '1', 'NO_UPDATE_NOTIFIER': '1',
+                                  'HOG_NO_UPDATE_CHECK': '1', 'HOG_NO_TELEMETRY': '1'},
                              cwd=home, pass_fds=(remote.fileno(),), stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     remote.close()
@@ -73,6 +74,29 @@ def check(tool, archive):
         home = root / 'home'
         home.mkdir()
         worker = [contents / 'Helpers/worker']
+        if tool == 'hog':
+            status, requests, output = run(worker, ['auth', 'login', '--help'], home, False)
+            assert status == 0 and not requests and b'IrnBru' in output, output[-500:]
+            folder = home / 'Library/Application Support/hog-irnbru'
+            folder.mkdir(parents=True, exist_ok=True)
+            host = 'https://us.posthog.com'
+            record = dict(type='personal_api_key', host=host, projectId='42', store='keychain')
+            settings = folder / 'settings.json'
+            settings.write_text(json.dumps({'logins': {host: {'42': record}}}))
+            (home / 'posthog.json').write_text(json.dumps({'host': host, 'projectId': '42'}))
+            profile = 'us.posthog.com.42'
+            token = 'phx_synthetic_posthog'
+            records = {profile: json.dumps({'apiKey': token})}
+            for allow in (False, True):
+                status, requests, output = run(worker, ['auth', 'logout'], home, allow, records)
+                assert (status == 0) == allow, (status, output[-500:])
+                assert [r['op'] for r in requests] == (['use', 'delete'] if allow else ['use']), requests
+                assert all(r['profile'] == profile for r in requests)
+                assert (profile in records) != allow
+                assert token.encode() not in output and token not in settings.read_text()
+                assert not (folder / 'credentials.json').exists()
+            print('hog: passed packaged credential checks', flush=True)
+            return
         scripts = {'firebase': 'firebase/lib/bin/firebase.js', 'vercel': 'vercel/dist/index.js'}
         if tool in scripts:
             worker += ['--no-global-search-paths', '--', contents / 'Resources' / scripts[tool]]

@@ -13,7 +13,7 @@ Usage: Scripts/build-isotopes.sh --all [--dry-run] [--clone-root PATH]
        Scripts/build-isotopes.sh [--dry-run] [--clone-root PATH] [--revision N]
        Scripts/build-isotopes.sh --continue --tag vX.Y.Z --commit SHA [--revision N]
 
-Select --tool gh (default), cf, flyctl, az, doctl, vercel, firebase, supabase, railway or keyring. Daily discovery prepares an upstream merge and exits 75 for review.
+Select --tool gh (default), cf, flyctl, az, doctl, vercel, firebase, hog, supabase, railway or keyring. Daily discovery prepares an upstream merge and exits 75 for review.
 Resume with the exact reviewed commit to test, build, sign and publish.
 Existing releases are verified; published assets and tags are never replaced.
 --dry-run reads GitHub metadata without cloning, building or publishing.
@@ -49,6 +49,7 @@ TOOLS = {
     "az": ("irnbru-pm/azure-cli", "Azure/azure-cli", "az-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.az", "dev.mxcl.irnbru.az-approval"),
     "vercel": ("irnbru-pm/vercel", "vercel/vercel", "vercel-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.vercel", "dev.mxcl.irnbru.vercel-approval"),
     "firebase": ("irnbru-pm/firebase-tools", "firebase/firebase-tools", "firebase-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.firebase", "dev.mxcl.irnbru.firebase-approval"),
+    "hog": ("irnbru-pm/hog", "PostHog/hog", "hog-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.hog", "dev.mxcl.irnbru.hog-approval"),
     "supabase": ("irnbru-pm/supabase-cli", "supabase/cli", "supabase-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.supabase", "dev.mxcl.irnbru.supabase-approval"),
     "keyring": ("irnbru-pm/keyring", "jaraco/keyring", "keyring-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.keyring", "dev.mxcl.irnbru.keyring-approval"),
     "railway": ("irnbru-pm/railway-cli", "railwayapp/cli", "railway-darwin-arm64.tar.gz", "manifest.json", "dev.mxcl.irnbru.railway", "dev.mxcl.irnbru.railway-approval"),
@@ -165,7 +166,7 @@ def verify_code(path, identifier, expected_entitlements=None):
     if run("/usr/bin/lipo", "-archs", str(path)).stdout.strip() != "arm64":
         raise RuntimeError("Expected only arm64.")
 def verify_binary(path):
-    if PACKAGE in ("flyctl", "cf", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"):
+    if PACKAGE in ("flyctl", "cf", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"):
         return verify_bundle(path)
     verify_code(path, IDENTIFIER)
     # Exercise the exact signed bytes, without credentials or network.
@@ -198,9 +199,11 @@ def verify_bundle(path):
         launcher = bundle / "Contents/MacOS" / executable
         run("/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle))
         verify_code(launcher, IDENTIFIER)
-        if PACKAGE in ("az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"):
+        if PACKAGE in ("az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"):
             verify_code(bundle / "Contents/Helpers/worker", IDENTIFIER + ".worker",
-                        {"com.apple.security.cs.allow-jit": True} if PACKAGE in ("vercel", "firebase", "supabase") else None)
+                        {"com.apple.security.cs.allow-jit": True} if PACKAGE in ("vercel", "firebase", "hog", "supabase") else None)
+            if PACKAGE == "hog":
+                verify_code(bundle / "Contents/Helpers/hog-worker", IDENTIFIER + ".symbols")
             with (bundle / "Contents/Info.plist").open("rb") as stream:
                 if plistlib.load(stream).get("CFBundleShortVersionString") != release_tag[1:]:
                     raise RuntimeError("Signed bundle version differs from release")
@@ -238,7 +241,7 @@ def verify_pair(directory, expected_source=None):
                 "approval_service": SERVICE}
     if any(metadata.get(k) != v for k, v in expected.items()):
         raise RuntimeError("Release manifest identity or provenance mismatch.")
-    if not re.fullmatch("[0-9a-f]{40}", metadata.get("source_commit", "")):
+    if not re.fullmatch("[0-9a-f]{64}" if PACKAGE == "hog" else "[0-9a-f]{40}", metadata.get("source_commit", "")):
         raise RuntimeError("Invalid source commit.")
     if expected_source and metadata["source_commit"] != expected_source:
         raise RuntimeError("Release does not match the reviewed source commit.")
@@ -246,7 +249,7 @@ def verify_pair(directory, expected_source=None):
     if metadata.get("sha256") != digest(binary) or metadata.get("size") != binary.stat().st_size:
         raise RuntimeError("Release artifact digest/size mismatch.")
     cdhash = verify_binary(binary)
-    if PACKAGE in ("cf", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring") and cdhash != metadata.get("cdhash"):
+    if PACKAGE in ("cf", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring") and cdhash != metadata.get("cdhash"):
         raise RuntimeError("Signed bundle code hash differs from the manifest.")
     return metadata
 
@@ -290,7 +293,7 @@ def publish(output):
     clean()
     if git("rev-parse", "HEAD") != args.commit:
         raise RuntimeError("Source changed while building.")
-    if PACKAGE in ("firebase", "railway", "supabase", "vercel"):
+    if PACKAGE in ("firebase", "railway", "hog", "supabase", "vercel"):
         checks = run(sys.executable, "Tests/Integration/test-cloud-workers.py", output / ARTIFACT)
         print(checks.stdout, end="", flush=True)
     # Exact source and distinct lightweight tag; never force either ref.
@@ -344,7 +347,7 @@ if args.revision < 1 or (args.resume and (not args.tag or not args.commit)):
     parser.error("--continue requires --tag and --commit; revision must be positive")
 if not args.resume and (args.tag or args.commit):
     parser.error("--tag and --commit require --continue")
-if args.commit and not re.fullmatch("[0-9a-f]{40}", args.commit):
+if args.commit and not re.fullmatch("[0-9a-f]{64}" if args.tool == "hog" else "[0-9a-f]{40}", args.commit):
     parser.error("--commit must be a full commit SHA")
 
 def maintain(pending=None):
@@ -452,7 +455,7 @@ def maintain(pending=None):
                     node=node_archive.name[len("node-v"):-len("-darwin-arm64.tar.gz")],
                     node_archive_sha256=digest(node_archive))
                 build_info = {"script": script}
-            elif PACKAGE in ("az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"):
+            elif PACKAGE in ("az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"):
                 run("python3", "isotope/build.py", str(binary), release_tag[1:], cwd=tree)
                 build_info = {"script": "isotope/build.py"}
             elif PACKAGE == "flyctl":
@@ -483,7 +486,7 @@ def maintain(pending=None):
                 build=build_info)
             if PACKAGE == "cf":
                 metadata.update(cf_metadata)
-            elif PACKAGE in ("az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"):
+            elif PACKAGE in ("az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"):
                 metadata["cdhash"] = verify_bundle(binary)
             else:
                 metadata["go"] = run("go", "version", cwd=tree).stdout.strip()
