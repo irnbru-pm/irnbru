@@ -63,7 +63,9 @@ If you already use these CLIs, [review sign-out and provider revocation](Docs/Is
 
 - Review the packages and dependencies requested by `bru install`.
 - Configure automatic approval per app or agent harness
-- Remember matching approvals for specific apps for short durations
+- Reuse [matching approvals](Docs/Integrations/verified-launchers.md#approval-windows)
+  from the same running launcher. To disable reuse, uncheck **Remember matching
+  approvals** in **Settings → General**.
 
 > [!IMPORTANT]
 > We bring modern macOS security primitives to the command line: codesigning &,
@@ -146,7 +148,7 @@ for specific apps or agent harnesses.
 
 - [Package compatibility and troubleshooting](Docs/Packages/package-compatibility.md)
 - [Protected package store](Docs/ADR/0033-unified-package-store.md) · [Filesystem layout and configuration](Docs/ADR/0055-versioned-homebrew-kegs.md)
-- [Verified Launchers](Docs/Integrations/verified-launchers.md)
+- [Verified Launchers](Docs/Integrations/verified-launchers.md) · [Intermediary permissions](Docs/Integrations/intermediaries.md)
 - [Blessed Scripts](Docs/Integrations/blessed-scripts.md)
 - [Isotopes](Isotopes/README.md) · [Release maintenance](Docs/Isotopes/isotope-builder.md)
 - [Development](Docs/development.md) · [Architecture decisions for 1.0](Docs/ADR/README.md)

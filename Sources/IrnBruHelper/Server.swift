@@ -253,6 +253,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             guard next.launchers.values.allSatisfy({ prefs in
                 prefs.automaticSigningSlot.map { self.gpg.hasSigningKey($0) } ?? true
             }) else { throw AuthorizationFailure("Choose an existing GPG signing key.") }
+            try next.validateIntermediaryEdit(from: previous)
             try next.captureEnrollmentPolicies(previous: previous) { reference in
                 let target = try launcherGate(reference)
                 guard target.isAvailable else { throw AuthorizationFailure("Gate policy is unavailable.") }

@@ -284,9 +284,10 @@ private final class GPGPeer: @unchecked Sendable {
                         guard selection() == selected else { throw AuthorizationFailure("GPG signing assignment changed.") }
                     }
                     try check()
+                    let enrollment = ToolApprovals.IntermediaryEnrollment()
                     let value: String = try await withCheckedThrowingContinuation { continuation in
                         do {
-                            try approvals.submit(operation: .use, key: initial.account, prepared: prepared, proposed: nil, cancellation: peer.cancellation,
+                            try approvals.submit(operation: .use, key: initial.account, prepared: prepared, proposed: nil, cancellation: peer.cancellation, enrollment: enrollment,
                                 sshContext: "Payload: \(payload.count) bytes\nSHA256: \(payloadDigest)", signingReview: review,
                                 automaticSigner: selected.automaticSigner, serviceGeneration: generation,
                                 validateContext: check, notify: {}, finish: { result, _ in
@@ -307,6 +308,7 @@ private final class GPGPeer: @unchecked Sendable {
                     let credential = try JSONDecoder().decode(GPGCredential.self, from: Data(value.utf8))
                     let signature = try await GPGKeyTool.run("sign", credential: credential, payload: payload)
                     try await checkRelease()
+                    try enrollment.save?()
                     approvals.rememberSigningLauncher(evidence)
                     finish(.success(signature))
                 } catch {

@@ -7,10 +7,12 @@ import Testing
 extension ApprovalCardTests {
     @MainActor struct CallerCancellationTests {
         private func enqueue(on gate: ToolApprovals, connection: RequestCancellation, pid: Int32 = getpid(),
+                             block: ExecutionEvidence.InheritanceBlock? = nil,
                              finish: @escaping (Result<String?, Error>, Bool) -> Void) throws -> UUID {
             _ = NSApplication.shared
-            let evidence = ExecutionEvidence(kind: .github, target: try ProcessExecution.capture(pid), targetCodeHash: Data(),
+            var evidence = ExecutionEvidence(kind: .github, target: try ProcessExecution.capture(pid), targetCodeHash: Data(),
                 ancestors: [], launchers: [], arguments: ["pr", "create"], workingDirectory: "/")
+            evidence.inheritanceBlock = block
             let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
             let script = BlessingService.Context(decision: { _, _ in .ordinaryPolicy }, scoped: false,
                 processes: [], revisions: [], validatePending: {}, controllers: [], seals: RequestSeals(), validateControllers: { _ in })
@@ -19,6 +21,42 @@ extension ApprovalCardTests {
                 request: request, cancellation: connection, machineRevision: gate.currentRevision, policyRevision: gate.policy(for: scope).revision,
                 performOAuth: nil, script: script, validateContext: {}, finish: finish), notify: {})
             return request.id
+        }
+
+        @Test func intermediaryDecisionCannotBeInjectedForAnIneligibleRequest() async throws {
+            let gate = ToolApprovals(counts: ApprovalCounts())
+            defer { gate.cancelAll() }
+            let id = try enqueue(on: gate, connection: RequestCancellation()) { _, _ in }
+            await #expect(throws: AuthorizationFailure.self) {
+                try await gate.decide(id: id, action: "allowIntermediary", configuration: Data("/bin/zsh".utf8))
+            }
+            #expect(gate.pendingSummaries.map(\.id) == [id])
+        }
+
+        @Test func multipleIntermediariesExplainOneTimeApprovalAndRejectPersistentActions() async throws {
+            let gate = ToolApprovals(counts: ApprovalCounts())
+            defer { gate.cancelAll() }
+            let id = try enqueue(on: gate, connection: RequestCancellation(),
+                block: .multipleIntermediaries(outer: "zsh", inner: "Python")) { _, _ in }
+            let summary = try #require(gate.pendingSummaries.first)
+            #expect(summary.primaryAllowAction == "allowOnce")
+            #expect(!summary.offersWindowChoice)
+            #expect(summary.intermediaryWarning == nil)
+            let card = try #require(NSApp.windows.compactMap { $0 as? ApprovalCard }.first { $0.isVisible })
+            func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
+            let children = descendants(try #require(card.contentView))
+            let body = try #require(children.compactMap { $0 as? NSTextView }.first { $0.string.contains("zsh → Python") })
+            #expect(body.string.contains("only one intermediary"))
+            #expect(body.string.contains("even if both are approved"))
+            let titles = children.compactMap { $0 as? NSButton }.filter { !$0.isHidden }.map(\.title)
+            #expect(titles.contains("Deny"))
+            #expect(titles.filter { $0.contains("Allow") } == ["Allow once"])
+            for action in ["allowTimed", "allowIntermediary", "configureAndAllow"] {
+                await #expect(throws: AuthorizationFailure.self) {
+                    try await gate.decide(id: id, action: action, configuration: nil)
+                }
+                #expect(gate.pendingSummaries.map(\.id) == [id])
+            }
         }
 
         @Test func menuQuitKeepsOrStopsThePendingGate() throws {

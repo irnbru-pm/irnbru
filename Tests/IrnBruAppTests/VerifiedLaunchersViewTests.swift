@@ -146,7 +146,7 @@ import Testing
     #expect(preset.allowLibraryValidationDisabled != true)
 }
 
-@Test @MainActor func intermediaryTogglesSaveIndependently() throws {
+@Test @MainActor func launcherSettingsHaveNoInterpreterExceptions() throws {
     _ = NSApplication.shared
     let page = VerifiedLaunchersView { nil }
     var settings = LauncherSettings()
@@ -159,20 +159,9 @@ import Testing
     func buttons(_ view: NSView) -> [NSButton] {
         view.subviews.compactMap { $0 as? NSButton } + view.subviews.flatMap(buttons)
     }
-    let shells = try #require(buttons(page.view).first { $0.title == "Allow shell-like intermediaries" })
-    let python = buttons(page.view).filter { $0.title == "Allow /usr/bin/python3 as an intermediary" && !$0.isHidden }
-    let chatGPTPython = try #require(python.first)
-    #expect(python.count == 1)
-    #expect(shells.state == .off && chatGPTPython.state == .off)
-
-    shells.clickForTest()
-    #expect(page.pendingSettings?.allowShellIntermediaries == true)
-    #expect(page.pendingSettings?.launchers["chatgpt"]?.allowApplePythonIntermediary == nil)
-    chatGPTPython.clickForTest()
-    let saved = try #require(page.pendingSettings)
-    #expect(saved.launchers["chatgpt"]?.allowApplePythonIntermediary == true)
-    #expect(saved.launchers["other"]?.allowApplePythonIntermediary == nil)
-    page.present(LauncherSettingsSnapshot(settings: saved, known: [:], legacyDetached: []))
+    let titles = buttons(page.view).map(\.title)
+    #expect(!titles.contains("Allow shell-like intermediaries"))
+    #expect(!titles.contains("Allow /usr/bin/python3 as an intermediary"))
     #expect(page.pendingSettings == nil)
 }
 
@@ -344,4 +333,20 @@ import Testing
     let scan = try await VerifiedLaunchersView.scanLauncher(bin, preset: "herdr")
     #expect(scan.preferences.path == bin.resolvingSymlinksInPath().path)
     #expect(scan.preferences.parentSigner == nil)
+}
+
+@Test @MainActor func revokeOneIntermediaryPreservesOtherRules() throws {
+    _ = NSApplication.shared
+    var prefs = LauncherPreferences(name: "Agent", path: "")
+    let signed = IntermediaryIdentity.signed(requirement: "zsh", identifier: "com.apple.zsh", runtime: .hardened)
+    prefs.allowedIntermediaries = [signed, .protectedPath("/opt/bru/bin/bash")]
+    prefs.detached = false
+    let row = LauncherSettingsRow(id: "agent", preferences: prefs, references: [], legacy: false, observedPath: nil)
+    func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
+    let button = try #require(descendants(row).compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == signed.key })
+    #expect(!row.hasEdits)
+    button.clickForTest()
+    prefs.allowedIntermediaries = [.protectedPath("/opt/bru/bin/bash")]
+    #expect(row.hasEdits)
+    #expect(row.storageDraft == prefs)
 }

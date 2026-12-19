@@ -12,50 +12,57 @@ import Testing
 }
 
 @Test(arguments: ["/bin/bash", "/opt/bru/bin/bash"].filter { FileManager.default.isExecutableFile(atPath: $0) })
-func shellIntermediariesRequireOptIn(path: String) throws {
+func shellScriptsCannotPassThroughLauncherPermissions(path: String) throws {
     let shell = Process()
     shell.executableURL = URL(fileURLWithPath: path)
-    shell.arguments = ["-c", "/bin/sleep 5 & echo $!; wait"]
-    let output = Pipe()
+    // The child reports its own PID after exec. Reading $! in the parent
+    // can race the child getting its process identity.
+    shell.arguments = ["-c", "/bin/sh -c 'echo $$; read line'; exit $?"]
+    let input = Pipe(), output = Pipe()
+    shell.standardInput = input
     shell.standardOutput = output
     try shell.run()
-    defer { if shell.isRunning { shell.terminate() }; shell.waitUntilExit() }
+    defer {
+        try? input.fileHandleForWriting.close()
+        shell.waitUntilExit()
+    }
     let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
     let child = try #require(Int32(line.trimmingCharacters(in: .whitespacesAndNewlines)))
     let target = try ProcessExecution.capture(child)
 
-    func blocked(settings: LauncherSettings) throws -> String? {
-        var reason: String?
-        _ = try ExecutionEvidence.ancestry(of: target, settings: settings, onBlock: { reason = $0 })
-        return reason
-    }
-    var settings = LauncherSettings()
-    #expect(try blocked(settings: settings) == "Shell intermediaries are disabled in Verified Launchers.")
-    settings.allowShellIntermediaries = true
-    #expect(try blocked(settings: settings) != "Shell intermediaries are disabled in Verified Launchers.")
-    #expect(try blocked(settings: settings) != "This shell is outside the allowed Apple and IrnBru installations.")
+    let settings = try JSONDecoder().decode(LauncherSettings.self,
+        from: Data(#"{"launchers":{},"allowShellIntermediaries":true}"#.utf8))
+    var reason: String?
+    let (chain, launchers, _) = try ExecutionEvidence.ancestry(of: target, settings: settings, onBlock: { reason = $0.reason })
+    #expect(chain.first?.pid == shell.processIdentifier)
+    #expect(launchers.isEmpty)
+    #expect(reason == "A shell cannot pass through launcher permissions.")
 }
 
-@Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/Applications/Xcode.app/Contents/Developer/usr/bin/python3")))
-func applePythonIntermediaryMatchesLiveSystemInterpreter() throws {
-    func matches(_ path: String) throws -> Bool {
-        let python = Process()
-        python.executableURL = URL(fileURLWithPath: path)
-        python.arguments = ["-c", "import time; print(1, flush=True); time.sleep(5)"]
-        let output = Pipe()
-        python.standardOutput = output
-        try python.run()
-        defer { if python.isRunning { python.terminate() }; python.waitUntilExit() }
-        guard output.fileHandleForReading.availableData == Data("1\n".utf8) else {
-            throw AuthorizationFailure("Python did not start.")
-        }
-        return try ProcessExecution.capture(python.processIdentifier).isApplePythonIntermediary()
+@Test(arguments: ["/usr/bin/python3", "/opt/bru/bin/python3"].filter { FileManager.default.isExecutableFile(atPath: $0) })
+func pythonCannotPassThroughLauncherPermissions(path: String) throws {
+    let python = Process(), input = Pipe(), output = Pipe()
+    python.executableURL = URL(fileURLWithPath: path)
+    python.arguments = ["-I", "-S", "-c", """
+        import subprocess
+        p = subprocess.Popen(['/bin/cat'])
+        print(p.pid, flush=True)
+        p.wait()
+        """]
+    python.standardInput = input
+    python.standardOutput = output
+    try python.run()
+    defer {
+        try? input.fileHandleForWriting.close()
+        python.waitUntilExit()
     }
-    #expect(try matches("/usr/bin/python3"))
-    #expect(try matches("/Applications/Xcode.app/Contents/Developer/usr/bin/python3"))
-    if FileManager.default.isExecutableFile(atPath: "/opt/bru/bin/python3") {
-        #expect(try !matches("/opt/bru/bin/python3"))
-    }
+    let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+    let child = try ProcessExecution.capture(#require(Int32(line.trimmingCharacters(in: .whitespacesAndNewlines))))
+    var reason: String?
+    let (_, launchers, _) = try ExecutionEvidence.ancestry(of: child, settings: LauncherSettings(),
+        onBlock: { reason = $0.reason })
+    #expect(launchers.isEmpty)
+    #expect(reason == "Python cannot pass through launcher permissions.")
 }
 
 // Run from a ChatGPT Codex shell to verify the actual signed app and its nested helpers.
@@ -89,7 +96,7 @@ func terminalLoginRelayResolvesVerifiedLauncher() throws {
 // Supply a live managed gh process launched by a shell in an isolated herdr session.
 // Exercise the saved policy format without changing the user's Keychain.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_TEST_HERDR_GH_PID"] != nil))
-func herdrShellUsesEnrolledReadRule() async throws {
+func herdrShellDoesNotInheritEnrolledReadRule() async throws {
     let pid = try #require(Int32(ProcessInfo.processInfo.environment["IRNBRU_TEST_HERDR_GH_PID"] ?? ""))
     let target = try ProcessExecution.capture(pid)
     #expect(target.path == URL(fileURLWithPath: "/opt/bru/bin/gh").resolvingSymlinksInPath().path)
@@ -99,13 +106,8 @@ func herdrShellUsesEnrolledReadRule() async throws {
     #expect(scan.preferences.path == bin.resolvingSymlinksInPath().path)
     var settings = LauncherSettings()
     settings.launchers[scan.requirement] = scan.preferences
-    let (_, disabled, _) = try ExecutionEvidence.ancestry(of: target, settings: settings)
-    #expect(!disabled.contains { $0.requirement == scan.requirement })
-    settings.allowShellIntermediaries = true
     let (ancestors, launchers, _) = try ExecutionEvidence.ancestry(of: target, settings: settings)
-    let launcher = try #require(launchers.first)
-    #expect(launcher.requirement == scan.requirement)
-    #expect(launcher.runtime == .protectedInstallation)
+    #expect(!launchers.contains { $0.requirement == scan.requirement })
     let arguments = try processArguments(pid)
     try #require(arguments.starts(with: ["pr", "list"]))
     var evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(), ancestors: ancestors,
@@ -117,7 +119,7 @@ func herdrShellUsesEnrolledReadRule() async throws {
     policy.launchers[scan.requirement] = LauncherRule(access: .readOnly, runtime: .protectedInstallation)
     let saved = try JSONDecoder().decode(GateConfiguration.self, from: JSONEncoder().encode(policy))
     try saved.validate()
-    #expect(saved.decision(for: request) == .allow)
+    #expect(saved.decision(for: request) == .approvalRequired)
 }
 
 @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/bru/opt/node/bin/npm")))
@@ -146,8 +148,135 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
     let child = try ProcessExecution.capture(#require(pid))
     var blocked: String?
     let (parents, launchers, _) = try ExecutionEvidence.ancestry(of: child, kind: .github,
-        settings: LauncherSettings(), onBlock: { blocked = $0 })
+        settings: LauncherSettings(), onBlock: { blocked = $0.reason })
     #expect(parents.contains { $0.pid == npm.processIdentifier })
     #expect(launchers.isEmpty)
-    #expect(blocked == "Shell intermediaries are disabled in Verified Launchers.")
+    #expect(blocked == "A shell cannot pass through launcher permissions.")
+}
+
+@Test func intermediaryPermissionRequiresExactLauncherAndPath() throws {
+    let execution = try ProcessExecution.capture(getpid())
+    func route(_ id: String, _ path: String) -> LauncherIntermediary {
+        .init(path: path, identity: .protectedPath(path), launcher: .init(execution: execution, identifier: id, requirement: id, runtime: .hardened, name: "Agent"))
+    }
+    let initial = LauncherSettings()
+    let shell = route("agent", "/opt/bru/bin/zsh")
+    let saved = try JSONDecoder().decode(LauncherSettings.self, from: JSONEncoder().encode(shell.adding(to: initial)))
+    #expect(saved.revision != initial.revision)
+    #expect(shell.isAllowed(in: saved))
+    #expect(!route("other", "/opt/bru/bin/zsh").isAllowed(in: saved))
+    #expect(!route("agent", "/opt/bru/bin/bash").isAllowed(in: saved))
+    #expect(!route("agent", "/tmp/zsh").isAllowed(in: saved))
+    #expect(throws: AuthorizationFailure.self) { try saved.validateIntermediaryEdit(from: initial) }
+    try initial.validateIntermediaryEdit(from: saved)
+    #expect(saved.launchers["agent"]?.toolReferences == [])
+}
+
+@Test func intermediaryCannotTransferToAnotherIdentityOrDetachedProvenance() throws {
+    let execution = try ProcessExecution.capture(getppid())
+    let target = try ProcessExecution.capture(getpid())
+    let owner = VerifiedLauncher(execution: execution, identifier: "app", requirement: "app", runtime: .hardened, name: "Agent")
+    let helper = VerifiedLauncher(execution: execution, identifier: "child", requirement: "child", runtime: .hardened, name: "Agent")
+    let route = LauncherIntermediary(path: "/bin/zsh", identity: .signed(requirement: "zsh", identifier: "com.apple.zsh", runtime: .hardened), launcher: owner)
+    var evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
+        ancestors: [execution], launchers: [owner, helper], arguments: [], workingDirectory: "/")
+    evidence.intermediary = route
+    let original = evidence.settings
+    evidence.settings = route.adding(to: original)
+    #expect(evidence.admitsLauncher(owner))
+    #expect(evidence.admitsApprovalWindow(owner, legacyRule: nil))
+    #expect(!evidence.admitsLauncher(helper))
+    #expect(!evidence.admitsApprovalWindow(helper, legacyRule: nil))
+    var retained = RetainedProvenance()
+    retained.remember(evidence, launchers: evidence.launchers)
+    var detached = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
+        ancestors: [], launchers: [], arguments: [], workingDirectory: "/")
+    detached.settings = evidence.settings
+    #expect(retained.resolve(detached).isEmpty)
+    evidence.settings = original
+    #expect(!evidence.admitsLauncher(owner))
+    #expect(!evidence.admitsApprovalWindow(owner, legacyRule: nil))
+}
+
+@Test func signedIntermediaryFollowsIdentityAcrossLocations() throws {
+    let execution = try ProcessExecution.capture(getpid())
+    let owner = VerifiedLauncher(execution: execution, identifier: "app", requirement: "app", runtime: .hardened, name: "Agent")
+    func route(_ path: String, _ requirement: String, runtime: LauncherRuntimeRequirement = .hardened) -> LauncherIntermediary {
+        .init(path: path, identity: .signed(requirement: requirement, identifier: "python", runtime: runtime), launcher: owner)
+    }
+    let original = "/Applications/Example/Python"
+    let saved = try JSONEncoder().encode(route(original, "vendor A").adding(to: LauncherSettings()))
+    #expect(!String(decoding: saved, as: UTF8.self).contains("Example"))
+    let settings = try JSONDecoder().decode(LauncherSettings.self, from: saved)
+    #expect(route("/Applications/Updated/Python", "vendor A").isAllowed(in: settings))
+    #expect(!route(original, "vendor B").isAllowed(in: settings))
+    #expect(!route(original, "vendor A", runtime: .hardenedAllowingLibraryValidationDisabled).isAllowed(in: settings))
+    #expect(!LauncherIntermediary(path: original, identity: .protectedPath(original), launcher: owner).isAllowed(in: settings))
+}
+
+@Test func liveIntermediaryRejectsAdHocCopiesOutsideProtectedTree() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let copy = dir.appendingPathComponent("zsh")
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/zsh"), to: copy)
+    func identity(_ path: String) throws -> IntermediaryIdentity? {
+        let shell = Process(), input = Pipe()
+        shell.executableURL = URL(fileURLWithPath: path)
+        shell.arguments = ["-f", "-c", "read line"]
+        shell.standardInput = input
+        try shell.run()
+        defer { try? input.fileHandleForWriting.close(); shell.waitUntilExit() }
+        return try ProcessExecution.capture(shell.processIdentifier).intermediaryIdentity()
+    }
+    let system = try #require(try identity("/bin/zsh"))
+    guard case .signed(_, "com.apple.zsh", _) = system else { Issue.record("Missing signed shell identity"); return }
+    #expect(try identity(copy.path) == system)
+    let sign = Process()
+    sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+    sign.arguments = ["--force", "--sign", "-", copy.path]
+    try sign.run()
+    sign.waitUntilExit()
+    try #require(sign.terminationStatus == 0)
+    #expect(try identity(copy.path) == nil)
+}
+
+@Test func nestedIntermediaryBlocksEvenIndependentlyEnrolledPython() throws {
+    let shell = Process(), input = Pipe(), output = Pipe()
+    shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    shell.arguments = ["-f", "-c", """
+        /usr/bin/python3 -I -S -c 'import subprocess
+        p = subprocess.Popen(["/bin/cat"])
+        print(p.pid, flush=True)
+        p.wait()'
+        exit $?
+        """]
+    shell.standardInput = input
+    shell.standardOutput = output
+    try shell.run()
+    defer { try? input.fileHandleForWriting.close(); shell.waitUntilExit() }
+    let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+    let child = try ProcessExecution.capture(#require(Int32(line.trimmingCharacters(in: .whitespacesAndNewlines))))
+    var settings = LauncherSettings()
+    settings.launchers[ToolLauncher.python.key] = LauncherPreferences(name: "Python", path: "")
+    var block: ExecutionEvidence.InheritanceBlock?
+    let (chain, launchers, display) = try ExecutionEvidence.ancestry(of: child, settings: settings,
+        onIntermediary: { _ in Issue.record("Offered permanent permission for a nested interpreter") },
+        onBlock: { block = $0 })
+    #expect(launchers.isEmpty)
+    let python = try #require(display)
+    #expect(python.requirement == ToolLauncher.python.key)
+    #expect(block == .multipleIntermediaries(outer: "zsh", inner: URL(fileURLWithPath: python.execution.path).lastPathComponent))
+    var evidence = ExecutionEvidence(kind: .github, target: child, targetCodeHash: Data(), ancestors: chain,
+        launchers: launchers, arguments: ["pr", "list"], workingDirectory: "/")
+    evidence.inheritanceBlock = block
+    evidence.launcherBehindIntermediary = python
+    evidence.settings = settings
+    #expect(!evidence.admitsApprovalWindow(python, legacyRule: nil))
+    #expect(!evidence.admitsLauncher(python))
+    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+    var policy = GateConfiguration(defaultAccess: .fullIncludingSecretDumps)
+    #expect(policy.decision(for: request) == .approvalRequired)
+    policy.launchers[python.requirement] = LauncherRule(access: .noAccess, denial: .readOnly, runtime: .hardened)
+    #expect(policy.decision(for: request, launchers: [python]) == .deny)
 }

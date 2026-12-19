@@ -97,12 +97,26 @@ package struct ApprovalWindowScope: Equatable {
     package var scriptProcesses: [ProcessExecution] = []
     package var scriptRevisions: [UUID] = []
     package var serviceGeneration: UUID?
-    package var intermediaryRoute: [ExecutionEvidence.Intermediary]?
+    // Bind the protected endpoint, never the individual invocation PID.
+    package struct Endpoint: Equatable {
+        let kind: ManagedTarget
+        let path: String
+        let codeHash: Data
+        let gitPaths: [String]
+        let claudeTransport: Bool
+
+        package init(_ evidence: ExecutionEvidence) {
+            kind = evidence.kind
+            path = evidence.target.path
+            codeHash = evidence.targetCodeHash
+            gitPaths = evidence.ancestors.filter(evidence.verifiedGitParents.contains).map(\.path)
+            claudeTransport = evidence.claudeGitShell != nil
+        }
+    }
+    package var endpoint: Endpoint?
 
     func validateProcesses() throws {
         try launcher.execution.validate()
-        try launcher.applePythonIntermediary?.validate()
-        for case let .process(execution) in intermediaryRoute ?? [] { try execution.validate() }
         try scriptProcesses.forEach { try $0.validate() }
     }
 
@@ -120,7 +134,7 @@ package struct ApprovalWindowScope: Equatable {
     package mutating func bindOperation(_ request: CredentialRequest) throws {
         operation = request.operation
         gitSSH = request.gitSSH
-        intermediaryRoute = request.evidence.intermediaryRoute(to: launcher)
+        endpoint = Endpoint(request.evidence)
         if request.classification == .secretDump {
             let command = [request.evidence.target.path] + request.evidence.arguments
             commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode(command)))

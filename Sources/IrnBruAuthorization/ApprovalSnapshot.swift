@@ -50,20 +50,23 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var configurableParents: [ApprovalLauncher]?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
     public var sshKeyWindowNotice: String?
-    public var hasUnendorsedIntermediary: Bool?
-    private var hasVerifiedGitIntermediary: Bool?
-
-    package mutating func describeIntermediaries(_ route: [ExecutionEvidence.Intermediary]?) {
-        hasUnendorsedIntermediary = route != nil
-        hasVerifiedGitIntermediary = route?.contains {
-            if case .verifiedGit = $0 { return true }
-            return false
-        }
+    package var intermediaryPath: String?
+    package var intermediaryIdentity: IntermediaryIdentity?
+    package static var intermediaryGuide: URL {
+        Bundle.main.url(forResource: "Intermediaries", withExtension: "txt") ?? URL(string: "https://github.com/irnbru-pm/irnbru/blob/main/Docs/Integrations/intermediaries.md")!
     }
-
+    package var intermediaryWarning: String? {
+        guard let path = intermediaryPath, let intermediaryIdentity else { return nil }
+        let scope = switch intermediaryIdentity {
+        case .signed: "This includes matching signed copies at other paths. " + intermediaryIdentity.label
+        case .protectedPath: "Only this root-protected path qualifies. Root can replace its contents."
+        }
+        return "Always Allow permanently lets any code run through \(path) by \(launcher) use its permissions across all tools and projects. This includes untrusted project scripts and dependencies. Access can happen without another prompt. " + scope
+    }
+    public var hasUnendorsedIntermediary: Bool?
     public var approvalDuration: ApprovalDuration = .standard
     public var opensWindowByDefault: Bool { remembersApproval && sshKeyWindowNotice == nil && hasUnendorsedIntermediary != true && launcherRuntime == .hardened }
-    public var offersWindowChoice: Bool { remembersApproval && !opensWindowByDefault }
+    public var offersWindowChoice: Bool { remembersApproval && hasUnendorsedIntermediary != true && !opensWindowByDefault }
     public var primaryAllowTitle: String { opensWindowByDefault ? "Allow" : "Allow once" }
     public var primaryAllowAction: String { opensWindowByDefault ? "allowTimed" : "allowOnce" }
 
@@ -88,11 +91,16 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     }
 
     private var timedWindowNotice: String? {
-        let timerNotice = "Each successful matching use restarts the \(approvalDuration.rawValue)-minute timer."
-        let routeNotice = hasVerifiedGitIntermediary == true
-            ? "Verified Git processes can restart. All other processes in the chain must stay running."
-            : "The window covers matching requests through the same running processes."
-        let renewal = (hasUnendorsedIntermediary == true ? routeNotice + " " : "") + timerNotice
+        if intermediaryPath != nil {
+            let once = "Allow once leaves launcher permissions unchanged."
+            if launcherRuntime == .protectedInstallation { return once + " " + protectedPathNotice }
+            if launcherRuntime == .hardenedAllowingLibraryValidationDisabled { return once + " " + libraryValidationNotice }
+            return once
+        }
+        if hasUnendorsedIntermediary == true {
+            return "An intermediary prevents this command from using the parent app’s approvals. A new command needs a new decision."
+        }
+        let renewal = "Each successful matching use restarts the \(approvalDuration.rawValue)-minute timer."
         let keyNotice: String?
         if let sshKeyWindowNotice {
             keyNotice = sshKeyWindowNotice + " " + renewal
@@ -101,10 +109,8 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
             keyNotice = "\(button) covers Git pushes and reads of this repository at this destination with the same key, launcher process and task. " + renewal
         } else if remembersApproval, let signingKeyName {
             let button = opensWindowByDefault ? "Allow" : approvalDuration.allowTitle
-            let scope = hasUnendorsedIntermediary == true
-                ? routeNotice + " Any task ID must match."
-                : "The same launcher process and any task ID must match."
-            keyNotice = "\(button) lets this launcher sign additional data with \(signingKeyName), including commits or tags in other repositories. \(scope) \(timerNotice)"
+            let scope = "The same launcher process and any task ID must match."
+            keyNotice = "\(button) lets this launcher sign additional data with \(signingKeyName), including commits or tags in other repositories. \(scope) \(renewal)"
         } else {
             keyNotice = nil
         }
