@@ -40,7 +40,7 @@ struct GateHistory {
         var enrollment: IntermediaryEnrollment?
         var offer: LauncherIntermediary? {
             let evidence = request.evidence
-            guard launchers.isEmpty, evidence.launcherVerificationFailure == nil,
+            guard launchers.isEmpty, !evidence.exceedsIntermediaryLimit, evidence.launcherVerificationFailure == nil,
                   let route = evidence.intermediary, evidence.launcherBehindIntermediary == route.launcher else { return nil }
             return route
         }
@@ -427,7 +427,7 @@ struct GateHistory {
                 counts.record(.automaticDenial)
                 throw AuthorizationFailure(denialReason)
             }
-            if evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
+            if !evidence.exceedsIntermediaryLimit, evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
                 let result = try fulfill(entry, verification: verification)
                 counts.record(.automaticApproval)
                 record(.allowed, entry: entry, message: "Allowed automatically.")
@@ -612,11 +612,11 @@ struct GateHistory {
         summary.reusesCommandRead = rememberApprovals && entry.processScope?.read != nil
         summary.gitSSHDetails = gitDetails
         summary.gitPushWindow = r.gitSSH?.isPush
-        if r.operation == .use && r.classification == .unknown {
-            summary.approvalReason = [r.classificationExplanation, entry.approvalReason].compactMap { $0 }.joined(separator: " ")
-        } else {
-            summary.approvalReason = entry.approvalReason
-        }
+        // Save/delete, SSH and script reasons must not obscure the one-time limit.
+        let limit = r.evidence.exceedsIntermediaryLimit ? r.evidence.launcherInheritanceBlocked : nil
+        let unknown = r.operation == .use && r.classification == .unknown ? r.classificationExplanation : nil
+        let reasons = [limit, unknown, entry.approvalReason == limit ? nil : entry.approvalReason].compactMap { $0 }
+        summary.approvalReason = reasons.isEmpty ? nil : reasons.joined(separator: " ")
         summary.signingKeyName = entry.signingKeyName
         if let review = entry.signingReview, !review.choices.isEmpty {
             summary.signingKeys = review.choices
@@ -628,7 +628,7 @@ struct GateHistory {
         summary.approvalDuration = windows.duration
         summary.intermediaryPath = entry.offer?.path
         summary.intermediaryIdentity = entry.offer?.identity
-        summary.hasUnendorsedIntermediary = entry.launchers.isEmpty && r.evidence.launcherInheritanceBlocked != nil
+        summary.hasUnendorsedIntermediary = entry.launchers.isEmpty && r.evidence.launcherInheritanceBlocked != nil && !r.evidence.exceedsIntermediaryLimit
         return summary
     }
     var quitInterruptions: [String] {
@@ -747,6 +747,9 @@ struct GateHistory {
         guard tool != .gpg || ["allow", "allowOnce", "allowTimed", "allowIntermediary", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
         guard let position = order.firstIndex(of: id), let entry = pending[id] else {
             throw AuthorizationFailure("Request is no longer pending.")
+        }
+        if entry.request.evidence.exceedsIntermediaryLimit, !["allowOnce", "allow", "deny"].contains(action) {
+            throw AuthorizationFailure("Multiple intermediaries require a one-time decision.")
         }
         if action == "allowIntermediary" {
             guard let offer = entry.offer, let warning = summary(entry).intermediaryWarning else {

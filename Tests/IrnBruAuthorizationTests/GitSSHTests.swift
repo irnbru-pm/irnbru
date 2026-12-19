@@ -128,7 +128,7 @@ import Testing
     var verifiedGit: [ProcessExecution] = []
     let (ancestors, _, _) = try ExecutionEvidence.ancestry(of: ssh, kind: .sshClient, settings: LauncherSettings(),
                                                           onVerifiedGit: { verifiedGit.append($0) },
-                                                          onBlock: { reason = $0 })
+                                                          onBlock: { reason = $0.reason })
     try #require(ancestors.count >= 3)
     #expect(verifiedGit == Array(ancestors.prefix(2)))
     #expect(try ancestors.prefix(2).allSatisfy { try $0.isGitSSHParent() })

@@ -96,7 +96,24 @@ public struct ExecutionEvidence: Equatable, Sendable {
     private(set) var claudeGitShell: ProcessExecution?
     private(set) var authenticatedPeer = false
     public internal(set) var launcherVerificationFailure: String?
-    package internal(set) var launcherInheritanceBlocked: String?
+    package enum InheritanceBlock: Equatable, Sendable {
+        case unapproved(String)
+        case multipleIntermediaries(outer: String, inner: String)
+
+        package var reason: String {
+            switch self {
+            case .unapproved(let reason): return reason
+            case let .multipleIntermediaries(outer, inner):
+                return "This command passed through \(outer) → \(inner). IrnBru allows only one intermediary, even if both are approved. Allow once applies to this command only."
+            }
+        }
+    }
+    package internal(set) var inheritanceBlock: InheritanceBlock?
+    package var launcherInheritanceBlocked: String? { inheritanceBlock?.reason }
+    package var exceedsIntermediaryLimit: Bool {
+        if case .multipleIntermediaries = inheritanceBlock { return true }
+        return false
+    }
     package internal(set) var intermediary: LauncherIntermediary?
     package internal(set) var launcherBehindIntermediary: VerifiedLauncher?
 
@@ -126,7 +143,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         }
         let settings = try LauncherSettings.load()
         var failure: String?
-        var inheritanceBlocked: String?
+        var inheritanceBlocked: InheritanceBlock?
         func record(_ reason: String) { if failure == nil { failure = reason } }
         let arguments = try processArguments(pid)
         var claudeShell: ProcessExecution?
@@ -144,7 +161,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
         result.claudeGitShell = claudeShell
         result.verifiedGitParents = gitParents
         result.launcherVerificationFailure = failure
-        result.launcherInheritanceBlocked = inheritanceBlocked
+        result.inheritanceBlock = inheritanceBlocked
         result.launcherBehindIntermediary = application
         result.authenticatedPeer = authenticated
         result.intermediary = intermediary
@@ -170,12 +187,12 @@ public struct ExecutionEvidence: Equatable, Sendable {
                          onVerifiedGit: (ProcessExecution) -> Void = { _ in },
                          onIntermediary: (LauncherIntermediary) -> Void = { _ in },
                          onFailure: (String) -> Void = { _ in },
-                         onBlock: (String) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher], VerifiedLauncher?) {
+                         onBlock: (InheritanceBlock) -> Void = { _ in }) throws -> ([ProcessExecution], [VerifiedLauncher], VerifiedLauncher?) {
         var launchers: [VerifiedLauncher] = []
         var blocked: ProcessExecution?
         func block(_ reason: String, at execution: ProcessExecution) {
             blocked = execution
-            onBlock(reason)
+            onBlock(.unapproved(reason))
         }
         var inGitSSHChain = kind == .sshClient
         let ancestors = try originalAncestors(of: target)
@@ -208,23 +225,25 @@ public struct ExecutionEvidence: Equatable, Sendable {
             if try execution.isTrustedLauncherRelay() { continue }
             let candidates = try verifiedLaunchers(execution, settings: settings, seals: seals, onFailure: onFailure)
             if let interpreter = execution.interpreter(candidates) {
-                // An independent interpreter enrollment takes precedence over forwarding.
+                // Count live interpreters before considering their own enrollment.
+                // Verified transports below them were consumed above.
                 let enrolled = candidates.filter {
                     $0.endorsedHelperRequirement == nil && settings.launchers[$0.requirement] != nil
                 }
-                if !enrolled.isEmpty {
-                    launchers += enrolled
-                    break
-                }
-                // Never search past an unknown parent or compose multiple exceptions.
-                if launchers.isEmpty, kind != .managementApp, kind != .scriptRunner,
-                   let identity = try execution.intermediaryIdentity(seals: seals),
-                   let index = ancestors.firstIndex(of: execution),
+                if launchers.isEmpty, let index = ancestors.firstIndex(of: execution),
                    let parent = ancestors.dropFirst(index + 1).first {
                     let identities = try verifiedLaunchers(parent, settings: settings, seals: seals, onFailure: onFailure)
-                    if parent.interpreter(identities) == nil, let owner = identities.first,
-                       owner.runtime.secretGateAdmissionRequirement != nil,
-                       !owner.requirement.hasPrefix("bru-tool:") {
+                    if parent.interpreter(identities) != nil {
+                        onBlock(.multipleIntermediaries(outer: URL(fileURLWithPath: parent.path).lastPathComponent,
+                                                       inner: executable))
+                        // Keep the nearest enrolled identity for denial checks only.
+                        let display = try enrolled.first ?? parentApplication(in: ancestors[(index + 2)...], settings: settings, seals: seals)
+                        return (ancestors, [], display)
+                    }
+                    if enrolled.isEmpty, kind != .managementApp, kind != .scriptRunner,
+                       let owner = identities.first, owner.runtime.secretGateAdmissionRequirement != nil,
+                       !owner.requirement.hasPrefix("bru-tool:"),
+                       let identity = try execution.intermediaryIdentity(seals: seals) {
                         let route = LauncherIntermediary(path: execution.path, identity: identity, launcher: owner)
                         onIntermediary(route)
                         if route.isAllowed(in: settings) {
@@ -234,6 +253,10 @@ public struct ExecutionEvidence: Equatable, Sendable {
                         block("\(execution.path) needs permission to use \(owner.name)’s launcher rules.", at: execution)
                         return (ancestors, [], owner)
                     }
+                }
+                if !enrolled.isEmpty {
+                    launchers += enrolled
+                    break
                 }
                 block(interpreter == .shell ? "A shell cannot pass through launcher permissions." : "Python cannot pass through launcher permissions.", at: execution)
                 break

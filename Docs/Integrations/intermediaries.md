@@ -11,7 +11,20 @@ Suppose ChatGPT runs Python to call gh. If you always allow that Python for Chat
 - A timed approval still requires the same running launcher, task context and other matching details. The interpreter may restart. Turning off **Remember matching approvals** or ending a window leaves permanent intermediary permissions in place.
 - **Signed intermediaries** follow Verified Launcher identity checks. IrnBru verifies the running code, its signing requirement, applicable bundle identity and runtime protections on every use. Matching signed copies and updates can inherit the permission at other locations. Replacing the executable at the old path with a different signer does not transfer permission.
 - **Root-protected intermediaries** use the exact resolved executable path under /opt/bru. IrnBru checks ownership and write protection throughout the path. A new versioned path needs its own permission. Root can replace the executable at the approved path. An ad hoc signature alone does not qualify.
-- The offer covers a single supported shell or Python executable immediately below a verified launcher. It cannot bridge an unknown process or a stack of interpreters. A separately enrolled interpreter uses its own rules. Check the launcher shown in the prompt, especially when an agent uses a separate helper.
+
+## Why you might only see Allow once
+
+IrnBru permits **one live intermediary** between a verified launcher and a managed tool. An endorsed helper represents its launcher. Verified transport steps such as Git starting the signer or the managed AWS launcher starting the vendor CLI do not count toward the limit.
+
+| Live chain | Approval behavior |
+| --- | --- |
+| ChatGPT → zsh → Git → bru-gpg | An approved zsh can use ChatGPT’s signing rules. |
+| ChatGPT → zsh → Python → aws | Only Allow once, even if both interpreters have permission. |
+| ChatGPT → Python → zsh → Git → bru-gpg | Only Allow once. Git is a verified step, but two interpreters remain. |
+
+A separately enrolled Python can use its own rules when launched directly. It cannot remove the limit on nested interpreters. Denials still apply. **Allow once** can cover matching reads within the same running command. A new invocation needs a fresh decision.
+
+IrnBru checks live processes. If a shell replaces itself with the next executable, it no longer appears in the chain. This limit cannot tell you what code already ran.
 
 ## A narrower alternative for agents
 

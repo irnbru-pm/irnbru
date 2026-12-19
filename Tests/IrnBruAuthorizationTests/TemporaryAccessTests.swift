@@ -12,7 +12,7 @@ func blockedIntermediaryOnlyIdentifiesTheParent(kind: ManagedTarget) throws {
     var blocked = ExecutionEvidence(kind: kind, target: other, targetCodeHash: Data(), ancestors: [other, app],
         launchers: [], arguments: [], workingDirectory: "/")
     blocked.launcherBehindIntermediary = launcher
-    blocked.launcherInheritanceBlocked = "Unverified process"
+    blocked.inheritanceBlock = .unapproved("Unverified process")
     #expect(!blocked.admitsApprovalWindow(launcher, legacyRule: nil))
     #expect(!blocked.admitsLauncher(launcher))
     #expect(blocked.configurableParents.isEmpty)

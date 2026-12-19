@@ -33,7 +33,7 @@ func shellScriptsCannotPassThroughLauncherPermissions(path: String) throws {
     let settings = try JSONDecoder().decode(LauncherSettings.self,
         from: Data(#"{"launchers":{},"allowShellIntermediaries":true}"#.utf8))
     var reason: String?
-    let (chain, launchers, _) = try ExecutionEvidence.ancestry(of: target, settings: settings, onBlock: { reason = $0 })
+    let (chain, launchers, _) = try ExecutionEvidence.ancestry(of: target, settings: settings, onBlock: { reason = $0.reason })
     #expect(chain.first?.pid == shell.processIdentifier)
     #expect(launchers.isEmpty)
     #expect(reason == "A shell cannot pass through launcher permissions.")
@@ -60,7 +60,7 @@ func pythonCannotPassThroughLauncherPermissions(path: String) throws {
     let child = try ProcessExecution.capture(#require(Int32(line.trimmingCharacters(in: .whitespacesAndNewlines))))
     var reason: String?
     let (_, launchers, _) = try ExecutionEvidence.ancestry(of: child, settings: LauncherSettings(),
-        onBlock: { reason = $0 })
+        onBlock: { reason = $0.reason })
     #expect(launchers.isEmpty)
     #expect(reason == "Python cannot pass through launcher permissions.")
 }
@@ -148,7 +148,7 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
     let child = try ProcessExecution.capture(#require(pid))
     var blocked: String?
     let (parents, launchers, _) = try ExecutionEvidence.ancestry(of: child, kind: .github,
-        settings: LauncherSettings(), onBlock: { blocked = $0 })
+        settings: LauncherSettings(), onBlock: { blocked = $0.reason })
     #expect(parents.contains { $0.pid == npm.processIdentifier })
     #expect(launchers.isEmpty)
     #expect(blocked == "A shell cannot pass through launcher permissions.")
@@ -239,4 +239,44 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
     sign.waitUntilExit()
     try #require(sign.terminationStatus == 0)
     #expect(try identity(copy.path) == nil)
+}
+
+@Test func nestedIntermediaryBlocksEvenIndependentlyEnrolledPython() throws {
+    let shell = Process(), input = Pipe(), output = Pipe()
+    shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    shell.arguments = ["-f", "-c", """
+        /usr/bin/python3 -I -S -c 'import subprocess
+        p = subprocess.Popen(["/bin/cat"])
+        print(p.pid, flush=True)
+        p.wait()'
+        exit $?
+        """]
+    shell.standardInput = input
+    shell.standardOutput = output
+    try shell.run()
+    defer { try? input.fileHandleForWriting.close(); shell.waitUntilExit() }
+    let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+    let child = try ProcessExecution.capture(#require(Int32(line.trimmingCharacters(in: .whitespacesAndNewlines))))
+    var settings = LauncherSettings()
+    settings.launchers[ToolLauncher.python.key] = LauncherPreferences(name: "Python", path: "")
+    var block: ExecutionEvidence.InheritanceBlock?
+    let (chain, launchers, display) = try ExecutionEvidence.ancestry(of: child, settings: settings,
+        onIntermediary: { _ in Issue.record("Offered permanent permission for a nested interpreter") },
+        onBlock: { block = $0 })
+    #expect(launchers.isEmpty)
+    let python = try #require(display)
+    #expect(python.requirement == ToolLauncher.python.key)
+    #expect(block == .multipleIntermediaries(outer: "zsh", inner: URL(fileURLWithPath: python.execution.path).lastPathComponent))
+    var evidence = ExecutionEvidence(kind: .github, target: child, targetCodeHash: Data(), ancestors: chain,
+        launchers: launchers, arguments: ["pr", "list"], workingDirectory: "/")
+    evidence.inheritanceBlock = block
+    evidence.launcherBehindIntermediary = python
+    evidence.settings = settings
+    #expect(!evidence.admitsApprovalWindow(python, legacyRule: nil))
+    #expect(!evidence.admitsLauncher(python))
+    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
+    var policy = GateConfiguration(defaultAccess: .fullIncludingSecretDumps)
+    #expect(policy.decision(for: request) == .approvalRequired)
+    policy.launchers[python.requirement] = LauncherRule(access: .noAccess, denial: .readOnly, runtime: .hardened)
+    #expect(policy.decision(for: request, launchers: [python]) == .deny)
 }

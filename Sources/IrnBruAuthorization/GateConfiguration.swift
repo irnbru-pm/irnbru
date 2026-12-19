@@ -121,6 +121,9 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
             return (.approvalRequired, "The saved gate rule identifies the signer but does not identify this executable. Review the rule for \(launcher.name).")
         }
         if let failure = request.evidence.launcherVerificationFailure { return (.approvalRequired, failure) }
+        if request.evidence.exceedsIntermediaryLimit {
+            return (.approvalRequired, request.evidence.launcherInheritanceBlocked)
+        }
         if request.gitSSH != nil, gitPermission == .allow { return (.allow, nil) }
         guard let launcher else {
             return (.approvalRequired, request.evidence.launcherInheritanceBlocked ?? "IrnBru could not verify a launcher for this request.")
@@ -223,6 +226,7 @@ extension ExecutionEvidence {
     }
 
     private func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?, forApprovalWindow: Bool) -> String? {
+        if exceedsIntermediaryLimit { return launcherInheritanceBlocked }
         if let launcherVerificationFailure { return launcherVerificationFailure }
         // The helper may also have a separate gate rule. Its denials still
         // apply, but it cannot borrow a permission saved for the parent.

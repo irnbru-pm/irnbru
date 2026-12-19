@@ -61,7 +61,8 @@ A shell or Python script could otherwise use the parent application's
 credential rules. A running interpreter's arguments cannot establish
 what already ran, including startup hooks and imports. Remove the global
 shell exception and the ChatGPT Python exception. Python enrolled separately
-can act under its own rules. Do not infer forwarding from a command string.
+can act under its own rules when launched directly. Do not infer forwarding
+from a command string.
 The exact Claude Git transport remains a separately verified built-in case.
 
 Allow a single [intermediary](../Integrations/intermediaries.md) only after
@@ -74,6 +75,12 @@ Recheck the live chain on every use. Never retain this route as detached
 authority. The first decision covers one request. Save the permission at
 final release and change the launcher settings revision. Settings can
 remove approvals but cannot originate them.
+
+Check for nested interpreters before accepting independent interpreter
+enrollment. Two live interpreter steps require a one-time decision even
+when both are approved separately. Preserve denial checks. Show the two
+steps in the prompt and reject persistent and timed actions in the helper.
+Verified Git and AWS transport steps consume no intermediary allowance.
 
 Apply this rule to every approval except package installation and upgrade.
 Detached attribution cannot open or reuse a window. Each request still has to
