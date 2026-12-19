@@ -3,82 +3,72 @@ import Foundation
 import Testing
 @testable import IrnBruAuthorization
 
-@Test func intermediaryApprovalWindowMatchesTheRouteWithoutInheritingStandingPermissions() throws {
-    var raw = AVProcessIdentity()
-    try #require(av_process_identity(getpid(), &raw))
-    let app = ProcessExecution(raw)
+@Test(arguments: [ManagedTarget.github, .aws, .awsLauncher, .gpg, .sshClient, .keyring, .az, .cf, .doctl, .firebase,
+                  .fly, .gcloud, .hog, .railway, .supabase, .vercel, .scriptRunner, .managementApp])
+func blockedIntermediaryOnlyIdentifiesTheParent(kind: ManagedTarget) throws {
+    let app = try ProcessExecution.capture(getpid())
     let launcher = VerifiedLauncher(execution: app, identifier: "app", requirement: "app", runtime: .hardened, name: "App")
-    let target = try ProcessExecution.capture(getppid())
-    func evidence(version: Int32, includesIntermediary: Bool, path: String = "/fixture/Python") -> ExecutionEvidence {
-        var identity = raw
-        identity.pid = target.pid + 1
-        identity.pidversion = version
-        withUnsafeMutableBytes(of: &identity.path) { bytes in
-            bytes.initializeMemory(as: UInt8.self, repeating: 0)
-            bytes.copyBytes(from: path.utf8)
-        }
-        let ancestors = includesIntermediary ? [ProcessExecution(identity), app] : [app]
-        var evidence = ExecutionEvidence(kind: .gpg, target: target, targetCodeHash: Data(), ancestors: ancestors,
-                                         launchers: includesIntermediary ? [] : [launcher], arguments: ["--detach-sign"], workingDirectory: "/")
-        if includesIntermediary {
-            evidence.launcherBehindIntermediary = launcher
-            evidence.launcherInheritanceBlocked = "Python needs approval."
-        }
-        return evidence
-    }
-    let blocked = evidence(version: 1, includesIntermediary: true)
-    #expect(blocked.admitsApprovalWindow(launcher, legacyRule: nil))
+    let other = try ProcessExecution.capture(getppid())
+    var blocked = ExecutionEvidence(kind: kind, target: other, targetCodeHash: Data(), ancestors: [other, app],
+        launchers: [], arguments: [], workingDirectory: "/")
+    blocked.launcherBehindIntermediary = launcher
+    blocked.launcherInheritanceBlocked = "Unverified process"
+    #expect(!blocked.admitsApprovalWindow(launcher, legacyRule: nil))
     #expect(!blocked.admitsLauncher(launcher))
     #expect(blocked.configurableParents.isEmpty)
-    let git = evidence(version: 1, includesIntermediary: true, path: "/usr/bin/git")
-    #expect(!git.admitsApprovalWindow(launcher, legacyRule: nil))
-    #expect(evidence(version: 1, includesIntermediary: false).admitsApprovalWindow(launcher, legacyRule: nil))
-    let policy = UUID()
-    func scope(_ evidence: ExecutionEvidence) throws -> ApprovalWindowScope {
-        let request = try CredentialRequest(operation: .use, key: GPGConfiguration.account(1), credentialRevision: nil,
-                                            evidence: evidence, tool: .gpg, sshContext: "Signing fixture")
-        var scope = ApprovalWindowScope(launcher: launcher, gate: "gpg", policyRevision: policy, machineRevision: nil,
-            launcherSettingsRevision: nil, task: nil, classification: request.classification,
-            credential: request.key, credentialRevision: nil, awsChain: nil, destinations: [])
-        try scope.bindOperation(request)
-        return scope
-    }
-    var windows = ApprovalWindows(duration: .two)
-    windows.open(try scope(blocked), title: "App")
-    #expect(try windows.allows(scope(blocked)))
-    #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: true))))
-    #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: true, path: "/other/Python"))))
-    #expect(try !windows.allows(scope(evidence(version: 2, includesIntermediary: false))))
+    let direct = ExecutionEvidence(kind: kind, target: other, targetCodeHash: Data(), ancestors: [app],
+        launchers: [launcher], arguments: [], workingDirectory: "/")
+    #expect(direct.admitsApprovalWindow(launcher, legacyRule: nil))
+    var retained = RetainedProvenance()
+    retained.remember(direct, launchers: [launcher])
+    #expect(retained.resolve(blocked).isEmpty)
+}
 
-    // A live launcher alone cannot keep a stale process chain in the menu.
-    var live = try scope(blocked)
-    live.intermediaryRoute = [.process(target)]
-    let id = UUID()
-    windows.open(live, title: "Live", id: id)
-    #expect(windows.activeGrants().map(\.id) == [id])
-    #expect(try !windows.allows(scope(blocked)))
+@Test func approvalBindsLauncherInstanceAndVerifiedEndpoint() throws {
+    var raw = AVProcessIdentity()
+    try #require(av_process_identity(getpid(), &raw))
+    let origin = ProcessExecution(raw)
+    let launcher = VerifiedLauncher(execution: origin, identifier: "app", requirement: "app", runtime: .hardened, name: "Fixture")
+    let revision = UUID()
+    func endpoint(_ kind: ManagedTarget, hash: UInt8 = 1, git: Bool = false) -> ApprovalWindowScope.Endpoint {
+        var evidence = ExecutionEvidence(kind: kind, target: ProcessExecution(raw), targetCodeHash: Data([hash]),
+            ancestors: [origin], launchers: [launcher], arguments: [], workingDirectory: "/")
+        if git { evidence.verifiedGitParents.insert(origin) }
+        return .init(evidence)
+    }
+    var scope = ApprovalWindowScope(launcher: launcher, gate: "aws", policyRevision: revision, machineRevision: nil,
+        launcherSettingsRevision: nil, task: nil, classification: .readOnly, credential: "work",
+        credentialRevision: nil, awsChain: nil, destinations: [])
+    scope.endpoint = endpoint(.aws)
+    var windows = ApprovalWindows()
+    windows.open(scope, title: "fixture")
+    raw.pidversion += 1
+    scope.endpoint = endpoint(.aws)
+    #expect(windows.allows(scope))
+    for changed in [endpoint(.awsLauncher), endpoint(.aws, hash: 2), endpoint(.aws, git: true)] {
+        var other = scope
+        other.endpoint = changed
+        #expect(!windows.allows(other))
+    }
+    scope.launcher = VerifiedLauncher(execution: ProcessExecution(raw), identifier: "app",
+        requirement: "app", runtime: .hardened, name: "Fixture")
+    #expect(!windows.allows(scope))
 }
 
 @Test func gpgWindowSurvivesVerifiedGitInvocationsUnderTheSameHelper() throws {
     let helper = try ProcessExecution.capture(getpid())
-    let app = try ProcessExecution.capture(getppid())
-    let launcher = VerifiedLauncher(execution: app, identifier: "app", requirement: "app", runtime: .hardened, name: "ChatGPT")
     let policy = UUID()
     let task = AgentTaskContext(provider: .codex, id: UUID())
 
     func scope(git: ProcessExecution, target: ProcessExecution, intermediary: ProcessExecution) throws -> ApprovalWindowScope {
+        let launcher = VerifiedLauncher(execution: intermediary, identifier: "app", requirement: "app", runtime: .hardened, name: "ChatGPT")
         var evidence = ExecutionEvidence(kind: .gpg, target: target, targetCodeHash: Data(),
-            ancestors: [git, intermediary, app], launchers: [],
+            ancestors: [git, intermediary], launchers: [launcher],
             arguments: ["--status-fd=2", "-bsau", "Test <test@example.com>"], workingDirectory: "/")
         _ = try ExecutionEvidence.ancestry(of: target, kind: .gpg, settings: LauncherSettings(),
             onVerifiedGit: { evidence.verifiedGitParents.insert($0) })
         try #require(evidence.verifiedGitParents == [git])
-        evidence.launcherBehindIntermediary = launcher
-        evidence.launcherInheritanceBlocked = "The test helper needs approval."
-        #expect(!evidence.admitsLauncher(launcher))
-        if intermediary == helper {
-            #expect(evidence.admitsApprovalWindow(launcher, legacyRule: nil))
-        }
+        #expect(evidence.admitsApprovalWindow(launcher, legacyRule: nil))
 
         let request = try CredentialRequest(operation: .use, key: GPGConfiguration.account(1), credentialRevision: nil,
             evidence: evidence, tool: .gpg, sshContext: "Signing fixture")
@@ -115,15 +105,6 @@ import Testing
     let id = UUID()
     try withGit { git, target in
         let first = try scope(git: git, target: target, intermediary: helper)
-        var summary = ApprovalSummary(id: id, title: "Allow GPG signing?", credential: first.credential,
-            launcher: launcher.name, classification: "Local Write", details: "",
-            remembersApproval: true, canDenyTwoMinutes: false)
-        summary.signingKeyName = "Test"
-        summary.describeLauncher(launcher)
-        summary.describeIntermediaries(first.intermediaryRoute)
-        #expect(summary.offersWindowChoice)
-        #expect(summary.primaryAllowAction == "allowOnce")
-        #expect(summary.windowNotice?.contains("Verified Git processes can restart") == true)
         windows.open(first, title: "Signing", id: id)
         #expect(windows.allows(first))
     }
@@ -133,11 +114,7 @@ import Testing
         let next = try scope(git: git, target: target, intermediary: helper)
         #expect(windows.matching(next) == id)
         var different = next
-        different.intermediaryRoute = [.process(helper)]
-        #expect(!windows.allows(different))
-        different.intermediaryRoute = [.process(helper), .verifiedGit(path: git.path, uid: git.uid, session: git.session)]
-        #expect(!windows.allows(different))
-        different.intermediaryRoute = [.process(git), .process(helper)]
+        different.endpoint = nil
         #expect(!windows.allows(different))
 
         // Hold Git constant so a Git mismatch cannot mask a helper mismatch.
@@ -388,12 +365,17 @@ import Testing
 
     let request = summary(remembersApproval: true)
     let notice = request.windowNotice ?? ""
+    if hasIntermediary {
+        #expect(notice.contains("intermediary"))
+        #expect(!request.offersWindowChoice)
+        #expect(request.primaryAllowAction == "allowOnce")
+        return
+    }
     #expect(notice.contains("Humans (default)"))
     #expect(notice.contains("commits or tags in other repositories"))
     #expect(notice.contains("restarts the 5-minute timer"))
-    #expect(notice.contains("the same running processes") == hasIntermediary)
-    #expect(request.primaryAllowAction == (hasIntermediary ? "allowOnce" : "allowTimed"))
-    #expect(request.offersWindowChoice == hasIntermediary)
+    #expect(request.primaryAllowAction == "allowTimed")
+    #expect(!request.offersWindowChoice)
     #expect(summary(remembersApproval: false).windowNotice == nil)
     #expect(!summary(remembersApproval: false).offersWindowChoice)
     #expect(summary(remembersApproval: false).primaryAllowAction == "allowOnce")

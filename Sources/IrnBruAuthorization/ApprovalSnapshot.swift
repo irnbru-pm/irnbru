@@ -51,19 +51,9 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
     public var sshKeyWindowNotice: String?
     public var hasUnendorsedIntermediary: Bool?
-    private var hasVerifiedGitIntermediary: Bool?
-
-    package mutating func describeIntermediaries(_ route: [ExecutionEvidence.Intermediary]?) {
-        hasUnendorsedIntermediary = route != nil
-        hasVerifiedGitIntermediary = route?.contains {
-            if case .verifiedGit = $0 { return true }
-            return false
-        }
-    }
-
     public var approvalDuration: ApprovalDuration = .standard
     public var opensWindowByDefault: Bool { remembersApproval && sshKeyWindowNotice == nil && hasUnendorsedIntermediary != true && launcherRuntime == .hardened }
-    public var offersWindowChoice: Bool { remembersApproval && !opensWindowByDefault }
+    public var offersWindowChoice: Bool { remembersApproval && hasUnendorsedIntermediary != true && !opensWindowByDefault }
     public var primaryAllowTitle: String { opensWindowByDefault ? "Allow" : "Allow once" }
     public var primaryAllowAction: String { opensWindowByDefault ? "allowTimed" : "allowOnce" }
 
@@ -88,11 +78,10 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     }
 
     private var timedWindowNotice: String? {
-        let timerNotice = "Each successful matching use restarts the \(approvalDuration.rawValue)-minute timer."
-        let routeNotice = hasVerifiedGitIntermediary == true
-            ? "Verified Git processes can restart. All other processes in the chain must stay running."
-            : "The window covers matching requests through the same running processes."
-        let renewal = (hasUnendorsedIntermediary == true ? routeNotice + " " : "") + timerNotice
+        if hasUnendorsedIntermediary == true {
+            return "An intermediary prevents this command from using the parent app’s approvals. A new command needs a new decision."
+        }
+        let renewal = "Each successful matching use restarts the \(approvalDuration.rawValue)-minute timer."
         let keyNotice: String?
         if let sshKeyWindowNotice {
             keyNotice = sshKeyWindowNotice + " " + renewal
@@ -101,10 +90,8 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
             keyNotice = "\(button) covers Git pushes and reads of this repository at this destination with the same key, launcher process and task. " + renewal
         } else if remembersApproval, let signingKeyName {
             let button = opensWindowByDefault ? "Allow" : approvalDuration.allowTitle
-            let scope = hasUnendorsedIntermediary == true
-                ? routeNotice + " Any task ID must match."
-                : "The same launcher process and any task ID must match."
-            keyNotice = "\(button) lets this launcher sign additional data with \(signingKeyName), including commits or tags in other repositories. \(scope) \(timerNotice)"
+            let scope = "The same launcher process and any task ID must match."
+            keyNotice = "\(button) lets this launcher sign additional data with \(signingKeyName), including commits or tags in other repositories. \(scope) \(renewal)"
         } else {
             keyNotice = nil
         }

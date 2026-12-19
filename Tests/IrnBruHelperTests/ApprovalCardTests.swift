@@ -249,20 +249,16 @@ import Testing
             let layout = try #require(card.contentView?.subviews.first as? NSStackView)
             let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }.flatMap(\.arrangedSubviews)
                 .compactMap { $0 as? NSButton }.filter { $0.title.hasPrefix("Allow") }
-            let offersTimedChoice = enabled && hasIntermediary
             let opensByDefault = enabled && !hasIntermediary
-            #expect(buttons.map(\.title) == (offersTimedChoice ? ["Allow once", "Allow for 5 minutes"] : [opensByDefault ? "Allow" : "Allow once"]))
+            #expect(buttons.map(\.title) == ([opensByDefault ? "Allow" : "Allow once"]))
             let button = try #require(buttons.first)
             button.sendAction(button.action, to: button.target)
             #expect(decision == (opensByDefault ? "allowTimed" : "allowOnce"))
-            if offersTimedChoice {
-                let timed = try #require(buttons.last)
-                timed.sendAction(timed.action, to: timed.target)
-                #expect(decision == "allowTimed")
-                #expect(summary.windowNotice?.contains("the same running processes") == true)
+            if hasIntermediary {
+                #expect(summary.windowNotice?.contains("intermediary") == true)
             }
             summary.launcherRuntime = .protectedInstallation
-            #expect(summary.offersWindowChoice == enabled)
+            #expect(summary.offersWindowChoice == (enabled && !hasIntermediary))
             #expect(!summary.opensWindowByDefault)
         }
     }

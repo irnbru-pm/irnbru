@@ -62,14 +62,6 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
     }
 
     public func orderedLaunchers(_ candidates: [VerifiedLauncher]) -> [VerifiedLauncher] {
-        if let execution = candidates.first?.applePythonIntermediary,
-           let index = candidates.firstIndex(where: {
-               $0.execution == execution && (launchers[$0.requirement] != nil || legacyRule(for: $0) != nil)
-           }) {
-            var ordered = candidates
-            ordered.insert(ordered.remove(at: index), at: 0)
-            return ordered
-        }
         // An endorsed parent identity and the helper's own identity describe
         // the same live execution. Only an explicit helper row overrides it.
         guard let parent = candidates.first, let helperID = parent.endorsedHelperRequirement,
@@ -219,15 +211,11 @@ extension ExecutionEvidence {
     }
 
     public func admitsApprovalWindow(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?) -> Bool {
-        let route = intermediaryRoute(to: launcher)
-        // An unverified Git invocation stays process-bound and cannot be reused.
-        if kind == .gpg, let route {
-            for case let .process(execution) in route where URL(fileURLWithPath: execution.path).lastPathComponent == "git" {
-                return false
-            }
-        }
-        return (launchers.contains(launcher) || route != nil) && launcher.runtime.secretGateAdmissionRequirement != nil &&
-            launcherAdmissionFailure(launcher, legacyRule: legacyRule, forApprovalWindow: true) == nil
+        // The outer app behind a blocked route is for attribution only.
+        // Detached provenance and other instances cannot open or reuse a grant.
+        guard launchers.first?.execution == launcher.execution, launchers.contains(launcher),
+              launcher.runtime.secretGateAdmissionRequirement != nil else { return false }
+        return launcherAdmissionFailure(launcher, legacyRule: legacyRule, forApprovalWindow: true) == nil
     }
 
     public func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule? = nil) -> String? {
@@ -236,11 +224,11 @@ extension ExecutionEvidence {
 
     private func launcherAdmissionFailure(_ launcher: VerifiedLauncher, legacyRule: LauncherRule?, forApprovalWindow: Bool) -> String? {
         if let launcherVerificationFailure { return launcherVerificationFailure }
-        if launcher == launcherBehindIntermediary, !forApprovalWindow {
+        if launcher == launcherBehindIntermediary {
             return launcherInheritanceBlocked ?? "This launcher cannot inherit standing permissions through this process chain."
         }
-        guard launchers.contains(launcher) || (forApprovalWindow && intermediaryRoute(to: launcher) != nil) ||
-                (launcher.applePythonIntermediary == nil && kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
+        guard launchers.contains(launcher) ||
+                (kind != .sshClient && (settings.launchers[launcher.requirement]?.detached ?? legacyRule?.allowDetachedProcesses ?? false)) else {
             return kind == .sshClient ? "SSH requires a live launcher ancestor." : "\(launcher.name) is detached. Review Allow detached processes in Verified Launchers."
         }
         if let key = launcher.endorsedHelperRequirement {

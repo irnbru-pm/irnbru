@@ -294,7 +294,7 @@ func timedGitPushSharesOneWindowWithMatchingReads(readFirst: Bool) throws {
     #expect(rejects { $0.credentialRevision = UUID() })
     #expect(rejects { $0.gate = "ssh-agent/other" })
     #expect(rejects { $0.policyRevision = UUID() })
-    #expect(rejects { $0.intermediaryRoute = [.process(process)] })
+    #expect(rejects { $0.endpoint = nil })
     #expect(rejects { $0.scriptRevisions = [UUID()] })
     let parent = try ProcessExecution.capture(getppid())
     #expect(rejects { $0.launcher = VerifiedLauncher(execution: parent, identifier: "test", requirement: "test", runtime: .hardened, name: "Test") })
@@ -324,7 +324,8 @@ func timedGitPushSharesOneWindowWithMatchingReads(readFirst: Bool) throws {
     #expect(summary.windowNotice?.contains("Allow covers Git pushes and reads") == true)
     summary.hasUnendorsedIntermediary = true
     #expect(summary.primaryAllowAction == "allowOnce")
-    #expect(summary.windowNotice?.hasPrefix(summary.approvalDuration.allowTitle) == true)
+    #expect(!summary.offersWindowChoice)
+    #expect(summary.windowNotice?.contains("intermediary") == true)
     summary = ApprovalSummary(id: UUID(), title: "Allow Git push over SSH?", credential: "key", launcher: "Test",
         classification: "Git push", details: "", remembersApproval: false, canDenyTwoMinutes: false)
     summary.gitPushWindow = true

@@ -230,6 +230,7 @@ struct GateHistory {
             machineRevision: machineRevision?(), launcherSettingsRevision: evidence.settings.revision,
             task: task.context, classification: .localWrite, credential: subject, credentialRevision: revision,
             awsChain: nil, destinations: [])
+        scope.endpoint = .init(evidence)
         scope.commandDigest = Data(SHA256.hash(data: try JSONEncoder().encode(binding)))
         var summary = ApprovalSummary(id: UUID(), title: action, credential: subject, launcher: launcher.name,
             classification: action, details: "", remembersApproval: true, canDenyTwoMinutes: false)
@@ -418,8 +419,7 @@ struct GateHistory {
                 finish(.success(result), false); return
             }
             if rememberApprovals, request.classification.permitsApprovalWindow, task != .unavailable, gitReviewReason == nil,
-               let launcher = entry.displayLauncher,
-               gitSSH == nil || evidence.admitsLauncher(launcher) || evidence.intermediaryRoute(to: launcher) != nil,
+               let launcher = entry.launchers.first,
                evidence.admitsApprovalWindow(launcher, legacyRule: effectivePolicy.launchers[launcher.requirement]) {
                 var scope = ApprovalWindowScope(launcher: launcher, gate: scopeID, policyRevision: effectivePolicy.revision,
                     machineRevision: entry.machineRevision, launcherSettingsRevision: evidence.settings.revision,
@@ -610,7 +610,7 @@ struct GateHistory {
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
         summary.describeLauncher(entry.displayLauncher)
         summary.approvalDuration = windows.duration
-        summary.describeIntermediaries(entry.windowScope?.intermediaryRoute)
+        summary.hasUnendorsedIntermediary = entry.launchers.isEmpty && r.evidence.launcherInheritanceBlocked != nil
         return summary
     }
     var quitInterruptions: [String] {

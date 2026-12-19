@@ -50,7 +50,7 @@ func awsLiveInvocationSealCount() async throws {
     }) {
         // The test runner has no helper Keychain entitlement. Exercise the
         // real ancestry and seal code with isolated launcher settings.
-        let settings = LauncherSettings(allowShellIntermediaries: true)
+        let settings = LauncherSettings()
         for invocation in 1...2 {
             let seals = RequestSeals()
             for process in [launcher, client] {
@@ -95,7 +95,7 @@ func awsLiveInvocationSealCount() async throws {
 func approvalServiceSealCounts() async throws {
     let pid = try #require(ProcessInfo.processInfo.environment["IRNBRU_TEST_LAUNCHER_CHILD_PID"].flatMap(Int32.init))
     let child = try ProcessExecution.capture(pid)
-    let settings = LauncherSettings(allowShellIntermediaries: true)
+    let settings = LauncherSettings()
     let kinds: [ManagedTarget] = [.github, .gpg, .sshClient, .scriptRunner, .managementApp, .awsLauncher, .aws,
                                   .keyring, .gcloud, .cf, .fly, .az, .doctl, .vercel, .firebase, .hog, .supabase, .railway]
     for kind in kinds {
