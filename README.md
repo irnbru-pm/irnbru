@@ -63,7 +63,9 @@ If you already use these CLIs, [review sign-out and provider revocation](Docs/Is
 
 - Review the packages and dependencies requested by `bru install`.
 - Configure automatic approval per app or agent harness
-- Remember matching approvals for specific apps for short durations
+- Reuse [matching approvals](Docs/Integrations/verified-launchers.md#approval-windows)
+  from the same running launcher. To disable reuse, uncheck **Remember matching
+  approvals** in **Settings → General**.
 
 > [!IMPORTANT]
 > We bring modern macOS security primitives to the command line: codesigning &,

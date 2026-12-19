@@ -83,10 +83,14 @@ An Isotope waits for your decision without a deadline while the requesting
 process and its connection to the helper stay alive. The approval window
 only governs reuse after approval.
 
-**Remember matching approvals** is on by default. In **Settings → General**,
-choose 1, 2, 5 or 10 minutes. The default is 5 minutes. Changing the duration
-or turning reuse off closes all active windows immediately. With reuse off,
-each approval applies once.
+**To disable reuse**, open **Settings → General → On this Mac** and
+uncheck **Remember matching approvals**. This closes open approval windows
+immediately, including those for verified AWS and Git commands. Each manual
+approval then applies to a single request, even if the same command asks
+again. Saved launcher rules and Blessed Script permissions still apply.
+
+Reuse is on by default. Choose 1, 2, 5 or 10 minutes in General. The default
+is 5 minutes. Changing the duration also closes all open windows.
 
 **Allow once** covers matching credential reads by that running command for
 up to five minutes when reuse is enabled. Repeated reads do not reset this
@@ -108,7 +112,9 @@ warns that code loaded into the launcher could use the approved access.
 A window belongs to one running launcher. Starting a second copy of the
 same app or restarting the launcher requires a separate decision. IrnBru
 verifies the managed AWS launcher and supported Git steps on every request.
-New invocations can reuse a window for the same verified endpoint and scope.
+For example, two direct AWS commands from that launcher can share a window
+when the profile chain, access level, task and other approval details match.
+Running the same command from a different launcher cannot use that window.
 
 If an unverified process sits between the launcher and the tool, IrnBru can
 show the parent app for context. **Allow once** applies to this invocation.
