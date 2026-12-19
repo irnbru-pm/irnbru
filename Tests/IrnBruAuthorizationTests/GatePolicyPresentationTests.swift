@@ -63,7 +63,7 @@ import Testing
         #expect(SecretGateRequestClassification.allCases.filter(level.allows) == allowed)
     }
     #expect(GatePolicyRegions.levels(for: .gh) == [.readOnly, .readOnlyAndLocalWrites, .fullExceptSecretDumps, .fullIncludingSecretDumps])
-    for tool in [GatePolicyTool.aws, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud] {
+    for tool in [GatePolicyTool.aws, .az, .doctl, .vercel, .firebase, .hog, .supabase, .railway, .fly, .cf, .gcloud] {
         #expect(GatePolicyRegions.levels(for: tool) == [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps])
     }
 }

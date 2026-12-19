@@ -490,11 +490,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         changeBottle(name, upgrading: false, reply: reply)
     }
     func managedPackageState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"].contains(tool) else { reply(nil, "Unknown managed package."); return }
+        guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"].contains(tool) else { reply(nil, "Unknown managed package."); return }
         Task { @MainActor in do { reply(try await updates.snapshot(tool: tool, installedOnly: true), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func upgradeManagedPackage(_ tool: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"].contains(tool),
+        guard ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"].contains(tool),
               installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "Unknown managed package or installation already in progress."); return
         }

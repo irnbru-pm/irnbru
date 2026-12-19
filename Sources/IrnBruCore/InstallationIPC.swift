@@ -24,6 +24,7 @@ public enum InstallationIdentity {
     func doctlInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func vercelInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func firebaseInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func hogInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func supabaseInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func keyringInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func railwayInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)

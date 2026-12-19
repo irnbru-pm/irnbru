@@ -39,6 +39,7 @@ struct SignOutTool: Sendable {
         case .firebase: ("logout", "Signs out of Firebase CLI. Check other Google accounts and revoke any separate CI tokens.")
         case .fly: ("auth logout", "Signs out the current Fly session. Revocation can affect other copies of that token. Review separate deploy tokens.")
         case .railway: ("logout", "Clears the CLI login. Review account and project tokens separately in Railway.")
+        case .hog: ("auth logout --all", "Removes all saved PostHog logins. Revoke personal API keys separately in PostHog.")
         case .supabase: ("logout", "Removes the saved login. Revoke exposed access tokens in Supabase account settings.")
         case .vercel: ("logout", "Signs out of Vercel CLI. Review any separate access tokens in account settings.")
         case .doctl: (nil, "Run doctl auth list, then doctl auth remove --context NAME for each context. Revoke exposed tokens in DigitalOcean.")

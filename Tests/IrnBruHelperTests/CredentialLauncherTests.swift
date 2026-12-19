@@ -39,7 +39,7 @@ import Testing
     for tool in CredentialTool.allCases where tool.hasCredentialGates {
         let helper = ToolApprovals(tool: tool)
         defer { helper.cancelAll() }
-        let names = tool == .keyring ? ["svc/dev", "svc/prod"] : tool == .gh ? ["GH_TOKEN_DEV", "GH_TOKEN_PROD"] : ["dev", "prod"]
+        let names = tool == .hog ? ["us.posthog.com.42", "eu.posthog.com.42"] : tool == .keyring ? ["svc/dev", "svc/prod"] : tool == .gh ? ["GH_TOKEN_DEV", "GH_TOKEN_PROD"] : ["dev", "prod"]
         let dev = tool.gateID(profile: names[0]), prod = tool.gateID(profile: names[1])
         var settings = LauncherSettings()
         settings.launchers["editor"] = LauncherPreferences(name: "Editor", path: "")

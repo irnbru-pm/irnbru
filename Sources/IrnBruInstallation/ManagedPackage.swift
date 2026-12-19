@@ -2,7 +2,7 @@ import Foundation
 
 // Source selection is reviewed code, never inferred from an installed command name.
 public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
-    case jq, gh, aws, gcloud, cf, fly, az, doctl, vercel, firebase, supabase, railway, keyring
+    case jq, gh, aws, gcloud, cf, fly, az, doctl, vercel, firebase, hog, supabase, railway, keyring
     public init?(installName: String) {
         switch installName {
         case "aws", "awscli", "awscli@2": self = .aws
@@ -27,7 +27,7 @@ public enum ManagedPackage: String, Codable, Sendable, CaseIterable {
         default: rawValue
         }
     }
-    public var name: String { self == .keyring ? "Keyring" : self == .jq ? "jq" : self == .az ? "Azure CLI" : self == .doctl ? "doctl" : self == .fly ? "flyctl" : self == .cf ? "Cloudflare CLI" : self == .gcloud ? "Google Cloud CLI" : self == .aws ? "AWS CLI" : self == .gh ? "GitHub CLI" : rawValue.capitalized + " CLI" }
+    public var name: String { self == .keyring ? "Keyring" : self == .jq ? "jq" : self == .az ? "Azure CLI" : self == .doctl ? "doctl" : self == .fly ? "flyctl" : self == .cf ? "Cloudflare CLI" : self == .gcloud ? "Google Cloud CLI" : self == .aws ? "AWS CLI" : self == .gh ? "GitHub CLI" : self == .hog ? "PostHog CLI" : rawValue.capitalized + " CLI" }
     public var source: String {
         switch self {
         case .aws, .gcloud: "Vendor"

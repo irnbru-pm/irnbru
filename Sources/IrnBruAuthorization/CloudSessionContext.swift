@@ -4,6 +4,9 @@ public struct CloudSessionContext: Decodable, Sendable {
     public let profile: String
 
     public func key(for tool: CredentialTool) throws -> String {
+        if tool == .hog, profile.wholeMatch(of: /(?:us|eu)\.posthog\.com\.(?:0|[1-9][0-9]{0,19})/) == nil {
+            throw AuthorizationFailure("Invalid PostHog region or project.")
+        }
         guard tool == .az && profile == "AzureCloud" || tool.usesCloudSession && tool != .az &&
                 profile.wholeMatch(of: /[a-z0-9][a-z0-9._-]{0,119}/) != nil else {
             throw AuthorizationFailure("Invalid cloud credential profile.")
@@ -31,6 +34,7 @@ public struct CloudSessionContext: Decodable, Sendable {
         case .doctl: CloudCommandPolicy.digitalOcean.classify(args)
         case .firebase: CloudCommandPolicy.firebase.classify(args)
         case .railway: CloudCommandPolicy.railway.classify(args)
+        case .hog: CloudCommandPolicy.hog.classify(args)
         case .supabase: CloudCommandPolicy.supabase.classify(args)
         case .vercel: CloudCommandPolicy.vercel.classify(args)
         default: .unknown

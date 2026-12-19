@@ -605,10 +605,10 @@ import SwiftUI
                     upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil,
                     majorUpgradeDeadline: deadline(package: tool, installed: installed.version,
                         candidate: state.updateAvailable ? state.candidate.version : nil, timestamp: snapshot.majorUpgradeDeadline),
-                    description: tool == "az" ? "Azure CLI with protected user login." : tool == "doctl" ? "DigitalOcean CLI with protected contexts." : tool == "fly" ? "Fly.io app status with protected tokens." : tool == "cf" ? "Cloudflare CLI with protected OAuth profiles." : tool == "gcloud" ? "Google Cloud CLI with protected user OAuth." : tool == "aws" ? "Manage AWS services from the command line." : tool == "gh" ? "GitHub’s command-line tool." : "\(tool.capitalized) CLI with protected login.",
+                    description: tool == "hog" ? "PostHog CLI with protected login." : tool == "az" ? "Azure CLI with protected user login." : tool == "doctl" ? "DigitalOcean CLI with protected contexts." : tool == "fly" ? "Fly.io app status with protected tokens." : tool == "cf" ? "Cloudflare CLI with protected OAuth profiles." : tool == "gcloud" ? "Google Cloud CLI with protected user OAuth." : tool == "aws" ? "Manage AWS services from the command line." : tool == "gh" ? "GitHub’s command-line tool." : "\(tool.capitalized) CLI with protected login.",
                     updateVersion: state.updateAvailable ? state.candidate.version : nil,
                     size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
-                    installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : ["gh", "firebase", "supabase", "railway", "keyring"].contains(tool) ? "MIT" : "Apache-2.0",
+                    installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : ["gh", "firebase", "hog", "supabase", "railway", "keyring"].contains(tool) ? "MIT" : "Apache-2.0",
                     latestVersion: state.candidate.version, installedDigest: installed.digest, isManagedTool: true,
                     customization: "IrnBru integrates \(package.name) with its credential controls."))
             }

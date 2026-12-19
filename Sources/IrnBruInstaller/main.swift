@@ -441,6 +441,9 @@ final class Session: NSObject, InstallationService, Sendable {
     func firebaseInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.firebase), nil) } catch { reply(nil, error.localizedDescription) } }
     }
+    func hogInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.bundleState(.hog), nil) } catch { reply(nil, error.localizedDescription) } }
+    }
     func supabaseInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.supabase), nil) } catch { reply(nil, error.localizedDescription) } }
     }

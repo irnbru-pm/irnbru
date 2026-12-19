@@ -188,6 +188,12 @@ struct CloudCommandPolicy: Sendable {
         Modifiers("deployment list, service status", "--project|-p <id>, --service|-s <id>, --environment|-e <id>"),
     ], disclosureFamilies: ["run", "shell", "local"])
 
+    static let hog = Self(
+        read: "auth status, whoami",
+        write: "auth logout, auth logout --all",
+        disclosure: "",
+        modifiers: [Modifiers("auth status, whoami", "-o json, --output json")])
+
     static let supabase = Self(read: """
         projects list, orgs list, functions list, functions list --project-ref <id>, functions list --remote=<id>
         secrets list, secrets list --project-ref <id>, branches list, migration list, inspect db table-sizes, inspect db index-usage, inspect db db-stats

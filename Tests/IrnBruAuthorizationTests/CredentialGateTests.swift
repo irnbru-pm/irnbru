@@ -7,6 +7,7 @@ import Testing
         (.gh, "GH_TOKEN_EXAMPLE_ORG_ALICE", "GH_TOKEN_EXAMPLE_ORG_ALICE"),
         (.cf, "CF_OAUTH_646576", "dev"),
         (.gcloud, GcloudContext.key(for: "user@example.org"), "user@example.org"),
+        (.hog, try CloudSessionContext(profile: "eu.posthog.com.7").key(for: .hog), "eu.posthog.com.7"),
         (.keyring, "service/account", "service/account"),
     ] + (try [CredentialTool.doctl, .vercel, .supabase].map {
         ($0, try CloudSessionContext(profile: "dev").key(for: $0), "dev")

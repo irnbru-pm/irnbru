@@ -16,6 +16,7 @@ public struct VaultStore: Sendable {
         case fly = "dev.mxcl.irnbru.fly-tokens"
         case gcloud = "dev.mxcl.irnbru.gcloud-oauth"
         case railway = "dev.mxcl.irnbru.railway-sessions"
+        case hog = "dev.mxcl.irnbru.hog-sessions"
         case supabase = "dev.mxcl.irnbru.supabase-sessions"
         case vercel = "dev.mxcl.irnbru.vercel-sessions"
 

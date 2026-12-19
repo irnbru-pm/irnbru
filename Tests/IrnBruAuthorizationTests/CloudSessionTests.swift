@@ -116,3 +116,14 @@ func cloudCredentialUseRecognizesReviewedArgumentShapes(tool: CredentialTool, re
         #expect(policy.classify(args) == .unknown, "Unexpected classification for \(args)")
     }
 }
+
+@Test func hogProjectIdentityAndPrivateArguments() throws {
+    for profile in ["default", "us.posthog.com.01", "other.posthog.com.42", "eu.posthog.com.1.extra"] {
+        #expect(throws: AuthorizationFailure.self) { try CloudSessionContext(profile: profile).key(for: .hog) }
+    }
+    let us = try CloudSessionContext(profile: "us.posthog.com.42").key(for: .hog)
+    let eu = try CloudSessionContext(profile: "eu.posthog.com.42").key(for: .hog)
+    #expect(us != eu)
+    #expect(CredentialTool.hog.oauthService?.profileName(eu) == "eu.posthog.com.42")
+    #expect(redactedAuthorizationArguments(tool: "hog", arguments: ["query", "run", "private SQL"]) == ["query", "run", "<redacted>"])
+}

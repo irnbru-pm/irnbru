@@ -97,7 +97,7 @@ func approvalServiceSealCounts() async throws {
     let child = try ProcessExecution.capture(pid)
     let settings = LauncherSettings(allowShellIntermediaries: true)
     let kinds: [ManagedTarget] = [.github, .gpg, .sshClient, .scriptRunner, .managementApp, .awsLauncher, .aws,
-                                  .keyring, .gcloud, .cf, .fly, .az, .doctl, .vercel, .firebase, .supabase, .railway]
+                                  .keyring, .gcloud, .cf, .fly, .az, .doctl, .vercel, .firebase, .hog, .supabase, .railway]
     for kind in kinds {
         let calls = Mutex<[URL: Int]>([:])
         try await RequestSeals.$observeCall.withValue({ file in

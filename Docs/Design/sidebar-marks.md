@@ -13,5 +13,6 @@ The sidebar uses monochrome template images so AppKit can tint each mark for the
 | Google Cloud CLI | Cloud outline with two strokes marking the overlapping segments | [Google Cloud icons](https://cloud.google.com/icons) |
 | Vercel CLI | Outline of the Vercel triangle | [Vercel brand assets](https://vercel.com/geist/brands) |
 | Firebase CLI | Simplified flame with an inner curl | [Firebase brand guidelines](https://firebase.google.com/brand-guidelines) |
+| PostHog CLI | One-color hedgehog with a transparent eye | [PostHog CLI logomark](https://github.com/PostHog/hog/blob/v1.3.4/src/brand/logo-art.ts) |
 | Supabase CLI | Single outline around the two-part bolt | [Supabase brand assets](https://supabase.com/brand-assets) |
 | Railway CLI | Train and track from the Railway mark with a transparent tunnel | [Railway brand assets](https://railway.com/brand) |

@@ -91,7 +91,7 @@ public struct IsotopeRelease: Codable, Equatable, Sendable {
         guard schema == 1, repository == tool.isotopeRepository, package == (tool == .fly ? "flyctl" : name),
               team == "ZU76A67LGU", identifier == "dev.mxcl.irnbru." + name, (approval_service ?? (tool == .gcloud ? service : "")) == service,
               (architecture ?? (tool == .gcloud ? "arm64" : "")) == "arm64",
-              (minimum_macos ?? (tool == .gcloud ? "27.0" : "")) == "27.0", hash(source_commit),
+              (minimum_macos ?? (tool == .gcloud ? "27.0" : "")) == "27.0", (tool == .hog ? Catalog.validDigest(source_commit) : hash(source_commit)),
               artifact == name + "-darwin-arm64" + (tool == .gh ? "" : ".tar.gz"),
               (1...134217728).contains(size), Catalog.validDigest(sha256),
               cdhash.map(hash) ?? (tool == .gh || tool == .fly),

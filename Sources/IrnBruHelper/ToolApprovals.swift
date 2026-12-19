@@ -95,7 +95,7 @@ struct GateHistory {
         if tool == .keyring {
             return try VaultStore.CredentialService.keyring.store.read(key).map { try JSONDecoder().decode(CredentialValue.self, from: $0).revision }
         }
-        if [.az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) { return nil } // The adapter compares the complete stored OAuth record at release.
+        if [.az, .doctl, .vercel, .firebase, .hog, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) { return nil } // The adapter compares the complete stored OAuth record at release.
         if tool == .aws, let profile = AWSProfiles.name(forKey: key), let revision = try consoleLogin.revision(profile) { return revision }
         return try load(key)?.revision
     }
@@ -338,7 +338,7 @@ struct GateHistory {
             if let startupError { throw startupError }
             guard pending.count < 64 else { throw AuthorizationFailure("Approval queue is full.") }
             guard tool != .ssh || key == credentialKey else { throw AuthorizationFailure("Wrong SSH key gate.") }
-            guard [.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
+            guard [.keyring, .az, .doctl, .vercel, .firebase, .hog, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) == (performOAuth != nil) else { throw AuthorizationFailure("Invalid credential adapter.") }
             let revision = try credentialRevision(key)
             if tool == .gpg {
                 guard let signingReview, signingReview.selected.account == key, signingReview.selected.revision == revision else {
@@ -348,7 +348,7 @@ struct GateHistory {
             let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision, evidence: evidence, proposedValue: proposed, tool: tool, awsChain: awsChain, gcloudContext: gcloudContext, cfContext: cfContext, flyContext: flyContext, cloudContext: cloudContext, gitSSH: gitSSH, sshContext: sshContext, redactsGitHubRedirects: prepared.redactsRedirects)
             operationTitle = Self.operationTitle(request)
             try cancellation.validate()
-            if ![.keyring, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
+            if ![.keyring, .az, .doctl, .vercel, .firebase, .hog, .supabase, .railway, .fly, .cf, .gcloud].contains(tool) && operation == .use && revision == nil && !(tool == .aws && (awsChain?.sso != nil || awsChain?.consoleLogin == true)) { throw AuthorizationFailure("not found") }
             guard !stopped else { throw AuthorizationFailure("Approval service stopped.") }
             let scopeID = try requestGate(key: key, chain: awsChain)
             let effectivePolicy = gatePolicy(scopeID, in: evidence.settings)
@@ -490,7 +490,7 @@ struct GateHistory {
         let github = tool == .gh ? try credentials.secretSummaries(accountPrefix: "GH_TOKEN_") : nil
         var profiles: [String: SecretSummary] = [:]
         let names: [String]
-        if [.gcloud, .cf, .doctl, .supabase, .vercel].contains(tool), let service = tool.oauthService {
+        if [.gcloud, .cf, .doctl, .hog, .supabase, .vercel].contains(tool), let service = tool.oauthService {
             for entry in try service.store.secretSummaries() {
                 if let profile = service.profileName(entry.name) { profiles[profile] = entry }
             }

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "package": "hog",
+  "repository": "irnbru-pm/hog",
+  "upstream_repository": "PostHog/hog",
+  "upstream_tag": "v1.3.4",
+  "upstream_commit": "101ef2e94cf001e47f80ce53aa8e4ce48de49dc4a53048d53f670b6b79569f0e",
+  "source_commit": "5caa4fafc1e91d1f71703258ea722831f1866ab31296586d064a88abf266a2c0",
+  "release": "v1.3.4-irnbru.1",
+  "revision": 1,
+  "artifact": "hog-darwin-arm64.tar.gz",
+  "sha256": "0ad1283d7b541c40e0bd832d74ca14749986ceb3e5947ff9efe7e86f3dec11b3",
+  "size": 41544099,
+  "identifier": "dev.mxcl.irnbru.hog",
+  "team": "ZU76A67LGU",
+  "architecture": "arm64",
+  "minimum_macos": "27.0",
+  "approval_service": "dev.mxcl.irnbru.hog-approval",
+  "xcode": "Xcode 27.3\nBuild version 27C47",
+  "build": {
+    "script": "isotope/build.py"
+  },
+  "cdhash": "4b594a7424ee51b88e7af3047083292a222a58b6"
+}

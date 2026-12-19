@@ -26,6 +26,7 @@ struct PackageInformation: Sendable {
         if name == "doctl" { return Self(description: "DigitalOcean CLI with protected contexts.", homepage: URL(string: "https://docs.digitalocean.com/reference/doctl/")) }
         if name == "vercel" { return Self(description: "Vercel CLI with protected login.", homepage: URL(string: "https://vercel.com/docs/cli")) }
         if name == "firebase-cli" { return Self(description: "Firebase CLI with protected login.", homepage: URL(string: "https://firebase.google.com/docs/cli")) }
+        if name == "hog" { return Self(description: "PostHog CLI with protected login.", homepage: URL(string: "https://posthog.com/docs/cli")) }
         if name == "supabase" { return Self(description: "Supabase CLI with protected login.", homepage: URL(string: "https://supabase.com/docs/reference/cli")) }
         if name == "keyring" { return Self(description: "Store and retrieve secrets by service and account.", homepage: URL(string: "https://keyring.readthedocs.io")) }
         if name == "railway" { return Self(description: "Railway CLI with protected login.", homepage: URL(string: "https://docs.railway.com/cli")) }

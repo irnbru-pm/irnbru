@@ -27,6 +27,7 @@ import ServiceManagement
     private var azView: GitHubView!
     private var vercelView: GitHubView!
     private var firebaseView: GitHubView!
+    private var hogView: GitHubView!
     private var supabaseView: GitHubView!
     private var keyringView: GitHubView!
     private var railwayView: GitHubView!
@@ -76,6 +77,7 @@ import ServiceManagement
         azView = GitHubView(tool: "az") { [weak self] in self?.managementPeer() }
         vercelView = GitHubView(tool: "vercel") { [weak self] in self?.managementPeer() }
         firebaseView = GitHubView(tool: "firebase") { [weak self] in self?.managementPeer() }
+        hogView = GitHubView(tool: "hog") { [weak self] in self?.managementPeer() }
         supabaseView = GitHubView(tool: "supabase") { [weak self] in self?.managementPeer() }
         keyringView = GitHubView(tool: "keyring") { [weak self] in self?.managementPeer() }
         railwayView = GitHubView(tool: "railway") { [weak self] in self?.managementPeer() }
@@ -126,6 +128,10 @@ import ServiceManagement
             previewImage: Bundle.module.url(forResource: "FirebasePreview", withExtension: "jpg"),
             protections: ["Stores Google accounts used by Firebase in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
             credentials: [firebaseView.oauthAccounts], loginCommand: "firebase login", execution: firebaseView)
+        let hogPage = CredentialToolPage(
+            homepage: "https://posthog.com/docs/cli", source: "https://github.com/irnbru-pm/hog/tree/irnbru",
+            protections: ["Stores PostHog Cloud logins by region and project in the protected Keychain.", "Checks the launcher and command before releasing credentials."],
+            credentials: [hogView.accountTable, hogView.oauthAccounts], loginCommand: "hog auth login", execution: hogView)
         let supabasePage = CredentialToolPage(
             homepage: "https://supabase.com/docs/reference/cli", source: "https://github.com/irnbru-pm/supabase-cli/tree/irnbru",
             previewImage: Bundle.module.url(forResource: "SupabasePreview", withExtension: "jpg"),
@@ -152,7 +158,7 @@ import ServiceManagement
             protections: ["Stores Cloudflare OAuth profiles in protected Keychain custody.", "Authorizes credential use by Verified Launcher and operation."],
             credentials: [cfView.accountTable, cfView.oauthAccounts], loginCommand: "cf auth login", execution: cfView)
         for (gate, page) in [(githubView!, githubPage), (gcloudView!, gcloudPage), (cfView!, cfPage),
-                             (vercelView!, vercelPage), (doctlView!, doctlPage), (supabaseView!, supabasePage)] {
+                             (vercelView!, vercelPage), (doctlView!, doctlPage), (hogView!, hogPage), (supabaseView!, supabasePage)] {
             gate.accountTable.selectionChanged = { [weak page] in page?.setExecutionProfile($0?.id, title: $0?.title) }
         }
         awsCredentialView.selectionChanged = { [weak awsPage] in awsPage?.setExecutionProfile($0) }
@@ -175,6 +181,7 @@ import ServiceManagement
             (CredentialTool.gcloud.title, "cloud", [gcloudPage]),
             (CredentialTool.vercel.title, "triangle", [vercelPage]),
             (CredentialTool.firebase.title, "flame", [firebasePage]),
+            (CredentialTool.hog.title, "chart.bar", [hogPage]),
             (CredentialTool.supabase.title, "bolt", [supabasePage]),
             (CredentialTool.railway.title, "tram", [railwayPage]),
         ]
@@ -519,7 +526,7 @@ import ServiceManagement
         receivedSnapshot = false
         sshView.invalidateAvailability()
         onboarding?.disconnected(message)
-        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); vercelView.invalidate(); firebaseView.invalidate(); supabaseView.invalidate(); railwayView.invalidate(); doctlView.invalidate(); flyView.invalidate()
+        githubView.invalidate(); awsView.invalidate(); gcloudView.invalidate(); cfView.invalidate(); azView.invalidate(); vercelView.invalidate(); firebaseView.invalidate(); hogView.invalidate(); supabaseView.invalidate(); railwayView.invalidate(); doctlView.invalidate(); flyView.invalidate()
         scriptsView.invalidate(); keyringCredentials.invalidate(); keyringView.invalidate(); verifiedLaunchers.invalidate(); keychainSettings.invalidate(); awsCredentialView.invalidate(); updateView.invalidate(); packagesView.invalidate(message: "\(message) Open General to reconnect.")
         deadline?.cancel()
         requestID = UUID()

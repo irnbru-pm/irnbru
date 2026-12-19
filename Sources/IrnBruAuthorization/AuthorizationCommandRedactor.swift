@@ -4,6 +4,12 @@ private let authorizationRedaction = "<redacted>"
 
 public func redactedAuthorizationArguments(tool: String, arguments: [String]) -> [String] {
     let tool = URL(fileURLWithPath: tool).lastPathComponent.lowercased()
+    if tool == "hog" {
+        let paths = [["auth", "status"], ["auth", "login"], ["auth", "logout"], ["auth", "add"],
+                     ["whoami"], ["api"], ["query", "run"]]
+        let prefix = paths.first(where: { arguments.starts(with: $0) }) ?? []
+        return prefix + (prefix.count == arguments.count ? [] : [authorizationRedaction])
+    }
     if ["vercel", "firebase", "supabase", "railway"].contains(tool) {
         let paths = [["login"], ["logout"], ["whoami"], ["projects", "list"], ["projects:list"], ["login:ci"]]
         let prefix = paths.first(where: { arguments.starts(with: $0) }) ?? []

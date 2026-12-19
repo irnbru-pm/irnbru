@@ -3,7 +3,7 @@ import Foundation
 extension CredentialTool {
     public var hasCredentialGates: Bool {
         switch self {
-        case .aws, .gh, .gcloud, .cf, .doctl, .supabase, .vercel, .keyring: true
+        case .aws, .gh, .gcloud, .cf, .doctl, .hog, .supabase, .vercel, .keyring: true
         case .az, .firebase, .fly, .railway, .ssh, .gpg: false
         }
     }

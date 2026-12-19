@@ -98,3 +98,7 @@ GitHub assets do not preserve POSIX mode bits. It then verifies the signature,
 runtime, architecture and version.
 
 The builder also accepts `--tool vercel`, `firebase`, `supabase` and `railway` and includes all four in `--all`. Vercel discovery selects the highest stable CLI tag in its monorepo. [Cloud CLI builds and verification](cloud-deployment-isotopes.md)
+
+## PostHog CLI
+
+Daily discovery includes `--tool hog`. The PostHog/hog repository uses SHA-256 Git objects. Use the full 64-character reviewed commit for continuation. The Apple code hash remains 40 characters. The fork builds the Bun CLI and the Rust symbol processor with locked dependencies. The builder verifies both signatures, permits JIT only on the Bun executable and exercises login help, refusal and logout against an isolated broker before pushing.

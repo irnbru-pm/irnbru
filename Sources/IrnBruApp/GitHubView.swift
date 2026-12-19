@@ -51,7 +51,7 @@ struct GitHubAPISetting: View {
     private var isGPG: Bool { tool == "gpg" }
     private let addLauncher = NSButton()
     private var launcherMenuSnapshot: LauncherSettingsSnapshot?
-    private var listsCredentials: Bool { ["gh", "gcloud", "cf", "doctl", "supabase", "vercel"].contains(tool) }
+    private var listsCredentials: Bool { ["gh", "gcloud", "cf", "doctl", "hog", "supabase", "vercel"].contains(tool) }
     lazy var accountTable: CredentialAccountsTable = {
         let columns: [String]
         switch tool {
@@ -261,6 +261,7 @@ struct GitHubAPISetting: View {
         return snapshot.credentials.sorted().enumerated().map { index, id in
             let title: String
             switch (tool, id) {
+            case ("hog", _): title = id.prefix(2).uppercased() + " · Project " + (id.split(separator: ".").last.map(String.init) ?? id)
             case ("supabase", "supabase"), ("cf", "default"): title = "Default Profile"
             case ("doctl", "default"): title = "Default Context"
             case ("vercel", _): title = "Configuration \(index + 1)"

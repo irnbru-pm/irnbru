@@ -20,6 +20,9 @@ extension SignedCLIPackage {
         case .gcloud:
             (Catalog(digest: "2f22497348e1bd61e73890330314831ca76e9e7f63d407874c765ad87a8c07a1", version: "592.0.0-irnbru.4", size: 58048224),
              "https://github.com/irnbru-pm/gcloud/releases/download/v592.0.0-irnbru.4/gcloud-darwin-arm64.tar.gz", "eec6ea3992940294411f72710f2f1b24a558dd0f")
+        case .hog:
+            (Catalog(digest: "0ad1283d7b541c40e0bd832d74ca14749986ceb3e5947ff9efe7e86f3dec11b3", version: "1.3.4-irnbru.1", size: 41544099),
+             "https://github.com/irnbru-pm/hog/releases/download/v1.3.4-irnbru.1/hog-darwin-arm64.tar.gz", "4b594a7424ee51b88e7af3047083292a222a58b6")
         case .keyring:
             (Catalog(digest: "863ca929804c5448eac8bbfa7638a28ad2366987924bb6497f8b3ca0b564b68c", version: "25.7.0-irnbru.4", size: 18407975),
              "https://github.com/irnbru-pm/keyring/releases/download/v25.7.0-irnbru.4/keyring-darwin-arm64.tar.gz", "cc94b51fcea3fa4cb2add0790fb0e1a39351249c")

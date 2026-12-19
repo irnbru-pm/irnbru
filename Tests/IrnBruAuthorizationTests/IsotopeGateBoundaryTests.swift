@@ -52,6 +52,12 @@ import Testing
         (.railway, ["deploy", "-t", "postgres", "-v", "KEY=value"], .mutating),
         (.supabase, ["inspect", "db", "index-stats", "--remote"], .readOnly),
         (.supabase, ["inspect", "db", "index-stats", "--remote=https://other.example"], .unknown),
+        (.hog, ["auth", "status"], .readOnly),
+        (.hog, ["whoami", "-o", "json"], .readOnly),
+        (.hog, ["auth", "logout"], .mutating),
+        (.hog, ["auth", "status", "--host", "https://other.example"], .unknown),
+        (.hog, ["query", "run", "select 1"], .unknown),
+        (.hog, ["api", "access"], .unknown),
         (.supabase, ["db", "push"], .mutating),
         (.supabase, ["status"], .secretDump),
         (.vercel, ["list"], .readOnly),
@@ -61,7 +67,7 @@ import Testing
     #expect(Set(cases.map { $0.0 }) == Set(CredentialTool.allCases.filter { $0.packageName != nil }))
 
     for (tool, args, expected) in cases {
-        let session = CloudSessionContext(profile: tool == .az ? "AzureCloud" : "default")
+        let session = CloudSessionContext(profile: tool == .az ? "AzureCloud" : tool == .hog ? "us.posthog.com.42" : "default")
         let fly = FlyContext(app: nil, command: "flyctl " + args.prefix(2).joined(separator: " "))
         let cfCommand = args.prefix { !$0.hasPrefix("-") }.joined(separator: " ")
         let cloudflare = CloudflareContext(profile: "work", account: "", zone: "", operation: cfCommand)

@@ -137,7 +137,7 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
                     let ssh = gate == "ssh-agent" || gate.hasPrefix("ssh-agent/") && UUID(uuidString: String(gate.dropFirst("ssh-agent/".count)))?.uuidString == String(gate.dropFirst("ssh-agent/".count))
                     let secret = legacy && gate.hasPrefix("secret/") && VaultStore.validSecretName(String(gate.dropFirst("secret/".count)))
                     let gitSSH = gate == "git-ssh" && (level == .readOnly || level == .fullExceptSecretDumps)
-                    guard gitSSH || (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (["aws", "az", "doctl", "vercel", "firebase", "supabase", "railway", "fly", "cf", "gcloud"].contains(gate) && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate).") }
+                    guard gitSSH || (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (["aws", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "fly", "cf", "gcloud"].contains(gate) && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate).") }
                     capabilities[gate] = level; index += 1
                 }
                 guard index > start + 1 else { throw AuthorizationFailure("Use an empty mapping for a policy section with no entries.") }

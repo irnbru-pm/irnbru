@@ -91,7 +91,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     let bin = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: bin) }
-    let names = ["aws", "gh", "az", "doctl", "flyctl", "cloudflare", "gcloud", "firebase", "railway", "supabase", "vc", "keyring", "jq"]
+    let names = ["aws", "gh", "az", "doctl", "flyctl", "cloudflare", "gcloud", "firebase", "railway", "hog", "supabase", "vc", "keyring", "jq"]
     for name in names {
         let file = bin.appendingPathComponent(name)
         try Data().write(to: file)

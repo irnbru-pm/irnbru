@@ -101,6 +101,7 @@ import IrnBruUI
         self.packages["doctl"] = .init(name: "doctl", desc: "Managed DigitalOcean context.", homepage: "https://docs.digitalocean.com/reference/doctl/", executables: ["doctl"])
         self.packages["vercel"] = .init(name: "vercel", desc: "Vercel CLI with protected login.", homepage: "https://vercel.com/docs/cli", executables: ["vercel", "vc"])
         self.packages["firebase-cli"] = .init(name: "firebase-cli", desc: "Firebase CLI with protected login.", homepage: "https://firebase.google.com/docs/cli", executables: ["firebase"])
+        self.packages["hog"] = .init(name: "hog", desc: "PostHog CLI with protected login.", homepage: "https://posthog.com/docs/cli", executables: ["hog"])
         self.packages["supabase"] = .init(name: "supabase", desc: "Supabase CLI with protected login.", homepage: "https://supabase.com/docs/reference/cli", executables: ["supabase"])
         self.packages["keyring"] = .init(name: "keyring", desc: "Store and retrieve secrets by service and account.", homepage: "https://keyring.readthedocs.io", executables: ["keyring"])
         self.packages["railway"] = .init(name: "railway", desc: "Railway CLI with protected login.", homepage: "https://docs.railway.com/cli", executables: ["railway"])

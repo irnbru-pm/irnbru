@@ -258,6 +258,8 @@ the command line for the first time.
 
 ## Tool integrations
 
+- [PostHog CLI](Docs/Isotopes/hog.md) \
+  Protect saved PostHog Cloud logins by region and project. SQL and generic API calls require review.
 - [Vercel](Docs/Isotopes/vercel.md), [Firebase](Docs/Isotopes/firebase.md), [Supabase](Docs/Isotopes/supabase.md), and [Railway](Docs/Isotopes/railway.md) \
   Sign in with each provider’s CLI. IrnBru stores the session in Keychain and checks the launcher before use.
 - [Azure CLI and DigitalOcean CLI](Docs/Isotopes/azure-and-digitalocean.md) \

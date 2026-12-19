@@ -111,7 +111,7 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
     rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
 
     for command in [
-        "gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase",
+        "gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "hog", "supabase",
         "railway", "keyring",
     ] {
         let bin = prefix.join("bin").join(command);

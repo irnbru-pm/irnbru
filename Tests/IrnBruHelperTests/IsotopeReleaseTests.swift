@@ -59,3 +59,10 @@ private func fixture(_ changes: [String: Any] = [:], tool: ManagedPackage = .doc
     #expect(try restarted.selecting(replay, for: .doctl).candidate == live)
     #expect(ManagedPackage.aws.manifestURL == nil && ManagedPackage.jq.manifestURL == nil)
 }
+
+@Test func hogRequiresFullSHA256GitIDsAndStandardCodeHashes() throws {
+    let commit = String(repeating: "c", count: 64)
+    _ = try fixture(["source_commit": commit], tool: .hog)
+    #expect(throws: (any Error).self) { try fixture(tool: .hog) }
+    #expect(throws: (any Error).self) { try fixture(["source_commit": commit, "cdhash": commit], tool: .hog) }
+}

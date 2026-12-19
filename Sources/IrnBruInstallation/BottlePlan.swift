@@ -270,7 +270,7 @@ public struct BottlePlan: Sendable {
                       !(parts[0] == "libexec" && parts[1] == "irnbru"),
                       !(command && ["bru", "bru-gpg", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1].lowercased())),
                       (!command || parts[1].lowercased() != "cf" || item.identity.name == "cf"),
-                      (removing || !command || !["fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "supabase", "railway", "keyring"].contains(parts[1].lowercased())),
+                      (removing || !command || !["fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "hog", "supabase", "railway", "keyring"].contains(parts[1].lowercased())),
                       links[destination] == nil,
                       normalized.insert(destination.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }
                 links[destination] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + source

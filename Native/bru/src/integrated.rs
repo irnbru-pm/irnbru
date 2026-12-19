@@ -378,16 +378,21 @@ fn tap_argument(
     if let Some(core) = qualified.strip_prefix("homebrew/core/") {
         return Ok(Some(core.to_owned()));
     }
-    if qualified == "supabase/tap/supabase" {
-        return Ok(Some("supabase".to_owned()));
+    let isotope = |name: &str| match name {
+        "posthog/tap/hog" => Some("hog"),
+        "supabase/tap/supabase" => Some("supabase"),
+        _ => None,
+    };
+    if let Some(tool) = isotope(qualified) {
+        return Ok(Some(tool.to_owned()));
     }
     let target = if installing {
         redirect(qualified)?
     } else {
         canonical_qualified(qualified).to_owned()
     };
-    let target = if target == "supabase/tap/supabase" {
-        "supabase".to_owned()
+    let target = if let Some(tool) = isotope(&target) {
+        tool.to_owned()
     } else {
         homebrew::store_name(&target).unwrap_or(target)
     };
@@ -416,7 +421,7 @@ fn managed_tool(name: &str) -> Option<&str> {
         "flyctl" => "fly",
         "aws" | "awscli" | "awscli@2" => "aws",
         "gcloud-cli" | "google-cloud-sdk" => "gcloud",
-        "gh" | "gcloud" | "az" | "doctl" | "vercel" | "firebase" | "supabase" | "railway" | "keyring" => name,
+        "gh" | "gcloud" | "az" | "doctl" | "vercel" | "firebase" | "hog" | "supabase" | "railway" | "keyring" => name,
         _ => return None,
     })
 }
@@ -433,7 +438,7 @@ fn managed_package_name(tool: &str) -> &str {
     }
 }
 
-const MANAGED_TOOLS: [&str; 12] = ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "supabase", "railway", "keyring"];
+const MANAGED_TOOLS: [&str; 13] = ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"];
 
 async fn upgrade_named(
     prefix: &Path,
@@ -756,6 +761,9 @@ mod update_tests {
         std::fs::create_dir(opt.path().join(old)).unwrap();
         for name in ["steipete/tap/gogcli", old] {
             assert_eq!(tap_argument(name, false, opt.path(), |_| unreachable!()).unwrap().as_deref(), Some(old));
+        }
+        for name in ["posthog/tap/hog", "formula.posthog.tap.hog"] {
+            assert_eq!(tap_argument(name, true, opt.path(), |_| unreachable!()).unwrap().as_deref(), Some("hog"));
         }
         for name in ["supabase/tap/supabase", "formula.supabase.tap.supabase"] {
             assert_eq!(tap_argument(name, true, opt.path(), |_| unreachable!()).unwrap().as_deref(), Some("supabase"));

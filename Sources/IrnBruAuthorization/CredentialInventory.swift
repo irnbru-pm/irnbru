@@ -12,6 +12,7 @@ extension CredentialTool {
         case .fly: .fly
         case .gcloud: .gcloud
         case .railway: .railway
+        case .hog: .hog
         case .supabase: .supabase
         case .vercel: .vercel
         case .aws, .gh, .gpg, .ssh: nil
@@ -22,7 +23,7 @@ extension CredentialTool {
 extension VaultStore.CredentialService {
     public func profileName(_ key: String) -> String? {
         switch self {
-        case .az, .doctl, .firebase, .railway, .supabase, .vercel: CloudSessionContext.profile(forKey: key)
+        case .az, .doctl, .firebase, .railway, .hog, .supabase, .vercel: CloudSessionContext.profile(forKey: key)
         case .cf: CloudflareContext.profile(forKey: key)
         case .fly: FlyContext.app(forKey: key)
         case .gcloud: GcloudContext.account(forKey: key)

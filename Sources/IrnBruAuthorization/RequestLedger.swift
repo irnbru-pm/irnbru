@@ -1,9 +1,9 @@
 import Foundation
 
 public enum CredentialTool: String, CaseIterable, Sendable {
-    case keyring, gh, aws, az, doctl, fly, cf, gcloud, ssh, gpg, vercel, firebase, supabase, railway
+    case keyring, gh, aws, az, doctl, fly, cf, gcloud, ssh, gpg, vercel, firebase, hog, supabase, railway
 
-    public var usesCloudSession: Bool { [.az, .doctl, .vercel, .firebase, .supabase, .railway].contains(self) }
+    public var usesCloudSession: Bool { [.az, .doctl, .vercel, .firebase, .hog, .supabase, .railway].contains(self) }
 
     public var title: String {
         switch self {
@@ -15,6 +15,7 @@ public enum CredentialTool: String, CaseIterable, Sendable {
         case .az: "Azure CLI"
         case .vercel: "Vercel CLI"
         case .firebase: "Firebase CLI"
+        case .hog: "PostHog CLI"
         case .supabase: "Supabase CLI"
         case .railway: "Railway CLI"
         case .doctl: "doctl"
@@ -26,7 +27,7 @@ public enum CredentialTool: String, CaseIterable, Sendable {
 
     public var packageName: String? {
         switch self {
-        case .keyring, .gh, .gcloud, .cf, .az, .doctl, .vercel, .firebase, .supabase, .railway, .fly: rawValue
+        case .keyring, .gh, .gcloud, .cf, .az, .doctl, .vercel, .firebase, .hog, .supabase, .railway, .fly: rawValue
         case .aws: "awscli"
         case .ssh, .gpg: nil
         }
@@ -63,6 +64,7 @@ public struct CredentialRequest: Identifiable, Equatable, Sendable {
         case .doctl: policy = .digitalOcean
         case .vercel: policy = .vercel
         case .firebase: policy = .firebase
+        case .hog: policy = .hog
         case .supabase: policy = .supabase
         case .railway: policy = .railway
         case .cf: policy = .cloudflare

@@ -30,6 +30,7 @@ Raw XPC clients authenticate the helper before accepting a reply. Each connectio
 | GitHub CLI | [gh/release.json](gh/release.json) |
 | Keyring | [keyring/release.json](keyring/release.json) |
 | Railway CLI | [railway/release.json](railway/release.json) |
+| PostHog CLI | [hog/release.json](hog/release.json) |
 | Supabase CLI | [supabase/release.json](supabase/release.json) |
 | Vercel CLI | [vercel/release.json](vercel/release.json) |
 | AWS CLI | [Vendor file manifest](aws/manifest.json) |

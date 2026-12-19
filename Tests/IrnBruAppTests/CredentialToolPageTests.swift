@@ -494,6 +494,7 @@ import Testing
 @Test @MainActor func multiProfileCredentialsUseSelectableLabels() {
     _ = NSApplication.shared
     for (tool, ids, expected) in [
+        ("hog", ["eu.posthog.com.42", "us.posthog.com.7"], ["EU · Project 42", "US · Project 7"]),
         ("supabase", ["supabase", "work"], ["Default Profile", "work"]),
         ("doctl", ["default", "prod"], ["Default Context", "prod"]),
         ("cf", ["default", "staging"], ["Default Profile", "staging"]),

@@ -13,6 +13,7 @@ Each guide describes how to sign in, which credential operations IrnBru mediates
 | Google Cloud CLI | [Accounts, projects and migration](gcloud.md) |
 | Keyring | [Entry retrieval and changes](keyring.md) |
 | Railway CLI | [Railway login](railway.md) |
+| PostHog CLI | [Project logins and command approvals](hog.md) |
 | Supabase CLI | [Supabase login](supabase.md) |
 | Vercel CLI | [Vercel login](vercel.md) |
 
