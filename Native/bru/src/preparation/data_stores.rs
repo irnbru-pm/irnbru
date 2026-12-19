@@ -10,6 +10,8 @@ use zb_core::{PostInstallStep, StepAction};
 const KAFKA_SCRIPT: &str = "4e2bfba87ee2a3fe15ad9437ded268d5f4b06b7623baa5c50b0b05a3cc904de6";
 const MARIADB_CONFIG: &str = "9d591ee06541bf6241d129e7912d205296595b1a8ae6638cb0f9a39ab65a9e9c";
 const MARIADB_LOCALHOST: &str = "08fd4be62454eb2cace261cbbbdce67bdec13995a8d138c03947293ba5afbbdb";
+const MARIADB_DEDICATED_CONFIG: &str =
+    "4bf8b13a98db6c8b145e734c2e41897633abe52f183b717f902d286234c9625e";
 
 fn notice(message: impl Into<String>) -> PostInstallStep {
     PostInstallStep {
@@ -27,6 +29,11 @@ fn mysql_initialize(using: &str) -> Value {
 fn mariadb_recipe(name: &str, metadata: &Value) -> bool {
     mysql_family(name) == Some("mariadb")
         && metadata["post_install_steps"] == json!([mysql_initialize("mariadb_install_db")])
+}
+
+fn mariadb_dedicated_recipe() -> Value {
+    serde_json::from_str(include_str!("../../preparation/mariadb.json"))
+        .expect("valid reviewed MariaDB recipe")
 }
 
 fn mysql_family(name: &str) -> Option<&str> {
@@ -77,6 +84,16 @@ pub(super) fn reviewed(name: &str, metadata: &Value) -> Option<Vec<PostInstallSt
         ))]);
     }
 
+    if name == "mariadb" && steps == &mariadb_dedicated_recipe() {
+        return Some(vec![notice(concat!(
+            "# To initialize a new MariaDB database, run this as its owner.\n",
+            "$ /opt/bru/opt/mariadb/bin/mariadb-install-db --no-defaults --basedir=/opt/bru/opt/mariadb --datadir=\"$HOME/mariadb-data\"\n",
+            "# Start the server with the same data directory and --bind-address=127.0.0.1 for local access.\n",
+            "# For custom settings, copy /opt/bru/etc/mariadb/my.cnf and set !includedir to an existing directory you control.\n",
+            "# Select the copy with --defaults-file as the first option."
+        ))]);
+    }
+
     let mut notices = Vec::new();
     let (command, args) = match mysql_family(name)? {
         "mysql" if steps == &json!([mysql_initialize("mysql_initialize")]) => {
@@ -122,6 +139,11 @@ fn reviewed_file(path: &Path, digest: &str) -> Result<Vec<u8>> {
 }
 
 pub(super) fn stage_defaults(name: &str, metadata: &Value, root: &Path) -> Result<()> {
+    if name == "mariadb" && metadata["post_install_steps"] == mariadb_dedicated_recipe() {
+        reviewed_file(&root.join("etc/mariadb/my.cnf"), MARIADB_DEDICATED_CONFIG)
+            .map_err(|error| format!("{name}: MariaDB defaults require review: {error}"))?;
+        return Ok(());
+    }
     if !mariadb_recipe(name, metadata) {
         return Ok(());
     }
@@ -222,6 +244,30 @@ mod tests {
             format!("{localhost}\n{mariadb}")
         );
         assert!(!sample.exists());
+    }
+
+    #[test]
+    fn mariadb_dedicated_config_keeps_localhost_and_replaces_migration_with_a_notice() {
+        let mut metadata = json!({"post_install_steps": mariadb_dedicated_recipe()});
+        let steps = reviewed("mariadb", &metadata).unwrap();
+        assert!(matches!(steps.as_slice(), [PostInstallStep {
+            action: StepAction::Warn { .. }, guards,
+        }] if guards.is_empty()));
+        assert!(reviewed("mariadb@12.3", &metadata).is_none());
+
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().canonicalize().unwrap();
+        fs::create_dir_all(path.join("etc/mariadb")).unwrap();
+        let config = path.join("etc/mariadb/my.cnf");
+        let localhost = "# Default Homebrew MariaDB server config\n[mysqld]\n# Only allow connections from localhost\nbind-address = 127.0.0.1\n\n# Include *.cnf from the config directory\n!includedir @@HOMEBREW_PREFIX@@/etc/mariadb/my.cnf.d\n";
+        fs::write(&config, localhost).unwrap();
+        stage_defaults("mariadb", &metadata, &path).unwrap();
+        assert_eq!(fs::read_to_string(&config).unwrap(), localhost);
+        fs::write(&config, localhost.replace("127.0.0.1", "*")).unwrap();
+        assert!(stage_defaults("mariadb", &metadata, &path).is_err());
+
+        metadata["post_install_steps"][3]["content"] = json!("[mysqld]\nbind-address = ::\n");
+        assert!(crate::preparation::hooks::validate("mariadb", &metadata).is_err());
     }
 
     #[test]
