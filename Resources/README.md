@@ -34,3 +34,20 @@ transparent background enabled. Final prompt:
 - Asset: [OnboardingMural.png](../Sources/IrnBruApp/Resources/OnboardingMural.png)
 
 > Use case: illustration-story. Asset: wide onboarding mural for the IrnBru macOS app, approximately 3:1 landscape. Reference image is the actual IrnBru logo/app icon; preserve its distinctive dark graphite-blue metal package, brushed silver latch, and silver geometric package emblem. Reimagine that same package as an OPEN three-dimensional container, lid lifted, with several smaller packages emerging and floating outward in a graceful arc across the entire banner from far left to far right. Keep the main branded open container at center, smaller parcels varied in size and rotation on both sides. Premium polished macOS icon illustration, soft studio lighting and restrained detail matching the supplied logo. Clearly recognizable logo emblem on the main container front. Compose as a full-width mural, use almost all canvas width, keep every object fully visible with a small even margin. Transparent background and space between objects, no backdrop, no frame, no floor, no text or lettering, no plants, no watermark. The asset will display at 484 by about 170 points, so prioritize a readable silhouette and bold clean forms.
+
+## Disk image
+
+`DMG.DS_Store` is a Finder layout template for the IrnBru volume. It references
+`.background.jpg` at the volume root. The 768 × 544 window includes a 32 pt
+title bar. The 128 pt icons sit at (200, 202) and (568, 202) in the content
+area. The release build copies the template so it can run without Finder.
+
+To regenerate the 2× background with its engraved arrow, run from the repo root
+with ImageMagick 7 and set `SOURCE_PNG` to the original silver case artwork:
+
+```sh
+magick "$SOURCE_PNG" -fill none -strokewidth 12 \
+  -stroke '#ffffffaa' -draw "path 'M 680,408 L 856,408 M 814,366 L 856,408 814,450'" \
+  -stroke '#626569' -draw "path 'M 680,405 L 856,405 M 814,363 L 856,405 814,447'" \
+  -strip -units PixelsPerInch -density 144 -quality 85 Resources/DMG.jpg
+```

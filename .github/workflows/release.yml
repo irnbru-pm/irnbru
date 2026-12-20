@@ -121,13 +121,11 @@ jobs:
             { cat "$RUNNER_TEMP/build-log"; exit 1; }
           app=$(tail -1 "$RUNNER_TEMP/build-log")
           assets="$RUNNER_TEMP/assets"
-          mkdir -p "$assets" "$RUNNER_TEMP/image"
-          ditto "$app" "$RUNNER_TEMP/image/IrnBru.app"
-          codesign --verify --deep --strict "$RUNNER_TEMP/image/IrnBru.app"
-          hdiutil create -srcfolder "$RUNNER_TEMP/image" -volname IrnBru -format UDZO "$assets/$DMG_NAME"
+          mkdir -p "$assets"
+          Scripts/internal/build-dmg.sh "$app" "$assets/$DMG_NAME"
           codesign --sign "$IRNBRU_SIGNING_IDENTITY" --timestamp "$assets/$DMG_NAME"
           codesign --verify --strict "$assets/$DMG_NAME"
-          python3 Scripts/internal/release-sbom.py "$RUNNER_TEMP/image/IrnBru.app" "$VERSION" > "$assets/$SBOM_NAME"
+          python3 Scripts/internal/release-sbom.py "$app" "$VERSION" > "$assets/$SBOM_NAME"
 
       - name: Notarize and staple the DMG
         env:

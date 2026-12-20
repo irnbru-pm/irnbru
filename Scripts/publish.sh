@@ -153,9 +153,7 @@ if [[ ! -f $output/$dmg ]]; then
   codesign --verify --deep --strict "$app"
   [[ $(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist") == "$version" ]] || fail 'wrong app version'
   [[ $("$app/Contents/MacOS/bru" --version) == "bru $version" ]] || fail 'wrong bru version'
-  mkdir "$tmp/image"
-  ditto "$app" "$tmp/image/IrnBru.app"
-  hdiutil create -srcfolder "$tmp/image" -volname IrnBru -format UDZO "$tmp/$dmg"
+  Scripts/internal/build-dmg.sh "$app" "$tmp/$dmg"
   codesign --sign "${IRNBRU_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}" --timestamp "$tmp/$dmg"
 
   if [[ -n ${IRNBRU_NOTARY_PROFILE:-} ]]; then
