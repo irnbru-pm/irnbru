@@ -231,7 +231,7 @@ IrnBrew manages a prefix. Nothing installs outside that prefix.
 Casks do what they want and install where they want.
 **We cannot secure that.**
 
-A good example of a supported cask is `bru i codex`.
+You can install Codex with `bru i codex` and Claude Code with `bru i claude-code`.
 
 > [!TIP]
 > You can use [Package Manager Manager] to install
