@@ -634,6 +634,7 @@ struct GateHistory {
             summary.disclosesGitHubToken = entry.disclosesGitHubToken
             if summary.approvalReason == r.evidence.launcherInheritanceBlocked { summary.approvalReason = nil }
         }
+        summary.appleSignedIntermediary = entry.offer?.appleSigned
         summary.intermediaryPath = entry.offer?.path
         summary.intermediaryIdentity = entry.offer?.identity
         summary.hasUnendorsedIntermediary = entry.launchers.isEmpty && r.evidence.launcherInheritanceBlocked != nil && !r.evidence.exceedsIntermediaryLimit
@@ -760,16 +761,10 @@ struct GateHistory {
             throw AuthorizationFailure("Multiple intermediaries require a one-time decision.")
         }
         if action == "allowIntermediary" {
-            guard let offer = entry.offer, let warning = summary(entry).intermediaryWarning else {
+            guard let offer = entry.offer,
+                  let alert = ApprovalCard.trustConfirmation(summary(entry), launcher: offer.launcher) else {
                 throw AuthorizationFailure("No verified intermediary is available.")
             }
-            let alert = NSAlert()
-            alert.window.level = .modalPanel
-            alert.alertStyle = .warning
-            alert.messageText = "Always trust " + offer.path + " for " + offer.launcher.name + "?"
-            alert.informativeText = warning + "\n\nThis approves the current request once. Future commands follow the launcher’s rules. Remove this permission in Verified Launchers.\n\nLauncher executable\n" + offer.launcher.execution.path
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Approve once & save trust")
             guard alert.runModal() == .alertSecondButtonReturn else { return }
             guard order.indices.contains(position), order[position] == id, pending[id]?.offer == offer else {
                 throw AuthorizationFailure("The request changed during review.")
@@ -790,9 +785,9 @@ struct GateHistory {
             case "allow", "allowOnce", "allowTimed", "allowIntermediary", "configureAndAllow":
                 let title = switch action {
                 case "allowTimed": windows.duration.allowTitle
-                case "allowIntermediary": "Approve once & save trust"
+                case "allowIntermediary": "Approve Once & Save Trust"
                 case "configureAndAllow": "Configure and allow"
-                default: entry.offer != nil && entry.disclosesGitHubToken ? "Disclose once" : "Allow once"
+                default: entry.offer != nil && entry.disclosesGitHubToken ? "Disclose Once" : "Allow Once"
                 }
                 try await authenticate(in: cards[id]?.touchID, action: title)
                 closeCard(id)
@@ -1233,6 +1228,7 @@ struct GateHistory {
         ApprovalChime.play(takesFocus: keyboardDecisionsEnabled)
     }
     func listenForTouchID(using approvals: ToolApprovals, action: String) {
+        guard primaryButton.action != #selector(allowIntermediary) else { return }
         touchID.listen(approvals.makeTouchIDContext, beside: primaryButton, action: action,
                        required: approvals.requiresTouchID, timedButton: timedButton)
     }
@@ -1442,7 +1438,7 @@ struct GateHistory {
         more.item(at: 0)?.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)
         more.toolTip = "More approval actions"
         more.widthAnchor.constraint(equalToConstant: 42).isActive = true
-        if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
+        if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 Minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
         if canConfigure || summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
         if offersTrust {
             if showsDetails {
@@ -1533,14 +1529,53 @@ struct GateHistory {
         touchID.end()
         onDecide(action)
     }
+    static func trustConfirmation(_ summary: ApprovalSummary, launcher: VerifiedLauncher) -> NSAlert? {
+        guard let name = summary.intermediaryName, let warning = summary.intermediaryWarning,
+              let identity = summary.trustIdentity else { return nil }
+        let alert = NSAlert()
+        alert.window.level = .modalPanel
+        alert.alertStyle = .informational
+        alert.icon = NSWorkspace.shared.icon(forFile: launcher.bundlePath ?? launcher.execution.path)
+        alert.messageText = "Always Trust \(name) for \(launcher.name)?"
+        alert.informativeText = warning
+
+        func line(_ value: String) -> NSTextField {
+            let field = NSTextField(wrappingLabelWithString: value)
+            field.preferredMaxLayoutWidth = 302
+            field.font = .systemFont(ofSize: 11)
+            field.isSelectable = true
+            return field
+        }
+        let path = line(launcher.execution.path)
+        path.textColor = .secondaryLabelColor
+        let fields = [line(identity), path]
+        let stack = ApprovalLayout.stack(fields, spacing: 4)
+        let box = ApprovalLayout.card(stack, padding: 9)
+        box.widthAnchor.constraint(equalToConstant: 322).isActive = true
+        box.setFrameSize(box.fittingSize)
+        let revoke = line("Revoke anytime in Verified Launchers.")
+        revoke.textColor = .secondaryLabelColor
+        let accessory = ApprovalLayout.stack([box, revoke], spacing: 8)
+        accessory.alignment = .centerX
+        accessory.setFrameSize(accessory.fittingSize)
+        alert.accessoryView = accessory
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Approve Once & Save Trust")
+        return alert
+    }
+
     private func trustCard(_ label: String, explanation: String, signature: String, width: CGFloat) -> NSBox {
         let checkbox = NSButton(checkboxWithTitle: label, target: self, action: #selector(changeTrust))
+        if trustOffer?.defaultsToTrust == true {
+            checkbox.state = .on
+            changeTrust(checkbox)
+        }
         checkbox.font = .boldSystemFont(ofSize: 13)
         checkbox.setAccessibilityHelp(explanation)
         checkbox.cell?.lineBreakMode = .byTruncatingMiddle
         checkbox.toolTip = label
         checkbox.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let guide = NSButton(title: "Learn more ↗", target: self, action: #selector(openIntermediaryGuide))
+        let guide = NSButton(title: "Learn More ↗", target: self, action: #selector(openIntermediaryGuide))
         guide.isBordered = false
         guide.font = .systemFont(ofSize: 12)
         guide.contentTintColor = .linkColor

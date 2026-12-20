@@ -602,6 +602,7 @@ package struct LauncherIntermediary: Equatable, Sendable {
     package let path: String // Current request display only.
     package let identity: IntermediaryIdentity
     package let launcher: VerifiedLauncher
+    package var appleSigned = false
 
     func isAllowed(in settings: LauncherSettings) -> Bool {
         settings.launchers[launcher.requirement]?.allowedIntermediaries?.contains(where: identity.matches) == true

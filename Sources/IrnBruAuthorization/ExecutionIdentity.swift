@@ -104,7 +104,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
             switch self {
             case .unapproved(let reason): return reason
             case let .multipleIntermediaries(outer, inner):
-                return "This command passed through \(outer) → \(inner). IrnBru allows only one intermediary, even if both are approved. Allow once applies to this command only."
+                return "This command passed through \(outer) → \(inner). IrnBru allows only one intermediary, even if both are approved. Allow Once applies to this command only."
             }
         }
     }
@@ -243,8 +243,8 @@ public struct ExecutionEvidence: Equatable, Sendable {
                     if enrolled.isEmpty, kind != .managementApp, kind != .scriptRunner,
                        let owner = identities.first, owner.runtime.secretGateAdmissionRequirement != nil,
                        !owner.requirement.hasPrefix("bru-tool:"),
-                       let identity = try execution.intermediaryIdentity(seals: seals) {
-                        let route = LauncherIntermediary(path: execution.path, identity: identity, launcher: owner)
+                       let verified = try execution.intermediaryIdentity(seals: seals) {
+                        let route = LauncherIntermediary(path: execution.path, identity: verified.identity, launcher: owner, appleSigned: verified.appleSigned)
                         onIntermediary(route)
                         if route.isAllowed(in: settings) {
                             launchers = identities
@@ -410,19 +410,22 @@ extension ProcessExecution {
 
     // Interpreters never become independent launchers through this check.
     // Use their own signing identity, never a parent endorsement or a tool alias.
-    func intermediaryIdentity(seals: RequestSeals? = nil) throws -> IntermediaryIdentity? {
+    func intermediaryIdentity(seals: RequestSeals? = nil) throws -> (identity: IntermediaryIdentity, appleSigned: Bool)? {
         let url = URL(fileURLWithPath: path)
         if av_process_signing_status(pid) == AV_PROCESS_SIGNING_UNTRUSTED {
             guard ProtectedLauncher.accepts(url), isLauncherHelperExecutable(at: url) else { return nil }
             try validate()
-            return .protectedPath(path)
+            return (.protectedPath(path), false)
         }
         guard let live = processSigningInformation(pid: pid, requirement: try requirement(launcherAnchor), mode: .launcher),
               live.matchesRequirement,
               let code = signedLauncherCode(self, live: live, seals: seals, onFailure: { _ in }),
               let runtime = code.runtime.secretGateAdmissionRequirement else { return nil }
+        // Only Apple’s own signature can preselect trust. Developer ID also satisfies the broader launcher anchor.
+        let appleSigned = processSigningInformation(pid: pid, requirement: try requirement("anchor apple"),
+                                                    mode: .launcher)?.matchesRequirement == true
         try validate()
-        return .signed(requirement: code.identity.key, identifier: code.signer.identifier, runtime: runtime)
+        return (.signed(requirement: code.identity.key, identifier: code.signer.identifier, runtime: runtime), appleSigned)
     }
 
     fileprivate func isTrustedLauncherRelay() throws -> Bool {

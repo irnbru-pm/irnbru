@@ -50,7 +50,7 @@ extension ApprovalCardTests {
             #expect(body.string.contains("even if both are approved"))
             let titles = children.compactMap { $0 as? NSButton }.filter { !$0.isHidden }.map(\.title)
             #expect(titles.contains("Deny"))
-            #expect(titles.filter { $0.contains("Allow") } == ["Allow once"])
+            #expect(titles.filter { $0.contains("Allow") } == ["Allow Once"])
             for action in ["allowTimed", "allowIntermediary", "configureAndAllow"] {
                 await #expect(throws: AuthorizationFailure.self) {
                     try await gate.decide(id: id, action: action, configuration: nil)
@@ -130,7 +130,7 @@ extension ApprovalCardTests {
             }
             gate.machineAuthentication = { prompt, action in
                 let prompt = try #require(prompt)
-                #expect(action == "Allow once")
+                #expect(action == "Allow Once")
                 let context = LAContext()
                 try prompt.begin(context, action: action)
                 defer { prompt.end() }

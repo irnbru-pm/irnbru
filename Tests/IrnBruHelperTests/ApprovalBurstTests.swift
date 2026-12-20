@@ -43,7 +43,7 @@ import Testing
             let card = try #require(cards.first)
             let layout = try #require(card.contentView?.subviews.first as? NSStackView)
             let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }.flatMap(\.arrangedSubviews)
-            let button = try #require(buttons.compactMap { $0 as? NSButton }.first { $0.title == "Allow once" })
+            let button = try #require(buttons.compactMap { $0 as? NSButton }.first { $0.title == "Allow Once" })
             try #require(card.isVisible && button.isEnabled)
             let click = ContinuousClock.now
             button.sendAction(button.action, to: button.target)

@@ -207,7 +207,7 @@ import IrnBruAuthorization
                     return (try GitSSHOperation.capture(evidence), nil)
                 } catch is GitSSHOperation.TransportMismatch {
                     return (nil, """
-                        Git started SSH without IrnBru’s configured options, so IrnBru can’t auto-approve this Git operation. “Allow once” lets this connection authenticate with your SSH key.
+                        Git started SSH without IrnBru’s configured options, so IrnBru can’t auto-approve this Git operation. “Allow Once” lets this connection authenticate with your SSH key.
 
                         If your app overrides Git’s SSH command, ask its developers to honor core.sshCommand.
                         """)

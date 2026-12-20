@@ -60,13 +60,18 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
         Bundle.main.url(forResource: "Intermediaries", withExtension: "txt") ?? URL(string: "https://github.com/irnbru-pm/irnbru/blob/main/Docs/Integrations/intermediaries.md")!
     }
     package var disclosesGitHubToken: Bool?
+    package var appleSignedIntermediary: Bool?
+    package var defaultsToTrust: Bool {
+        guard case .signed = intermediaryIdentity, intermediaryPath != nil else { return false }
+        return appleSignedIntermediary == true
+    }
     package var intermediaryName: String? {
         guard intermediaryIdentity != nil, let intermediaryPath else { return nil }
         return URL(fileURLWithPath: intermediaryPath).lastPathComponent
     }
 
     package var trustLabel: String? {
-        intermediaryName.map { "Always trust \($0) for \(launcher)" }
+        intermediaryName.map { "Always Trust \($0) for \(launcher)" }
     }
 
     package var trustExplanation: String? {
@@ -76,32 +81,32 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     package var trustIdentity: String? {
         guard let intermediaryPath, let intermediaryIdentity else { return nil }
         switch intermediaryIdentity {
-        case .signed: return intermediaryPath + " · " + intermediaryIdentity.label
+        case .signed: return intermediaryPath + " · " + (defaultsToTrust ? "Apple " : "") + intermediaryIdentity.label
         case .protectedPath: return intermediaryIdentity.label
         }
     }
 
     package func approvalTitle(trusting: Bool) -> String {
         guard trusting, let name = intermediaryName else { return primaryAllowTitle }
-        if name.count > 10 { return "Review intermediary trust…" }
-        return primaryAllowTitle + " & trust " + name + "…"
+        if name.count > 10 { return "Review Intermediary Trust…" }
+        return primaryAllowTitle + " & Trust " + name + "…"
     }
 
     package var intermediaryWarning: String? {
-        guard let path = intermediaryPath, let intermediaryIdentity else { return nil }
+        guard let name = intermediaryName, let intermediaryIdentity else { return nil }
         let scope = switch intermediaryIdentity {
-        case .signed: "This includes matching signed copies at other paths. " + intermediaryIdentity.label
-        case .protectedPath: "Only this root-protected path qualifies. Root can replace its contents."
+        case .signed: "Matching signed copies at other paths also qualify."
+        case .protectedPath: "Only this path qualifies. Root can replace its contents."
         }
-        return "This permanently lets any code run through \(path) by \(launcher) use its permissions across all tools and projects. This includes untrusted project scripts and dependencies. Access can happen without another prompt. " + scope
+        return "Approve this request once. Future scripts run by \(launcher) through \(name) may use its permissions across projects without asking. " + scope
     }
     public var hasUnendorsedIntermediary: Bool?
     public var approvalDuration: ApprovalDuration = .standard
     public var opensWindowByDefault: Bool { remembersApproval && sshKeyWindowNotice == nil && hasUnendorsedIntermediary != true && launcherRuntime == .hardened }
     public var offersWindowChoice: Bool { remembersApproval && hasUnendorsedIntermediary != true && !opensWindowByDefault }
     public var primaryAllowTitle: String {
-        if intermediaryName != nil, disclosesGitHubToken == true { return "Disclose once" }
-        return opensWindowByDefault ? "Allow" : "Allow once"
+        if intermediaryName != nil, disclosesGitHubToken == true { return "Disclose Once" }
+        return opensWindowByDefault ? "Allow" : "Allow Once"
     }
     public var primaryAllowAction: String { opensWindowByDefault ? "allowTimed" : "allowOnce" }
 
@@ -122,7 +127,7 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var windowNotice: String? {
         guard reusesCommandRead == true, !opensWindowByDefault else { return timedWindowNotice }
         let notice = intermediaryName == nil
-            ? "Allow once covers identical credential reads by this running command for up to five minutes."
+            ? "Allow Once covers identical credential reads by this running command for up to five minutes."
             : "This command can repeat the same read for up to five minutes."
         return [notice, timedWindowNotice].compactMap { $0 }.joined(separator: " ")
     }

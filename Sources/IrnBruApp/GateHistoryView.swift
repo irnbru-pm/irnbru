@@ -66,7 +66,8 @@ struct GateHistoryView: View {
 }
 
 private struct PendingApprovalRow: View {
-    @State private var trusting = false
+    @State private var trustChoice: Bool?
+    private var trusting: Bool { trustChoice ?? request.defaultsToTrust }
     let request: ApprovalSummary
     let canDecide: Bool
     let decide: (String) -> Void
@@ -106,9 +107,10 @@ private struct PendingApprovalRow: View {
             if let label = request.trustLabel, let explanation = request.trustExplanation, let signature = request.trustIdentity {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Toggle(label, isOn: $trusting).toggleStyle(.checkbox).bold().disabled(!canDecide)
+                        Toggle(label, isOn: Binding(get: { trusting }, set: { trustChoice = $0 }))
+                            .toggleStyle(.checkbox).bold().disabled(!canDecide)
                         Spacer()
-                        Button("Learn more ↗") { NSWorkspace.shared.open(ApprovalSummary.intermediaryGuide) }.buttonStyle(.link)
+                        Button("Learn More ↗") { NSWorkspace.shared.open(ApprovalSummary.intermediaryGuide) }.buttonStyle(.link)
                     }
                     Text(explanation)
                     Text(signature).font(.caption).foregroundStyle(.secondary)
@@ -127,7 +129,7 @@ private struct PendingApprovalRow: View {
                 if request.canDenyTwoMinutes || request.configurableParents?.isEmpty == false {
                     Menu("More") {
                         if request.canDenyTwoMinutes {
-                            Button("Deny for 2 minutes") { decide("denyTwoMinutes") }
+                            Button("Deny for 2 Minutes") { decide("denyTwoMinutes") }
                         }
                         if request.configurableParents?.isEmpty == false {
                             Button("Configure Gate…") { decide("configure") }

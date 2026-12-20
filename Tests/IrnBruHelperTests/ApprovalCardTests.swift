@@ -18,11 +18,45 @@ import Testing
         summary.intermediaryPath = path
         summary.intermediaryIdentity = .protectedPath(path)
         #expect(summary.primaryAllowAction == "allowOnce")
-        #expect(summary.approvalTitle(trusting: false) == "Disclose once")
-        #expect(summary.approvalTitle(trusting: true) == "Disclose once & trust python3…")
+        #expect(summary.approvalTitle(trusting: false) == "Disclose Once")
+        #expect(summary.approvalTitle(trusting: true) == "Disclose Once & Trust python3…")
         #expect(summary.trustIdentity == "Root-protected · " + path)
         #expect(summary.intermediaryWarning?.contains("Root can replace") == true)
         #expect(summary.windowNotice?.contains("five minutes") == true)
+    }
+
+    @Test func appleTrustStartsCheckedAndRequiresConfirmation() throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let evidence = ExecutionEvidence(kind: .gpg, target: target, targetCodeHash: Data(),
+                                         ancestors: [], launchers: [], arguments: [], workingDirectory: "/")
+        let launcher = VerifiedLauncher(execution: target, identifier: "test", requirement: "test", runtime: .hardened, name: "Editor")
+        var summary = ApprovalSummary(id: UUID(), title: "Allow GPG signing?", credential: "work",
+            launcher: launcher.name, classification: "Local Write", details: "", remembersApproval: false, canDenyTwoMinutes: false)
+        summary.hasUnendorsedIntermediary = true
+        summary.intermediaryPath = "/bin/zsh"
+        summary.intermediaryIdentity = .signed(requirement: "fixture", identifier: "com.apple.zsh", runtime: .hardened)
+        #expect(!summary.defaultsToTrust)
+        summary.appleSignedIntermediary = true
+        var decisions: [String] = []
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+                                details: {}, decide: { decisions.append($0) })
+        defer { card.close() }
+        func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
+        let buttons = descendants(try #require(card.contentView)).compactMap { $0 as? NSButton }
+        let trust = try #require(buttons.first { $0.title == "Always Trust zsh for Editor" })
+        let approve = try #require(buttons.first { $0.title == "Allow Once & Trust zsh…" })
+        #expect(trust.state == .on)
+        #expect(decisions.isEmpty)
+        approve.performClick(nil)
+        #expect(decisions == ["allowIntermediary"])
+        let confirmation = try #require(ApprovalCard.trustConfirmation(summary, launcher: launcher))
+        #expect(confirmation.buttons.map(\.title) == ["Cancel", "Approve Once & Save Trust"])
+        trust.performClick(nil)
+        approve.performClick(nil)
+        #expect(decisions.last == "allowOnce")
+        summary.intermediaryIdentity = .protectedPath("/opt/bru/python")
+        #expect(!summary.defaultsToTrust)
     }
 
     @Test func intermediaryCardSeparatesPermanentConsentFromOrdinaryApproval() throws {
@@ -46,20 +80,20 @@ import Testing
         #expect(labels.contains { $0.contains("any project") && $0.contains("without asking") })
         #expect(labels.contains { $0.contains("/bin/zsh") && $0.contains("com.apple.zsh") })
         #expect(summary.intermediaryWarning?.contains("other paths") == true)
-        #expect(buttons.contains { $0.title == "Learn more ↗" })
+        #expect(buttons.contains { $0.title == "Learn More ↗" })
         let menu = try #require(buttons.compactMap { $0 as? NSPopUpButton }.first)
         #expect(!menu.isHidden && menu.isEnabled)
         #expect(menu.itemTitles.contains("Request Details…"))
-        let approve = try #require(buttons.first { $0.title == "Allow once" })
-        let trust = try #require(buttons.first { $0.title == "Always trust zsh for Example" })
+        let approve = try #require(buttons.first { $0.title == "Allow Once" })
+        let trust = try #require(buttons.first { $0.title == "Always Trust zsh for Example" })
         #expect(trust.state == .off)
         trust.performClick(nil)
         #expect(decision == nil)
-        #expect(approve.title == "Allow once & trust zsh…")
+        #expect(approve.title == "Allow Once & Trust zsh…")
         approve.performClick(nil)
         #expect(decision == "allowIntermediary")
         trust.performClick(nil)
-        #expect(approve.title == "Allow once")
+        #expect(approve.title == "Allow Once")
         approve.performClick(nil)
         #expect(decision == "allowOnce")
     }
@@ -234,7 +268,7 @@ import Testing
             for button in buttons where !button.isHidden {
                 #expect(content.bounds.contains(button.convert(button.bounds, to: content)))
             }
-            let once = try #require(buttons.first { $0.title == "Allow once" })
+            let once = try #require(buttons.first { $0.title == "Allow Once" })
             once.sendAction(once.action, to: once.target)
             #expect(decisions == ["allowOnce"])
             let timed = buttons.first { $0.title == duration.allowTitle }
@@ -306,7 +340,7 @@ import Testing
             let buttons = layout.arrangedSubviews.compactMap { $0 as? NSStackView }.flatMap(\.arrangedSubviews)
                 .compactMap { $0 as? NSButton }.filter { $0.title.hasPrefix("Allow") }
             let opensByDefault = enabled && !hasIntermediary
-            #expect(buttons.map(\.title) == ([opensByDefault ? "Allow" : "Allow once"]))
+            #expect(buttons.map(\.title) == ([opensByDefault ? "Allow" : "Allow Once"]))
             let button = try #require(buttons.first)
             button.sendAction(button.action, to: button.target)
             #expect(decision == (opensByDefault ? "allowTimed" : "allowOnce"))
@@ -404,7 +438,7 @@ import Testing
             let stack = try #require(content.subviews.first as? NSStackView)
             let buttons = try #require(stack.arrangedSubviews.last as? NSStackView)
             let titles = buttons.arrangedSubviews.compactMap { ($0 as? NSButton)?.title }
-            #expect(titles.contains("Allow for 10 minutes") == (lines == longScript))
+            #expect(titles.contains("Allow for 10 Minutes") == (lines == longScript))
             let review = try #require(stack.arrangedSubviews.first as? NSScrollView)
             let document = try #require(review.documentView)
             let body = try #require(document.subviews.first as? NSStackView)
@@ -475,12 +509,12 @@ import Testing
         defer { card.close() }
         let context = LAContext()
         let prompt = try #require(card.touchID)
-        #expect(throws: CancellationError.self) { try prompt.begin(context, action: "Allow once") }
+        #expect(throws: CancellationError.self) { try prompt.begin(context, action: "Allow Once") }
         card.orderFrontRegardless()
         let layout = try #require(card.contentView?.subviews.first as? NSStackView)
         let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
         let buttons = actions.arrangedSubviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
-        try prompt.begin(context, action: "Allow once")
+        try prompt.begin(context, action: "Allow Once")
         let row = try #require(actions.arrangedSubviews.last as? NSStackView)
         let icon = try #require(row.arrangedSubviews.last as? LAAuthenticationView)
         #expect(icon.context === context)
@@ -504,7 +538,7 @@ import Testing
         glyph.removeFromSuperview()
         #expect(icon.frame.width > 0 && icon.frame.height > 0)
         #expect(buttons.allSatisfy { $0.isHidden })
-        #expect(throws: CancellationError.self) { try prompt.begin(LAContext(), action: "Allow once") }
+        #expect(throws: CancellationError.self) { try prompt.begin(LAContext(), action: "Allow Once") }
         prompt.end()
         #expect(icon.window == nil)
         #expect(buttons.allSatisfy { !$0.isHidden })
@@ -533,7 +567,7 @@ import Testing
         gate.machineTouchID = { true }
         gate.makeTouchIDContext = { once.reply == nil ? once : timed }
         card.present(focus: .always)
-        card.listenForTouchID(using: gate, action: "Allow once")
+        card.listenForTouchID(using: gate, action: "Allow Once")
         let layout = try #require(card.contentView?.subviews.first as? NSStackView)
         let footer = try #require(layout.arrangedSubviews.last as? NSStackView)
         let visible = footer.arrangedSubviews.filter { !$0.isHidden }
@@ -563,12 +597,12 @@ import Testing
         #expect(decisions == ["allowTimed"])
         // The decision and its consumption can straddle a display update before dismissal.
         #expect(activeSensor.window === card)
-        #expect(card.touchID.consumeConfirmation(for: "Allow for 1 minute"))
+        #expect(card.touchID.consumeConfirmation(for: "Allow for 1 Minute"))
         card.contentView?.layoutSubtreeIfNeeded()
         #expect(activeSensor.window === card)
         #expect(card.defaultButtonCell == nil)
         let titles = footer.arrangedSubviews.filter { !$0.isHidden }.compactMap { ($0 as? NSButton)?.title }
-        #expect(!titles.contains("Allow once") && !titles.contains("Allow for 1 minute"))
+        #expect(!titles.contains("Allow Once") && !titles.contains("Allow for 1 Minute"))
         card.close()
         #expect(activeSensor.window == nil)
     }

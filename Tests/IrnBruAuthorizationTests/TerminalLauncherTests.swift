@@ -220,18 +220,25 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
     defer { try? FileManager.default.removeItem(at: dir) }
     let copy = dir.appendingPathComponent("zsh")
     try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/zsh"), to: copy)
-    func identity(_ path: String) throws -> IntermediaryIdentity? {
-        let shell = Process(), input = Pipe()
+    func identity(_ path: String) throws -> (identity: IntermediaryIdentity, appleSigned: Bool)? {
+        let shell = Process(), input = Pipe(), ready = Pipe()
         shell.executableURL = URL(fileURLWithPath: path)
-        shell.arguments = ["-f", "-c", "read line"]
+        shell.arguments = ["-f", "-c", "printf x; read line"]
         shell.standardInput = input
+        shell.standardOutput = ready
         try shell.run()
         defer { try? input.fileHandleForWriting.close(); shell.waitUntilExit() }
+        // Wait for the shell to finish startup before pinning its execution identity.
+        try #require(try ready.fileHandleForReading.read(upToCount: 1) == Data("x".utf8))
         return try ProcessExecution.capture(shell.processIdentifier).intermediaryIdentity()
     }
     let system = try #require(try identity("/bin/zsh"))
-    guard case .signed(_, "com.apple.zsh", _) = system else { Issue.record("Missing signed shell identity"); return }
-    #expect(try identity(copy.path) == system)
+    #expect(system.appleSigned)
+    for path in ["/bin/sh", "/bin/bash"] {
+        #expect(try identity(path)?.appleSigned == true)
+    }
+    guard case .signed(_, "com.apple.zsh", _) = system.identity else { Issue.record("Missing signed shell identity"); return }
+    #expect(try identity(copy.path)?.identity == system.identity)
     let sign = Process()
     sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
     sign.arguments = ["--force", "--sign", "-", copy.path]

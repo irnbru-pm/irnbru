@@ -6,7 +6,7 @@ public enum ApprovalDuration: Int, CaseIterable, Codable, Sendable {
 
     public static let standard = Self.five
     public var label: String { self == .one ? "1 minute" : "\(rawValue) minutes" }
-    public var allowTitle: String { "Allow for " + label }
+    public var allowTitle: String { "Allow for " + label.capitalized }
     public var touchIDTitle: String { "Allow matching requests for " + label }
     var interval: Duration { .seconds(rawValue * 60) }
 }

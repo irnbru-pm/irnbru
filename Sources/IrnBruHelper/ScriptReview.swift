@@ -83,7 +83,7 @@ import IrnBruUI
         let body = vertical(sections, spacing: 9)
         let scroll = ApprovalLayout.viewport(body, trailingInset: 2)
         let cancel = NSButton(title: "Back", target: self, action: #selector(dismiss)); cancel.keyEquivalent = "\u{1b}"
-        let confirm = NSButton(title: offersWindowChoice ? "Allow once" : confirmTitle, target: self, action: #selector(approve))
+        let confirm = NSButton(title: offersWindowChoice ? "Allow Once" : confirmTitle, target: self, action: #selector(approve))
         confirmButton = confirm
         var approvalButtons = [confirm]
         if offersWindowChoice {

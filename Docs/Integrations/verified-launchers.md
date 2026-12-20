@@ -92,7 +92,7 @@ again. Saved launcher rules and Blessed Script permissions still apply.
 Reuse is on by default. Choose 1, 2, 5 or 10 minutes in General. The default
 is 5 minutes. Changing the duration also closes all open windows.
 
-**Allow once** covers matching credential reads by that running command for
+**Allow Once** covers matching credential reads by that running command for
 up to five minutes when reuse is enabled. Repeated reads do not reset this
 limit. Starting the same command again requires a new decision unless a
 separate rule or timed window applies. **Deny** blocks the same command's
@@ -103,7 +103,7 @@ SSH, GPG and Git credential helper requests have separate rules.
 
 For an eligible request from a signed, hardened launcher with library
 validation enabled, **Allow** opens a window after the request succeeds.
-The helper card and tool page offer **Allow once** and a timed option such as **Allow for 5 minutes**
+The helper card and tool page offer **Allow Once** and a timed option such as **Allow for 5 Minutes**
 when an eligible request uses a launcher with library validation disabled, a
 launcher verified by its protected path, or
 ordinary SSH authentication. If library validation is disabled, the prompt
@@ -117,8 +117,8 @@ when the profile chain, access level, task and other approval details match.
 Running the same command from a different launcher cannot use that window.
 
 If an unverified process sits between the launcher and the tool, IrnBru can
-show the parent app for context. **Allow once** applies to this invocation.
-For an eligible shell or Python executable, checking **Always trust** and confirming saves a
+show the parent app for context. **Allow Once** applies to this invocation.
+For an eligible shell or Python executable, checking **Always Trust** and confirming saves a
 permanent exception under **Verified Launchers**. Any project code run
 through that executable by the launcher can use its permissions. Read
 [the risks and alternatives](intermediaries.md) before enabling it.
