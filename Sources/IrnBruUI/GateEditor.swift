@@ -12,7 +12,7 @@ import IrnBruAuthorization
     private let identityIcon = NSImageView()
     private let identityName = NSTextField(wrappingLabelWithString: "")
     private let revealButton = NSButton()
-    private let identityPath = NSTextField(wrappingLabelWithString: "")
+    private let identityPath = NSTextField(labelWithString: "")
     private let overlap = NSTextField(wrappingLabelWithString: "Denial overrides overlapping allow levels.")
     private let onRemove: (() -> Void)?
     private let save: (GateEdit) -> Void
@@ -53,29 +53,32 @@ import IrnBruAuthorization
         identityName.stringValue = launcher.map { launcherDisplayName($0, saved: name) } ?? "Default Policy"
         identityPath.font = .systemFont(ofSize: 11)
         identityPath.textColor = .secondaryLabelColor
-        identityPath.lineBreakMode = .byCharWrapping
+        identityPath.lineBreakMode = .byTruncatingMiddle
+        identityPath.maximumNumberOfLines = 1
+        identityPath.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         identityPath.isSelectable = true
         identityIcon.widthAnchor.constraint(equalToConstant: 34).isActive = true
         identityIcon.heightAnchor.constraint(equalToConstant: 34).isActive = true
         identityIcon.setAccessibilityElement(false)
         let nameView: NSView = parents.count > 1 ? parentPicker : identityName
-        revealButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        revealButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
         revealButton.imagePosition = .imageOnly
         revealButton.isBordered = false
         revealButton.contentTintColor = .secondaryLabelColor
-        revealButton.toolTip = "Reveal in Finder"
-        revealButton.setAccessibilityLabel("Reveal in Finder")
+        revealButton.toolTip = "Open Enclosing Folder in Finder"
+        revealButton.setAccessibilityLabel("Open Enclosing Folder in Finder")
         revealButton.target = self
         revealButton.action = #selector(revealInFinder)
         revealButton.isHidden = !combined
-        revealButton.widthAnchor.constraint(equalToConstant: 22).isActive = true
-        revealButton.heightAnchor.constraint(equalToConstant: 22).isActive = true
-        let nameRow = NSStackView(views: [nameView, revealButton])
-        nameRow.alignment = .centerY
-        nameRow.spacing = 4
-        let labels = ApprovalLayout.stack([nameRow, identityPath], spacing: 3)
-        nameRow.widthAnchor.constraint(lessThanOrEqualTo: labels.widthAnchor).isActive = true
-        identityPath.widthAnchor.constraint(equalTo: labels.widthAnchor).isActive = true
+        revealButton.widthAnchor.constraint(equalToConstant: 16).isActive = true
+        revealButton.heightAnchor.constraint(equalToConstant: 16).isActive = true
+        let pathRow = NSStackView(views: [identityPath, revealButton])
+        pathRow.alignment = .centerY
+        pathRow.spacing = 4
+        let labels = ApprovalLayout.stack([nameView, pathRow], spacing: 3)
+        nameView.widthAnchor.constraint(lessThanOrEqualTo: labels.widthAnchor).isActive = true
+        pathRow.widthAnchor.constraint(lessThanOrEqualTo: labels.widthAnchor).isActive = true
+        pathRow.isHidden = !combined
         let identity = NSStackView(views: [identityIcon, labels])
         identity.alignment = .centerY
         identity.spacing = 9
@@ -147,9 +150,16 @@ import IrnBruAuthorization
         parents.indices.contains(parentPicker.indexOfSelectedItem) ? parents[parentPicker.indexOfSelectedItem] : nil
     }
 
+    package var launcherFolder: String? {
+        selectedParent.map { URL(fileURLWithPath: $0.path, isDirectory: false).deletingLastPathComponent().path }
+    }
+
     @objc private func revealInFinder() {
-        guard let parent = selectedParent else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: parent.bundlePath ?? parent.path)])
+        guard let folder = launcherFolder else { return }
+        // Open the containing directory without asking Finder to select the protected app bundle.
+        if !NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder) {
+            NSSound.beep()
+        }
     }
 
     private func updateIdentity() {
