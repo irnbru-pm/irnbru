@@ -66,7 +66,7 @@ static PyObject *request(PyObject *, PyObject *args) {
   xpc_connection_set_event_handler(connection, ^(xpc_object_t event) {
     if (xpc_get_type(event) == XPC_TYPE_DICTIONARY) {
       const char *name = xpc_dictionary_get_string(event, "event");
-      if (name && strcmp(name, "human-approval-required") == 0) fputs("IrnBru: human Approval required\n", stderr);
+      if (name && strcmp(name, "human-approval-required") == 0) fputs("irnbru: human approval requested, waiting for response…\n", stderr);
     }
   });
   xpc_connection_activate(connection);

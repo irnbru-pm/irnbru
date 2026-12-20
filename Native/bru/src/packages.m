@@ -21,7 +21,7 @@
     fflush(stderr);
 }
 - (void)humanApprovalRequired {
-    fputs("irnbru: human approval required\n", stderr);
+    fputs("irnbru: human approval requested, waiting for response…\n", stderr);
     fflush(stderr);
 }
 @end

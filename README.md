@@ -51,7 +51,7 @@ $ aws s3 ls   # your AWS rules decide whether to ask
 bucket.com
 hole-with-sides.net
 $ aws s3 rm s3://bucket.com/example.txt
-irnbru: human approval required
+irnbru: human approval requested, waiting for response…
 ```
 
 &nbsp;
