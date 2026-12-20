@@ -61,7 +61,10 @@ import IrnBruAuthorization
         identityIcon.heightAnchor.constraint(equalToConstant: 34).isActive = true
         identityIcon.setAccessibilityElement(false)
         let nameView: NSView = parents.count > 1 ? parentPicker : identityName
-        revealButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        revealButton.setButtonType(.momentaryChange)
+        let folderSymbol = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+        revealButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)?.withSymbolConfiguration(folderSymbol)
+        revealButton.alternateImage = NSImage(systemSymbolName: "folder.fill", accessibilityDescription: nil)?.withSymbolConfiguration(folderSymbol)
         revealButton.imagePosition = .imageOnly
         revealButton.isBordered = false
         revealButton.contentTintColor = .secondaryLabelColor
@@ -96,7 +99,7 @@ import IrnBruAuthorization
         let confirm = NSButton(title: combined ? "Save Settings and Approve" : "Save Settings", target: self, action: #selector(commit))
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         cancel.keyEquivalent = "\u{1b}"
-        var views: [NSView] = [identity, controls]
+        var views: [NSView] = [ApprovalLayout.title("\(tool.title) Gate"), identity, controls]
         if let hint {
             let message: String
             switch hint {
