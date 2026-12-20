@@ -5,6 +5,7 @@
 - Fork the upstream CLI into the **irnbru-pm** GitHub organization. Keep upstream history, track the upstream release tag, and maintain the integration on the fork’s `irnbru` branch. For a vendor-distributed SDK, keep the packaging recipe and adapter in an organization-owned repository and pin every vendor input by version and digest. See the existing AWS and gcloud layouts.
 - Keep the patch small enough to review against each upstream release. Preserve upstream login, refresh, logout, account selection, and command behavior. Patch the credential storage interface and the launcher boundary. Keep unrelated fixes in separate commits.
 - Register the fork in the release maintenance workflow. Review the full patch against the next upstream tag, run its tests, and bind the signed artifact to the reviewed commit. Publish immutable, revisioned releases and update the checked-in release pin and generated catalog. Follow the [builder workflow](../Docs/Isotopes/isotope-builder.md) and [distribution instructions](README.md).
+- Modifications *must* not change the CLI/UI. Our security improvements **must** be transparent.
 
 ## Credential storage
 
