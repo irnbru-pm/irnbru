@@ -21,7 +21,7 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.context = copy.copy(scope)
         self.context.update(args=types.SimpleNamespace(revision=1), tag="v2.103.3",
-                            release_tag="v2.103.3-irnbru.1", upstream_sha="a" * 40)
+                            release_tag="v2.103.3+bru.1", upstream_sha="a" * 40)
         # Function globals must refer to this test's isolated namespace.
         exec(compile(PYTHON.split("parser = argparse.ArgumentParser", 1)[0], str(SCRIPT), "exec"), self.context)
 
@@ -66,6 +66,15 @@ class ReleaseTests(unittest.TestCase):
                     archive.addfile(member)
                 with self.assertRaisesRegex(ValueError, "Unexpected flyctl"):
                     c["verify_binary"](path)
+
+    def test_prepare_fork_version_parser_before_review(self):
+        with tempfile.TemporaryDirectory() as temp:
+            tree = Path(temp)
+            script = tree / "isotope/build.py"
+            script.parent.mkdir()
+            script.write_text("assert version.split('-irnbru.')[0] == version.split('-')[0] == '2.3.4'")
+            self.context["prepare_version_parser"](tree)
+            exec(script.read_text(), {"version": "2.3.4+bru.10"})
 
     def test_draft_lookup_after_tag_404(self):
         c = self.context
@@ -156,7 +165,7 @@ class ReleaseTests(unittest.TestCase):
 case "$*" in
   *cloudflare/cf/releases/latest*) echo '{"tag_name":"cf@1.0.0-rc.4","draft":false,"prerelease":false}' ;;
   *irnbru-pm/cf/releases[?]*) echo '[]' ;;
-  *irnbru-pm/cf/releases/tags/v1.0.0-rc.4-irnbru.1) echo '{"tag_name":"v1.0.0-rc.4-irnbru.1","draft":false,"prerelease":true}' ;;
+  *irnbru-pm/cf/releases/tags/v1.0.0-rc.4+bru.1) echo '{"tag_name":"v1.0.0-rc.4+bru.1","draft":false,"prerelease":true}' ;;
   *firebase/firebase-tools/releases/latest*) echo '{"tag_name":"v15.37.0","draft":false,"prerelease":false}' ;;
   *PostHog/hog/releases/latest*) echo '{"tag_name":"v1.3.4","draft":false,"prerelease":false}' ;;
   *supabase/cli/releases/latest*) echo '{"tag_name":"v3.4.0","draft":false,"prerelease":false}' ;;
@@ -170,7 +179,7 @@ case "$*" in
   *irnbru-pm/flyctl/releases[?]*) echo '[]' ;;
   *irnbru-pm/flyctl/releases/tags/*) echo 'HTTP 404' >&2; exit 1 ;;
   *cli/cli/releases/latest*) echo '{"tag_name":"v2.103.3","draft":false,"prerelease":false}' ;;
-  *irnbru-pm/gh-cli/releases[?]*) echo '[{"tag_name":"v2.103.3-irnbru.7"}]' ;;
+  *irnbru-pm/gh-cli/releases[?]*) echo '[{"tag_name":"v2.103.3+bru.6"},{"tag_name":"v2.103.3-irnbru.7"}]' ;;
   *irnbru-pm/gh-cli/releases/tags/*)
     echo "HTTP ${FIXTURE_STATUS:-404}" >&2; exit 1 ;;
   *) echo "unexpected invocation" >&2; exit 99 ;;
@@ -188,28 +197,28 @@ esac
             self.assertFalse((root / "clones").exists())
             fly = subprocess.run(command + ["--tool", "flyctl", "--revision", "2"], env=env, capture_output=True, text=True)
             self.assertEqual(fly.returncode, 0, fly.stderr)
-            self.assertIn("superfly/flyctl v0.5.16 -> irnbru-pm/flyctl v0.5.16-irnbru.2", fly.stdout)
+            self.assertIn("superfly/flyctl v0.5.16 -> irnbru-pm/flyctl v0.5.16+bru.2", fly.stdout)
             self.assertFalse((root / "clones").exists())
             cf = subprocess.run(command + ["--tool", "cf"], env=env, capture_output=True, text=True)
             self.assertEqual(cf.returncode, 0, cf.stderr)
-            self.assertIn("cloudflare/cf cf@1.0.0-rc.4 -> irnbru-pm/cf v1.0.0-rc.4-irnbru.1", cf.stdout)
+            self.assertIn("cloudflare/cf cf@1.0.0-rc.4 -> irnbru-pm/cf v1.0.0-rc.4+bru.1", cf.stdout)
             self.assertIn("Existing release requires verification", cf.stdout)
             self.assertFalse((root / "clones").exists())
             for tool in self.context["TOOLS"]:
                 pin = root / "Isotopes" / ("fly" if tool == "flyctl" else tool) / "release.json"
                 pin.parent.mkdir(parents=True)
-                release = "v0.5.16-irnbru.2" if tool == "flyctl" else "v0.0.0-irnbru.1"
+                release = "v0.5.16+bru.2" if tool == "flyctl" else "v0.0.0-irnbru.1"
                 pin.write_text(json.dumps({"release": release}))
             daily = subprocess.run(command + ["--all"], cwd=root, env=env, capture_output=True, text=True)
             self.assertEqual(daily.returncode, 0, daily.stderr)
-            self.assertIn("Azure/azure-cli azure-cli-2.93.0 -> irnbru-pm/azure-cli v2.93.0-irnbru.1", daily.stdout)
-            self.assertIn("digitalocean/doctl v2.8.0 -> irnbru-pm/doctl v2.8.0-irnbru.1", daily.stdout)
+            self.assertIn("Azure/azure-cli azure-cli-2.93.0 -> irnbru-pm/azure-cli v2.93.0+bru.1", daily.stdout)
+            self.assertIn("digitalocean/doctl v2.8.0 -> irnbru-pm/doctl v2.8.0+bru.1", daily.stdout)
             for fork, version in [("vercel", "58.4.4"), ("firebase-tools", "15.37.0"),
                                   ("hog", "1.3.4"), ("supabase-cli", "3.4.0"), ("railway-cli", "5.75.0"), ("keyring", "25.7.0")]:
-                self.assertIn(f"irnbru-pm/{fork} v{version}-irnbru.1", daily.stdout)
+                self.assertIn(f"irnbru-pm/{fork} v{version}+bru.1", daily.stdout)
             self.assertIn("gh-cli v2.103.3-irnbru.7", daily.stdout)
-            self.assertIn("pm/cf v1.0.0-rc.4-irnbru.1", daily.stdout)
-            self.assertIn("pm/flyctl v0.5.16-irnbru.2", daily.stdout)
+            self.assertIn("pm/cf v1.0.0-rc.4+bru.1", daily.stdout)
+            self.assertIn("pm/flyctl v0.5.16+bru.2", daily.stdout)
             self.assertFalse((root / "clones").exists())
             env["FIXTURE_STATUS"] = "401"
             result = subprocess.run(command, env=env, capture_output=True, text=True)
@@ -245,7 +254,7 @@ esac
                 return remote["value"]
             def run(*args, **kwargs):
                 if args[:3] == ("gh", "release", "create"):
-                    remote["value"] = {"draft": True, "assets": []}
+                    remote["value"] = {"tag_name": c["release_tag"], "draft": True, "assets": []}
                 elif args[:3] == ("gh", "release", "upload"):
                     name = Path(args[4]).name
                     if name == c["MANIFEST"] and fail["manifest"]:
@@ -289,7 +298,7 @@ esac
     def test_conflicting_draft_asset_is_not_overwritten(self):
         c = self.context
         c["args"].commit = "b" * 40
-        release = {"draft": True, "assets": [{"name": c["ARTIFACT"]}]}
+        release = {"tag_name": c["release_tag"], "draft": True, "assets": [{"name": c["ARTIFACT"]}]}
         c.update(source=Path("/fixture"), existing=release,
                  clean=lambda: None, git=lambda *args: "b" * 40,
                  api=lambda endpoint: release)

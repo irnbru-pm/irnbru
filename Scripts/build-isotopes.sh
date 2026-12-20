@@ -70,7 +70,7 @@ select_tool("gh")
 def daily_revision(version_tag):
     tool = "fly" if PACKAGE == "flyctl" else PACKAGE
     version = json.loads((Path("Isotopes") / tool / "release.json").read_text())["release"]
-    pattern = re.compile(re.escape(version_tag) + r"-irnbru\.([1-9][0-9]*)")
+    pattern = re.compile(re.escape(version_tag) + r"(?:\+bru|-irnbru)\.([1-9][0-9]*)")
     pinned = pattern.fullmatch(version)
     revision = int(pinned[1]) if pinned else 1
     page = 1
@@ -118,9 +118,11 @@ def api(endpoint):
         raise RuntimeError(result.stderr)
     return json.loads(result.stdout)
 
-def release_state():
+def release_state(previous_tag=None):
     published = api(f"repos/{FORK}/releases/tags/{release_tag}")
     if published:
+        if published["tag_name"] != release_tag:
+            raise RuntimeError("Unexpected release tag.")
         return published
     # REST's tag lookup excludes drafts; authenticated listing includes them.
     page = 1
@@ -128,9 +130,9 @@ def release_state():
         releases = api(f"repos/{FORK}/releases?per_page=100&page={page}")
         if releases is None:
             raise RuntimeError("Cannot list releases; absence is not established.")
-        matches = [item for item in releases if item["tag_name"] == release_tag]
+        matches = [item for item in releases if item["tag_name"] in (release_tag, previous_tag)]
         if len(matches) > 1:
-            raise RuntimeError("Multiple drafts use this tag; review required.")
+            raise RuntimeError("Multiple releases use this revision; review required.")
         if matches:
             return matches[0]
         if len(releases) < 100:
@@ -213,7 +215,7 @@ def verify_bundle(path):
         else:
             verify_code(bundle / "Contents/Helpers/fly-worker", IDENTIFIER + ".worker")
         version = run(str(launcher), "--version").stdout.strip().split()
-        # flyctl renders its prerelease revision with a hyphen.
+        # Older flyctl builds render their prerelease revision with a hyphen.
         expected = release_tag[1:] if cf else release_tag[1:].replace("-irnbru.", "-irnbru-")
         if not version or version[-1] != expected:
             raise RuntimeError(f"{PACKAGE} version differs from reviewed release")
@@ -271,6 +273,15 @@ def verify_remote(release, expected_source=None):
         raise RuntimeError("Release tag differs from the manifest source.")
     return metadata
 
+def prepare_version_parser(tree):
+    # Make changes in the checkout before review, never in the signed build tree.
+    script = tree / "isotope/build.py"
+    if script.is_file() and not script.is_symlink() and not script.parent.is_symlink():
+        original = script.read_text()
+        updated = re.sub(r"\bversion\.split\('(?:-irnbru\.|-)'\)\[0\]", "version.split('+')[0]", original)
+        if updated != original:
+            script.write_text(updated)
+
 def handoff():
     if args.all:
         with tempfile.NamedTemporaryFile(mode="w", dir=root, delete=False) as f:
@@ -282,6 +293,8 @@ Upstream: {UPSTREAM} {tag} ({upstream_sha})
 Release: {release_tag}
 
 Review the upstream delta and the Isotope changes for {PACKAGE}.
+Check version parsing and embedded versions against {release_tag[1:]}.
+For Fly and Cloudflare check the version output, bundle fields and tests.
 Resolve any merge, preserve credential routing and helper identity, run tests,
 and commit all intentional changes. Do not use the stock CLI as a fallback.
 Then run from the IrnBru checkout:
@@ -384,8 +397,11 @@ def maintain(pending=None):
         args.revision = pending["revision"]
     elif args.all:
         args.revision = daily_revision(version_tag)
-    release_tag = f"{version_tag}-irnbru.{args.revision}"
-    existing = release_state()
+    release_tag = f"{version_tag}+bru.{args.revision}"
+    # Reuse the exact published or draft tag, even for an explicit --revision.
+    existing = release_state(f"{version_tag}-irnbru.{args.revision}")
+    if existing:
+        release_tag = existing["tag_name"]
     if args.dry_run:
         print(f"{UPSTREAM} {tag} -> {FORK} {release_tag}")
         print("Existing release requires verification." if existing else "Would prepare source and stop for review.")
@@ -425,6 +441,8 @@ def maintain(pending=None):
         result = run("git", "merge", "--no-edit", ref, cwd=source, check=False)
         if result.returncode:
             print(result.stderr, file=sys.stderr)
+        elif "+bru." in release_tag and PACKAGE not in ("gh", "flyctl", "cf"):
+            prepare_version_parser(source)
         handoff()
     clean()
     if git("rev-parse", "HEAD") != args.commit:

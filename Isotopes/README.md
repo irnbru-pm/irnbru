@@ -1,8 +1,10 @@
 # Isotope distribution
 
-The app and `bru` use the same helper to check each supported repository’s latest stable release. Use Packages or `bru outdated` to check installed tools. Run `bru upgrade doctl`, for example, to take a compatible update without replacing IrnBru. A higher `-irnbru.N` revision can carry a security fix even when the upstream version is unchanged. Review the version and SHA-256 before approving. Installation grants no credential access.
+The app and `bru` use the same helper to check each supported repository’s latest stable release. Use Packages or `bru outdated` to check installed tools. Run `bru upgrade doctl`, for example, to take a compatible update without replacing IrnBru. A higher `+bru.N` revision can carry a security fix even when the upstream version is unchanged. Review the version and SHA-256 before approving. Installation grants no credential access.
 
 ## How release selection works
+
+New releases use tags like `v1.2.3+bru.2`. The helper compares the upstream version first, then the numeric IrnBru revision. Packages and `bru list` also show older `-irnbru.N` revisions as `+bru.N`. Downloads and receipts retain their original tags.
 
 The files below set the minimum supported versions and provide fallback downloads. The helper checks the fixed repository’s `manifest.json` (Cloudflare uses `cf-release.json`) over HTTPS. It caches successful checks for 20 minutes and retries failed checks after a minute. Refresh in Packages to check again. When offline or faced with incompatible metadata, the helper keeps the newer installed generation or offers the built-in baseline. An uncached download still needs a connection. An unavailable check does not establish that an installation is current.
 

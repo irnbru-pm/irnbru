@@ -23,11 +23,10 @@ def read_pin(path):
                     approval_service="dev.mxcl.irnbru.approval")
     if any(pin.get(k) != v for k, v in expected.items()):
         raise ValueError("Unexpected gh release identity or compatibility.")
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-irnbru\.[1-9][0-9]*", pin.get("release", "")):
-        raise ValueError("Invalid release name.")
     if (type(pin.get("revision")) is not int or pin["revision"] < 1
             or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", pin.get("upstream_tag", ""))
-            or pin["release"] != f'{pin["upstream_tag"]}-irnbru.{pin["revision"]}'):
+            or pin.get("release") not in (f'{pin["upstream_tag"]}{suffix}{pin["revision"]}'
+                                          for suffix in ("+bru.", "-irnbru."))):
         raise ValueError("Release version does not match upstream version and revision.")
     for key, length in [("sha256", 64), ("source_commit", 40), ("upstream_commit", 40)]:
         if not re.fullmatch("[0-9a-f]{" + str(length) + "}", pin.get(key, "")):
@@ -81,12 +80,14 @@ def prepare(root=ROOT):
     verify(artifact, pin)
     artifact.chmod(0o755)
     generated = root / "Sources/IrnBruInstallation/GeneratedCatalog.swift"
+    # Preserve the catalog identity of the original upstream-only gh pin.
+    version = pin["release"] if "+bru." in pin["release"] else pin["upstream_tag"]
     content = (
         "// Generated from the reviewed Isotopes/gh/release.json pin.\n"
         "extension Catalog {\n"
         f'    public static let downloadURL = "https://github.com/{pin["repository"]}/releases/download/{pin["release"]}/{pin["artifact"]}"\n'
         f'    public static let current = Catalog(digest: "{pin["sha256"]}", '
-        f'version: "{pin["upstream_tag"]}", size: {pin["size"]})\n'
+        f'version: "{version}", size: {pin["size"]})\n'
         "}\n")
     if not generated.exists() or generated.read_text() != content:
         generated.write_text(content)

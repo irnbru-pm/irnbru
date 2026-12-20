@@ -39,10 +39,12 @@ Example shape (substitute the actual tag and commit):
 For gh, continuation runs all Go tests, lint and XPC request-builder checks before
 building and signing.
 
-The release vX.Y.Z-irnbru.N contains gh-darwin-arm64 and manifest.json. Local
-outputs remain under Build/isotope-maintenance/vX.Y.Z-irnbru.N. A retry verifies
+The release vX.Y.Z+bru.N contains gh-darwin-arm64 and manifest.json. Local
+outputs remain under Build/isotope-maintenance/vX.Y.Z+bru.N. A retry verifies
 and reuses them. It never replaces published bytes. Increase --revision for an
 intentional rebuild of the same upstream version.
+
+The builder recognizes existing `-irnbru.N` tags and drafts as the same revision. For new Python-built bundles, review any edits to `isotope/build.py` in the checkout before committing. The upstream version ends at `+`. Keep the full version including `+bru.N` in `CFBundleShortVersionString`. After a merge conflict, check the parser manually.
 
 For flyctl, the current Isotope is revision 2. Preview discovery with
 `Scripts/build-isotopes.sh --tool flyctl --revision 2 --dry-run`. Continue
@@ -56,7 +58,7 @@ before publication and again on download. Fly artifacts use the separate
 `flyctl-releases` directory. Publish the manifest beside the signed archive.
 
 For Cloudflare, run `Scripts/build-isotopes.sh --tool cf --dry-run`. An upstream
-tag such as `cf@1.0.0-rc.4` maps to `v1.0.0-rc.4-irnbru.1` in `irnbru-pm/cf`.
+tag such as `cf@1.0.0-rc.4` maps to `v1.0.0-rc.4+bru.1` in `irnbru-pm/cf`.
 Release candidates stay marked as prereleases on the fork. Continuation installs
 the locked pnpm dependencies, runs the reviewed fork’s bundle build, then runs
 its package and credential-flow tests. The release contains

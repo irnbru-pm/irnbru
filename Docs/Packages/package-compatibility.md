@@ -32,7 +32,7 @@ package and choose Upgrade to review it. An already-current upgrade succeeds
 without another approval. Old generations are retained. Use `bru upgrade` to review eligible updates for installed packages and managed tools. Bulk upgrades honor the major-upgrade deferral setting.
 
 Check installed [Isotopes](../../Isotopes/README.md) with `bru outdated`.
-A higher `-irnbru.N` revision can fix a tool without changing its upstream
+A higher `+bru.N` revision can fix a tool without changing its upstream
 version. Run `bru upgrade doctl` to review a compatible signed release
 independently of the app. AWS still uses the bundled launcher and pinned
 vendor distribution. If a check fails, retry before assuming the tool is current.

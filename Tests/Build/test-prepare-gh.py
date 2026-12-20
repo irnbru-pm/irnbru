@@ -64,6 +64,11 @@ class ReleasePinTests(unittest.TestCase):
                 self.assertEqual(catalog.read_bytes(), previous)
                 self.assertEqual(catalog.stat().st_mtime_ns, timestamp)
                 self.assertIn(b'version: "v2.103.3"', previous)
+                pin["release"] = f'{pin["upstream_tag"]}+bru.{pin["revision"]}'
+                (root / "Isotopes/gh/release.json").write_text(json.dumps(pin))
+                module.prepare(root)
+                previous = catalog.read_bytes()
+                self.assertIn(f'version: "{pin["release"]}"'.encode(), previous)
                 artifact.write_bytes(b"old cached release")
                 with self.assertRaises(ValueError):
                     module.prepare(root)
