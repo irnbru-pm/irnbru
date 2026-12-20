@@ -39,6 +39,13 @@ extension ManagedPackage {
     }
 }
 
+extension Catalog {
+    /// Keep the original tag in signed release identities and on-disk receipts.
+    public var displayVersion: String {
+        version.replacingOccurrences(of: "-irnbru.", with: "+bru.")
+    }
+}
+
 struct IsotopeVersion: Comparable {
     let upstream: StableVersion
     let rc: Int?
@@ -46,7 +53,7 @@ struct IsotopeVersion: Comparable {
 
     init?(_ version: String) {
         let text = version.hasPrefix("v") ? String(version.dropFirst()) : version
-        let parts = text.components(separatedBy: "-irnbru.")
+        let parts = text.components(separatedBy: text.contains("+bru.") ? "+bru." : "-irnbru.")
         let base = parts[0].components(separatedBy: "-rc.")
         guard parts.count <= 2, base.count <= 2, !base[0].hasPrefix("v"),
               let upstream = StableVersion(base[0]) else { return nil }
@@ -105,7 +112,7 @@ public struct IsotopeRelease: Codable, Equatable, Sendable {
             return floor
         }
         // Published before the launcher fix in #67. A higher upstream version alone is insufficient.
-        if tool == .railway, version < IsotopeVersion("5.90.8-irnbru.2")! {
+        if tool == .railway, version < IsotopeVersion("5.90.8+bru.2")! {
             throw InstallError.message("Railway requires the API host and denial fix.")
         }
         guard sha256 != floor.digest else { throw InstallError.message("Unexpected duplicate release.") }

@@ -598,18 +598,18 @@ import SwiftUI
             next.removeAll { $0.name == name && $0.isManagedTool }
             if let installed = state.installed {
                 let update = state.updateAvailable
-                    ? (installed.version == state.candidate.version ? "Integration update available" : "\(state.candidate.version) available")
+                    ? (installed.displayVersion == state.candidate.displayVersion ? "Integration update available" : "\(state.candidate.displayVersion) available")
                     : (state.discoveryError ?? "Up to date in reviewed catalog")
-                next.append(Row(name: name, version: installed.version,
+                next.append(Row(name: name, version: installed.displayVersion,
                     source: package.source, updates: update,
                     upgrade: state.updateAvailable ? .tool(tool, candidate: state.candidate.digest, replacing: installed.digest) : nil,
-                    majorUpgradeDeadline: deadline(package: tool, installed: installed.version,
-                        candidate: state.updateAvailable ? state.candidate.version : nil, timestamp: snapshot.majorUpgradeDeadline),
+                    majorUpgradeDeadline: deadline(package: tool, installed: installed.displayVersion,
+                        candidate: state.updateAvailable ? state.candidate.displayVersion : nil, timestamp: snapshot.majorUpgradeDeadline),
                     description: tool == "hog" ? "PostHog CLI with protected login." : tool == "az" ? "Azure CLI with protected user login." : tool == "doctl" ? "DigitalOcean CLI with protected contexts." : tool == "fly" ? "Fly.io app status with protected tokens." : tool == "cf" ? "Cloudflare CLI with protected OAuth profiles." : tool == "gcloud" ? "Google Cloud CLI with protected user OAuth." : tool == "aws" ? "Manage AWS services from the command line." : tool == "gh" ? "GitHub’s command-line tool." : "\(tool.capitalized) CLI with protected login.",
-                    updateVersion: state.updateAvailable ? state.candidate.version : nil,
+                    updateVersion: state.updateAvailable ? state.candidate.displayVersion : nil,
                     size: Int64(installed.size), totalSize: Int64(installed.size), installedAt: state.installedAt,
                     installType: "Explicit", license: tool == "cf" ? "MIT OR Apache-2.0" : ["gh", "firebase", "hog", "supabase", "railway", "keyring"].contains(tool) ? "MIT" : "Apache-2.0",
-                    latestVersion: state.candidate.version, installedDigest: installed.digest, isManagedTool: true,
+                    latestVersion: state.candidate.displayVersion, installedDigest: installed.digest, isManagedTool: true,
                     customization: "IrnBru integrates \(package.name) with its credential controls."))
             }
         }

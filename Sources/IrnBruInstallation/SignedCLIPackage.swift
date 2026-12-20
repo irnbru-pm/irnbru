@@ -56,8 +56,8 @@ public enum SignedCLIPackage: String, CaseIterable, Sendable {
             guard plist?["CFBundleExecutable"] as? String == rawValue,
                   release.cdhash.map({ $0 == actual }) ?? (self == .fly),
                   version == reviewed?.version ||
-                    ((self == .fly || self == .cf) && version.map({ $0 + "-irnbru." + (revision ?? "") }) == reviewed?.version) ||
-                    (self == .gcloud && version == nil && revision.map({ $0 + "-irnbru." + String(release.revision) }) == reviewed?.version) else {
+                    ((self == .fly || self == .cf) && version.map({ $0 + "+bru." + (revision ?? "") }) == reviewed?.displayVersion) ||
+                    (self == .gcloud && version == nil && revision.map({ $0 + "+bru." + String(release.revision) }) == reviewed?.displayVersion) else {
                 throw InstallError.message("Signed CLI identity or version differs from the reviewed release.")
             }
         } else if actual != codeHash {

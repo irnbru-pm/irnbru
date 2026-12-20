@@ -6,7 +6,7 @@ import IrnBruInstallation
 private func fixture(_ changes: [String: Any] = [:], tool: ManagedPackage = .doctl) throws -> Catalog {
     var fields: [String: Any] = [
         "schema": 1, "package": tool.rawValue, "repository": tool.isotopeRepository!,
-        "release": "v2.9.0-irnbru.10", "revision": 10, "artifact": tool.rawValue + "-darwin-arm64.tar.gz",
+        "release": "v2.9.0+bru.10", "revision": 10, "artifact": tool.rawValue + "-darwin-arm64.tar.gz",
         "size": 1024, "sha256": String(repeating: "a", count: 64),
         "identifier": "dev.mxcl.irnbru." + tool.rawValue, "team": "ZU76A67LGU",
         "architecture": "arm64", "minimum_macos": "27.0",
@@ -21,7 +21,7 @@ private func fixture(_ changes: [String: Any] = [:], tool: ManagedPackage = .doc
 @Test func releaseIdentityCannotBeRedirectedOrRelabeled() throws {
     let invalid: [String: Any] = [
         "schema": 2, "package": "az", "repository": "elsewhere/doctl",
-        "release": "v2.9.0-irnbru.10/../other", "revision": 9, "artifact": "../doctl",
+        "release": "v2.9.0+bru.10/../other", "revision": 9, "artifact": "../doctl",
         "size": 134217729, "sha256": "xyz", "identifier": "dev.mxcl.irnbru.az",
         "team": "OTHER", "architecture": "x86_64", "minimum_macos": "99.0",
         "approval_service": "other", "cdhash": "short", "source_commit": "short"
@@ -29,7 +29,7 @@ private func fixture(_ changes: [String: Any] = [:], tool: ManagedPackage = .doc
     for (field, value) in invalid {
         #expect(throws: (any Error).self) { try fixture([field: value]) }
     }
-    for version in ["v2.8.0-irnbru.10", "v2.10.0-rc.1-irnbru.10", "v2.9.0-irnbru.010"] {
+    for version in ["v2.8.0+bru.10", "v2.10.0-rc.1+bru.10", "v2.9.0+bru.010", "v2.9.0-irnbru.1+bru.10"] {
         #expect(throws: (any Error).self) { try fixture(["release": version]) }
     }
     #expect(throws: (any Error).self) { try fixture(["release": "v5.90.8-irnbru.1", "revision": 1], tool: .railway) }
@@ -40,7 +40,12 @@ private func fixture(_ changes: [String: Any] = [:], tool: ManagedPackage = .doc
 
 @Test func releaseDiscoveryHandlesFreshRevisionAndOfflineRestart() async throws {
     let pin = SignedCLIPackage.doctl.catalog
+    #expect(pin.displayVersion == "2.9.0+bru.4")
     let live = try fixture()
+    #expect(live.version == "2.9.0+bru.10")
+    #expect(live.isotope?.url == "https://github.com/irnbru-pm/doctl/releases/download/v2.9.0+bru.10/doctl-darwin-arm64.tar.gz")
+    let cf = try fixture(["release": "v1.0.0-rc.4+bru.10"], tool: .cf)
+    #expect(cf.displayVersion == "1.0.0-rc.4+bru.10")
     let lookup = ToolReleases { _ in live }
     let fresh = InstallationState(installed: nil, candidate: pin)
     #expect(try await lookup.resolve(fresh, for: .doctl).candidate == live)
