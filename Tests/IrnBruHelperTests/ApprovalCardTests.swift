@@ -183,9 +183,10 @@ import Testing
     @Test func approvalShowsTheVerifiedLauncherBundleIcon() throws {
         _ = NSApplication.shared
         let target = try ProcessExecution.capture(getpid())
-        let terminal = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal"))
+        let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+        try #require(FileManager.default.fileExists(atPath: terminal.path))
         var launcher = VerifiedLauncher(execution: target, identifier: "com.apple.Terminal", requirement: "sample",
-                                        runtime: .hardened, name: "Terminal")
+                                        runtime: .hardened, name: "terminal-executable")
         launcher.bundlePath = terminal.path
         let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(), ancestors: [],
                                          launchers: [launcher], arguments: [], workingDirectory: "/work")

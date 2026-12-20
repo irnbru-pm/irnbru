@@ -11,6 +11,7 @@ import IrnBruAuthorization
     private let parentPicker = NSPopUpButton()
     private let identityIcon = NSImageView()
     private let identityName = NSTextField(wrappingLabelWithString: "")
+    private let revealButton = NSButton()
     private let identityPath = NSTextField(wrappingLabelWithString: "")
     private let overlap = NSTextField(wrappingLabelWithString: "Denial overrides overlapping allow levels.")
     private let onRemove: (() -> Void)?
@@ -58,8 +59,22 @@ import IrnBruAuthorization
         identityIcon.heightAnchor.constraint(equalToConstant: 34).isActive = true
         identityIcon.setAccessibilityElement(false)
         let nameView: NSView = parents.count > 1 ? parentPicker : identityName
-        let labels = ApprovalLayout.stack([nameView, identityPath], spacing: 3)
-        nameView.widthAnchor.constraint(lessThanOrEqualTo: labels.widthAnchor).isActive = true
+        revealButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        revealButton.imagePosition = .imageOnly
+        revealButton.isBordered = false
+        revealButton.contentTintColor = .secondaryLabelColor
+        revealButton.toolTip = "Reveal in Finder"
+        revealButton.setAccessibilityLabel("Reveal in Finder")
+        revealButton.target = self
+        revealButton.action = #selector(revealInFinder)
+        revealButton.isHidden = !combined
+        revealButton.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        revealButton.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        let nameRow = NSStackView(views: [nameView, revealButton])
+        nameRow.alignment = .centerY
+        nameRow.spacing = 4
+        let labels = ApprovalLayout.stack([nameRow, identityPath], spacing: 3)
+        nameRow.widthAnchor.constraint(lessThanOrEqualTo: labels.widthAnchor).isActive = true
         identityPath.widthAnchor.constraint(equalTo: labels.widthAnchor).isActive = true
         let identity = NSStackView(views: [identityIcon, labels])
         identity.alignment = .centerY
@@ -112,7 +127,7 @@ import IrnBruAuthorization
         let actions = ApprovalLayout.actions(leading: leading, trailing: [confirm])
         let sections = [summary, ApprovalLayout.divider(), actions]
         let stack = ApprovalLayout.stack(sections)
-        ApprovalLayout.install(stack, in: window.contentView!)
+        ApprovalLayout.install(stack, in: window.contentView!, showsBrand: false)
         ApprovalLayout.fill(sections, in: stack)
         layout = stack
         fit()
@@ -120,7 +135,7 @@ import IrnBruAuthorization
 
     private func fit() {
         guard let layout, !(layout.arrangedSubviews.first is NSScrollView) else { return }
-        ApprovalLayout.fit(layout, in: window, maxHeight: (window.screen?.visibleFrame.height ?? NSScreen.main?.visibleFrame.height ?? 700) - 32)
+        ApprovalLayout.fit(layout, in: window, maxHeight: (window.screen?.visibleFrame.height ?? NSScreen.main?.visibleFrame.height ?? 700) - 32, showsBrand: false)
     }
 
     private static func displayName(_ parent: ApprovalLauncher) -> String {
@@ -128,8 +143,17 @@ import IrnBruAuthorization
         return parent.name.isEmpty ? launcherDisplayName(parent.requirement, saved: nil) : parent.name
     }
 
+    private var selectedParent: ApprovalLauncher? {
+        parents.indices.contains(parentPicker.indexOfSelectedItem) ? parents[parentPicker.indexOfSelectedItem] : nil
+    }
+
+    @objc private func revealInFinder() {
+        guard let parent = selectedParent else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: parent.bundlePath ?? parent.path)])
+    }
+
     private func updateIdentity() {
-        let parent = parents.indices.contains(parentPicker.indexOfSelectedItem) ? parents[parentPicker.indexOfSelectedItem] : nil
+        let parent = selectedParent
         if let parent { identityName.stringValue = Self.displayName(parent) }
         let path = parent?.path
         identityPath.stringValue = path.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? ""

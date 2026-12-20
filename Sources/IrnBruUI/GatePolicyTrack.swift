@@ -61,11 +61,14 @@ import IrnBruAuthorization
         }
     }
     private var track: NSRect { NSRect(x: 11, y: 10, width: max(1, bounds.width - 22), height: 40) }
+    private func boundaryX(_ boundary: Int) -> CGFloat {
+        track.minX + track.width * CGFloat(boundary) / CGFloat(regions.columnCount)
+    }
     override func layout() { super.layout(); updateHandles() }
     private func updateHandles() {
         handles[1].isHidden = min(regions.allowEnd, regions.denyStart) == regions.columnCount
         for (index, boundary) in [regions.allowEnd, regions.denyStart].enumerated() {
-            handles[index].frame = NSRect(x: track.minX + track.width * CGFloat(boundary) / CGFloat(regions.columnCount) - 11, y: index == 0 ? 9 : 29, width: 22, height: 22)
+            handles[index].frame = NSRect(x: boundaryX(boundary) - 11, y: index == 0 ? 9 : 29, width: 22, height: 22)
             handles[index].setAccessibilityValue(index == 0 ? GatePolicyRegions.title(regions.protection(at: boundary), tool: tool) : regions.denial(at: boundary).map { $0 == .noAccess ? "All operations" : GatePolicyRegions.title($0, tool: tool) } ?? "None")
         }
         needsDisplay = true
@@ -77,7 +80,7 @@ import IrnBruAuthorization
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(roundedRect: track, xRadius: 5, yRadius: 5).addClip()
         for (start, end, title, symbol, color) in [(0, effective, "Allow", "checkmark", NSColor.systemGreen), (effective, regions.denyStart, "Approval Required", "hand.raised", NSColor.secondaryLabelColor), (regions.denyStart, regions.columnCount, "Deny", "nosign", NSColor.systemRed)] where end > start {
-            let rect = NSRect(x: track.minX + track.width * CGFloat(start) / CGFloat(regions.columnCount), y: 10, width: track.width * CGFloat(end - start) / CGFloat(regions.columnCount), height: 40)
+            let rect = NSRect(x: boundaryX(start), y: 10, width: boundaryX(end) - boundaryX(start), height: 40)
             color.withAlphaComponent(color == .secondaryLabelColor ? approvalOpacity : dark ? 0.30 : 0.25).setFill(); rect.fill()
             let font = NSFont.systemFont(ofSize: 11)
             let textWidth = min((title as NSString).size(withAttributes: [.font: font]).width, max(0, rect.width - 26))
@@ -89,16 +92,18 @@ import IrnBruAuthorization
         }
         for boundary in 1..<regions.columnCount {
             NSColor.labelColor.withAlphaComponent(boundary == regions.levels.count ? 0.4 : 0.12).setFill()
-            NSRect(x: track.minX + track.width * CGFloat(boundary) / CGFloat(regions.columnCount), y: 10, width: boundary == regions.levels.count ? 2 : 1, height: 8).fill()
+            let width: CGFloat = boundary == regions.levels.count ? 2 : 1
+            let x = boundaryX(boundary)
+            NSRect(x: x - width / 2, y: 10, width: width, height: 8).fill()
         }
         NSGraphicsContext.restoreGraphicsState()
         if regions.allowEnd != regions.denyStart {
             for (boundary, color, y) in [(regions.allowEnd, NSColor.systemGreen, CGFloat(30)), (regions.denyStart, NSColor.systemRed, CGFloat(10))] where boundary > 0 && boundary < regions.columnCount {
-                color.setFill(); NSRect(x: track.minX + track.width * CGFloat(boundary) / CGFloat(regions.columnCount), y: y, width: 0.5, height: 20).fill()
+                color.setFill(); NSRect(x: boundaryX(boundary) - 0.25, y: y, width: 0.5, height: 20).fill()
             }
         }
         if let requiredBoundary {
-            let x = track.minX + track.width * CGFloat(requiredBoundary) / CGFloat(regions.columnCount)
+            let x = boundaryX(requiredBoundary)
             let color = NSColor.systemOrange
             color.setStroke()
             let marker = NSBezierPath()

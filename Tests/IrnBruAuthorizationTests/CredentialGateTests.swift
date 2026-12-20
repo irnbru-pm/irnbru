@@ -67,3 +67,21 @@ import Testing
         #expect(gate.decision(for: request) == (profile == "dev" ? .allow : .approvalRequired))
     }
 }
+
+@Test func approvalUsesVerifiedBundleNameRatherThanExecutableName() throws {
+    let process = try ProcessExecution.capture(getpid())
+    var launcher = VerifiedLauncher(execution: process, identifier: "com.example.rex.server",
+                                    requirement: "rex", runtime: .hardened, name: "rex")
+    #expect(launcher.name == "rex")
+    launcher.bundlePath = "/Applications/Rex Server.app"
+    #expect(launcher.name == "Rex Server")
+    let evidence = ExecutionEvidence(kind: .github, target: process, targetCodeHash: Data(), ancestors: [],
+                                     launchers: [launcher], arguments: ["auth", "token"], workingDirectory: "/")
+    let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_GITHUB_COM_EXAMPLE",
+                                        credentialRevision: UUID(), evidence: evidence)
+    let result = GateConfiguration(defaultAccess: .readOnly).evaluation(for: request)
+    #expect(result.decision == .approvalRequired)
+    #expect(result.reason?.contains("Rex Server (com.example.rex.server) uses Default Policy") == true)
+    #expect(launcher.requirement == "rex")
+    #expect(launcher.execution == process)
+}

@@ -48,7 +48,11 @@ public struct VerifiedLauncher: Equatable, Sendable {
     public let identifier: String
     public let requirement: String
     public let runtime: LauncherRuntimeProtection
-    public let name: String
+    private let fallbackName: String
+    // Display the verified app bundle’s name, not its possibly differently named executable.
+    public var name: String {
+        bundlePath.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent } ?? fallbackName
+    }
     // Old gate rows recorded only the vendor requirement. Preserve restrictions
     // when enrollment metadata cannot identify which bundled executable was meant.
     public internal(set) var legacyRequirement: String? = nil
@@ -56,6 +60,15 @@ public struct VerifiedLauncher: Equatable, Sendable {
     public internal(set) var bundlePath: String? = nil
     // Preserve gate restrictions saved for this individual executable before tool enrollment.
     var individualToolKey: String? = nil
+
+    init(execution: ProcessExecution, identifier: String, requirement: String, runtime: LauncherRuntimeProtection,
+         name: String, legacyRequirement: String? = nil, endorsedHelperRequirement: String? = nil,
+         bundlePath: String? = nil, individualToolKey: String? = nil) {
+        self.execution = execution; self.identifier = identifier; self.requirement = requirement; self.runtime = runtime
+        fallbackName = name
+        self.legacyRequirement = legacyRequirement; self.endorsedHelperRequirement = endorsedHelperRequirement
+        self.bundlePath = bundlePath; self.individualToolKey = individualToolKey
+    }
 }
 
 public enum ManagedTarget: String, Sendable {

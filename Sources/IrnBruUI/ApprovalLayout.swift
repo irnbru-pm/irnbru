@@ -186,7 +186,8 @@ import IrnBruAuthorization
 
     // Keep the divider and actions fixed. An unusually tall heading, launcher or
     // accessory can consume the screen even before the explanation begins.
-    package static func fit(_ stack: NSStackView, in window: NSWindow, maxHeight: CGFloat) {
+    package static func fit(_ stack: NSStackView, in window: NSWindow, maxHeight: CGFloat, showsBrand: Bool = true) {
+        let verticalInsets = showsBrand ? Self.verticalInsets : 2 * margin
         window.contentView?.layoutSubtreeIfNeeded()
         let desired = ceil(stack.fittingSize.height) + verticalInsets
         let width = window.contentView!.bounds.width
@@ -234,26 +235,32 @@ import IrnBruAuthorization
         return scroll
     }
 
-    package static func install(_ stack: NSStackView, in content: NSView, fillsHeight: Bool = false) {
+    package static func install(_ stack: NSStackView, in content: NSView, fillsHeight: Bool = false, showsBrand: Bool = true) {
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
-        let brand = NSTextField(labelWithString: "")
-        brand.attributedStringValue = NSAttributedString(string: "IRNBRU", attributes: [
-            .font: NSFont.systemFont(ofSize: 10, weight: .bold),
-            .foregroundColor: NSColor.secondaryLabelColor,
-            .kern: 2.2,
-        ])
-        brand.setAccessibilityLabel("IrnBru")
-        brand.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(brand)
         NSLayoutConstraint.activate([
-            brand.centerXAnchor.constraint(equalTo: content.centerXAnchor),
-            brand.topAnchor.constraint(equalTo: content.topAnchor, constant: topInset),
-            brand.heightAnchor.constraint(equalToConstant: brandHeight),
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: margin),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -margin),
-            stack.topAnchor.constraint(equalTo: brand.bottomAnchor, constant: spacing),
         ])
+        if showsBrand {
+            let brand = NSTextField(labelWithString: "")
+            brand.attributedStringValue = NSAttributedString(string: "IRNBRU", attributes: [
+                .font: NSFont.systemFont(ofSize: 10, weight: .bold),
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .kern: 2.2,
+            ])
+            brand.setAccessibilityLabel("IrnBru")
+            brand.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(brand)
+            NSLayoutConstraint.activate([
+                brand.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+                brand.topAnchor.constraint(equalTo: content.topAnchor, constant: topInset),
+                brand.heightAnchor.constraint(equalToConstant: brandHeight),
+                stack.topAnchor.constraint(equalTo: brand.bottomAnchor, constant: spacing),
+            ])
+        } else {
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: margin).isActive = true
+        }
         if fillsHeight {
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -margin).isActive = true
         }
