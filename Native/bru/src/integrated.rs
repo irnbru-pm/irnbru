@@ -489,6 +489,10 @@ fn managed_updates(failures: &mut Vec<String>) -> Vec<Value> {
     }).collect()
 }
 
+fn managed_display_version(version: &str) -> String {
+    version.replace("-irnbru.", "+bru.")
+}
+
 fn append_managed_updates(result: &mut Value, managed: &[Value]) -> Result<()> {
     let rows = result["packages"].as_array_mut().ok_or("invalid update results")?;
     for (tool, snapshot) in MANAGED_TOOLS.into_iter().zip(managed) {
@@ -496,7 +500,8 @@ fn append_managed_updates(result: &mut Value, managed: &[Value]) -> Result<()> {
         if snapshot["updateAvailable"] == true && !state["installed"].is_null() {
             rows.push(serde_json::json!({
                 "name": managed_package_name(tool), "status": "available",
-                "installed": state["installed"]["version"], "latest": state["candidate"]["version"]
+                "installed": state["installed"]["version"].as_str().map(managed_display_version),
+                "latest": state["candidate"]["version"].as_str().map(managed_display_version)
             }));
         }
     }
@@ -781,12 +786,12 @@ mod update_tests {
     fn outdated_includes_installed_isotope_revisions() {
         let mut result = serde_json::json!({"packages":[]});
         let managed = [serde_json::json!({"updateAvailable":true, "installation":{
-            "installed":{"version":"v2.103.3"}, "candidate":{"version":"v2.103.3-irnbru.6"}}})];
+            "installed":{"version":"v2.103.3-irnbru.5"}, "candidate":{"version":"v2.103.3+bru.6"}}})];
         super::append_managed_updates(&mut result, &managed).unwrap();
         let mut out = Vec::new();
         super::write_outdated(&result, &mut out).unwrap();
         let text = String::from_utf8(out).unwrap();
-        assert!(text.contains("gh") && text.contains("v2.103.3-irnbru.6"));
+        assert!(text.contains("gh") && text.contains("v2.103.3+bru.5") && text.contains("v2.103.3+bru.6"));
     }
 
     #[test]

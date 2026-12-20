@@ -163,7 +163,8 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
         if generation != version && !legacy_digest && !install_revision {
             return Err(format!("unexpected install directory for {package} {version}").into());
         }
-        rows.push((super::managed_package_name(command).into(), version, directory.display().to_string()));
+        rows.push((super::managed_package_name(command).into(),
+            super::managed_display_version(&version), directory.display().to_string()));
     }
     rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     Ok(rows)
@@ -181,7 +182,7 @@ mod tests {
         let old_bottle = "a".repeat(64);
         let active = "b".repeat(64);
         let bottle = prefix.join("pkg/example").join(&old_bottle);
-        let gh = prefix.join("pkg/gh/v3.0_2");
+        let gh = prefix.join("pkg/gh/v3.0.0-irnbru.1_2");
         let go_path = "example.com/Tool/cmd/demo";
         let go_name = crate::go::store_name(go_path);
         let go = prefix.join("pkg").join(&go_name).join(&active);
@@ -204,7 +205,7 @@ mod tests {
             r#"{"identity":"{\"name\":\"example\",\"version\":\"1.0\"}"}"#,
         )
         .unwrap();
-        fs::write(gh.join("receipt.json"), r#"{"catalog":{"version":"v3.0"}}"#).unwrap();
+        fs::write(gh.join("receipt.json"), r#"{"catalog":{"version":"v3.0.0-irnbru.1"}}"#).unwrap();
         fs::write(
             tap_dir.join(".irnbru-receipt.json"),
             r#"{"identity":"{\"name\":\"formula.example.tap.tool@1.2\",\"version\":\"1.2.3\",\"recipe\":\"homebrew-formula-v1\"}"}"#,
@@ -224,7 +225,7 @@ mod tests {
             prefix.join("opt/example"),
         )
         .unwrap();
-        symlink("../pkg/gh/v3.0_2/gh", prefix.join("bin/gh")).unwrap();
+        symlink("../pkg/gh/v3.0.0-irnbru.1_2/gh", prefix.join("bin/gh")).unwrap();
         assert_eq!(
             rows(prefix).unwrap(),
             vec![
@@ -232,7 +233,7 @@ mod tests {
                 ("example/tap/tool@1.2".into(), "1.2.3".into(), tap_dir.display().to_string()),
                 (
                     "gh".into(),
-                    "v3.0".into(),
+                    "v3.0.0+bru.1".into(),
                     gh.display().to_string()
                 ),
                 (format!("go/{go_path}"), "v1.2.3".into(), go.display().to_string()),
