@@ -6,7 +6,7 @@ import IrnBruAuthorization
 /// fulfillment callbacks are retained. A hit still runs the normal transaction.
 struct ProcessDecisions {
     struct Read: Equatable {
-        let evidence: ExecutionEvidence
+        private(set) var evidence: ExecutionEvidence
         let key: String
         let gate: String
         let classification: SecretGateRequestClassification
@@ -16,7 +16,7 @@ struct ProcessDecisions {
         let policy: UUID
         let machine: UUID?
         let service: UUID?
-        let launchers: [VerifiedLauncher]
+        private(set) var launchers: [VerifiedLauncher]
         let task: AgentTaskIdentity
         let scripts: [ProcessExecution]
         let revisions: [UUID]
@@ -24,6 +24,14 @@ struct ProcessDecisions {
         let destinations: [String?]
         let redactsRedirects: Bool
         let scoped: Bool
+
+        func afterTrust(_ saved: LauncherSettings) -> Self? {
+            guard launchers.isEmpty, let expected = evidence.expectedAfterTrust(saved) else { return nil }
+            var next = self
+            next.evidence = expected
+            next.launchers = expected.launchers
+            return next
+        }
     }
 
     struct Scope {

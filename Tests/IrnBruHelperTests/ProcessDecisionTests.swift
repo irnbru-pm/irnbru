@@ -7,18 +7,56 @@ import Testing
     private func scope(client: ProcessExecution, args: [String] = ["pr", "create"],
                        key: String = "GH_TOKEN_TEST", revision: UUID? = nil,
                        policy: UUID, operation: CredentialOperation = .use,
-                       session: Data? = nil, project: String? = nil) throws -> ProcessDecisions.Scope? {
-        let evidence = ExecutionEvidence(kind: .github, target: client, targetCodeHash: Data([1]),
+                       session: Data? = nil, project: String? = nil,
+                       captured: ExecutionEvidence? = nil) throws -> ProcessDecisions.Scope? {
+        let evidence = captured ?? ExecutionEvidence(kind: .github, target: client, targetCodeHash: Data([1]),
             ancestors: [], launchers: [], arguments: args, workingDirectory: "/")
         let request = try CredentialRequest(operation: operation, key: key, credentialRevision: revision,
             evidence: evidence, proposedValue: operation == .save ? "synthetic" : nil)
         let script = BlessingService.Context(decision: { _, _ in .ordinaryPolicy }, scoped: false,
             processes: [], revisions: [], validatePending: {}, controllers: [], seals: RequestSeals(), validateControllers: { _ in })
-        let pending = ToolApprovals.Pending(gate: "fixture", gitSSHNotice: nil, launchers: [], task: .absent,
+        let pending = ToolApprovals.Pending(gate: "fixture", gitSSHNotice: nil, launchers: evidence.launchers, task: .absent,
             denialOffered: false, request: request, cancellation: RequestCancellation(), machineRevision: nil,
             policyRevision: policy, performOAuth: nil, script: script, validateContext: {}, finish: { _, _ in })
         return ProcessDecisions.scope(pending, aws: nil, destinations: [project], service: nil,
                                       redactsRedirects: false, session: session)
+    }
+
+    @Test func approvingTrustCarriesOnlyTheReviewedReadAcrossEnrollment() throws {
+        let client = try ProcessExecution.capture(getpid())
+        let parent = try ProcessExecution.capture(getppid())
+        let owner = VerifiedLauncher(execution: parent, identifier: "rex", requirement: "rex",
+                                     runtime: .hardened, name: "rex")
+        let route = LauncherIntermediary(path: "/bin/zsh", identity: .signed(requirement: "zsh",
+            identifier: "com.apple.zsh", runtime: .hardened), launcher: owner)
+        let initial = LauncherSettings()
+        let saved = route.adding(to: initial)
+        let policy = UUID(), revision = UUID()
+        func read(_ target: ProcessExecution, settings: LauncherSettings, trusted: Bool) throws -> ProcessDecisions.Read {
+            var evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data([1]),
+                ancestors: [parent], launchers: trusted ? [owner] : [], arguments: ["auth", "refresh"], workingDirectory: "/")
+            evidence.settings = settings
+            evidence.intermediary = route
+            if !trusted {
+                evidence.inheritanceBlock = .unapproved("Review zsh")
+                evidence.launcherBehindIntermediary = owner
+            }
+            return try #require(try scope(client: target, revision: revision, policy: policy, captured: evidence)?.read)
+        }
+        let reviewed = try read(client, settings: initial, trusted: false)
+        let next = try read(client, settings: saved, trusted: true)
+        var decisions = ProcessDecisions()
+        decisions.approve(reviewed)
+        #expect(!decisions.allows(next))
+        #expect(reviewed.afterTrust(initial) == nil)
+        decisions = ProcessDecisions()
+        decisions.approve(try #require(reviewed.afterTrust(saved)))
+        #expect(decisions.allows(next))
+        #expect(!decisions.allows(reviewed))
+        #expect(!decisions.allows(try read(parent, settings: saved, trusted: true)))
+        #expect(!decisions.allows(try read(client, settings: route.adding(to: initial), trusted: true)))
+        decisions.invalidate("fixture")
+        #expect(!decisions.allows(next))
     }
 
     @Test func exactReadsExpireWithoutRenewal() throws {

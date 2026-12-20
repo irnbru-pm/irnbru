@@ -96,7 +96,7 @@ public struct ExecutionEvidence: Equatable, Sendable {
     public let target: ProcessExecution
     public let targetCodeHash: Data
     public let ancestors: [ProcessExecution]
-    public let launchers: [VerifiedLauncher]
+    public private(set) var launchers: [VerifiedLauncher]
     public let arguments: [String]
     public let workingDirectory: String
 
@@ -129,6 +129,20 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
     package internal(set) var intermediary: LauncherIntermediary?
     package internal(set) var launcherBehindIntermediary: VerifiedLauncher?
+
+    // Cache key only. The next request must independently capture this exact
+    // route, including the settings revision written by this approval.
+    package func expectedAfterTrust(_ saved: LauncherSettings) -> Self? {
+        guard let intermediary, launcherBehindIntermediary == intermediary.launcher,
+              launchers.isEmpty, case .unapproved = inheritanceBlock,
+              !intermediary.isAllowed(in: settings), intermediary.isAllowed(in: saved) else { return nil }
+        var expected = self
+        expected.settings = saved
+        expected.launchers = [intermediary.launcher] + intermediary.additionalIdentities
+        expected.inheritanceBlock = nil
+        expected.launcherBehindIntermediary = nil
+        return expected
+    }
 
     // Every request revalidates the full ancestry. Only verified Git steps
     // may be rebound to a new execution within the same signing route.
@@ -257,7 +271,8 @@ public struct ExecutionEvidence: Equatable, Sendable {
                        let owner = identities.first, owner.runtime.secretGateAdmissionRequirement != nil,
                        !owner.requirement.hasPrefix("bru-tool:"),
                        let verified = try execution.intermediaryIdentity(seals: seals) {
-                        let route = LauncherIntermediary(path: execution.path, identity: verified.identity, launcher: owner, appleSigned: verified.appleSigned)
+                        let route = LauncherIntermediary(path: execution.path, identity: verified.identity, launcher: owner, appleSigned: verified.appleSigned,
+                                                         additionalIdentities: Array(identities.dropFirst()))
                         onIntermediary(route)
                         if route.isAllowed(in: settings) {
                             launchers = identities

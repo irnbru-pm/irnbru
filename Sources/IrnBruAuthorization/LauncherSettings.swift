@@ -603,6 +603,7 @@ package struct LauncherIntermediary: Equatable, Sendable {
     package let identity: IntermediaryIdentity
     package let launcher: VerifiedLauncher
     package var appleSigned = false
+    var additionalIdentities: [VerifiedLauncher] = []
 
     func isAllowed(in settings: LauncherSettings) -> Bool {
         settings.launchers[launcher.requirement]?.allowedIntermediaries?.contains(where: identity.matches) == true
@@ -617,9 +618,11 @@ package struct LauncherIntermediary: Equatable, Sendable {
         return next
     }
 
-    @MainActor package func save(in reviewed: LauncherSettings) throws {
+    @MainActor package func save(in reviewed: LauncherSettings) throws -> LauncherSettings {
         guard try LauncherSettings.load() == reviewed else { throw AuthorizationFailure("Launcher settings changed.") }
-        try LauncherSettings.store.write(JSONEncoder().encode(adding(to: reviewed)), account: "settings")
+        let saved = adding(to: reviewed)
+        try LauncherSettings.store.write(JSONEncoder().encode(saved), account: "settings")
+        return saved
     }
 }
 

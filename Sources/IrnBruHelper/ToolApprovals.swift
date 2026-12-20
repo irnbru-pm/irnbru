@@ -667,6 +667,12 @@ struct GateHistory {
         cards.removeValue(forKey: id)?.close()
     }
 
+    private func rememberRead(_ read: ProcessDecisions.Read?, generation: UUID) {
+        guard rememberApprovals, generation == windowGeneration, let read else { return }
+        processDecisions.approve(read)
+        if !order.isEmpty { Task { await approveWaitingReads(read) } }
+    }
+
     // Concurrent XPC clients can enqueue an identical read before the user decides.
     // Re-verify each connection independently, including after every suspension.
     private func approveWaitingReads(_ read: ProcessDecisions.Read) async {
@@ -835,16 +841,16 @@ struct GateHistory {
             let result = try fulfill(entry, replacement: replacement, verification: verification)
             if action == "allowIntermediary", let offer = entry.offer {
                 let settings = entry.request.evidence.settings
-                if let enrollment = entry.enrollment {
-                    enrollment.save = { try offer.save(in: settings) }
-                } else {
-                    try offer.save(in: settings)
+                let read = entry.processScope?.read
+                let save = { [weak self] in
+                    let saved = try offer.save(in: settings)
+                    self?.rememberRead(read?.afterTrust(saved), generation: reviewedGeneration)
                 }
-            }
-            if rememberApprovals, (action == "allowOnce" || action == "allow"), reviewedGeneration == windowGeneration,
-               let read = entry.processScope?.read {
-                processDecisions.approve(read)
-                if !order.isEmpty { Task { await approveWaitingReads(read) } }
+                // AWS and signers defer enrollment until final release succeeds.
+                if let enrollment = entry.enrollment { enrollment.save = save }
+                else { try save() }
+            } else if action == "allowOnce" || action == "allow" {
+                rememberRead(entry.processScope?.read, generation: reviewedGeneration)
             }
             var openedWindow = false
             if action == "allowTimed", var scope = entry.windowScope, entry.request.operation == .use || refreshRevision(&scope) {
