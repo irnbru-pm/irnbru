@@ -45,6 +45,9 @@ struct GateHistory {
             return route
         }
 
+        var disclosesGitHubToken: Bool {
+            request.tool == .gh && request.operation == .use && request.classification == .secretDump
+        }
         var processScope: ProcessDecisions.Scope?
         let gate: String
         let gitSSHNotice: String?
@@ -626,6 +629,10 @@ struct GateHistory {
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
         summary.describeLauncher(entry.displayLauncher)
         summary.approvalDuration = windows.duration
+        if entry.offer != nil {
+            summary.disclosesGitHubToken = entry.disclosesGitHubToken
+            if summary.approvalReason == r.evidence.launcherInheritanceBlocked { summary.approvalReason = nil }
+        }
         summary.intermediaryPath = entry.offer?.path
         summary.intermediaryIdentity = entry.offer?.identity
         summary.hasUnendorsedIntermediary = entry.launchers.isEmpty && r.evidence.launcherInheritanceBlocked != nil && !r.evidence.exceedsIntermediaryLimit
@@ -757,11 +764,11 @@ struct GateHistory {
             }
             let alert = NSAlert()
             alert.window.level = .modalPanel
-            alert.alertStyle = .critical
-            alert.messageText = "Always allow " + offer.path + " for " + offer.launcher.name + "?"
+            alert.alertStyle = .warning
+            alert.messageText = "Always trust " + offer.path + " for " + offer.launcher.name + "?"
             alert.informativeText = warning + "\n\nThis approves the current request once. Future commands follow the launcher’s rules. Remove this permission in Verified Launchers.\n\nLauncher executable\n" + offer.launcher.execution.path
             alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Always Allow")
+            alert.addButton(withTitle: "Approve once & save trust")
             guard alert.runModal() == .alertSecondButtonReturn else { return }
             guard order.indices.contains(position), order[position] == id, pending[id]?.offer == offer else {
                 throw AuthorizationFailure("The request changed during review.")
@@ -782,9 +789,9 @@ struct GateHistory {
             case "allow", "allowOnce", "allowTimed", "allowIntermediary", "configureAndAllow":
                 let title = switch action {
                 case "allowTimed": windows.duration.allowTitle
-                case "allowIntermediary": "Always Allow"
+                case "allowIntermediary": "Approve once & save trust"
                 case "configureAndAllow": "Configure and allow"
-                default: "Allow once"
+                default: entry.offer != nil && entry.disclosesGitHubToken ? "Disclose once" : "Allow once"
                 }
                 try await authenticate(in: cards[id]?.touchID, action: title)
                 closeCard(id)
@@ -1155,7 +1162,7 @@ struct GateHistory {
             })
             cards[id] = card
             card.present()
-            card.listenForTouchID(using: self, action: request.opensWindowByDefault ? request.approvalDuration.allowTitle : "Allow once")
+            card.listenForTouchID(using: self, action: request.opensWindowByDefault ? request.approvalDuration.allowTitle : request.primaryAllowTitle)
         }
     }
 }
@@ -1257,6 +1264,7 @@ struct GateHistory {
         let chain = (evidence.ancestors.reversed() + [evidence.target]).map { "\($0.pid)  \($0.path)" }.joined(separator: "\n")
         return "\(host)\n\(identity)\nWorking directory: \(evidence.workingDirectory)\n\nProcess chain (parent → child)\n\(chain)"
     }
+    private var trustOffer: ApprovalSummary?
     private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     private let onDetails: () -> Void
     private let onDecide: (String) -> Void
@@ -1277,6 +1285,7 @@ struct GateHistory {
         level = .floating
         hidesOnDeactivate = false
 
+        let offersTrust = summary.intermediaryName != nil
         let heading = ApprovalLayout.title(summary.title)
         let innerWidth = width - 2 * ApprovalLayout.margin - 26
         heading.preferredMaxLayoutWidth = innerWidth
@@ -1294,7 +1303,15 @@ struct GateHistory {
             row.alignment = .firstBaseline
             return row
         }
-        var overview: [NSView] = [heading, attribute("shield.lefthalf.filled", "Access", summary.classification)]
+        var overview: [NSView] = [heading]
+        if offersTrust && summary.disclosesGitHubToken == true {
+            let effect = NSTextField(wrappingLabelWithString: "gh will receive the token and can read its value.")
+            effect.preferredMaxLayoutWidth = innerWidth
+            effect.toolTip = summary.classification
+            overview.append(effect)
+        } else {
+            overview.append(attribute("shield.lefthalf.filled", "Access", summary.classification))
+        }
         let awsCommand = evidence.kind == .aws ? AWSInvocation.diagnosticCommand(evidence.arguments) : nil
         if let awsCommand {
             overview.append(attribute("terminal", "Command", awsCommand))
@@ -1322,7 +1339,16 @@ struct GateHistory {
         } else if !summary.credential.isEmpty {
             let script = evidence.kind == .scriptRunner || evidence.kind == .managementApp
             let label = evidence.kind == .aws ? "Profile" : (script ? "Script" : "Credential")
-            overview.append(attribute(script ? "terminal" : "key", label, summary.credential))
+            if offersTrust && summary.disclosesGitHubToken == true {
+                let key = NSTextField(wrappingLabelWithString: summary.credential)
+                key.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+                key.isSelectable = true
+                key.preferredMaxLayoutWidth = innerWidth - 24
+                key.setAccessibilityLabel("Credential")
+                overview.append(NSStackView(views: [ApprovalLayout.symbol("key"), key]))
+            } else {
+                overview.append(attribute(script ? "terminal" : "key", label, summary.credential))
+            }
         }
         let overviewStack = ApprovalLayout.stack(overview, spacing: 5)
         overviewStack.setCustomSpacing(8, after: heading)
@@ -1331,7 +1357,7 @@ struct GateHistory {
 
         let verified = summary.launcherRequirement != nil
         let application = verified ? verifiedLauncher : evidence.launcherBehindIntermediary
-        let verification = verified ? "Verified launcher" : application.map { _ in "Verified application" }
+        let verification = verified || offersTrust ? "Verified launcher" : application.map { _ in "Verified application" }
         let identity = ApprovalLayout.launcher(application?.name ?? summary.launcher, verification: verification,
             iconPath: application.map { $0.bundlePath ?? $0.execution.path }, width: width - 2 * ApprovalLayout.margin - 110)
 
@@ -1347,10 +1373,14 @@ struct GateHistory {
         let chainSteps = processes.map { process -> NSAttributedString in
             let name = process.path.isEmpty ? "Executable unavailable" : URL(fileURLWithPath: process.path).lastPathComponent
             let step = NSMutableAttributedString(attributedString: chainPart(name))
-            step.append(chainPart(" \(process.pid)", color: .tertiaryLabelColor))
+            step.append(chainPart(" \(process.pid)", color: offersTrust ? .secondaryLabelColor : .tertiaryLabelColor))
+            if offersTrust, process.path == summary.intermediaryPath {
+                step.addAttribute(.backgroundColor, value: NSColor.systemPurple.withAlphaComponent(0.16),
+                                  range: NSRange(location: 0, length: step.length))
+            }
             return step
         }
-        let visibleSteps: [Int?] = chainSteps.count > 4
+        let visibleSteps: [Int?] = !offersTrust && chainSteps.count > 4
             ? [0, nil, chainSteps.count - 2, chainSteps.count - 1]
             : chainSteps.indices.map { $0 }
         let body = NSMutableAttributedString()
@@ -1358,12 +1388,6 @@ struct GateHistory {
         paragraph.paragraphSpacing = 6
         let prose: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor,
                                                   .paragraphStyle: paragraph]
-        if let warning = summary.intermediaryWarning {
-            body.append(NSAttributedString(string: warning + "\n", attributes: [
-                .font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: NSColor.systemRed,
-                .paragraphStyle: paragraph
-            ]))
-        }
         if let reason = summary.approvalReason {
             body.append(NSAttributedString(string: reason + "\n", attributes: [
                 .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.labelColor,
@@ -1376,9 +1400,11 @@ struct GateHistory {
         for disclosure in [summary.gitSSHDetails, summary.windowNotice].compactMap({ $0 }) {
             body.append(NSAttributedString(string: disclosure + "\n", attributes: prose))
         }
-        body.append(NSAttributedString(string: "Process Chain\n", attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor
-        ]))
+        if !offersTrust {
+            body.append(NSAttributedString(string: "Process Chain\n", attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor
+            ]))
+        }
         var entries: [ProcessChainHover.Entry] = []
         for (index, position) in visibleSteps.enumerated() {
             if index > 0 { body.append(chainPart(" → ", color: .secondaryLabelColor)) }
@@ -1417,6 +1443,14 @@ struct GateHistory {
         more.widthAnchor.constraint(equalToConstant: 42).isActive = true
         if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
         if canConfigure || summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
+        if offersTrust {
+            if showsDetails {
+                more.addItem(withTitle: "Request Details…")
+                more.lastItem?.representedObject = "details"
+            }
+            more.addItem(withTitle: "About Intermediary Trust…")
+            more.lastItem?.representedObject = "guide"
+        }
         if let menu = more.menu {
             NotificationCenter.default.addObserver(self, selector: #selector(moreMenuOpened), name: NSMenu.didBeginTrackingNotification, object: menu)
             NotificationCenter.default.addObserver(self, selector: #selector(moreMenuClosed), name: NSMenu.didEndTrackingNotification, object: menu)
@@ -1434,12 +1468,16 @@ struct GateHistory {
         let actions = ApprovalLayout.actions(leading: [deny, more], trailing: trailing)
         touchID = ApprovalTouchID(actions: actions, approvalDuration: summary.approvalDuration)
         var fullWidth: [NSView] = [request, identity, scroll]
-        if summary.intermediaryWarning != nil {
-            let guide = NSButton(title: "Intermediary risks ↗", target: self, action: #selector(openIntermediaryGuide))
-            guide.isBordered = false
-            guide.contentTintColor = .linkColor
-            let always = NSButton(title: "Always Allow…", target: self, action: #selector(allowIntermediary))
-            fullWidth.append(NSStackView(views: [guide, NSView(), always]))
+        if let label = summary.trustLabel, let explanation = summary.trustExplanation, let signature = summary.trustIdentity {
+            trustOffer = summary
+            let line = ApprovalLayout.divider()
+            for section in [line, scroll] {
+                overviewStack.addArrangedSubview(section)
+                section.widthAnchor.constraint(equalTo: overviewStack.widthAnchor).isActive = true
+            }
+            overviewStack.setCustomSpacing(9, after: line)
+            allow.bezelColor = .controlAccentColor
+            fullWidth = [identity, request, trustCard(label, explanation: explanation, signature: signature, width: innerWidth)]
         }
         if requiresTouchID && summary.offersWindowChoice {
             timedButton = timed
@@ -1449,7 +1487,7 @@ struct GateHistory {
         let stack = ApprovalLayout.stack(fullWidth, spacing: 9)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(fullWidth, in: stack)
-        let textHeight = ApprovalLayout.textHeight(chain, width: width - 2 * ApprovalLayout.margin)
+        let textHeight = ApprovalLayout.textHeight(chain, width: offersTrust ? innerWidth : width - 2 * ApprovalLayout.margin)
         scroll.heightAnchor.constraint(equalToConstant: textHeight).isActive = true
         contentView?.layoutSubtreeIfNeeded()
         let chrome = frame.height - contentRect(forFrameRect: frame).height
@@ -1483,7 +1521,9 @@ struct GateHistory {
     @objc private func moreAction() {
         if let action = more.selectedItem?.representedObject as? String {
             more.selectItem(at: 0)
-            if action == "configure", let configure { configure(self) }
+            if action == "details" { showDetails() }
+            else if action == "guide" { openIntermediaryGuide() }
+            else if action == "configure", let configure { configure(self) }
             else { onDecide(action) }
         }
     }
@@ -1492,6 +1532,46 @@ struct GateHistory {
         touchID.end()
         onDecide(action)
     }
+    private func trustCard(_ label: String, explanation: String, signature: String, width: CGFloat) -> NSBox {
+        let checkbox = NSButton(checkboxWithTitle: label, target: self, action: #selector(changeTrust))
+        checkbox.font = .boldSystemFont(ofSize: 13)
+        checkbox.setAccessibilityHelp(explanation)
+        checkbox.cell?.lineBreakMode = .byTruncatingMiddle
+        checkbox.toolTip = label
+        checkbox.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let guide = NSButton(title: "Learn more ↗", target: self, action: #selector(openIntermediaryGuide))
+        guide.isBordered = false
+        guide.font = .systemFont(ofSize: 12)
+        guide.contentTintColor = .linkColor
+        guide.setAccessibilityLabel("Learn more about intermediary trust")
+        let row = NSStackView(views: [checkbox, NSView(), guide])
+        row.spacing = 4
+        let risk = NSTextField(wrappingLabelWithString: explanation)
+        let source = NSTextField(wrappingLabelWithString: signature)
+        source.textColor = .secondaryLabelColor
+        source.font = .systemFont(ofSize: 11)
+        let content = ApprovalLayout.stack([row, risk, source], spacing: 5)
+        row.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        for field in [risk, source] {
+            field.preferredMaxLayoutWidth = width - 21
+            field.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -21).isActive = true
+        }
+        content.alignment = .trailing
+        let box = ApprovalLayout.card(content)
+        box.fillColor = .systemPurple.withAlphaComponent(0.065)
+        box.borderColor = .systemPurple.withAlphaComponent(0.26)
+        return box
+    }
+
+    @objc private func changeTrust(_ sender: NSButton) {
+        guard let trustOffer else { return }
+        // A scan started for a one-time approval must never save a trust rule.
+        touchID.cancelAuthentication()
+        let trusting = sender.state == .on
+        primaryButton.title = trustOffer.approvalTitle(trusting: trusting)
+        primaryButton.action = trusting ? #selector(allowIntermediary) : #selector(allowOnce)
+    }
+
     @objc private func allowIntermediary() { onDecide("allowIntermediary") }
     @objc private func openIntermediaryGuide() { NSWorkspace.shared.open(ApprovalSummary.intermediaryGuide) }
     @objc private func allowOnce() { onDecide("allowOnce") }

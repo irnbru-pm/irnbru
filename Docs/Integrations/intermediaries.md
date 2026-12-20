@@ -1,12 +1,12 @@
-# Before you choose Always Allow
+# Before you trust an intermediary
 
-**Any code the launcher runs through this executable can use the launcher's permissions.** Choose **Allow once** if you only mean to approve the request in front of you.
+**Any code the launcher runs through this executable can use the launcher's permissions.** Leave **Always trust** unchecked if you only mean to approve the request in front of you.
 
 Suppose ChatGPT runs Python to call gh. If you always allow that Python for ChatGPT, a Python project ChatGPT runs through the same executable can also call gh with ChatGPT’s access. The same applies to imported dependencies, startup files, tests and shell scripts. An agent can run code it did not write. A new project or chat does not isolate these permissions.
 
 ## What changes
 
-- **Always Allow** approves this request once and saves the intermediary for future requests from this verified launcher, including its endorsed helpers. The exception lasts across restarts until you revoke it. It applies across tools, accounts, projects and tasks. It does not grant permanent access to this credential.
+- Checking **Always trust** changes the approval button to name the intermediary. Confirming approves this request once and saves the intermediary for future requests from this verified launcher, including its endorsed helpers. The exception lasts across restarts until you revoke it. It applies across tools, accounts, projects and tasks. It does not grant permanent access to this credential.
 - The launcher’s gate rules, automatic signing assignments and matching timed approvals can now apply through that executable. They can permit access without asking again. A shell running Git could trigger signing for another repository. Review what the launcher can already do before accepting.
 - A timed approval still requires the same running launcher, task context and other matching details. The interpreter may restart. Turning off **Remember matching approvals** or ending a window leaves permanent intermediary permissions in place.
 - **Signed intermediaries** follow Verified Launcher identity checks. IrnBru verifies the running code, its signing requirement, applicable bundle identity and runtime protections on every use. Matching signed copies and updates can inherit the permission at other locations. Replacing the executable at the old path with a different signer does not transfer permission.

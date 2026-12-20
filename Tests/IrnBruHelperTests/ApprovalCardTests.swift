@@ -8,6 +8,23 @@ import Testing
 
 // These panels share three process-wide slots, including while a test awaits.
 @Suite(.serialized, AppKitTestLoop()) @MainActor struct ApprovalCardTests {
+    @Test func disclosureNamesTheOneTimeActionAndThePersistentException() {
+        var summary = ApprovalSummary(id: UUID(), title: "Disclose GitHub token?", credential: "example",
+            launcher: "Editor", classification: "Secret Disclosure", details: "", remembersApproval: false, canDenyTwoMinutes: false)
+        summary.disclosesGitHubToken = true
+        summary.reusesCommandRead = true
+        summary.hasUnendorsedIntermediary = true
+        let path = "/opt/bru/python/3.14/bin/python3"
+        summary.intermediaryPath = path
+        summary.intermediaryIdentity = .protectedPath(path)
+        #expect(summary.primaryAllowAction == "allowOnce")
+        #expect(summary.approvalTitle(trusting: false) == "Disclose once")
+        #expect(summary.approvalTitle(trusting: true) == "Disclose once & trust python3…")
+        #expect(summary.trustIdentity == "Root-protected · " + path)
+        #expect(summary.intermediaryWarning?.contains("Root can replace") == true)
+        #expect(summary.windowNotice?.contains("five minutes") == true)
+    }
+
     @Test func intermediaryCardSeparatesPermanentConsentFromOrdinaryApproval() throws {
         _ = NSApplication.shared
         let target = try ProcessExecution.capture(getpid())
@@ -25,17 +42,26 @@ import Testing
         func descendants(_ view: NSView) -> [NSView] { view.subviews + view.subviews.flatMap(descendants) }
         let children = descendants(try #require(card.contentView))
         let buttons = children.compactMap { $0 as? NSButton }
-        let warning = try #require(children.compactMap { $0 as? NSTextView }.first { $0.string.contains("all tools and projects") })
-        #expect(warning.string.contains("Example"))
-        #expect(warning.string.contains("/bin/zsh"))
-        #expect(warning.string.contains("com.apple.zsh"))
-        #expect(warning.string.contains("other paths"))
-        #expect(buttons.contains { $0.title == "Intermediary risks ↗" })
-        #expect(buttons.contains { $0.title == "Allow once" })
-        let always = try #require(buttons.first { $0.title == "Always Allow…" })
-        #expect(always.keyEquivalent.isEmpty)
-        always.sendAction(always.action, to: always.target)
+        let labels = children.compactMap { ($0 as? NSTextField)?.stringValue }
+        #expect(labels.contains { $0.contains("any project") && $0.contains("without asking") })
+        #expect(labels.contains { $0.contains("/bin/zsh") && $0.contains("com.apple.zsh") })
+        #expect(summary.intermediaryWarning?.contains("other paths") == true)
+        #expect(buttons.contains { $0.title == "Learn more ↗" })
+        let menu = try #require(buttons.compactMap { $0 as? NSPopUpButton }.first)
+        #expect(!menu.isHidden && menu.isEnabled)
+        #expect(menu.itemTitles.contains("Request Details…"))
+        let approve = try #require(buttons.first { $0.title == "Allow once" })
+        let trust = try #require(buttons.first { $0.title == "Always trust zsh for Example" })
+        #expect(trust.state == .off)
+        trust.performClick(nil)
+        #expect(decision == nil)
+        #expect(approve.title == "Allow once & trust zsh…")
+        approve.performClick(nil)
         #expect(decision == "allowIntermediary")
+        trust.performClick(nil)
+        #expect(approve.title == "Allow once")
+        approve.performClick(nil)
+        #expect(decision == "allowOnce")
     }
 
     @Test func deviceFarmApprovalShowsProfileAndUploadRiskWithoutArgumentValues() throws {

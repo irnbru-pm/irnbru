@@ -66,6 +66,7 @@ struct GateHistoryView: View {
 }
 
 private struct PendingApprovalRow: View {
+    @State private var trusting = false
     let request: ApprovalSummary
     let canDecide: Bool
     let decide: (String) -> Void
@@ -93,13 +94,6 @@ private struct PendingApprovalRow: View {
                 Text("Signing key: " + name)
             }
             if let git = request.gitSSHDetails { Text(git) }
-            if let warning = request.intermediaryWarning {
-                Text(warning).bold().foregroundStyle(.red)
-                HStack {
-                    Button("Intermediary risks") { NSWorkspace.shared.open(ApprovalSummary.intermediaryGuide) }.buttonStyle(.link)
-                    Button("Always Allow…") { decide("allowIntermediary") }.disabled(!canDecide)
-                }
-            }
             if let reason = request.approvalReason { Text(reason) }
             if let notice = request.windowNotice {
                 Text(notice).foregroundStyle(.secondary)
@@ -109,9 +103,24 @@ private struct PendingApprovalRow: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let label = request.trustLabel, let explanation = request.trustExplanation, let signature = request.trustIdentity {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Toggle(label, isOn: $trusting).toggleStyle(.checkbox).bold().disabled(!canDecide)
+                        Spacer()
+                        Button("Learn more ↗") { NSWorkspace.shared.open(ApprovalSummary.intermediaryGuide) }.buttonStyle(.link)
+                    }
+                    Text(explanation)
+                    Text(signature).font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(10)
+                .background(.purple.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            }
             HStack {
                 Button("Deny") { decide("deny") }
-                Button(request.primaryAllowTitle) { decide(request.primaryAllowAction) }
+                Button(request.approvalTitle(trusting: trusting)) {
+                    decide(trusting && request.intermediaryName != nil ? "allowIntermediary" : request.primaryAllowAction)
+                }
                 if request.offersWindowChoice {
                     Button(request.approvalDuration.allowTitle) { decide("allowTimed") }
                 }

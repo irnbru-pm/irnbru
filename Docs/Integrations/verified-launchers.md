@@ -118,7 +118,7 @@ Running the same command from a different launcher cannot use that window.
 
 If an unverified process sits between the launcher and the tool, IrnBru can
 show the parent app for context. **Allow once** applies to this invocation.
-For an eligible shell or Python executable, **Always Allow** saves a
+For an eligible shell or Python executable, checking **Always trust** and confirming saves a
 permanent exception under **Verified Launchers**. Any project code run
 through that executable by the launcher can use its permissions. Read
 [the risks and alternatives](intermediaries.md) before enabling it.
