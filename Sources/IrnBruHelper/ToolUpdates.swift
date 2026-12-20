@@ -49,7 +49,7 @@ import IrnBruUI
         try store.write(JSONEncoder().encode(next), account: "preferences")
         preferences = next
     }
-    func update(candidate: String, replacing: String, tool: String = "gh", allowRunning: Bool? = nil, foreground: Bool = true, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
+    func update(candidate: String, replacing: String, tool: String = "gh", allowRunning: Bool? = nil, foreground: Bool = true, requester: ExecutionEvidence? = nil, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         if let startupError { throw startupError }
         guard !busy, Catalog.validDigest(candidate) else { throw InstallError.message("Update busy or candidate changed.") }
         busy = true; defer { busy = false }
@@ -64,7 +64,8 @@ import IrnBruUI
             let window = ApprovalConfirmation(
                 title: "Upgrade " + name + " while it is running?",
                 details: "Restart the running process after upgrading to use the new version.",
-                confirm: "Upgrade Anyway", defaultToCancel: true
+                confirm: "Upgrade Anyway", defaultToCancel: true,
+                context: ApprovalLayout.packageRequester(requester, width: ApprovalLayout.compactWidth) ?? ApprovalLayout.section("Unverified requester")
             )
             guard try await PackageReview.present(window, willPresent: {}) == .alertFirstButtonReturn else { throw InstallError.canceled }
             approved = true

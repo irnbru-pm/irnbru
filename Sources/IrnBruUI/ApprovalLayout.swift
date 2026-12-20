@@ -87,8 +87,20 @@ import IrnBruAuthorization
         return row
     }
 
-    package static func packageHeading(_ title: NSTextField, subtitle: NSView, disclosure: NSButton,
-                                       requesterStatus: NSTextField? = nil) -> NSStackView {
+    package static func styleMore(_ button: NSPopUpButton) {
+        button.addItem(withTitle: "")
+        button.item(at: 0)?.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)
+        button.toolTip = "More approval actions"
+        button.widthAnchor.constraint(equalToConstant: 42).isActive = true
+        button.setAccessibilityLabel("Additional approval actions")
+    }
+
+    package static func tintOption(_ box: NSBox) {
+        box.fillColor = .systemPurple.withAlphaComponent(0.065)
+        box.borderColor = .systemPurple.withAlphaComponent(0.26)
+    }
+
+    package static func packageHeading(_ title: NSTextField, subtitle: NSView, disclosure: NSButton) -> NSBox {
         let icon = symbol("shippingbox", size: 30)
         icon.contentTintColor = verifiedColor
         icon.widthAnchor.constraint(equalToConstant: 38).isActive = true
@@ -104,31 +116,22 @@ import IrnBruAuthorization
         disclosure.font = .systemFont(ofSize: 12, weight: .medium)
         disclosure.contentTintColor = .secondaryLabelColor
         disclosure.setAccessibilityLabel("Package details")
-        let options: NSView
-        if let requesterStatus {
-            let row = NSStackView(views: [disclosure, requesterStatus])
-            row.alignment = .firstBaseline
-            row.spacing = 12
-            options = row
-        } else {
-            options = disclosure
-        }
-        let text = stack([title, subtitle, options], spacing: 4)
+        title.preferredMaxLayoutWidth = reviewWidth - 2 * margin - 70
+        let text = stack([title, subtitle, disclosure], spacing: 4)
         fill([title, subtitle], in: text)
         let row = NSStackView(views: [icon, text])
         row.spacing = 12
         row.alignment = .centerY
-        row.edgeInsets = NSEdgeInsets(top: 6, left: 4, bottom: 6, right: 4)
-        return row
+        return card(row, padding: 9)
     }
 
-    package static func packageRequester(_ evidence: ExecutionEvidence?) -> NSStackView? {
+    package static func packageRequester(_ evidence: ExecutionEvidence?, width: CGFloat = reviewWidth) -> NSStackView? {
         let verified = evidence?.launchers.first
         guard let application = verified ?? evidence?.launcherBehindIntermediary else { return nil }
         return launcher(application.name,
             verification: verified != nil ? "Verified launcher" : "Verified application · Launcher unverified",
             iconPath: application.bundlePath ?? application.execution.path,
-            width: reviewWidth - 2 * margin - 20, compact: true)
+            width: width - 2 * margin - 20, compact: true)
     }
 
     package static func launcher(_ name: String, verification: String?, iconPath: String?,
@@ -208,6 +211,21 @@ import IrnBruAuthorization
             height.constant = max(1, maxHeight - fixed)
         }
         window.setContentSize(NSSize(width: width, height: min(desired, maxHeight)))
+    }
+
+    // Package reviews can expand and collapse repeatedly. Keep the same scroll view
+    // and resize only its viewport, leaving the decision buttons outside it.
+    package static func fitReview(in window: NSWindow, stack: NSStackView, body: NSStackView,
+                                  bodyHeight: NSLayoutConstraint, preferred: CGFloat? = nil) {
+        window.contentView?.layoutSubtreeIfNeeded()
+        let frame = window.frame
+        let fixed = ceil(stack.fittingSize.height - bodyHeight.constant) + verticalInsets
+        let chrome = frame.height - window.contentRect(forFrameRect: frame).height
+        let maximum = ((window.screen ?? NSScreen.main)?.visibleFrame.height ?? 700) - chrome - 16
+        let height = min(preferred ?? fixed + ceil(body.fittingSize.height), maximum)
+        bodyHeight.constant = max(1, height - fixed)
+        body.enclosingScrollView?.documentView?.scroll(.zero)
+        window.setContentSize(NSSize(width: reviewWidth, height: height))
     }
 
     private final class Document: NSView {

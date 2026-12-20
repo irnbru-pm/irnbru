@@ -97,9 +97,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         Task { @MainActor in do { _ = try gate(tool); reply(try await updates.snapshot(tool: tool), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func publishTool(_ tool: String, candidate: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        let process = try? scriptRequester()
         Task { @MainActor in do {
             _ = try gate(tool)
-            reply(try await updates.update(candidate: candidate, replacing: replacing, tool: tool), nil)
+            let requester = await Self.packageRequester(process)
+            reply(try await updates.update(candidate: candidate, replacing: replacing, tool: tool, requester: requester?.evidence), nil)
         } catch { reply(nil, error.localizedDescription) } }
     }
     @MainActor private func launcherGate(_ id: String, allowInventory: Bool = false) throws -> ToolApprovals {
@@ -327,7 +329,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
     }
     func updateGH(candidate: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { @MainActor in do { reply(try await updates.update(candidate: candidate, replacing: replacing), nil) } catch { reply(nil, error.localizedDescription) } }
+        let process = try? scriptRequester()
+        Task { @MainActor in do {
+            let requester = await Self.packageRequester(process)
+            reply(try await updates.update(candidate: candidate, replacing: replacing, requester: requester?.evidence), nil)
+        } catch { reply(nil, error.localizedDescription) } }
     }
     func editGate(_ data: Data, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in
@@ -415,7 +421,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         guard let action = FormulaServiceAction(rawValue: raw), BottlePlan.validName(name) else {
             reply(nil, "Invalid service request."); return
         }
+        let requesterProcess = try? scriptRequester()
         Task { @MainActor in
+            let requester = await Self.packageRequester(requesterProcess)
             let manager = FormulaServices.shared
             do { try await manager.reserve(name) } catch { reply(nil, error.localizedDescription); return }
             let result: Result<String, Error>
@@ -438,7 +446,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 case .start, .restart: "Run the service now and register it to start at future logins."
                 }
                 let window = ApprovalConfirmation(title: action.title + " — " + name,
-                    details: details + (package.map { "\n\n" + $0.path } ?? ""), confirm: action.title)
+                    details: details + (package.map { "\n\n" + $0.path } ?? ""), confirm: action.title,
+                    context: ApprovalLayout.packageRequester(requester?.evidence, width: ApprovalLayout.compactWidth) ?? ApprovalLayout.section("Unverified requester"))
                 let response = try await PackageReview.present(window, authentication: approvals, willPresent: packageApprovalNotice, isCurrent: current)
                 try PackageReview.checkResponse(response, isCurrent: current(), kind: .service)
                 let reviewed = try await servicePackages().first { $0.name == name }
@@ -519,7 +528,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
                 try caller.accept()
-                let result = try await updates.update(candidate: state.candidate.digest, replacing: installed.digest, tool: tool, allowRunning: cliPackageRequest ? allowRunning : nil, foreground: !reviewPackageInstall, progress: packageProgress)
+                let result = try await updates.update(candidate: state.candidate.digest, replacing: installed.digest, tool: tool, allowRunning: cliPackageRequest ? allowRunning : nil, foreground: !reviewPackageInstall, requester: requester?.evidence, progress: packageProgress)
                 ApprovalCounts.shared.record(.manualApproval)
                 reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
@@ -755,7 +764,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         guard let candidate = catalogs[package] else { throw InstallError.message("Missing reviewed release.") }
                         if let replacing = toolUpgrades[package]?.replacing {
                             operation.progress("Upgrading \(package.name)…")
-                            let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, foreground: false) { message in
+                            let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, foreground: false, requester: requester?.evidence) { message in
                                 Task { @MainActor in operation.progress(message) }
                             }
                             results.append(result)

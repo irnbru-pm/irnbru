@@ -458,7 +458,7 @@ private final class ScriptPeer: @unchecked Sendable {
         }
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: requester,
                                 requiresTouchID: authentication.requiresTouchID, allowTitle: needsReview ? "Review…" : nil,
-                                canConfigure: true, showsDetails: !needsReview, details: showReview) { action in
+                                canConfigure: true, showsDetails: !needsReview, isBlessing: invocation == nil, details: showReview) { action in
             switch action {
             case "allow": if needsReview { showReview() } else { resolve(.allowed) }
             case "allowTimed": if !needsReview, let ticket { resolve(.timed(ticket)) }

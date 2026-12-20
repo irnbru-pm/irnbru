@@ -89,7 +89,8 @@ extension PackageReviewDetailsTests {
         var manifest = try review(names: [name])
         manifest.postInstallHooks = [name: source]
         let view = PackageReviewDetails(review: manifest)
-        let stacks = view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSStackView }
+        let options = try #require(view.subviews.compactMap { $0 as? NSBox }.first)
+        let stacks = try #require(options.contentView).subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSStackView }
         let stack = try #require(stacks.first)
         let button = try #require(stack.arrangedSubviews.compactMap { $0 as? NSButton }.first)
         let labels = stack.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }
@@ -141,11 +142,16 @@ extension PackageReviewDetailsTests {
         let stack = try #require(window.contentView?.subviews.first as? NSStackView)
         let footer = try #require(stack.arrangedSubviews.last as? NSStackView)
         #expect((footer.arrangedSubviews.first as? NSButton)?.title == "Cancel")
-        let header = try #require(stack.arrangedSubviews.first as? NSStackView)
+        let viewport = try #require(stack.arrangedSubviews.first as? NSScrollView)
+        let body = try #require(viewport.documentView?.subviews.first as? NSStackView)
+        let card = try #require(body.arrangedSubviews[1] as? NSBox)
+        let header = try #require(card.contentView?.subviews.first as? NSStackView)
+        let more = try #require(footer.arrangedSubviews.compactMap { $0 as? NSPopUpButton }.first)
+        #expect(more.itemTitles.contains("Copy SHA-256"))
         let text = try #require(header.arrangedSubviews.last as? NSStackView)
         let disclosure = try #require(text.arrangedSubviews.last as? NSButton)
         #expect(disclosure.title == "Details")
-        let identity = stack.arrangedSubviews[1]
+        let identity = body.arrangedSubviews[0]
         #expect(!identity.isHiddenOrHasHiddenAncestor)
         #expect(information.isHiddenOrHasHiddenAncestor)
         if upgrade {
@@ -167,6 +173,34 @@ extension PackageReviewDetailsTests {
         #expect(window.frame == frame)
     }
 
+    @Test func oversizedVerificationKeepsActionsVisible() throws {
+        _ = NSApplication.shared
+        let information = PackageInformationView(frame: NSRect(x: 0, y: 0, width: 414, height: 32), compact: true)
+        let window = ApprovalConfirmation(package: "Example", version: "1.0", size: 256,
+            verification: String(repeating: "Signed artifact\n", count: 200), digest: String(repeating: "b", count: 64),
+            information: information, upgrade: false)
+        defer { window.close() }
+        let content = try #require(window.contentView)
+        let stack = try #require(content.subviews.first as? NSStackView)
+        let viewport = try #require(stack.arrangedSubviews.first as? NSScrollView)
+        let document = try #require(viewport.documentView)
+        func disclosure(in view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.title == "Details" { return button }
+            return view.subviews.lazy.compactMap { disclosure(in: $0) }.first
+        }
+        let button = try #require(disclosure(in: document))
+        button.performClick(nil)
+        content.layoutSubtreeIfNeeded()
+        let footer = try #require(stack.arrangedSubviews.last)
+        let frame = footer.convert(footer.bounds, to: content)
+        #expect(content.bounds.contains(frame))
+        #expect(window.screen?.visibleFrame.contains(window.frame) == true)
+        #expect(document.bounds.height > viewport.contentSize.height)
+        document.scrollToVisible(NSRect(x: 0, y: document.bounds.maxY - 1, width: 1, height: 1))
+        #expect(viewport.documentVisibleRect.maxY >= document.bounds.maxY - 1)
+        #expect(footer.convert(footer.bounds, to: content) == frame)
+    }
+
     @Test func routineUpgradeDisclosesVerificationOnDemand() async throws {
         _ = NSApplication.shared
         let name = "cargo-binstall"
@@ -180,7 +214,7 @@ extension PackageReviewDetailsTests {
         try await operation.review(manifest) {
             defer { operation.approve() }
             let frame = operation.window.frame
-            #expect(frame.height < 160)
+            #expect(frame.height < 210) // Separate requester row, inset card and fixed footer.
             #expect(!operation.disclosure.isHiddenOrHasHiddenAncestor)
             #expect(operation.status.stringValue.contains("1.29.0 → 1.30.0"))
             #expect(operation.status.stringValue.contains("download"))

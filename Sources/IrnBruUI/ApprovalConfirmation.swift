@@ -10,7 +10,7 @@ import IrnBruAuthorization
     package init(title heading: String, details: String, confirm: String, cancel: String = "Cancel",
          alternative: String? = nil,
          defaultToCancel: Bool = false, destructive: Bool = false, isSheet: Bool = false,
-         confirmOnReturn: Bool = true) {
+         confirmOnReturn: Bool = true, context: NSView? = nil) {
         let width = ApprovalLayout.compactWidth
         let innerWidth = width - 2 * ApprovalLayout.margin - 26
         super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 200),
@@ -44,10 +44,17 @@ import IrnBruAuthorization
             defaultButtonCell = (defaultToCancel ? cancelButton : approve).cell as? NSButtonCell
         }
         let other = alternative.map { NSButton(title: $0, target: self, action: #selector(chooseAlternative)) }
-        let actions = ApprovalLayout.actions(leading: [cancelButton] + (other.map { [$0] } ?? []), trailing: [approve])
+        var leading = [cancelButton]
+        if let other { leading.append(other) }
+        if context != nil {
+            leading.append(copyMenu("Copy Request Details", value: details))
+        }
+        let actions = ApprovalLayout.actions(leading: leading, trailing: [approve])
         touchID = ApprovalTouchID(actions: actions)
         approveButton = approve
-        let views = [ApprovalLayout.card(summary), ApprovalLayout.divider(), actions]
+        var views: [NSView] = []
+        if let context { views.append(context) }
+        views += [ApprovalLayout.card(summary), ApprovalLayout.divider(), actions]
         let stack = ApprovalLayout.stack(views)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(views, in: stack)
@@ -55,7 +62,24 @@ import IrnBruAuthorization
         center()
     }
 
-    private var packageDetails: (card: NSView, stack: NSStackView)?
+    private var packageDetails: (card: NSView, body: NSStackView, stack: NSStackView, height: NSLayoutConstraint)?
+
+    private func copyMenu(_ title: String, value: String) -> NSPopUpButton {
+        let more = NSPopUpButton(frame: .zero, pullsDown: true)
+        ApprovalLayout.styleMore(more)
+        more.addItem(withTitle: title)
+        more.lastItem?.representedObject = value
+        more.target = self
+        more.action = #selector(copyValue)
+        return more
+    }
+
+    @objc private func copyValue(_ sender: NSPopUpButton) {
+        guard let value = sender.selectedItem?.representedObject as? String else { return }
+        sender.selectItem(at: 0)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
+    }
 
     package init(package name: String, version: String, previous: String? = nil, size: Int,
                  verification: String, digest: String, information: PackageInformationView, upgrade: Bool,
@@ -91,17 +115,24 @@ import IrnBruAuthorization
         cancel.keyEquivalent = "\u{1b}"
         let approve = NSButton(title: action, target: self, action: #selector(accept))
         defaultButtonCell = approve.cell as? NSButtonCell
-        let buttons = ApprovalLayout.actions(leading: [cancel], trailing: [approve])
+        let more = copyMenu("Copy SHA-256", value: digest)
+        let buttons = ApprovalLayout.actions(leading: [cancel, more], trailing: [approve])
         touchID = ApprovalTouchID(actions: buttons)
         approveButton = approve
         let identity: NSView = ApprovalLayout.packageRequester(requester)
             ?? ApprovalLayout.section(isSheet ? "Requested in IrnBru" : "Unverified requester")
-        let views = [header, identity, card, buttons]
+        let sections = [identity, header, card]
+        let body = ApprovalLayout.stack(sections)
+        ApprovalLayout.fill(sections, in: body)
+        let viewport = ApprovalLayout.viewport(body)
+        let height = viewport.heightAnchor.constraint(equalToConstant: 0)
+        height.isActive = true
+        let views = [viewport, ApprovalLayout.divider(), buttons]
         let stack = ApprovalLayout.stack(views)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(views, in: stack)
-        packageDetails = (card, stack)
-        fitPackage(stack)
+        packageDetails = (card, body, stack, height)
+        fitPackage()
         center()
     }
 
@@ -109,17 +140,17 @@ import IrnBruAuthorization
         guard let packageDetails else { return }
         packageDetails.card.isHidden = sender.state == .off
         let top = NSPoint(x: frame.minX, y: frame.maxY)
-        fitPackage(packageDetails.stack)
+        fitPackage()
         if sheetParent == nil {
             let minimumTop = (screen?.visibleFrame.minY ?? frame.minY) + frame.height
             setFrameTopLeftPoint(NSPoint(x: top.x, y: max(top.y, minimumTop)))
         }
     }
 
-    private func fitPackage(_ stack: NSStackView) {
-        contentView?.layoutSubtreeIfNeeded()
-        setContentSize(NSSize(width: ApprovalLayout.reviewWidth,
-                              height: ceil(stack.fittingSize.height) + ApprovalLayout.verticalInsets))
+    private func fitPackage() {
+        guard let packageDetails else { return }
+        ApprovalLayout.fitReview(in: self, stack: packageDetails.stack, body: packageDetails.body,
+                                 bodyHeight: packageDetails.height)
     }
 
     private func finish(_ response: NSApplication.ModalResponse) {

@@ -630,8 +630,8 @@ struct GateHistory {
         summary.gatePolicyHint = r.gatePolicyHint
         summary.describeLauncher(entry.displayLauncher)
         summary.approvalDuration = windows.duration
+        summary.disclosesGitHubToken = entry.disclosesGitHubToken
         if entry.offer != nil {
-            summary.disclosesGitHubToken = entry.disclosesGitHubToken
             if summary.approvalReason == r.evidence.launcherInheritanceBlocked { summary.approvalReason = nil }
         }
         summary.appleSignedIntermediary = entry.offer?.appleSigned
@@ -787,7 +787,7 @@ struct GateHistory {
                 case "allowTimed": windows.duration.allowTitle
                 case "allowIntermediary": "Approve Once & Save Trust"
                 case "configureAndAllow": "Configure and allow"
-                default: entry.offer != nil && entry.disclosesGitHubToken ? "Disclose Once" : "Allow Once"
+                default: entry.disclosesGitHubToken ? "Disclose Once" : "Allow Once"
                 }
                 try await authenticate(in: cards[id]?.touchID, action: title)
                 closeCard(id)
@@ -1267,7 +1267,7 @@ struct GateHistory {
     private let onDecide: (String) -> Void
     init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, launcher verifiedLauncher: VerifiedLauncher? = nil,
          requiresTouchID: Bool = false, allowTitle: String? = nil,
-         canConfigure: Bool = false, showsDetails: Bool = true,
+         canConfigure: Bool = false, showsDetails: Bool = true, isBlessing: Bool = false,
          details: @escaping () -> Void, decide: @escaping (String) -> Void) {
         self.evidence = evidence
         primaryButton = NSButton(title: allowTitle ?? summary.primaryAllowTitle, target: nil, action: nil)
@@ -1301,7 +1301,7 @@ struct GateHistory {
             return row
         }
         var overview: [NSView] = [heading]
-        if offersTrust && summary.disclosesGitHubToken == true {
+        if !isBlessing && summary.disclosesGitHubToken == true {
             let effect = NSTextField(wrappingLabelWithString: "gh will receive the token and can read its value.")
             effect.preferredMaxLayoutWidth = innerWidth
             effect.toolTip = summary.classification
@@ -1336,7 +1336,7 @@ struct GateHistory {
         } else if !summary.credential.isEmpty {
             let script = evidence.kind == .scriptRunner || evidence.kind == .managementApp
             let label = evidence.kind == .aws ? "Profile" : (script ? "Script" : "Credential")
-            if offersTrust && summary.disclosesGitHubToken == true {
+            if !isBlessing && summary.disclosesGitHubToken == true {
                 let key = NSTextField(wrappingLabelWithString: summary.credential)
                 key.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
                 key.isSelectable = true
@@ -1370,7 +1370,7 @@ struct GateHistory {
         let chainSteps = processes.map { process -> NSAttributedString in
             let name = process.path.isEmpty ? "Executable unavailable" : URL(fileURLWithPath: process.path).lastPathComponent
             let step = NSMutableAttributedString(attributedString: chainPart(name))
-            step.append(chainPart(" \(process.pid)", color: offersTrust ? .secondaryLabelColor : .tertiaryLabelColor))
+            step.append(chainPart(" \(process.pid)", color: isBlessing ? .tertiaryLabelColor : .secondaryLabelColor))
             if offersTrust, process.path == summary.intermediaryPath {
                 step.addAttribute(.backgroundColor, value: NSColor.systemPurple.withAlphaComponent(0.16),
                                   range: NSRange(location: 0, length: step.length))
@@ -1397,7 +1397,7 @@ struct GateHistory {
         for disclosure in [summary.gitSSHDetails, summary.windowNotice].compactMap({ $0 }) {
             body.append(NSAttributedString(string: disclosure + "\n", attributes: prose))
         }
-        if !offersTrust {
+        if isBlessing {
             body.append(NSAttributedString(string: "Process Chain\n", attributes: [
                 .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor
             ]))
@@ -1434,17 +1434,14 @@ struct GateHistory {
         detail.setAccessibilityLabel("Details")
         detail.toolTip = "Review request details"
         detail.isHidden = !showsDetails
-        more.addItem(withTitle: "")
-        more.item(at: 0)?.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)
-        more.toolTip = "More approval actions"
-        more.widthAnchor.constraint(equalToConstant: 42).isActive = true
+        ApprovalLayout.styleMore(more)
         if summary.canDenyTwoMinutes { more.addItem(withTitle: "Deny for 2 Minutes"); more.lastItem?.representedObject = "denyTwoMinutes" }
         if canConfigure || summary.configurableParents?.isEmpty == false { more.addItem(withTitle: "Configure Gate…"); more.lastItem?.representedObject = "configure" }
+        if showsDetails && !isBlessing {
+            more.addItem(withTitle: "Request Details…")
+            more.lastItem?.representedObject = "details"
+        }
         if offersTrust {
-            if showsDetails {
-                more.addItem(withTitle: "Request Details…")
-                more.lastItem?.representedObject = "details"
-            }
             more.addItem(withTitle: "About Intermediary Trust…")
             more.lastItem?.representedObject = "guide"
         }
@@ -1454,7 +1451,6 @@ struct GateHistory {
         }
         more.target = self; more.action = #selector(moreAction); more.isEnabled = more.numberOfItems > 1
         more.isHidden = !more.isEnabled
-        more.setAccessibilityLabel("Additional approval actions")
         identity.addArrangedSubview(NSView())
         identity.addArrangedSubview(ApprovalLayout.symbol("desktopcomputer", size: 11))
         identity.addArrangedSubview(host)
@@ -1464,9 +1460,10 @@ struct GateHistory {
         let trailing = summary.offersWindowChoice ? [allow, timed] : [allow]
         let actions = ApprovalLayout.actions(leading: [deny, more], trailing: trailing)
         touchID = ApprovalTouchID(actions: actions, approvalDuration: summary.approvalDuration)
-        var fullWidth: [NSView] = [request, identity, scroll]
-        if let label = summary.trustLabel, let explanation = summary.trustExplanation, let signature = summary.trustIdentity {
-            trustOffer = summary
+        var fullWidth: [NSView]
+        if isBlessing {
+            fullWidth = [request, identity, scroll]
+        } else {
             let line = ApprovalLayout.divider()
             for section in [line, scroll] {
                 overviewStack.addArrangedSubview(section)
@@ -1474,7 +1471,11 @@ struct GateHistory {
             }
             overviewStack.setCustomSpacing(9, after: line)
             allow.bezelColor = .controlAccentColor
-            fullWidth = [identity, request, trustCard(label, explanation: explanation, signature: signature, width: innerWidth)]
+            fullWidth = [identity, request]
+            if let label = summary.trustLabel, let explanation = summary.trustExplanation, let signature = summary.trustIdentity {
+                trustOffer = summary
+                fullWidth.append(trustCard(label, explanation: explanation, signature: signature, width: innerWidth))
+            }
         }
         if requiresTouchID && summary.offersWindowChoice {
             timedButton = timed
@@ -1484,7 +1485,7 @@ struct GateHistory {
         let stack = ApprovalLayout.stack(fullWidth, spacing: 9)
         ApprovalLayout.install(stack, in: contentView!)
         ApprovalLayout.fill(fullWidth, in: stack)
-        let textHeight = ApprovalLayout.textHeight(chain, width: offersTrust ? innerWidth : width - 2 * ApprovalLayout.margin)
+        let textHeight = ApprovalLayout.textHeight(chain, width: isBlessing ? width - 2 * ApprovalLayout.margin : innerWidth)
         scroll.heightAnchor.constraint(equalToConstant: textHeight).isActive = true
         contentView?.layoutSubtreeIfNeeded()
         let chrome = frame.height - contentRect(forFrameRect: frame).height
@@ -1594,8 +1595,7 @@ struct GateHistory {
         }
         content.alignment = .trailing
         let box = ApprovalLayout.card(content)
-        box.fillColor = .systemPurple.withAlphaComponent(0.065)
-        box.borderColor = .systemPurple.withAlphaComponent(0.26)
+        ApprovalLayout.tintOption(box)
         return box
     }
 

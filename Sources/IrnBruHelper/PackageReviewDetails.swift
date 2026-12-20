@@ -202,13 +202,13 @@ import IrnBruUI
         }
         if !hooks.isEmpty {
             let scroll = NSScrollView()
-            scroll.hasHorizontalScroller = true
             let stack = NSStackView()
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 6
             for (name, source) in hooks.sorted(by: { $0.key < $1.key }) {
                 let label = "Run post-install for " + name
                 let button = NSButton(checkboxWithTitle: label, target: nil, action: nil)
                 button.state = .off
+                button.font = .boldSystemFont(ofSize: 13)
                 hookButtons[name] = button
                 stack.addArrangedSubview(button)
                 let text = NSTextField(labelWithString: source)
@@ -219,14 +219,19 @@ import IrnBruUI
                 stack.addArrangedSubview(text)
             }
             stack.frame.size = stack.fittingSize
-            let size = NSScrollView.frameSize(forContentSize: NSSize(width: width, height: stack.frame.height),
-                horizontalScrollerClass: NSScroller.self, verticalScrollerClass: nil, borderType: .noBorder,
+            scroll.drawsBackground = false
+            scroll.hasHorizontalScroller = stack.frame.width > width - 20
+            let size = NSScrollView.frameSize(forContentSize: NSSize(width: width - 20, height: stack.frame.height),
+                horizontalScrollerClass: scroll.hasHorizontalScroller ? NSScroller.self : nil, verticalScrollerClass: nil, borderType: .noBorder,
                 controlSize: .regular, scrollerStyle: NSScroller.preferredScrollerStyle)
-            scroll.frame = NSRect(x: 0, y: top + 4, width: width, height: size.height)
-            top = scroll.frame.maxY
             scroll.documentView = stack
             stack.scroll(NSPoint(x: 0, y: stack.bounds.maxY))
-            addSubview(scroll)
+            scroll.heightAnchor.constraint(equalToConstant: size.height).isActive = true
+            let options = ApprovalLayout.card(scroll, padding: 9)
+            ApprovalLayout.tintOption(options)
+            options.frame = NSRect(x: 0, y: top + 4, width: width, height: size.height + 20)
+            top = options.frame.maxY
+            addSubview(options)
         }
         frame.size.height = top
         if review?.resolved == true { tabs.setLabel("Destination", forSegment: 1) }

@@ -23,6 +23,7 @@ import IrnBruUI
     private let requesterRow: NSView
     private let details = NSStackView()
     let disclosure = NSButton()
+    private let more = NSPopUpButton(frame: .zero, pullsDown: true)
     private var decision: CheckedContinuation<Void, any Error>?
     private var cancelOperation: (() -> Void)?
     private(set) var canceled = false
@@ -37,15 +38,8 @@ import IrnBruUI
          requester: ExecutionEvidence? = nil, cancel: @escaping () -> Void) throws {
         guard Self.active == nil, !PackageReview.reviewing else { throw InstallError.message("Another package operation window is open.") }
         self.approvalOnly = approvalOnly
-        let requesterStatus: NSTextField?
-        if let identity = ApprovalLayout.packageRequester(requester) {
-            requesterStatus = nil
-            requesterRow = identity
-        } else {
-            let unknown = ApprovalLayout.section("Unverified requester")
-            requesterStatus = unknown
-            requesterRow = unknown
-        }
+        requesterRow = ApprovalLayout.packageRequester(requester) ?? ApprovalLayout.section("Unverified requester")
+        more.isHidden = true
         requesterRow.isHidden = true
         window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: ApprovalLayout.reviewWidth, height: progressHeight),
                          styleMask: approvalOnly ? [.titled, .closable, .nonactivatingPanel] : [.titled, .closable],
@@ -75,22 +69,25 @@ import IrnBruUI
         disclosure.isHidden = true
         disclosure.target = self
         disclosure.action = #selector(toggleDetails)
-        let buttons = ApprovalLayout.actions(leading: [cancelButton], trailing: [confirmButton, timedButton])
+        ApprovalLayout.styleMore(more)
+        more.addItem(withTitle: "Show Verification")
+        more.target = self
+        more.action = #selector(showVerification)
+        let buttons = ApprovalLayout.actions(leading: [cancelButton, more], trailing: [confirmButton, timedButton])
+        confirmButton.bezelColor = .controlAccentColor
         touchID = ApprovalTouchID(actions: buttons)
-        let header = ApprovalLayout.packageHeading(title, subtitle: progress, disclosure: disclosure,
-                                                   requesterStatus: requesterStatus)
-        let sections: [NSView] = requesterStatus == nil ? [header, requesterRow, details] : [header, details]
+        let header = ApprovalLayout.packageHeading(title, subtitle: progress, disclosure: disclosure)
+        let sections: [NSView] = [requesterRow, header, details]
         body.orientation = .vertical; body.alignment = .leading; body.spacing = ApprovalLayout.spacing
         for section in sections { body.addArrangedSubview(section) }
         ApprovalLayout.fill(sections, in: body)
         bodyHeight.isActive = true
         touchID.duration.isHidden = true
-        let views = [viewport, touchID.duration, buttons]
+        let views = [viewport, touchID.duration, ApprovalLayout.divider(), buttons]
         for view in views { stack.addArrangedSubview(view) }
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = ApprovalLayout.spacing
         ApprovalLayout.install(stack, in: window.contentView!)
         ApprovalLayout.fill(views, in: stack)
-        title.preferredMaxLayoutWidth = ApprovalLayout.reviewWidth - 2 * ApprovalLayout.margin - 54
         status.preferredMaxLayoutWidth = title.preferredMaxLayoutWidth
         spinner.startAnimation(nil)
         if !approvalOnly { showApprovalPanel() }
@@ -120,15 +117,8 @@ import IrnBruUI
         if !approved && !approvalOnly { fitApprovalPanel() }
     }
     private func fitApprovalPanel(height preferred: CGFloat? = nil) {
-        window.contentView?.layoutSubtreeIfNeeded()
         let frame = window.frame
-        let fixed = ceil(stack.fittingSize.height - bodyHeight.constant) + ApprovalLayout.verticalInsets
-        let maximum = ((window.screen ?? NSScreen.main)?.visibleFrame.height ?? 700) - 16
-        let height = min(preferred ?? fixed + ceil(body.fittingSize.height), maximum)
-        bodyHeight.constant = max(1, height - fixed)
-        viewport.documentView?.scroll(.zero)
-        guard window.contentRect(forFrameRect: frame).height != height else { return }
-        window.setContentSize(NSSize(width: frame.width, height: height))
+        ApprovalLayout.fitReview(in: window, stack: stack, body: body, bodyHeight: bodyHeight, preferred: preferred)
         window.setFrameTopLeftPoint(NSPoint(x: frame.minX, y: frame.maxY))
     }
     private func showApprovalPanel() {
@@ -247,6 +237,7 @@ import IrnBruUI
         }
         try await withCheckedThrowingContinuation { continuation in
             decision = continuation
+            more.isHidden = false
             requesterRow.isHidden = false
             confirmButton.isHidden = false
             showApprovalPanel()
@@ -266,6 +257,7 @@ import IrnBruUI
         if approvalOnly { window.orderOut(nil) }
         touchID.end()
         timedButton.isHidden = true; confirmButton.isHidden = true
+        more.isHidden = true
         requesterRow.isHidden = true
         details.isHidden = true
         beginApprovedOperation()
@@ -297,9 +289,20 @@ import IrnBruUI
         }
         title.stringValue = window.title
     }
+    @objc private func showVerification() {
+        guard decision != nil, let reviewDetails else { return }
+        reviewDetails.showVerification()
+        disclosure.state = .on
+        toggleDetails()
+        reviewDetails.scrollToVisible(reviewDetails.tabs.frame)
+    }
+
     @objc private func toggleDetails() {
         details.isHidden = disclosure.state == .off
         fitApprovalPanel()
+        if let screen = window.screen?.visibleFrame, window.frame.minY < screen.minY {
+            window.setFrameOrigin(NSPoint(x: window.frame.minX, y: screen.minY))
+        }
     }
 
     @objc private func approveTimed() { guard decision != nil else { return }; rememberApproval = true; approve() }
@@ -324,6 +327,7 @@ import IrnBruUI
         status.stringValue = String(message.prefix(2048))
         spinner.stopAnimation(nil); spinner.isHidden = true
         disclosure.isHidden = true
+        more.isHidden = true
         requesterRow.isHidden = true
         details.isHidden = true; timedButton.isHidden = true; confirmButton.isHidden = true
         cancelButton.title = "Close"; cancelButton.isEnabled = true

@@ -2,12 +2,19 @@ import AppKit
 import LocalAuthentication
 import LocalAuthenticationEmbeddedUI
 import IrnBruCore
+import IrnBruUI
 @testable import IrnBruAuthorization
 @testable import IrnBruHelper
 import Testing
 
 // These panels share three process-wide slots, including while a test awaits.
 @Suite(.serialized, AppKitTestLoop()) @MainActor struct ApprovalCardTests {
+    private func requestBody(_ layout: NSStackView) throws -> ApprovalTextScrollView {
+        let card = try #require(layout.arrangedSubviews.compactMap { $0 as? NSBox }.first)
+        let overview = try #require(card.contentView?.subviews.first as? NSStackView)
+        return try #require(overview.arrangedSubviews.last as? ApprovalTextScrollView)
+    }
+
     @Test func disclosureNamesTheOneTimeActionAndThePersistentException() {
         var summary = ApprovalSummary(id: UUID(), title: "Disclose GitHub token?", credential: "example",
             launcher: "Editor", classification: "Secret Disclosure", details: "", remembersApproval: false, canDenyTwoMinutes: false)
@@ -124,11 +131,32 @@ import Testing
         #expect(fields.contains("axexo"))
         #expect(fields.contains("aws devicefarm create-upload"))
         #expect(!fields.joined().contains("private"))
-        let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+        let scroll = try requestBody(layout)
         let body = try #require(scroll.documentView as? NSTextView)
         #expect(body.string.contains("presigned URL"))
         #expect(body.string.contains("could not verify a launcher"))
         #expect(!scroll.hasVerticalScroller)
+    }
+
+    @Test func blessingKeepsItsReviewFirstLayout() throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),
+            ancestors: [], launchers: [], arguments: [], workingDirectory: "/")
+        let summary = ApprovalSummary(id: UUID(), title: "Bless Script?", credential: "/work/release.sh",
+            launcher: "Terminal", classification: "Script Blessing", details: "",
+            remembersApproval: false, canDenyTwoMinutes: false)
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+            allowTitle: "Review…", canConfigure: true, showsDetails: false, isBlessing: true,
+            details: {}, decide: { _ in })
+        defer { card.close() }
+        let layout = try #require(card.contentView?.subviews.first as? NSStackView)
+        #expect(layout.arrangedSubviews.first is NSBox)
+        let body = try #require(layout.arrangedSubviews[2] as? ApprovalTextScrollView)
+        #expect(body.text.string.contains("Process Chain"))
+        let actions = try #require(layout.arrangedSubviews.last as? NSStackView)
+        let titles = actions.arrangedSubviews.compactMap { ($0 as? NSButton)?.title }
+        #expect(titles.contains("Review…"))
     }
 
     @Test func scriptApprovalCardShowsTheCallerAndRoutesConfigureGate() throws {
@@ -148,15 +176,15 @@ import Testing
         card.configure = { $0.beginSheet(sheet) }
 
         let layout = try #require(card.contentView?.subviews.first as? NSStackView)
-        let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+        let scroll = try requestBody(layout)
         let chain = try #require(scroll.documentView as? NSTextView)
         #expect(chain.string.contains("Allow this invocation."))
-        #expect(chain.string.contains("Process Chain\n"))
+        #expect(chain.accessibilityLabel() == "Approval reason and process chain")
         try #require(chain.string.hasSuffix(" → " + URL(fileURLWithPath: target.path).lastPathComponent + " \(target.pid)"))
         let storage = try #require(chain.textStorage)
         let arrow = (chain.string as NSString).range(of: "→", options: .backwards).location
         #expect(storage.attribute(.foregroundColor, at: arrow, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
-        #expect(storage.attribute(.foregroundColor, at: storage.length - 1, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
+        #expect(storage.attribute(.foregroundColor, at: storage.length - 1, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
         #expect(!scroll.hasVerticalScroller)
         #expect(card.contentView?.subviews.compactMap { $0 as? NSTextField }.contains { $0.stringValue == "IRNBRU" } == true)
         #expect(ApprovalCard.callerDetails(evidence, launcher: nil).contains("Working directory: /work"))
@@ -198,7 +226,7 @@ import Testing
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: launcher, details: {}, decide: { _ in })
         defer { card.close() }
         let layout = try #require(card.contentView?.subviews.first as? NSStackView)
-        let identity = try #require(layout.arrangedSubviews.dropFirst().first as? NSStackView)
+        let identity = try #require(layout.arrangedSubviews.first as? NSStackView)
         let icon = try #require(identity.arrangedSubviews.first as? NSImageView)
         let labels = try #require(identity.arrangedSubviews.compactMap { $0 as? NSStackView }.first)
         #expect(icon.image?.tiffRepresentation == NSWorkspace.shared.icon(forFile: terminal.path).tiffRepresentation)
@@ -257,7 +285,7 @@ import Testing
             let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, details: {}, decide: { decisions.append($0) })
             defer { card.close() }
             let layout = try #require(card.contentView?.subviews.first as? NSStackView)
-            let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+            let scroll = try requestBody(layout)
             let text = try #require(scroll.documentView as? NSTextView)
             #expect(text.string.contains("claude has library validation disabled"))
             #expect(text.string.contains("Code loaded into this process"))
@@ -301,7 +329,7 @@ import Testing
         let content = try #require(card.contentView)
         content.layoutSubtreeIfNeeded()
         let layout = try #require(content.subviews.first as? NSStackView)
-        let scroll = try #require(layout.arrangedSubviews.compactMap { $0 as? NSScrollView }.first)
+        let scroll = try requestBody(layout)
         let text = try #require(scroll.documentView as? NSTextView)
         let manager = try #require(text.textLayoutManager)
         manager.ensureLayout(for: manager.documentRange)
@@ -485,7 +513,7 @@ import Testing
         #expect(scroll.documentVisibleRect.maxY >= document.bounds.maxY - 1)
         #expect(actions.convert(actions.bounds, to: content) == footer)
         let body = try #require(document.subviews.first as? NSStackView)
-        let explanation = try #require(body.arrangedSubviews.last as? NSScrollView)
+        let explanation = try requestBody(body)
         let text = try #require(explanation.documentView as? NSTextView)
         #expect(text.frame.height <= explanation.contentSize.height)
         card.orderFrontRegardless()
@@ -572,7 +600,8 @@ import Testing
         let layout = try #require(card.contentView?.subviews.first as? NSStackView)
         let footer = try #require(layout.arrangedSubviews.last as? NSStackView)
         let visible = footer.arrangedSubviews.filter { !$0.isHidden }
-        #expect(layout.arrangedSubviews.first is NSBox)
+        #expect(layout.arrangedSubviews.first is NSStackView)
+        #expect(layout.arrangedSubviews[1] is NSBox)
         let fingerprint = try #require(visible.last as? LAAuthenticationView)
         let instruction = try #require(visible.dropLast().last as? NSTextField)
         #expect(instruction.stringValue == "Authorize with Touch ID")

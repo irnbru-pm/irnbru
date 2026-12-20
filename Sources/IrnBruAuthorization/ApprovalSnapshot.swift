@@ -105,7 +105,7 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var opensWindowByDefault: Bool { remembersApproval && sshKeyWindowNotice == nil && hasUnendorsedIntermediary != true && launcherRuntime == .hardened }
     public var offersWindowChoice: Bool { remembersApproval && hasUnendorsedIntermediary != true && !opensWindowByDefault }
     public var primaryAllowTitle: String {
-        if intermediaryName != nil, disclosesGitHubToken == true { return "Disclose Once" }
+        if !opensWindowByDefault, disclosesGitHubToken == true { return "Disclose Once" }
         return opensWindowByDefault ? "Allow" : "Allow Once"
     }
     public var primaryAllowAction: String { opensWindowByDefault ? "allowTimed" : "allowOnce" }
@@ -126,7 +126,7 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
 
     public var windowNotice: String? {
         guard reusesCommandRead == true, !opensWindowByDefault else { return timedWindowNotice }
-        let notice = intermediaryName == nil
+        let notice = intermediaryName == nil && disclosesGitHubToken != true
             ? "Allow Once covers identical credential reads by this running command for up to five minutes."
             : "This command can repeat the same read for up to five minutes."
         return [notice, timedWindowNotice].compactMap { $0 }.joined(separator: " ")
