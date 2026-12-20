@@ -6,12 +6,14 @@ import IrnBruAuthorization
     private let tool: GatePolicyTool
     private var regions: GatePolicyRegions
     private let changed: (Bool, Int) -> Void
+    private let requiredBoundary: Int?
     private var dragStart: GatePolicyRegions?
     private var requestedFocus: Bool?
     private var handles: [BoundaryHandle] = []
     override var isFlipped: Bool { true }
-    init(tool: GatePolicyTool, access: SecretGateProtection, denial: SecretGateProtection?, changed: @escaping (Bool, Int) -> Void) {
+    init(tool: GatePolicyTool, access: SecretGateProtection, denial: SecretGateProtection?, requiredAccess: SecretGateProtection? = nil, changed: @escaping (Bool, Int) -> Void) {
         self.tool = tool; regions = GatePolicyRegions(tool: tool, protection: access, denial: denial); self.changed = changed
+        requiredBoundary = requiredAccess.flatMap { GatePolicyRegions.levels(for: tool).firstIndex(of: $0) }.map { $0 + 1 }
         super.init(frame: .zero)
         for isAllow in [true, false] {
             let handle = BoundaryHandle(isAllow: isAllow)
@@ -20,9 +22,35 @@ import IrnBruAuthorization
             handle.addGestureRecognizer(drag); handles.append(handle); addSubview(handle)
         }
         heightAnchor.constraint(equalToConstant: 60).isActive = true
+        if let requiredAccess, requiredBoundary != nil {
+            let help = "For this operation, move both boundaries to or beyond " + GatePolicyRegions.title(requiredAccess, tool: tool) + ". Use the arrow keys to adjust this boundary. Changes stay pending until reviewed."
+            for handle in handles { handle.setAccessibilityHelp(help) }
+        }
         updateHandles()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+    static func columnHeadings(tool: GatePolicyTool) -> NSStackView {
+        let titles = GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + (tool == .ssh ? [] : ["Unknown"])
+        let columns = NSStackView(views: titles.map { title in
+            let label = NSTextField(wrappingLabelWithString: title)
+            label.font = .systemFont(ofSize: 11)
+            label.textColor = .secondaryLabelColor
+            label.alignment = .center
+            return label
+        })
+        columns.distribution = .fillEqually
+        columns.spacing = 0
+        return columns
+    }
+
+    func update(access: SecretGateProtection, denial: SecretGateProtection?) {
+        regions = GatePolicyRegions(tool: tool, protection: access, denial: denial)
+        updateHandles()
+        if handles[1].isHidden, window?.firstResponder === handles[1] {
+            window?.makeFirstResponder(handles[0])
+        }
+    }
+
     func restoreFocus(toAllow allow: Bool) { requestedFocus = allow }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -68,6 +96,24 @@ import IrnBruAuthorization
             for (boundary, color, y) in [(regions.allowEnd, NSColor.systemGreen, CGFloat(30)), (regions.denyStart, NSColor.systemRed, CGFloat(10))] where boundary > 0 && boundary < regions.columnCount {
                 color.setFill(); NSRect(x: track.minX + track.width * CGFloat(boundary) / CGFloat(regions.columnCount), y: y, width: 0.5, height: 20).fill()
             }
+        }
+        if let requiredBoundary {
+            let x = track.minX + track.width * CGFloat(requiredBoundary) / CGFloat(regions.columnCount)
+            let color = NSColor.systemOrange
+            color.setStroke()
+            let marker = NSBezierPath()
+            marker.move(to: NSPoint(x: x, y: track.minY - 2))
+            marker.line(to: NSPoint(x: x, y: track.maxY + 2))
+            marker.lineWidth = 1.5
+            marker.setLineDash([3, 2], count: 2, phase: 0)
+            marker.stroke()
+            color.setFill()
+            let pointer = NSBezierPath()
+            pointer.move(to: NSPoint(x: x, y: track.maxY + 2))
+            pointer.line(to: NSPoint(x: x - 5, y: track.maxY + 9))
+            pointer.line(to: NSPoint(x: x + 5, y: track.maxY + 9))
+            pointer.close()
+            pointer.fill()
         }
     }
     @objc private func drag(_ gesture: NSPanGestureRecognizer) {

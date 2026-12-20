@@ -147,9 +147,7 @@ import IrnBruAuthorization
         clear(self)
         rowActions.removeAll()
         let table = vertical([], spacing: 0)
-        let titles = GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) } + ((tool != .ssh) ? ["Unknown"] : [])
-        let columns = NSStackView(views: titles.map { label($0, secondary: true) }); columns.distribution = .fillEqually; columns.spacing = 0
-        for case let item as NSTextField in columns.arrangedSubviews { item.alignment = .center }
+        let columns = GatePolicyTrack.columnHeadings(tool: tool)
         addFull(row(identity: label("Verified Launcher", secondary: true), controls: columns), to: table)
         addFull(table, to: self)
         guard let snapshot else { return }

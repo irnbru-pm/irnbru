@@ -67,3 +67,22 @@ import Testing
         #expect(GatePolicyRegions.levels(for: tool) == [.readOnly, .fullExceptSecretDumps, .fullIncludingSecretDumps])
     }
 }
+
+@Test func pendingOperationMarkerUsesTheMinimumAllowBoundary() {
+    func hint(_ tool: GatePolicyTool, _ classification: SecretGateRequestClassification, gitPush: Bool? = nil,
+              operation: CredentialOperation = .use) -> GatePolicyHint {
+        GatePolicyHint(tool: tool, operation: operation, classification: classification, gitPush: gitPush)
+    }
+    #expect(hint(.gh, .readOnly) == .allowThrough(.readOnly))
+    #expect(hint(.gh, .localWrite) == .allowThrough(.readOnlyAndLocalWrites))
+    #expect(hint(.aws, .localWrite) == .allowThrough(.fullExceptSecretDumps))
+    #expect(hint(.gh, .mutating) == .allowThrough(.fullExceptSecretDumps))
+    #expect(hint(.aws, .secretDump) == .allowThrough(.fullIncludingSecretDumps))
+    #expect(hint(.keyring, .secretDump) == .allowThrough(.fullIncludingSecretDumps))
+    #expect(hint(.gh, .unknown) == .unknown)
+    #expect(hint(.gh, .unknown, operation: .save) == .credentialChange)
+    #expect(hint(.gh, .unknown, operation: .delete) == .credentialChange)
+    #expect(hint(.ssh, .mutating, gitPush: false) == .allowThrough(.readOnly))
+    #expect(hint(.ssh, .mutating, gitPush: true) == .allowThrough(.fullExceptSecretDumps))
+    #expect(hint(.ssh, .mutating) == .allowThrough(.fullIncludingSecretDumps))
+}

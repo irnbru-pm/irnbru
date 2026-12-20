@@ -5,6 +5,32 @@ public enum GatePolicyTool: String, Sendable {
     public var title: String { CredentialTool(rawValue: rawValue)!.title }
 }
 
+/// The policy boundary needed by the pending operation, independent of launcher admission.
+public enum GatePolicyHint: Codable, Equatable, Sendable {
+    case allowThrough(SecretGateProtection)
+    case unknown
+    case credentialChange
+
+    package init(tool: GatePolicyTool, operation: CredentialOperation,
+                 classification: SecretGateRequestClassification, gitPush: Bool?) {
+        guard operation == .use else { self = .credentialChange; return }
+        if tool == .ssh {
+            self = .allowThrough(gitPush.map { $0 ? .fullExceptSecretDumps : .readOnly } ?? .fullIncludingSecretDumps)
+        } else if let level = GatePolicyRegions.levels(for: tool).first(where: { $0.allows(classification) }) {
+            self = .allowThrough(level)
+        } else {
+            self = .unknown
+        }
+    }
+}
+
+extension CredentialRequest {
+    package var gatePolicyHint: GatePolicyHint? {
+        guard let tool = GatePolicyTool(rawValue: tool.rawValue) else { return nil }
+        return GatePolicyHint(tool: tool, operation: operation, classification: classification, gitPush: gitSSH?.isPush)
+    }
+}
+
 /// Port of AV4's track coordinates. Presentation only; the helper still validates every edit.
 public struct GatePolicyRegions {
     public let levels: [SecretGateProtection]

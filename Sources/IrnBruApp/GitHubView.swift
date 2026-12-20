@@ -350,7 +350,7 @@ struct GitHubAPISetting: View {
         guard let parents = request.configurableParents, !parents.isEmpty else { return }
         guard let policy = scoped ? state.requestPolicies[request.id] : state.policy else { return }
         editingRequest = request.id; editingRevision = policy.revision
-        editor = GateEditor(policy: policy, tool: GatePolicyTool(rawValue: tool) ?? .ssh, parents: parents) { [weak self] edit in
+        editor = GateEditor(policy: policy, tool: GatePolicyTool(rawValue: tool) ?? .ssh, parents: parents, hint: request.gatePolicyHint) { [weak self] edit in
             guard let self, let data = try? JSONEncoder().encode(edit) else { return }
             self.editingRequest = nil; self.editingRevision = nil
             self.sendDecision(request.id, action: "configureAndAllow", configuration: data)

@@ -627,6 +627,7 @@ struct GateHistory {
         }
         summary.launcherRequirement = entry.launchers.first?.requirement
         summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
+        summary.gatePolicyHint = r.gatePolicyHint
         summary.describeLauncher(entry.displayLauncher)
         summary.approvalDuration = windows.duration
         if entry.offer != nil {
@@ -1140,7 +1141,7 @@ struct GateHistory {
         let parents = evidence.configurableParents
         guard !parents.isEmpty, let editableTool = GatePolicyTool(rawValue: tool.rawValue) else { return }
         guard let entry = pending[id] else { return }
-        let editor = GateEditor(policy: gatePolicy(entry.gate, in: evidence.settings), tool: editableTool, parents: parents) { [weak self] edit in
+        let editor = GateEditor(policy: gatePolicy(entry.gate, in: evidence.settings), tool: editableTool, parents: parents, hint: entry.request.gatePolicyHint) { [weak self] edit in
                 guard let data = try? JSONEncoder().encode(edit) else { return }
                 Task { @MainActor in try? await self?.decide(id: id, action: "configureAndAllow", configuration: data) }
             }

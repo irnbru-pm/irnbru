@@ -256,8 +256,8 @@ import Testing
 
 @Test @MainActor func configureGateLoadsAndSavesTheSelectedParentsRule() async throws {
     _ = NSApplication.shared
-    let parents = [ApprovalLauncher(requirement: "git", name: "git", pid: 2),
-                   ApprovalLauncher(requirement: "fork", name: "Fork", pid: 1)]
+    let parents = [ApprovalLauncher(requirement: "git", name: "git", pid: 2, path: "/usr/bin/git"),
+                   ApprovalLauncher(requirement: "fork", name: "Fork", pid: 1, path: "/Applications/Fork.app/Contents/MacOS/Fork", bundlePath: "/Applications/Fork.app")]
     let rule = LauncherRule(access: .fullExceptSecretDumps, denial: .noAccess, runtime: .hardened)
     let policy = GateConfiguration(defaultAccess: .noAccess, launchers: ["fork": rule])
     var saved: GateEdit?
@@ -269,16 +269,20 @@ import Testing
     let controls = descendants(of: content)
     let menus = controls.compactMap { $0 as? NSPopUpButton }
     let parent = try #require(menus.first { $0.accessibilityLabel() == "Verified parent" })
-    let access = try #require(menus.first { $0.accessibilityLabel() == "Automatic access" })
-    let denial = try #require(menus.first { $0.accessibilityLabel() == "Denied operations" })
+    let access = try #require(controls.first { $0.accessibilityLabel() == "Allow through" })
+    let denial = try #require(controls.first { $0.accessibilityLabel() == "Deny from" })
+    let path = try #require(controls.compactMap { $0 as? NSTextField }.first { $0.stringValue == "/usr/bin/git" })
+    #expect(menus.count == 1)
     #expect(parent.itemTitles == ["git (PID 2)", "Fork (PID 1)"])
-    #expect(access.titleOfSelectedItem == SecretGateProtection.noAccess.title)
-    #expect(!access.itemTitles.contains("Inherit default"))
+    #expect(access.accessibilityValue() as? String == SecretGateProtection.noAccess.title)
+    #expect(denial.accessibilityValue() as? String == "None")
     parent.selectItem(at: 1)
     parent.sendAction(parent.action, to: parent.target)
-    #expect(access.titleOfSelectedItem == "Git pushes")
-    #expect(denial.titleOfSelectedItem == "Deny all operations")
-    denial.selectItem(at: 0)
+    #expect(path.stringValue == "/Applications/Fork.app/Contents/MacOS/Fork")
+    #expect(access.accessibilityValue() as? String == "Git pushes")
+    #expect(denial.accessibilityValue() as? String == "All operations")
+    for _ in 0..<3 { #expect(denial.accessibilityPerformIncrement()) }
+    #expect(denial.accessibilityValue() as? String == "None")
     let save = try #require(controls.compactMap { $0 as? NSButton }.first { $0.title == "Save Settings and Approve" })
     content.layoutSubtreeIfNeeded()
     #expect(content.bounds.contains(save.convert(save.bounds, to: content)))
@@ -290,6 +294,39 @@ import Testing
     #expect(saved?.launcher == "fork")
     #expect(saved?.rule.access == .fullExceptSecretDumps)
     #expect(saved?.rule.denial == nil)
+}
+
+@Test(arguments: [GatePolicyTool.gh, .aws, .ssh])
+@MainActor func configureGateShowsLauncherIdentityAndFullWidthTrack(tool: GatePolicyTool) throws {
+    _ = NSApplication.shared
+    let relative = "/Applications/Example.app/Contents/MacOS/" + String(repeating: "LongExecutableName", count: 10)
+    let path = NSHomeDirectory() + relative
+    let launcher = ApprovalLauncher(requirement: "example", name: "Example", pid: 1, path: path)
+    let editor = GateEditor(policy: GateConfiguration(), tool: tool, parents: [launcher], hint: .allowThrough(.fullExceptSecretDumps)) { _ in }
+    let content = try #require(editor.window.contentView)
+    content.layoutSubtreeIfNeeded()
+    func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+    let views = descendants(content)
+    let labels = views.compactMap { $0 as? NSTextField }
+    #expect(!views.contains { $0 is NSPopUpButton })
+    #expect(labels.contains { $0.stringValue == "Example" })
+    let pathLabel = try #require(labels.first { $0.stringValue == "~" + relative })
+    #expect(pathLabel.toolTip == path)
+    #expect(!labels.contains { $0.stringValue.contains("gate for verified parent") })
+    #expect(labels.contains { $0.stringValue.contains("orange marker") && $0.stringValue.contains(GatePolicyRegions.title(.fullExceptSecretDumps, tool: tool)) })
+    #expect(content.bounds.contains(pathLabel.convert(pathLabel.bounds, to: content)))
+    let icon = try #require(views.compactMap { $0 as? NSImageView }.first)
+    #expect(icon.image != nil)
+    let allow = try #require(views.first { $0.accessibilityLabel() == "Allow through" })
+    #expect(allow.accessibilityHelp()?.contains(GatePolicyRegions.title(.fullExceptSecretDumps, tool: tool)) == true)
+    let track = try #require(allow.superview)
+    #expect(track.bounds.width > 400)
+    #expect(content.bounds.contains(track.convert(track.bounds, to: content)))
+    let columnTitles = GatePolicyRegions.levels(for: tool).map { GatePolicyRegions.title($0, tool: tool) }
+    for title in columnTitles {
+        #expect(labels.contains { $0.stringValue == title })
+    }
+    #expect(labels.contains { $0.stringValue == "Unknown" } == (tool != .ssh))
 }
 
 @Test @MainActor func savingGitPushAccessPreservesOtherSSHDenial() async throws {

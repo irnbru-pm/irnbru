@@ -4,6 +4,8 @@ public struct ApprovalLauncher: Equatable, Codable, Sendable {
     public let requirement: String
     public let name: String
     public let pid: Int32
+    public let path: String
+    public var bundlePath: String? = nil
 }
 
 extension ExecutionEvidence {
@@ -12,7 +14,8 @@ extension ExecutionEvidence {
         return launchers.compactMap { launcher in
             guard ancestors.contains(launcher.execution), launcher.execution != target,
                   seen.insert(launcher.requirement).inserted else { return nil }
-            return ApprovalLauncher(requirement: launcher.requirement, name: launcher.name, pid: launcher.execution.pid)
+            return ApprovalLauncher(requirement: launcher.requirement, name: launcher.name, pid: launcher.execution.pid,
+                                    path: launcher.execution.path, bundlePath: launcher.bundlePath)
         }
     }
 }
@@ -48,6 +51,7 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var signingSlot: Int?
     public var launcherRequirement: String? = nil
     public var configurableParents: [ApprovalLauncher]?
+    package var gatePolicyHint: GatePolicyHint?
     public var launcherRuntime: LauncherRuntimeRequirement? = nil
     public var sshKeyWindowNotice: String?
     package var intermediaryPath: String?
