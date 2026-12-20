@@ -124,7 +124,7 @@ public struct PreparedGeneration: Codable, Sendable {
         guard ["full-bottle-v1", "full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "uv-python-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe), component(identity.name), component(identity.version),
               component(identity.bottle_tag), Catalog.validDigest(identity.bottle_digest), Catalog.validDigest(identity.metadata_digest),
               identity.dependencies.count <= 2048 else { throw invalid() }
-        guard identity.tap_metadata?.valid(for: identity.name) != false, SandboxedFormula.validConflicts(identity.tap_conflicts, for: identity.name) else { throw invalid() }
+        guard identity.tap_metadata?.valid(for: identity.name) != false, SandboxedFormula.validConflicts(identity.tap_conflicts, for: identity.name, cask: identity.cask_binaries != nil) else { throw invalid() }
         if identity.isVersioned {
             guard value.relocations == nil, identity.keg_only != nil else { throw invalid() }
         }
@@ -237,6 +237,9 @@ public struct PreparedGeneration: Codable, Sendable {
         }
         for path in identity.cask_binaries?.values ?? [:].values {
             guard paths[path]?.kind == "file", paths[path]?.executable == true else { throw invalid() }
+            if URLComponents(string: identity.bottle_url)?.path.hasSuffix(".tar.gz") == false {
+                guard paths.count == 1, paths[path]?.digest == identity.bottle_digest else { throw invalid() }
+            }
         }
         if identity.recipe == "npm-global-v1" { _ = try NpmPackage.fromStoreName(identity.name).exports(value) }
         return value
@@ -366,7 +369,11 @@ public struct PreparedGeneration: Codable, Sendable {
         guard !BottlePlan.managesVariantCommands(name), !PixbufCache.providers.contains(name),
               let archive = URLComponents(string: url), archive.scheme == "https",
               archive.host?.isEmpty == false, archive.user == nil, archive.password == nil,
-              archive.path.hasSuffix(".tar.gz"), !commands.isEmpty, commands.count <= 128 else { return false }
+              !commands.isEmpty, commands.count <= 128 else { return false }
+        if !archive.path.hasSuffix(".tar.gz") {
+            guard commands.count == 1, let source = commands.values.first,
+                  !source.contains("."), !source.contains("/"), archive.path.hasSuffix("/" + source) else { return false }
+        }
         return commands.allSatisfy { name, path in
             BottlePlan.validName(name) && safePath(path) && path.components(separatedBy: "/").allSatisfy(component)
         }

@@ -269,3 +269,27 @@ func reviewsPinnedDownloadSizeRequest() throws {
     try approval.consume(job: base.job.uuidString, digest: review.digest, connection: connection, connected: true)
     try JSONEncoder().encode(review).write(to: root.appendingPathComponent("verified-review.json"))
 }
+
+@Test func standaloneCaskChecksSourceAndConflictsInBothDirections() throws {
+    let digest = String(repeating: "a", count: 64)
+    func resolve(_ name: String, conflicts: [String], source: String = "claude") throws -> ResolvedBottlePlan {
+        let package: [String: Any] = ["name": name, "version": "1.0", "bottle_url": "https://example.org/claude",
+            "bottle_tag": "arm64_golden_gate", "bottle_digest": digest, "metadata_digest": digest,
+            "dependencies": [], "keg_only": false, "cask_binaries": ["claude": source],
+            "tap_conflicts": conflicts, "notices": []]
+        return try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [package]))
+    }
+    let stable = try resolve("claude-code", conflicts: ["claude-code@latest"])
+    let latest = try resolve("claude-code@latest", conflicts: [])
+    let installedLatest = Data(#"{"packages":[{"name":"claude-code@latest","version":"1","path":"/opt/bru/opt/claude-code@latest","source":"homebrew/cask"}]}"#.utf8)
+    let installedStable = Data(#"{"packages":[{"name":"claude-code","version":"1","path":"/opt/bru/opt/claude-code","source":"homebrew/cask","tapConflicts":"claude-code@latest"}]}"#.utf8)
+    let review = try stable.review(requested: "claude-code", upgrading: false, job: UUID(), inventory: Data(#"{"packages":[]}"#.utf8))
+    #expect(review.destinations == ["/opt/bru/bin/claude"])
+    #expect(throws: (any Error).self) {
+        try stable.review(requested: "claude-code", upgrading: false, job: UUID(), inventory: installedLatest)
+    }
+    #expect(throws: (any Error).self) {
+        try latest.review(requested: "claude-code@latest", upgrading: false, job: UUID(), inventory: installedStable)
+    }
+    #expect(throws: (any Error).self) { try resolve("claude-code", conflicts: [], source: "bin/claude") }
+}

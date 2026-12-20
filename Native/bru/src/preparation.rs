@@ -156,6 +156,8 @@ pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<
 fn tap_conflicts(package: &crate::catalog::Package) -> Result<Vec<String>> {
     if matches!(package.source, PackageSource::Formula(_)) {
         Ok(serde_json::from_value(package.metadata["conflicts"].clone())?)
+    } else if let PackageSource::Cask(cask) = &package.source {
+        Ok(cask.conflicts.clone())
     } else { Ok(Vec::new()) }
 }
 
@@ -555,6 +557,11 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             }
             if review.git_revision.is_some() { identity.bottle_digest = review.downloads[0].sha256.clone(); }
             identity.formula_review = Some(review);
+        } else if let PackageSource::Cask(cask) = &package.source
+            && let Some(source) = &cask.standalone
+        {
+            fs::create_dir(&staged)?;
+            crate::tap::homebrew::download_executable(&bottle.url, &bottle.sha256, &staged.join(source)).await?;
         } else {
             let downloader = if identity.cask_binaries.is_some() || identity.bottle_tag == crate::uv::TAG {
                 zb_io::network::download::StreamingDownloader::public_archive()

@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 pub struct BinaryCask {
     pub archive: zb_core::SelectedBottle,
     pub binaries: BTreeMap<String, String>,
+    pub standalone: Option<String>,
+    pub conflicts: Vec<String>,
     pub notices: Vec<String>,
 }
 
@@ -62,10 +64,10 @@ pub fn platform_metadata(name: &str, mut data: Value, platform: &str) -> Result<
 
 pub fn parse(name: &str, data: Value, platform: &str) -> Result<Package, String> {
     let data = platform_metadata(name, data, platform)?;
-    binary_package(name, data, platform)
+    binary_package(name, data, platform, true)
 }
 
-pub(crate) fn binary_package(name: &str, data: Value, platform: &str) -> Result<Package, String> {
+pub(crate) fn binary_package(name: &str, data: Value, platform: &str, official: bool) -> Result<Package, String> {
     let version = data["version"].as_str().ok_or("missing cask version")?;
     component(version)?;
     if version == "latest"
@@ -73,7 +75,7 @@ pub(crate) fn binary_package(name: &str, data: Value, platform: &str) -> Result<
         || data["ruby_source_required"] == true
         || !data["depends_on"].as_object().is_some_and(|v| v.is_empty())
         || !data["container"].is_null()
-        || !data["conflicts_with"].is_null()
+        || (!official && !data["conflicts_with"].is_null())
         || !(data["rename"].is_null() || data["rename"].as_array().is_some_and(Vec::is_empty))
         || !data["url_specs"].as_object().is_some_and(|v| v.is_empty())
     {
@@ -86,12 +88,11 @@ pub(crate) fn binary_package(name: &str, data: Value, platform: &str) -> Result<
         || !parsed.username().is_empty()
         || parsed.password().is_some()
         || parsed.host_str().is_none()
-        || !parsed.path().ends_with(".tar.gz")
         || sha.len() != 64
         || !sha.bytes().all(|c| c.is_ascii_hexdigit())
     {
         return Err(format!(
-            "{name}: expected a SHA-256-pinned HTTPS tar.gz archive"
+            "{name}: expected a SHA-256-pinned HTTPS download"
         ));
     }
     let mut binaries = BTreeMap::new();
@@ -141,6 +142,32 @@ pub(crate) fn binary_package(name: &str, data: Value, platform: &str) -> Result<
     if binaries.is_empty() {
         return Err("cask declares no binaries".into());
     }
+    let standalone = if parsed.path().ends_with(".tar.gz") {
+        None
+    } else {
+        let source = parsed.path().rsplit('/').next().unwrap();
+        if !official || binaries.len() != 1 || binaries.values().next().unwrap() != source
+            || source.contains('.')
+        {
+            return Err(format!("{name}: unsupported cask download"));
+        }
+        Some(source.to_owned())
+    };
+    let mut conflicts = Vec::new();
+    if !data["conflicts_with"].is_null() {
+        let fields = data["conflicts_with"].as_object().ok_or("invalid cask conflicts")?;
+        let tokens = fields.get("cask").and_then(Value::as_array)
+            .filter(|v| fields.len() == 1 && v.len() <= 32)
+            .ok_or("unsupported cask conflicts")?;
+        for token in tokens {
+            let other = token.as_str().ok_or("invalid cask conflict")?;
+            super::policy::core_name(other)?;
+            if other.len() > 128 || other == name || conflicts.iter().any(|v| v == other) {
+                return Err("invalid cask conflict".into());
+            }
+            conflicts.push(other.to_owned());
+        }
+    }
     let archive = zb_core::SelectedBottle {
         tag: platform.into(),
         url: url.into(),
@@ -157,6 +184,8 @@ pub(crate) fn binary_package(name: &str, data: Value, platform: &str) -> Result<
         metadata: data,
         source: PackageSource::Cask(BinaryCask {
             archive,
+            standalone,
+            conflicts,
             binaries,
             notices,
         }),
@@ -245,6 +274,30 @@ mod tests {
         assert_eq!(cask.archive.sha256, "b".repeat(64));
         assert_eq!(cask.binaries["example"], "tools/agent");
         assert!(parse("codex", data, "arm64_tahoe").is_err());
+    }
+
+    #[test]
+    fn claude_code_uses_a_single_pinned_executable_and_declares_a_conflict() {
+        let mut data = codex();
+        data["token"] = json!("claude-code");
+        data["url"] = json!("https://example.org/darwin-arm64/claude");
+        data["artifacts"] = json!([{"binary":["claude"],"target":"$HOMEBREW_PREFIX/bin/claude"}]);
+        data["conflicts_with"] = json!({"cask":["claude-code@latest"]});
+        let resolve = |data| parse("claude-code", data, "arm64_golden_gate");
+        let PackageSource::Cask(cask) = resolve(data.clone()).unwrap().source else { panic!() };
+        assert_eq!(cask.standalone.as_deref(), Some("claude"));
+        assert_eq!(cask.conflicts, ["claude-code@latest"]);
+        for (field, value) in [
+            ("url", json!("https://example.org/other")),
+            ("sha256", json!("no_check")),
+            ("artifacts", json!([{"binary":["claude"]},{"binary":["other"]}])),
+            ("conflicts_with", json!({"formula":["other"]})),
+            ("conflicts_with", json!({"cask":["../other"]})),
+        ] {
+            let mut invalid = data.clone();
+            invalid[field] = value;
+            assert!(resolve(invalid).is_err(), "{field}");
+        }
     }
 
     #[test]

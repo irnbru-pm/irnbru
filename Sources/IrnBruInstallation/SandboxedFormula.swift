@@ -31,9 +31,11 @@ package struct SandboxedFormula {
         owner = parts[1]; tap = parts[2]; name = parts[3]
     }
 
-    static func validConflicts(_ values: [String]?, for store: String) -> Bool {
+    static func validConflicts(_ values: [String]?, for store: String, cask: Bool) -> Bool {
         guard let values, !values.isEmpty else { return true }
-        return SandboxedFormula(store) != nil && values.count <= 32 && Set(values).count == values.count &&
+        guard values.count <= 32, Set(values).count == values.count else { return false }
+        if cask { return values.allSatisfy { $0 != store && BottlePlan.validName($0) } }
+        return SandboxedFormula(store) != nil &&
             values.allSatisfy { SandboxedFormula("formula.owner.tap." + $0) != nil }
     }
 

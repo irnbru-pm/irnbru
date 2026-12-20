@@ -36,7 +36,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         var seen = Set<String>(), formulaDependencies = Set<String>()
         for package in packages {
             let prefix = "https://ghcr.io/v2/homebrew/core/", suffix = "/blobs/sha256:" + package.bottle_digest
-            guard package.tap_metadata?.valid(for: package.name) != false, SandboxedFormula.validConflicts(package.tap_conflicts, for: package.name) else { throw BottlePlan.invalid() }
+            guard package.tap_metadata?.valid(for: package.name) != false, SandboxedFormula.validConflicts(package.tap_conflicts, for: package.name, cask: package.cask_binaries != nil) else { throw BottlePlan.invalid() }
             if let service = package.service {
                 guard service.valid, package.cask_binaries == nil, SandboxedFormula(package.name) == nil else { throw BottlePlan.invalid() }
             }
@@ -107,8 +107,13 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             item.tapConflicts.map { (item.name, $0.split(separator: " ").map(String.init)) }
         })
         for store in allNames {
-            guard let live = SandboxedFormula(store) else { continue }
             let conflicts = names[store].map { $0.tap_conflicts ?? [] } ?? retainedConflicts[store] ?? []
+            guard let live = SandboxedFormula(store) else {
+                for other in conflicts where allNames.contains(other) && (names[store] != nil || names[other] != nil) {
+                    throw InstallError.message("\(store) conflicts with \(other).")
+                }
+                continue
+            }
             for other in conflicts {
                 let ids = [other, "formula.\(live.owner).\(live.tap).\(other)"]
                 for id in ids where id != store && allNames.contains(id) && (names[store] != nil || names[id] != nil) {

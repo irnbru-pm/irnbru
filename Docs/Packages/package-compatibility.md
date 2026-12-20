@@ -190,9 +190,14 @@ use the source recorded at installation.
 
 For a qualified tap name, IrnBru checks the formula locations and then the tap’s `Casks` directory at the same commit. Versioned names such as `tool@12` and `tool@3.12` use the same lookup. Tap casks are evaluated by the sandboxed Homebrew runtime and checked against the binary-cask artifact rules.
 
-A supported cask declares a concrete version, an HTTPS gzip tar archive with
-a SHA-256 for the host platform, and one or more `binary` artifacts. The
-review lists the public commands. IrnBru keeps the archive layout in the
+A supported cask declares a concrete version, an HTTPS download with a
+SHA-256 for the host platform, and one or more `binary` artifacts. IrnBru
+accepts gzip tar archives. Official casks can also supply a single extensionless
+executable whose filename matches the declared source. For example,
+`bru install claude-code` publishes `claude` and checks for a conflict with
+`claude-code@latest`.
+
+The review lists the public commands. IrnBru keeps the archive layout in the
 versioned keg and links only the declared executables into `/opt/bru/bin`.
 The review also identifies any skipped shell completion generation or `zap`
 cleanup. Removal preserves user data.

@@ -625,6 +625,13 @@ async fn artifact_response_using(mut url: reqwest::Url, method: reqwest::Method,
     Ok((response, urls))
 }
 
+pub(crate) async fn download_executable(url: &str, sha: &str, path: &Path) -> Result<()> {
+    let mut file = File::create_new(path)?;
+    download_verified(url.parse()?, sha, &mut file, MAX_DOWNLOAD_BYTES, None).await?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
 async fn download_verified(
     url: reqwest::Url,
     sha: &str,
@@ -899,7 +906,7 @@ fn resolve_package(
     if path.starts_with("Casks/") {
         let mut data = model.as_object_mut().unwrap().remove("cask").ok_or("missing cask metadata")?;
         for key in ["version", "url", "sha256"] { data[key] = model[key].clone(); }
-        let pkg = crate::catalog::cask::binary_package(store, data, crate::catalog::cask::host_platform()?)?;
+        let pkg = crate::catalog::cask::binary_package(store, data, crate::catalog::cask::host_platform()?, false)?;
         let PackageSource::Cask(binary) = pkg.source else { unreachable!() };
         model["tap_cask_binaries"] = json!(binary.binaries);
         model["cask_notices"] = json!(binary.notices);
