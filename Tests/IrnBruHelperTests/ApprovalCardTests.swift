@@ -309,6 +309,47 @@ import Testing
         }
     }
 
+    @Test(arguments: ["example/project", "example/" + String(repeating: "long-name", count: 12)])
+    func gitSSHFieldsAlignWithAccessAndWrap(repository: String) throws {
+        _ = NSApplication.shared
+        let target = try ProcessExecution.capture(getpid())
+        let evidence = ExecutionEvidence(kind: .sshClient, target: target, targetCodeHash: Data(),
+            ancestors: [], launchers: [], arguments: [], workingDirectory: "/")
+        let git = try GitSSHOperation.parse(GitSSHOperation.transport + ["github.com", "git-receive-pack '\(repository)'"])
+        var summary = ApprovalSummary(id: UUID(), title: "Allow Git push over SSH?", credential: "work",
+            launcher: "Terminal", classification: "Remote Write", details: "",
+            remembersApproval: true, canDenyTwoMinutes: false)
+        summary.signingKeyName = "work"
+        summary.gitSSHDetails = "Destination: github.com\nRepository: \(repository)\nService: git-receive-pack"
+        summary.gitPushWindow = true
+        let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+                                gitSSH: git, details: {}, decide: { _ in })
+        defer { card.close() }
+        let content = try #require(card.contentView)
+        content.layoutSubtreeIfNeeded()
+        let layout = try #require(content.subviews.first as? NSStackView)
+        let body = try requestBody(layout)
+        #expect(!body.text.string.contains("Destination:"))
+        #expect(body.text.string.contains("Git pushes"))
+        let overview = try #require(body.superview as? NSStackView)
+        let rows = overview.arrangedSubviews.compactMap { $0 as? NSStackView }
+        let expected = [("Access", "Remote Write"), ("Signing key", "work"), ("Destination", "github.com"),
+                        ("Repository", repository), ("Service", "git-receive-pack")]
+        try #require(rows.count == expected.count)
+        var columns = Set<CGFloat>()
+        for (row, pair) in zip(rows, expected) {
+            #expect((row.arrangedSubviews.first as? NSImageView)?.image != nil)
+            let fields = row.arrangedSubviews.compactMap { $0 as? NSTextField }
+            #expect(fields.map(\.stringValue) == [pair.0, pair.1])
+            let value = try #require(fields.last)
+            let frame = value.convert(value.bounds, to: content)
+            columns.insert(frame.minX)
+            #expect(content.bounds.contains(frame))
+            if pair.0 == "Repository", repository.count > 50 { #expect(frame.height > 30) }
+        }
+        #expect(columns.count == 1)
+    }
+
     @Test func timedApprovalFitsTheEntireProcessChain() throws {
         _ = NSApplication.shared
         let target = try ProcessExecution.capture(getpid())

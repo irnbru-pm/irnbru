@@ -1149,7 +1149,8 @@ struct GateHistory {
             let evidence = entry.request.evidence
             let request = summary(entry)
             let card = ApprovalCard(summary: request, evidence: evidence, slot: slot, launcher: entry.launchers.first,
-                                    requiresTouchID: requiresTouchID, details: { [weak self] in self?.openDetails(id) }, decide: { [weak self] action in
+                                    gitSSH: entry.request.gitSSH, requiresTouchID: requiresTouchID,
+                                    details: { [weak self] in self?.openDetails(id) }, decide: { [weak self] action in
                 if action == "configure" { self?.configure(id, evidence: evidence) }
                 else if let self, let slot = GPGKeyChoice.selection(action) {
                     // Retire the old approval before the next click or scan can be delivered.
@@ -1266,7 +1267,7 @@ struct GateHistory {
     private let onDetails: () -> Void
     private let onDecide: (String) -> Void
     init(summary: ApprovalSummary, evidence: ExecutionEvidence, slot: Int, launcher verifiedLauncher: VerifiedLauncher? = nil,
-         requiresTouchID: Bool = false, allowTitle: String? = nil,
+         gitSSH: GitSSHOperation? = nil, requiresTouchID: Bool = false, allowTitle: String? = nil,
          canConfigure: Bool = false, showsDetails: Bool = true, isBlessing: Bool = false,
          details: @escaping () -> Void, decide: @escaping (String) -> Void) {
         self.evidence = evidence
@@ -1394,7 +1395,9 @@ struct GateHistory {
         if awsCommand == "aws devicefarm create-upload" {
             body.append(NSAttributedString(string: "Device Farm returns a presigned URL. Anyone with the URL can upload a file until it expires.\n", attributes: prose))
         }
-        for disclosure in [summary.gitSSHDetails, summary.windowNotice].compactMap({ $0 }) {
+        // An ordinary SSH request can carry a fallback warning instead of a verified Git operation.
+        let sshNotice = gitSSH == nil ? summary.gitSSHDetails : nil
+        for disclosure in [sshNotice, summary.windowNotice].compactMap({ $0 }) {
             body.append(NSAttributedString(string: disclosure + "\n", attributes: prose))
         }
         if isBlessing {
@@ -1465,7 +1468,14 @@ struct GateHistory {
             fullWidth = [request, identity, scroll]
         } else {
             let line = ApprovalLayout.divider()
-            for section in [line, scroll] {
+            var sections: [NSView] = [line]
+            if let gitSSH {
+                sections.append(attribute("globe", "Destination", gitSSH.destination))
+                sections.append(attribute("arrow.triangle.branch", "Repository", gitSSH.repository))
+                sections.append(attribute("terminal", "Service", gitSSH.service))
+            }
+            sections.append(scroll)
+            for section in sections {
                 overviewStack.addArrangedSubview(section)
                 section.widthAnchor.constraint(equalTo: overviewStack.widthAnchor).isActive = true
             }
