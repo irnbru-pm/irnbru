@@ -100,15 +100,13 @@ final class AppUpdates: NSObject, NSMenuItemValidation {
         alert.layout()
 
         isInstalling = true
-        defer { isInstalling = false }
         window.beginSheet(alert.window, completionHandler: nil)
-        do {
-            try await install()
-            // AppUpdater schedules termination on the run loop. Keep the sheet up until then.
-        } catch {
+        defer {
+            // AppKit blocks AppUpdater’s scheduled quit while a modal sheet is attached.
             window.endSheet(alert.window)
-            throw error
+            isInstalling = false
         }
+        try await install()
     }
 
     private static func releaseNotesURL(for version: String) async -> URL {
