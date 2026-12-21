@@ -266,17 +266,15 @@ after the rule was encoded and decoded.
 
 ## Publishing IrnBru
 
-From a clean `main` that matches GitHub, bless the publisher and run
-`Scripts/publish.sh --version v0.3.0`. The publisher builds on the local Apple
+From a clean `main` that matches GitHub, review and bless the publisher with
+`bru bless Scripts/publish.sh` after any script change. The publisher builds on the local Apple
 Silicon Mac, notarizes the signed app and staples its ticket before creating
 the DMG. It then signs, notarizes and staples the DMG and verifies the
 published asset. Set `IRNBRU_NOTARY_PROFILE` to use a local notarytool Keychain
 profile. The script can also use the IrnBru `apple-notarization` Keyring entry.
-The repository uses mutable releases during the 0.x rollout.
 
-For a 1.0 candidate, run `Scripts/publish.sh --version v1.0.0-rc.1` after
-reviewing and blessing the current script with `bru bless Scripts/publish.sh`.
-This follows the same signing and notarization steps and creates a GitHub
+For a candidate, use the next numbered version, for example
+`Scripts/publish.sh --version v1.0.0-rc.7`. This creates a GitHub
 prerelease with `--latest=false`. Stable update checks exclude prereleases.
 The app and helper on RC builds opt in to GitHub prereleases. Use the dot
 before the candidate number so AppUpdater compares it numerically. Run
@@ -291,13 +289,17 @@ update checks passed, including stable exclusion, rc.2 to rc.10, downgrade
 prevention and the transition to final 1.0.0. The published 0.6.0 and local
 signed 1.0.0-rc.1 images passed the mount and identity checks. Repeat with
 the notarized candidate before final sign-off.
-Use a higher RC number for revisions. Each subsequent candidate compares
-component versions with the preceding published candidate. The publisher
-rejects `--replace` for candidates and does not enable a final 1.0 release.
+When ready for general availability, run `Scripts/publish.sh --version 1.0.0`.
+The publisher compares components with the highest published RC, including
+any promoted for wider testing. It marks 1.0.0 as GitHub's latest release,
+so the [README download link](https://github.com/irnbru-pm/irnbru/releases/latest)
+follows it. Use a new patch version for fixes, starting with
+`Scripts/publish.sh --version 1.0.1`. The publisher reserves `--replace`
+for 0.x. Existing Automic Vault 4 users keep their installation, credentials
+and policies. Migration is a separate project.
 
-Start with a clean, pushed `main`. The publisher runs `codex exec` read-only
-to draft release notes and identify components that changed since the previous
-public release. Set `IRNBRU_RELEASE_MODEL` to select a model or
+The publisher runs `codex exec` read-only to draft release notes and identify
+components that changed since the comparison tag. Set `IRNBRU_RELEASE_MODEL` to select a model or
 `IRNBRU_RELEASE_NOTES_FILE` to supply your own notes.
 
 The publisher also checks tracked build inputs and preserves existing bumps.
@@ -309,6 +311,6 @@ and versions. Local builds and `bru --version` also read `VERSION` at build time
 
 **Check for Updates…** is available in the app and status-bar menus. The helper
 checks one minute after startup and daily afterward, including when the app
-window is closed. When it finds a release, it adds **Update IrnBru to v0.x.y**
+window is closed. When it finds a release, it adds **Update IrnBru** with the version
 above **Quit**. AppUpdater verifies the downloaded app's Developer ID signing
 identity before replacing and relaunching IrnBru.

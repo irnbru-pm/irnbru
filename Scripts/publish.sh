@@ -13,6 +13,7 @@ set -euo pipefail
 usage() {
   echo 'Usage: Scripts/publish.sh [--replace] --version v0.X.Y'
   echo '       Scripts/publish.sh --version v1.0.0-rc.N'
+  echo '       Scripts/publish.sh --version v1.0.PATCH'
   echo 'Review with Codex, commit and push versions, then build, notarize and publish from clean main.'
   echo 'Run bru bless Scripts/publish.sh before first use and after script changes.'
 }
@@ -31,8 +32,10 @@ if [[ $version =~ ^1\.0\.0-rc\.[1-9][0-9]*$ ]]; then
   $replace && fail 'publish a new RC number instead of replacing a candidate'
   prerelease=true
   release_flags=(--prerelease --latest=false)
+elif [[ $version =~ ^1\.0\.(0|[1-9][0-9]*)$ ]]; then
+  $replace && fail 'publish a new patch instead of replacing a stable release'
 elif [[ ! $version =~ ^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-  fail 'expected 0.MINOR.PATCH or 1.0.0-rc.N'
+  fail 'expected 0.MINOR.PATCH, 1.0.0-rc.N or 1.0.PATCH'
 fi
 tag="v$version"
 [[ ${BRU_RUN:-} == 1 && -n ${AV_SCRIPT_PATH:-} ]] || fail 'run this script through bru'
@@ -72,34 +75,32 @@ else
   [[ -z $old_ref ]] || fail "tag $tag already exists"
   jq -e --arg version "$version" 'all(.[]; (.tagName | ltrimstr("v")) != $version)' <<<"$releases" >/dev/null ||
     fail "release $tag already exists"
-  # Compare later candidates against the preceding RC so changed components
-  # get a fresh build number even if they already changed since stable.
-  previous=$(python3 - "$version" "$previous" "$releases" <<'PYTHON'
+  # Compare 1.0.0 against the newest RC, even if promoted for wider testing.
+  previous=$(python3 - "$version" "$releases" <<'PYTHON'
 import json, re, sys
 
-current, latest, releases = sys.argv[1:]
-releases = json.loads(releases)
-candidate = re.compile(r"v?1\.0\.0-rc\.([1-9][0-9]*)")
-# A candidate promoted for wider testing still has an RC version.
-stable = next((r["tagName"] for r in releases if not r["isDraft"] and
-               not r["isPrerelease"] and not candidate.fullmatch(r["tagName"])), "")
-base = current.split("-")[0]
-if stable and tuple(map(int, base.split("."))) <= tuple(map(int, stable.lstrip("v").split("."))):
+current = sys.argv[1]
+base, _, rc = current.partition("-rc.")
+stable, candidates = [], []
+for release in json.loads(sys.argv[2]):
+    if release["isDraft"]:
+        continue
+    tag = release["tagName"]
+    match = re.fullmatch(r"v?1\.0\.0-rc\.([1-9][0-9]*)", tag)
+    if match and (not base.startswith("0.") or not release["isPrerelease"]):
+        candidates.append((int(match[1]), tag))
+    elif not release["isPrerelease"]:
+        stable.append((tuple(map(int, tag.removeprefix("v").split("."))), tag))
+
+last, previous = max(stable, default=((), ""))
+if tuple(map(int, base.split("."))) <= last:
     sys.exit("version must increase")
-previous = latest
-if candidate.fullmatch(latest) and "-rc." not in current:
-    sys.exit("version must increase")
-if "-rc." in current:
-    candidates = []
-    for release in releases:
-        tag = release["tagName"]
-        match = candidate.fullmatch(tag)
-        if match and not release["isDraft"]:
-            candidates.append((int(match[1]), tag))
-    if candidates:
-        last, previous = max(candidates)
-        if int(current.split("-rc.")[1]) <= last:
-            sys.exit("candidate number must increase")
+if candidates and last < (1, 0, 0):
+    if base.startswith("0."):
+        sys.exit("version must increase")
+    number, previous = max(candidates)
+    if rc and int(rc) <= number:
+        sys.exit("candidate number must increase")
 print(previous)
 PYTHON
 )

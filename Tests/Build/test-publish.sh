@@ -42,10 +42,10 @@ git commit -qm change
 git() {
   case "$1" in
     ls-remote)
-      if [[ -f .git/published && $3 == refs/tags/v1.0.0-rc.1 ]]; then
+      if [[ -f .git/published && $3 == "refs/tags/$(cat .git/published-tag)" ]]; then
         printf '%s\t%s\n' "$(command git rev-parse HEAD)" "$3"
       elif [[ $3 == refs/heads/main ]]; then printf '%s\trefs/heads/main\n' "$(command git rev-parse HEAD)"; fi ;;
-    fetch) command git fetch -q . "$4" ;;
+    fetch) echo "$4" > .git/previous; command git fetch -q . "$4" ;;
     push) echo "$*" >> .git/pushes ;;
     *) command git "$@" ;;
   esac
@@ -55,11 +55,17 @@ gh() {
     'release list') echo "$releases" ;;
     'release create')
       if [[ $3 == v1.0.0-rc.2 ]]; then echo reached-publication; exit 1; fi
-      [[ $3 == v1.0.0-rc.1 && " $* " == *" --prerelease --latest=false "* && " $* " != *" --latest "* ]] || exit 99
+      if [[ $3 == v1.0.0-rc.1 ]]; then
+        [[ " $* " == *" --prerelease --latest=false "* && " $* " != *" --latest "* ]] || exit 99
+      else
+        [[ $3 == v1.0.[01] && " $* " == *" --latest "* && " $* " != *--prerelease* ]] || exit 99
+      fi
+      echo "$3" > .git/published-tag
       shasum -a 256 "$4" | awk '{print $1}' > .git/published ;;
     'release view')
-      jq -n --arg digest "sha256:$(cat .git/published)" \
-        '{isDraft:false,isImmutable:false,isPrerelease:true,assets:[{name:"IrnBru-1.0.0-rc.1.dmg",digest:$digest}]}' ;;
+      jq -n --arg digest "sha256:$(cat .git/published)" --arg tag "$3" \
+        '{isDraft:false,isImmutable:false,isPrerelease:($tag|contains("-rc.")),
+          assets:[{name:("IrnBru-"+$tag[1:]+".dmg"),digest:$digest}]}' ;;
     *) exit 99 ;;
   esac
 }
@@ -140,5 +146,20 @@ publish 'version must increase' v0.9.0
 git tag v1.0.0-rc.10
 publish build-started v1.0.0-rc.11
 releases=$saved
+publish 'expected 0.MINOR.PATCH' v1.0.01
+if bash Scripts/publish.sh --replace --version v1.0.0 > .git/result 2>&1; then exit 1; fi
+grep -q 'new patch' .git/result
+# An older promoted RC and a newer draft must not displace the highest published RC.
+releases=$(jq '(.[]|select(.tagName=="v1.0.0-rc.1")).isPrerelease=false |
+  . + [{tagName:"v1.0.0-rc.12",isDraft:true,isPrerelease:true}]' <<<"$releases")
+touch .git/package
+bash Scripts/publish.sh --version 1.0.0
+[[ $(<.git/previous) == refs/tags/v1.0.0-rc.10 && $(<.git/published-tag) == v1.0.0 ]]
+git tag v1.0.0
+releases=$(jq '. + [{tagName:"v1.0.0",isPrerelease:false,isDraft:false}]' <<<"$releases")
+publish 'version must increase' v1.0.0-rc.13
+bash Scripts/publish.sh --version v1.0.1
+[[ $(<.git/previous) == refs/tags/v1.0.0 && $(<.git/published-tag) == v1.0.1 ]]
+releases='[{"tagName":"v0.1.0","isDraft":false,"isPrerelease":false}]'
 git tag -f v0.1.0 "$(git commit-tree 'HEAD^{tree}' -m divergent)"
 publish 'previous release is outside main history'

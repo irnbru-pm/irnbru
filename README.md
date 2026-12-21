@@ -27,7 +27,7 @@ IrnBru hardens tools like `gh`, `vercel` and `aws` to:
 
 ## Getting Started
 
-**[Download IrnBru 1.0 RC4](https://github.com/irnbru-pm/irnbru/releases/download/v1.0.0-rc.4/IrnBru-1.0.0-rc.4.dmg)** · Apple Silicon · macOS 27+
+**[Download IrnBru](https://github.com/irnbru-pm/irnbru/releases/latest)** · Apple Silicon · macOS 27+
 
 ```console
 $ bru
