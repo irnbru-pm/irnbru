@@ -29,7 +29,7 @@ IrnBru hardens tools like `gh`, `vercel` and `aws` to:
 
 **[Download IrnBru 1.0 RC4](https://github.com/irnbru-pm/irnbru/releases/download/v1.0.0-rc.4/IrnBru-1.0.0-rc.4.dmg)** · Apple Silicon · macOS 27+
 
-```sh
+```console
 $ bru
 command not found
 # ^^ 1. Open the app & onboard
@@ -256,32 +256,32 @@ the command line for the first time.
 
 ## Tool integrations
 
-- [PostHog CLI](Docs/Isotopes/hog.md) \
-  Protect saved PostHog Cloud logins by region and project. SQL and generic API calls require review.
-- [Vercel](Docs/Isotopes/vercel.md), [Firebase](Docs/Isotopes/firebase.md), [Supabase](Docs/Isotopes/supabase.md), and [Railway](Docs/Isotopes/railway.md) \
-  Sign in with each provider’s CLI. IrnBru stores the session in Keychain and checks the launcher before use.
-- [Azure CLI and DigitalOcean CLI](Docs/Isotopes/azure-and-digitalocean.md) \
-  Use the provider’s browser login. IrnBru gates access to the Azure user cache or the selected DigitalOcean context.
-- [AWS CLI](Docs/Isotopes/aws.md) \
-  Supplies temporary credentials for the selected profile and gates commands
-  that need the original access keys.
 - [GitHub CLI](Docs/Isotopes/gh.md) \
   Keeps tokens in the protected Keychain and gates reads, writes, and token
   disclosure separately.
-- [flyctl](Docs/Isotopes/fly.md) \
-  Uses Fly’s browser login and command tree. IrnBru stores the session in Keychain and gates access by launcher and command.
-- [Cloudflare CLI](Docs/Isotopes/cf.md) \
-  Stores OAuth profiles in the helper’s Keychain and gates Cloudflare API commands.
+- [SSH Agent](Docs/Integrations/ssh-agent.md) \
+  Gates SSH authentication per key while keeping encrypted private keys in
+  `~/.ssh`.
+- [AWS CLI](Docs/Isotopes/aws.md) \
+  Supplies temporary credentials for the selected profile and gates commands
+  that need the original access keys.
 - [Google Cloud CLI](Docs/Isotopes/gcloud.md) \
   Keeps user OAuth credentials in the helper’s Keychain. Set launcher rules
   and review credential requests in the Google Cloud CLI sidebar page. Setup
   can migrate the Homebrew cask. Sign in again after migration.
+- [Azure CLI and DigitalOcean CLI](Docs/Isotopes/azure-and-digitalocean.md) \
+  Use the provider’s browser login. IrnBru gates access to the Azure user cache or the selected DigitalOcean context.
+- [Cloudflare CLI](Docs/Isotopes/cf.md) \
+  Stores OAuth profiles in the helper’s Keychain and gates Cloudflare API commands.
+- [Vercel](Docs/Isotopes/vercel.md), [Firebase](Docs/Isotopes/firebase.md), [Supabase](Docs/Isotopes/supabase.md), and [Railway](Docs/Isotopes/railway.md) \
+  Sign in with each provider’s CLI. IrnBru stores the session in Keychain and checks the launcher before use.
 - [GPG signing](Docs/Integrations/gpg-signing.md) \
   Lets Git sign commits and tags with a launcher-selected OpenPGP key held by
   IrnBru.
-- [SSH Agent](Docs/Integrations/ssh-agent.md) \
-  Gates SSH authentication per key while keeping encrypted private keys in
-  `~/.ssh`.
+- [flyctl](Docs/Isotopes/fly.md) \
+  Uses Fly’s browser login and command tree. IrnBru stores the session in Keychain and gates access by launcher and command.
+- [PostHog CLI](Docs/Isotopes/hog.md) \
+  Protect saved PostHog Cloud logins by region and project. SQL and generic API calls require review.
 
 > [docs/isotopes.md](./Docs/Isotopes/README.md)
 
