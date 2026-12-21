@@ -50,6 +50,15 @@ struct OnboardingDiscovery {
 
     var canTrashPrefix: Bool { !hasAutomicVaultTap && notes.isEmpty }
 
+    var retentionReason: String? {
+        if !notes.isEmpty {
+            let examples = notes.prefix(2).joined(separator: " · ")
+            return "Homebrew will stay in place. Some items need manual migration, including \(examples)."
+        }
+        if hasAutomicVaultTap { return "Homebrew will stay in place to preserve the existing Automic Vault setup." }
+        return nil
+    }
+
     private static func isAutomicVault(_ receipt: [String: Any]) -> Bool {
         let tap = (receipt["source"] as? [String: Any])?["tap"] as? String
         return tap?.lowercased().hasPrefix("automic-vault/") == true
@@ -92,6 +101,10 @@ struct OnboardingDiscovery {
         var formulae = Set<String>(), dependencies = Set<String>(), explicit = Set<String>(), notes: [String] = []
         var credentialPackages = Set<String>(), managedCasks = Set<String>()
         var hasAutomicVaultTap = false
+        func offerCore(_ name: String) {
+            if let package = ManagedPackage(installName: name), package != .jq { credentialPackages.insert(name) }
+            else { formulae.insert(name) }
+        }
         func brewInode(_ prefix: String) -> UInt64? {
             var info = stat()
             guard prefixes.contains(prefix), lstat(prefix, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
@@ -103,6 +116,13 @@ struct OnboardingDiscovery {
             if fm.fileExists(atPath: prefix + "/Library/Taps/automic-vault/homebrew-isotopes") {
                 hasAutomicVaultTap = true
             }
+            var required = Set<String>()
+            var possibleRoots = Set<String>()
+            func recordDependencies(_ rows: [[String: Any]]) {
+                for row in rows {
+                    if let name = row["full_name"] as? String { required.insert((name as NSString).lastPathComponent) }
+                }
+            }
             // Only this cask has a reviewed managed replacement.
             let caskroom = prefix + "/Caskroom"
             var casks: [String] = []
@@ -113,6 +133,8 @@ struct OnboardingDiscovery {
             for token in casks where token != ".DS_Store" {
                 let receipt = URL(fileURLWithPath: prefix).appendingPathComponent("Caskroom/\(token)/.metadata/INSTALL_RECEIPT.json")
                 let fields = (try? Data(contentsOf: receipt)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                if let runtime = fields?["runtime_dependencies"] as? [String: Any],
+                   let rows = runtime["formula"] as? [[String: Any]] { recordDependencies(rows) }
                 if let fields, isAutomicVault(fields) {
                     hasAutomicVaultTap = true
                     continue
@@ -144,6 +166,9 @@ struct OnboardingDiscovery {
                         guard let data = try? Data(contentsOf: version.appendingPathComponent("INSTALL_RECEIPT.json")) else { return nil }
                         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
                     }
+                    for receipt in receipts {
+                        if let rows = receipt["runtime_dependencies"] as? [[String: Any]] { recordDependencies(rows) }
+                    }
                     // Cleanup moves whole racks, so retain every version if any belongs to AV.
                     if receipts.contains(where: isAutomicVault) {
                         hasAutomicVaultTap = true
@@ -162,8 +187,7 @@ struct OnboardingDiscovery {
                         }
                         let qualified = tap + "/" + name
                         if tap == "homebrew/core", !name.hasPrefix("formula.") {
-                            if let package = ManagedPackage(installName: name), package != .jq { credentialPackages.insert(name) }
-                            else { formulae.insert(name) }
+                            offerCore(name)
                         } else if tap != "homebrew/core", SandboxedFormula.storeName(for: qualified) != nil {
                             if hasGitHubOrigin(tap, prefix: prefix) { formulae.insert(qualified) }
                             else { notes.append("\(qualified): could not verify the GitHub tap origin; migrate manually.") }
@@ -172,7 +196,17 @@ struct OnboardingDiscovery {
                         $0["installed_on_request"] as? Bool == false || $0["installed_as_dependency"] as? Bool == true
                     }) {
                         dependencies.insert(name)
+                        // Former dependencies can outlive the package that pulled them in.
+                        // Offer these as roots so removal requires an explicit migration selection.
+                        if !name.hasPrefix("formula."), receipts.allSatisfy({
+                            ($0["source"] as? [String: Any])?["tap"] as? String == "homebrew/core"
+                                && $0["runtime_dependencies"] is [[String: Any]]
+                        }) { possibleRoots.insert(name) }
                     } else { notes.append("\(name): installation reason unavailable; review manually.") }
+                }
+                for name in possibleRoots.subtracting(required) {
+                    explicit.insert(name)
+                    offerCore(name)
                 }
             } catch { notes.append("Could not read \(cellar.path): \(error.localizedDescription)") }
         }
@@ -436,19 +470,29 @@ struct OnboardingDiscovery {
                 actions.addArrangedSubview(signOut.run)
             }
         case .finish:
-            add(OnboardingArt())
+            let incomplete = chosePackages && (!migrationFailures.isEmpty || !discovery.notes.isEmpty || uninstallFailed)
+            if incomplete { heading.stringValue = "Migration Results" }
+            else { add(OnboardingArt()) }
             if chosePackages || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty) {
                 let remaining = Set(discovery.formulae + discovery.credentialPackages).subtracting(migratedPackages)
                 let skipped = remaining.subtracting(migrationFailures.keys)
                 let failed = remaining.sorted().compactMap { name in migrationFailures[name].map { name + " — " + $0 } }
-                let issues = discovery.notes + failed
-                if !issues.isEmpty || !skipped.isEmpty || !cleanupNotes.isEmpty || !migratedPackages.isEmpty {
-                    add(GlossaryLabel("Homebrew migration report", font: .boldSystemFont(ofSize: NSFont.systemFontSize)))
-                    if !migratedPackages.isEmpty { note("Installed\n" + migratedPackages.sorted().joined(separator: ", ")) }
-                    if !issues.isEmpty { note("Couldn’t migrate\n" + issues.joined(separator: "\n")) }
-                    if !skipped.isEmpty { note("Skipped by choice\n" + skipped.sorted().joined(separator: ", ")) }
-                    for line in cleanupNotes { note(line) }
+                let summary = "\(migratedPackages.count) installed · \(failed.count) failed · \(skipped.count) skipped"
+                add(GlossaryLabel(summary, font: .boldSystemFont(ofSize: NSFont.systemFontSize)))
+                if !failed.isEmpty {
+                    note("Couldn’t migrate\n" + failed.joined(separator: "\n"))
+                    add(NSButton(title: "Review Remaining Packages…", target: self, action: #selector(reviewRemaining)))
                 }
+                if !discovery.notes.isEmpty { note("Needs manual migration\n" + discovery.notes.joined(separator: "\n")) }
+                if !skipped.isEmpty { note("Skipped by choice\n" + skipped.sorted().joined(separator: ", ")) }
+                if !homebrewTrashed {
+                    if discovery.hasAutomicVaultTap { note("Homebrew was kept for Automic Vault.") }
+                    if migratedPackages.contains(ManagedPackage.gcloud.packageName), discovery.caskOnlyPackages.contains(ManagedPackage.gcloud.packageName) {
+                        note("Homebrew’s Google Cloud cask and its dependencies remain installed. The uninstall option only removes formulae.")
+                    }
+                }
+                for line in cleanupNotes { note(line) }
+                if !migratedPackages.isEmpty { note("Installed\n" + migratedPackages.sorted().joined(separator: ", ")) }
             }
             note("Open a new Terminal window and run /opt/bru/bin/bru doctor to check helper setup and see where your tools resolve.")
             note("You’re ready to explore. Find packages in the sidebar, and adjust credential access and Keychain defaults in Settings.")
@@ -492,6 +536,10 @@ struct OnboardingDiscovery {
             else { self.reviewSignOut(names, hardenedToolsOnly: true, moveToTrash: false) }
         }
     }
+    @objc private func reviewRemaining() {
+        goBack()
+        choosePackages()
+    }
     @objc private func choosePackages() { chooseMigration(credentialToolsOnly: false) }
     @objc private func chooseCredentialTools() { chooseMigration(credentialToolsOnly: true) }
 
@@ -501,7 +549,7 @@ struct OnboardingDiscovery {
         alert.messageText = credentialToolsOnly ? "Choose hardened tools to install" : "Choose packages to migrate"
         alert.informativeText = credentialToolsOnly
             ? "Select hardened tools to install. You can sign out with the original tools before installation."
-            : "Includes requested packages and tools linked into Homebrew’s bin or sbin. IrnBru installs their dependencies automatically. Google Cloud CLI is the only supported cask."
+            : "Includes requested packages, linked commands and standalone formulae. IrnBru installs their dependencies automatically. Google Cloud CLI is the only supported cask."
         let tools = remainingPackages.map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = .on
@@ -529,7 +577,8 @@ struct OnboardingDiscovery {
         if !credentialToolsOnly, discovery.homebrewInode != nil, !homebrewTrashed {
             let checkbox = NSButton(checkboxWithTitle: "Move /opt/homebrew to Trash", target: self, action: #selector(changeTrashPreference(_:)))
             trashCheckbox = checkbox
-            table.addCleanupOption(checkbox, "Only after all packages migrate and any requested uninstalls succeed. If you keep Homebrew, some apps may use its tools instead of IrnBru’s. You’re responsible for putting /opt/bru/bin first in PATH and updating app settings.")
+            checkbox.isEnabled = discovery.canTrashPrefix
+            table.addCleanupOption(checkbox, discovery.retentionReason ?? "Only after all packages migrate and requested uninstalls succeed. If you keep Homebrew, put /opt/bru/bin first in PATH.")
         }
         alert.accessoryView = table
         let action = alert.addButton(withTitle: credentialToolsOnly ? "Review Selected Tools" : "Migrate")
@@ -670,7 +719,9 @@ struct OnboardingDiscovery {
         closeButton.isEnabled = !migrating
         next.isHidden = progress.step == .homebrew
         let selected = pickerBoxes.filter { $0.state == .on }.count
-        trashCheckbox?.state = trashRequested ? .on : .off
+        let canTrash = discovery.canTrashPrefix && selected == pickerBoxes.count
+        trashCheckbox?.state = trashRequested && canTrash ? .on : .off
+        trashCheckbox?.isEnabled = canTrash
         pickerAction?.isEnabled = selected > 0
         if let action = pickerAction, action.title.hasPrefix("Migrate") {
             action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
@@ -794,11 +845,11 @@ struct OnboardingDiscovery {
     private func migratePackages(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
         guard !names.isEmpty else { return }
         beginMigrationProgress(count: names.count, credentialToolsOnly: hardenedToolsOnly)
-        migrationID = UUID()
         let id = migrationID
         install(names.map(MigrationCheck.storeName).joined(separator: "\n")) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
+                self.migrationID = UUID()
                 let completed = Set(result?.components(separatedBy: "\n") ?? [])
                 let installed = Set(names.filter { completed.contains(MigrationCheck.storeName($0)) })
                 let failures = failure.flatMap { MigrationCheck.preparationFailures($0, requested: names[...]) }
@@ -809,6 +860,7 @@ struct OnboardingDiscovery {
                 }
                 if !hardenedToolsOnly {
                     self.chosePackages = true
+                    self.migrationFailures.removeAll()
                     for name in names where !installed.contains(name) {
                         self.migrationFailures[name] = failures?[name] ?? MigrationCheck.reason(for: name, failure: failure)
                     }

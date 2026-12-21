@@ -274,7 +274,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         choose.clickForTest()
         let sheet = try #require(wizard.window.attachedSheet)
         let controls = migrationButtons(sheet.contentView!)
-        #expect(controls.contains { $0.title == "Move /opt/homebrew to Trash" && $0.isEnabled && $0.state == .on })
+        #expect(controls.contains { $0.title == "Move /opt/homebrew to Trash" && !$0.isEnabled && $0.state == .off })
         let boxes = controls.filter { names.contains($0.title) }
         let table = try #require(migrationTable(sheet.contentView!))
         #expect(table.tableColumns.map(\.title) == ["Package", "Description"])
@@ -562,7 +562,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     }
     let tree = try #require(controls.first { $0.title == "tree" })
     toggle(tree)
-    #expect(trash.isEnabled && trash.state == .on)
+    #expect(!trash.isEnabled && trash.state == .off)
     toggle(tree)
     #expect(trash.isEnabled && trash.state == .on)
     toggle(trash)
@@ -689,6 +689,12 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(report.contains("Installed\nc/utilities/tool"))
     #expect(report.contains("a/tools/widget — Unsupported build"))
     #expect(report.contains("b/tools/widget — Denied"))
+    try #require(migrationButtons(root).first { $0.title == "Review Remaining Packages…" }).clickForTest()
+    let retry = try #require(wizard.window.attachedSheet)
+    let titles = migrationButtons(retry.contentView!).map(\.title)
+    #expect(titles.contains(names[0]) && titles.contains(names[1]))
+    #expect(!titles.contains(names[2]))
+    wizard.window.endSheet(retry, returnCode: .alertSecondButtonReturn)
 }
 
 @Test func signOutUsesOriginalPathsAndStopsOnInterrupt() throws {
@@ -835,4 +841,28 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(discovery.formulae == ["python@3.13", "python@3.14"])
     #expect(discovery.indirectDependencies == ["mpdecimal"])
     #expect(discovery.migratedRacks(in: ["python@3.13"]) == ["python@3.13"])
+}
+
+@Test func onboardingOffersFormerDependenciesButKeepsCaskAndFormulaDependenciesIndirect() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    func receipt(_ path: String, _ children: [String], cask: Bool = false) throws {
+        let directory = root.appendingPathComponent(path)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let dependencies = children.map { ["full_name": $0] }
+        let fields: [String: Any] = ["source": ["tap": cask ? "homebrew/cask" : "homebrew/core"],
+                                     "installed_on_request": false,
+                                     "runtime_dependencies": cask ? ["formula": dependencies] as Any : dependencies]
+        try JSONSerialization.data(withJSONObject: fields).write(to: directory.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    try receipt("Cellar/libheif/1", ["libtiff"])
+    try receipt("Cellar/libtiff/1", ["webp"])
+    try receipt("Cellar/webp/1", [])
+    try receipt("Cellar/caskdep/1", [])
+    try receipt("Caskroom/other/.metadata", ["caskdep"], cask: true)
+    let scan = OnboardingDiscovery.scan(prefixes: [root.path], paths: [])
+    #expect(scan.formulae == ["libheif"])
+    #expect(scan.indirectDependencies == ["libtiff", "webp", "caskdep"])
+    #expect(!scan.canTrashPrefix)
 }

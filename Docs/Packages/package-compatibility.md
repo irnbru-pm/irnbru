@@ -354,6 +354,28 @@ command after setup; IrnBru does not replay it automatically. Background update
 checks do not open this dialog. The `irnbru://setup-helper` URL only presents setup
 and accepts no command, package, credentials or authorization parameters.
 
+## Migrating from Homebrew
+
+The picker selects explicitly requested formulae and packages that provide
+executable links in Homebrew’s `bin` or `sbin`. It also offers former core
+dependencies that no installed formula or cask lists as a runtime dependency.
+For example, a linked `python3.14` appears even when a cask installed it.
+IrnBru resolves the dependencies of your selection from its own catalog.
+
+Onboarding requests one install review for core packages, hardened tools and
+taps together. For taps, the review lists the command paths IrnBru expects
+from the existing Homebrew links. The helper checks the prepared files against
+those paths and the pinned formula source. Additional downloads, unexpected
+files, hooks or changes to running packages can require another review.
+When a build fails, IrnBru can retry the remaining packages under the same
+approval only while their resolved inputs and installed inventory still match.
+
+Homebrew cleanup removes successfully migrated formulae and their unused
+dependencies. It keeps packages needed by retained formulae and casks.
+For example, migrating Google Cloud CLI leaves the Homebrew cask and its
+Python dependency in place when you keep the Homebrew installation.
+The results page lets you review remaining packages after a partial migration.
+
 ## Check a Homebrew migration
 
 Open a new Terminal window and run `/opt/bru/bin/bru doctor`. It checks helper
