@@ -24,17 +24,24 @@ stop them storing their secrets in plaintext.
 
 ## Getting Started
 
-Download the [latest stable build](https://github.com/irnbru-pm/irnbru/releases/latest)
-or choose a release candidate from [Releases](https://github.com/irnbru-pm/irnbru/releases).
-RC builds also check for prereleases. Stable builds only check for stable releases.
+**[Download IrnBru 1.0 RC4](https://github.com/irnbru-pm/irnbru/releases/download/v1.0.0-rc.4/IrnBru-1.0.0-rc.4.dmg)** · Apple Silicon · macOS 27+
+
+This is the build we recommend for real-world testing. RC builds also offer
+you subsequent prereleases. [0.6.0](https://github.com/irnbru-pm/irnbru/releases/tag/v0.6.0)
+is still available if you’d prefer to wait for 1.0.
+
+> [!TIP]
+> Upgrading from 0.6.0? Quit IrnBru and replace it with the download above.
+> The in-app updater can get stuck on **Updating…** during relaunch.
 
 Drag IrnBru to `/Applications`, open it and enable the helper when prompted.
 Open a new Terminal window and run `/opt/bru/bin/bru doctor`. Check where
 your commands resolve before removing any existing tools. Put `/opt/bru/bin`
 before Homebrew in your PATH. GUI apps may need their own PATH configuration.
 
-> [!NOTE]
-> Requires Apple Silicon and macOS 27+.
+If something breaks on your Mac, [open an issue](https://github.com/irnbru-pm/irnbru/issues)
+with your macOS version and steps to reproduce it. Redact credentials and
+personal details. [Report security issues privately](SECURITY.md).
 
 ```sh
 $ bru i node   # approve in IrnBru, no `sudo`
