@@ -15,7 +15,7 @@ Install either tool from Packages or with `bru install azure-cli` and `bru insta
 
 Before migrating doctl, [review each original context](sign-out.md) and revoke exposed tokens in DigitalOcean.
 
-The Azure CLI and doctl sidebar pages use the same launcher policies and approval windows as AWS and GitHub. Selecting a subscription guides the Azure command. The worker still receives the entire AzureCloud user cache. DigitalOcean receives the access token and any refresh token for the requested context. Saving, replacing and deleting a credential require approval. Denying a refreshed credential write can require a fresh login if the provider already rotated its refresh token.
+The Azure CLI and doctl sidebar pages use the same launcher policies and approval windows as AWS and GitHub. Selecting a subscription guides the Azure command. The worker still receives the entire AzureCloud user cache. DigitalOcean receives the access token and any refresh token for the requested context. An authorized command can renew an existing session automatically. Adding an Azure cache entry, changing permissions, replacing a personal token or deleting a login requires review. Denying a refreshed credential write can require a fresh login if the provider already rotated its refresh token.
 
 Saving or removing the shared AzureCloud cache ends temporary Azure approvals across the accounts and tenants in that cache. Denying the change leaves existing approvals intact. Saved rules remain in effect.
 

@@ -96,3 +96,59 @@ changed originals and a second process. Preserve the helper’s comparison
 with the original record at write time. Keep background token rotation
 during ordinary commands separate from explicit sign-in consent. No new
 access level or general permission to save or delete credentials is needed.
+
+## Internal renewal
+
+[ADR 0060](../ADR/0060-internal-credential-renewal.md) applies to the
+13 Isotopes reviewed below. The helper checks the live command, task,
+launcher, destination, policy and prior record. Each successful eligible
+use allows one matching save for up to five minutes. An explicit refresh
+still requires approval. The helper keeps a digest of the released record
+and checks the stored revision where available. The signed CLI performs
+the exchange with the provider. IrnBru cannot infer the provider's actual
+grants from opaque bytes.
+
+| Isotope | Reviewed storage path and limits |
+| --- | --- |
+| GitHub | `internal/config/refreshable.go` updates a renewable account pair and expiry fields. Exclude plain tokens, host aliases and Git credential dispatch. Review `gh auth refresh` even with Write Access. |
+| Railway | `src/config.rs` serializes `accessToken`, `refreshToken` and `tokenExpiresAt`. Preserve ID and other fields. Sign-in may reread its exact result repeatedly within the original approval. Logout gets one empty-slot check. |
+| DigitalOcean | `commands/auth_login.go` rotates an access token and nested OAuth state. Preserve client and scope. Personal tokens stay separate. |
+| Google Cloud | `isotope/av_store.py` can replace the authorized user's refresh and reauthentication fields. Preserve account, client, project and endpoint checks. |
+| Cloudflare | `isotope/storage.ts` saves the existing profile's OAuth pair and expiration. Preserve scopes, account, zone and operation. |
+| Vercel | `packages/cli-auth/credentials-store.ts` writes a token pair and expiry in the same configuration directory. A token alone cannot qualify. |
+| PostHog | `credential-store/keychain.ts` saves the OAuth pair under the Cloud origin and project. Exclude personal API keys. |
+| Firebase | `src/auth.ts` replaces one account's tokens in the shared config. Preserve user, scopes and all other accounts. |
+| Azure | `isotope/store.py` rewrites the MSAL cache. Permit secret and timestamp changes for one existing home account. New cache keys, tenants, targets or simultaneous account changes require review. |
+| Fly.io | `internal/config/file.go` renews the loaded opaque token through `setAccessTokenIfUnchanged`. Rely on the signed worker and matching prior value. Login and signup remain separate. |
+| AWS | The helper already renews sessions during approved use. Explicit sign-in and sign-out retain their own checks. |
+| Supabase | The managed profile stores a personal token. No internal OAuth pair rotation found. |
+| Keyring | Generic get, set and delete operations have no provider renewal contract. |
+
+SSH and GPG signing have no session renewal path. Unknown commands,
+unrecognized record formats, additional cache entries and changed stable
+metadata retain individual review. The renewal itself is part of authorized
+use even with **Remember matching approvals** off. That preference still
+controls subsequent read reuse and grouping for explicit authentication.
+
+### Tart verification
+
+Use the [guest setup](vault-rc1.md#reproduction) and run the signed probe
+with `--disposable-guest` and each mode below. Use synthetic credentials
+in an empty guest. Require exit zero and `ALL PASSED`.
+
+- `--renewal` exercised all nine non-GitHub renewal adapters with signed
+  processes suspended. The helper accepted the matching update and
+  rejected attempts from another process or after an outside change.
+  Railway also passed with Allow Once, a silent save and readback, and
+  separate review for deletion.
+- `--gh-auth` compared internal renewal during `gh pr list` with explicit
+  `gh auth refresh` on both signed GitHub builds. A malformed replacement
+  required review. Switch and logout also ran through real XPC.
+- `--session-auth` repeated the 48 cloud sequences above, including three
+  matching Railway login readbacks followed by a rejected second write.
+  `--session-xpc` repeated the six offline CLI checks described above.
+
+Renewal and login exchanges were replayed at the helper and Keychain
+boundary. They did not exercise browser login, live token rotation, wire
+serialization or provider revocation. AWS, Supabase and Keyring were
+source-reviewed for renewal. No new renewal path was added for them.
