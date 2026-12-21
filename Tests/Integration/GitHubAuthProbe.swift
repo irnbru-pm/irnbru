@@ -75,6 +75,12 @@ extension RevocationProbe {
                 try await step(.save, a.renewable, "not a pair", prompt: true, reject: true)
                 continue
             }
+            if test == "refresh" {
+                let scope = try CredentialTool.gh.credentialGate(key: a.token)
+                let edit = GateEdit(revision: gate.policy(for: scope).revision, launcher: nil,
+                                    rule: LauncherRule(access: .fullExceptSecretDumps, runtime: .hardened))
+                try await gate.editGate(JSONEncoder().encode(edit), for: scope)
+            }
             if test == "disabled" {
                 gate.setApprovalPreferences(KeychainDefaults(rememberApprovals: false))
                 defer { gate.setApprovalPreferences(KeychainDefaults()) }

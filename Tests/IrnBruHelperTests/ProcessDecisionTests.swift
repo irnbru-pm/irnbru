@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import IrnBruAuthorization
@@ -28,26 +29,27 @@ import Testing
         let read = try #require(try scope(client: client, revision: revision, policy: policy)?.read)
         let change = try #require(try scope(client: client, revision: revision, policy: policy, operation: .save)?.change)
         let now = ContinuousClock.now
+        let original = SHA256.hash(data: Data("fixture".utf8))
         var decisions = ProcessDecisions()
         #expect(decisions.takeRenewal(change) == nil)
-        decisions.released(read)
+        decisions.released(read, original: original)
         #expect(decisions.takeRenewal(change) != nil)
         #expect(decisions.takeRenewal(change) == nil)
         for (r, p) in [(UUID(), policy), (revision, UUID())] {
-            decisions.released(read)
+            decisions.released(read, original: original)
             let other = try #require(try scope(client: client, revision: r, policy: p, operation: .save)?.change)
             #expect(decisions.takeRenewal(other) == nil)
             #expect(decisions.takeRenewal(change) == nil)
         }
-        decisions.released(read, now: now)
+        decisions.released(read, original: original, now: now)
         #expect(decisions.takeRenewal(change, now: now + .seconds(300)) == nil)
-        decisions.released(read)
+        decisions.released(read, original: original)
         decisions.invalidate(read.gate)
         #expect(decisions.takeRenewal(change) == nil)
-        decisions.released(read)
+        decisions.released(read, original: original)
         decisions.endRenewals()
         #expect(decisions.takeRenewal(change) == nil)
-        decisions.released(read)
+        decisions.released(read, original: original)
         decisions.deny(client)
         #expect(decisions.takeRenewal(change) == nil)
     }

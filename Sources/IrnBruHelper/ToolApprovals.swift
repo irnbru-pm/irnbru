@@ -509,14 +509,15 @@ struct GateHistory {
             if operation == .save, let proposed, let change = entry.processScope?.change,
                let release = processDecisions.takeRenewal(change) {
                 let original = try tool == .gh ? load(key).map { Data($0.value.utf8) } : sessionRecord
-                if let original, CredentialRenewal.permits(tool, from: original, to: Data(proposed.utf8)) {
+                if let original, SHA256.hash(data: original) == release.original,
+                   CredentialRenewal.permits(tool, from: original, to: Data(proposed.utf8)) {
                     let written = tool == .gh ? CredentialValue(value: proposed) : nil
                     let result = try fulfill(entry, verification: verification, written: written)
                     if rememberApprovals {
                         processDecisions.renewed(release, revision: written?.revision, value: proposed)
                     }
                     counts.record(.automaticApproval)
-                    record(.allowed, entry: entry, message: "Renewed the session for this authorized command.")
+                    record(.allowed, entry: entry, title: "Session renewal", message: "Renewed the session for this authorized command.")
                     finish(.success(result), false)
                     return
                 }
@@ -670,13 +671,13 @@ struct GateHistory {
         }
     }
 
-    private func record(_ outcome: GateEvent.Outcome, entry: Pending, message: String) {
+    private func record(_ outcome: GateEvent.Outcome, entry: Pending, title: String? = nil, message: String) {
         var details = message
         if outcome == .denied || (entry.request.tool == .aws && entry.request.classification == .unknown) {
             details += "\n" + entry.request.classificationExplanation
             if outcome == .denied, let reason = entry.approvalReason { details += "\n" + reason }
         }
-        let operation = entry.signingKeyName.map { "GPG signing · " + $0 } ?? Self.operationTitle(entry.request)
+        let operation = title ?? entry.signingKeyName.map { "GPG signing · " + $0 } ?? Self.operationTitle(entry.request)
         record(outcome, operation: operation, evidence: entry.request.evidence,
             launcher: entry.launchers.first, message: details, id: entry.request.id)
     }
@@ -969,13 +970,13 @@ struct GateHistory {
             if action == "allowIntermediary", let offer = entry.offer {
                 let settings = entry.request.evidence.settings
                 let read = entry.processScope?.read
-                let mayRenew = result != nil && CredentialRenewal.eligible(entry.request)
+                let original = CredentialRenewal.eligible(entry.request) ? result.map { SHA256.hash(data: Data($0.utf8)) } : nil
                 let save = { [weak self] in
                     let saved = try offer.save(in: settings)
                     let trusted = read?.afterTrust(saved)
                     self?.rememberRead(trusted, generation: reviewedGeneration)
-                    if mayRenew, let trusted {
-                        self?.processDecisions.released(trusted)
+                    if let original, let trusted {
+                        self?.processDecisions.released(trusted, original: original)
                     }
                 }
                 // AWS and signers defer enrollment until final release succeeds.
@@ -1164,10 +1165,10 @@ struct GateHistory {
                 case .delete: try self.credentials.delete(entry.request.key); return nil
                 }
             })
-        if result != nil, !entry.isAuthentication, let read = entry.processScope?.read,
+        if let result, !entry.isAuthentication, let read = entry.processScope?.read,
            !read.evidence.exceedsIntermediaryLimit, CredentialRenewal.eligible(entry.request),
            read.credential != nil || read.sessionDigest != nil {
-            processDecisions.released(read)
+            processDecisions.released(read, original: read.sessionDigest ?? SHA256.hash(data: Data(result.utf8)))
         }
         if entry.request.operation != .use {
             processDecisions.invalidate(entry.gate)

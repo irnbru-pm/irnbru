@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import IrnBruAuthorization
 
@@ -6,6 +7,7 @@ import IrnBruAuthorization
 struct CredentialRenewal {
     typealias Record = [String: Any]
     let read: ProcessDecisions.Read
+    let original: SHA256.Digest
     let deadline: ContinuousClock.Instant
 
     static func eligible(_ request: CredentialRequest) -> Bool {
