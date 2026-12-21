@@ -358,7 +358,8 @@ and accepts no command, package, credentials or authorization parameters.
 
 The picker selects explicitly requested formulae and packages that provide
 executable links in Homebrew’s `bin` or `sbin`. It also offers former core
-dependencies that no installed formula or cask lists as a runtime dependency.
+dependencies with executables in their own `bin` or `sbin` directories when
+no installed formula or cask lists them as a runtime dependency.
 For example, a linked `python3.14` appears even when a cask installed it.
 IrnBru resolves the dependencies of your selection from its own catalog.
 

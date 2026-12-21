@@ -201,7 +201,7 @@ struct OnboardingDiscovery {
                         if !name.hasPrefix("formula."), receipts.allSatisfy({
                             ($0["source"] as? [String: Any])?["tap"] as? String == "homebrew/core"
                                 && $0["runtime_dependencies"] is [[String: Any]]
-                        }) { possibleRoots.insert(name) }
+                        }), versions.contains(where: HomebrewMigration.hasCommand) { possibleRoots.insert(name) }
                     } else { notes.append("\(name): installation reason unavailable; review manually.") }
                 }
                 for name in possibleRoots.subtracting(required) {
@@ -549,7 +549,7 @@ struct OnboardingDiscovery {
         alert.messageText = credentialToolsOnly ? "Choose hardened tools to install" : "Choose packages to migrate"
         alert.informativeText = credentialToolsOnly
             ? "Select hardened tools to install. You can sign out with the original tools before installation."
-            : "Includes requested packages, linked commands and standalone formulae. IrnBru installs their dependencies automatically. Google Cloud CLI is the only supported cask."
+            : "Includes requested packages, linked commands and standalone command-line tools. IrnBru installs their dependencies automatically. Google Cloud CLI is the only supported cask."
         let tools = remainingPackages.map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = .on

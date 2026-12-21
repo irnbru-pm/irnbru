@@ -843,7 +843,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(discovery.migratedRacks(in: ["python@3.13"]) == ["python@3.13"])
 }
 
-@Test func onboardingOffersFormerDependenciesButKeepsCaskAndFormulaDependenciesIndirect() throws {
+@Test func onboardingOnlyOffersStandaloneDependenciesWithCommands() throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: root) }
@@ -856,13 +856,28 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
                                      "runtime_dependencies": cask ? ["formula": dependencies] as Any : dependencies]
         try JSONSerialization.data(withJSONObject: fields).write(to: directory.appendingPathComponent("INSTALL_RECEIPT.json"))
     }
+    func file(_ path: String, executable: Bool = true) throws {
+        let url = root.appendingPathComponent(path)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: url)
+        try fm.setAttributes([.posixPermissions: executable ? 0o755 : 0o644], ofItemAtPath: url.path)
+    }
     try receipt("Cellar/libheif/1", ["libtiff"])
+    try file("Cellar/libheif/1/bin/heif-convert")
+    try receipt("Cellar/admin/1", [])
+    try file("Cellar/admin/1/sbin/admin")
+    try receipt("Cellar/simdjson/1", [])
+    try file("Cellar/simdjson/1/lib/libsimdjson.dylib")
+    try file("Cellar/simdjson/1/bin/README", executable: false)
+    try file("Cellar/simdjson/1/bin/subdirectory/helper")
+    try file("Cellar/libtiff/1/bin/tiffinfo")
+    try file("Cellar/caskdep/1/bin/caskdep")
     try receipt("Cellar/libtiff/1", ["webp"])
     try receipt("Cellar/webp/1", [])
     try receipt("Cellar/caskdep/1", [])
     try receipt("Caskroom/other/.metadata", ["caskdep"], cask: true)
     let scan = OnboardingDiscovery.scan(prefixes: [root.path], paths: [])
-    #expect(scan.formulae == ["libheif"])
-    #expect(scan.indirectDependencies == ["libtiff", "webp", "caskdep"])
+    #expect(scan.formulae == ["admin", "libheif"])
+    #expect(scan.indirectDependencies == ["libtiff", "webp", "caskdep", "simdjson"])
     #expect(!scan.canTrashPrefix)
 }

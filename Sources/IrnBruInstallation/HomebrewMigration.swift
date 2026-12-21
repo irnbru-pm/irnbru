@@ -1,6 +1,21 @@
 import Foundation
 
 package enum HomebrewMigration {
+    // Keg-only tools need not have links in the prefix. Ignore libraries,
+    // private helpers and directories that happen to have the search bit set.
+    package static func hasCommand(in keg: URL) -> Bool {
+        let fm = FileManager.default
+        return ["bin", "sbin"].contains { directory in
+            let entries = (try? fm.contentsOfDirectory(at: keg.appendingPathComponent(directory),
+                                                       includingPropertiesForKeys: nil)) ?? []
+            return entries.contains { entry in
+                let target = entry.resolvingSymlinksInPath()
+                return fm.isExecutableFile(atPath: target.path)
+                    && (try? target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+            }
+        }
+    }
+
     // A dependency can also be a command the user runs directly, e.g. python3.14.
     // Only count executable links into this prefix’s Cellar.
     package static func linkedCommands(in prefix: String) -> [String: Set<String>] {
