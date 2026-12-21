@@ -255,11 +255,11 @@ import AppKit
         print("timed available", gate.pendingSummaries[0].remembersApproval)
         let siblingConnection = RequestCancellation()
         try submit(siblingConnection)
-        let sibling = gate.pendingSummaries.last?.id
-        try check(gate.pendingSummaries.count == 2 && sibling != control, "Expected independent connections")
+        try check(gate.pendingSummaries.map(\.id) == [control] && replies.isEmpty,
+                  "Concurrent matching reads should share one pending approval")
         try await gate.decide(id: control, action: "allowOnce", configuration: nil)
         for _ in 0..<100 where replies.count < 2 { try await Task.sleep(for: .milliseconds(30)) }
-        try check(try replies.count == 2 && replies[1].get() == "synthetic" && gate.pendingSummaries.isEmpty,
+        try check(try replies.map { try $0.get() } == ["synthetic", "synthetic"] && gate.pendingSummaries.isEmpty,
                   "Concurrent read did not reuse the decision")
         try submit(RequestCancellation())
         try check(try replies.count == 1 && replies[0].get() == "synthetic", "No positive control")

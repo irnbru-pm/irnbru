@@ -257,11 +257,12 @@ public struct ScriptWireRequest: Codable, Sendable {
 
 public enum ScriptCapabilityDecision: Equatable, Sendable {
     case ordinaryPolicy, allow, approvalRequired
-    public func allowsAutomatically(ordinaryDecision: GateDecision) -> Bool {
+    public func allowsAutomatically(ordinaryDecision: GateDecision, exceedsIntermediaryLimit: Bool = false) -> Bool {
         guard ordinaryDecision != .deny else { return false }
         switch self {
         case .allow: return true
-        case .ordinaryPolicy: return ordinaryDecision == .allow
+        // Interpreter depth limits inherited launcher authority, not an explicit script grant.
+        case .ordinaryPolicy: return !exceedsIntermediaryLimit && ordinaryDecision == .allow
         case .approvalRequired: return false
         }
     }

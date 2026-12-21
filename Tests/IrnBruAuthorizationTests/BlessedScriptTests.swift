@@ -91,6 +91,10 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     #expect(!decision([grant, empty]).allowsAutomatically(ordinaryDecision: .allow))
     #expect(!decision([]).allowsAutomatically(ordinaryDecision: .approvalRequired))
     #expect(decision([]).allowsAutomatically(ordinaryDecision: .allow))
+    #expect(decision([grant]).allowsAutomatically(ordinaryDecision: .approvalRequired, exceedsIntermediaryLimit: true))
+    #expect(!decision([grant]).allowsAutomatically(ordinaryDecision: .deny, exceedsIntermediaryLimit: true))
+    #expect(!decision([grant, empty]).allowsAutomatically(ordinaryDecision: .allow, exceedsIntermediaryLimit: true))
+    #expect(!decision([]).allowsAutomatically(ordinaryDecision: .allow, exceedsIntermediaryLimit: true))
 }
 
 @Test func sshCapabilityCoversLegacyKey() throws {

@@ -121,10 +121,10 @@ public struct GateConfiguration: Codable, Equatable, Sendable {
             return (.approvalRequired, "The saved gate rule identifies the signer but does not identify this executable. Review the rule for \(launcher.name).")
         }
         if let failure = request.evidence.launcherVerificationFailure { return (.approvalRequired, failure) }
+        if request.gitSSH != nil, gitPermission == .allow { return (.allow, nil) }
         if request.evidence.exceedsIntermediaryLimit {
             return (.approvalRequired, request.evidence.launcherInheritanceBlocked)
         }
-        if request.gitSSH != nil, gitPermission == .allow { return (.allow, nil) }
         guard let launcher else {
             return (.approvalRequired, request.evidence.launcherInheritanceBlocked ?? "IrnBru could not verify a launcher for this request.")
         }

@@ -15,7 +15,7 @@ Suppose ChatGPT runs Python to call gh. If you always allow that Python for Chat
 
 ## Why you might only see Allow Once
 
-IrnBru permits **one live intermediary** between a verified launcher and a managed tool. An endorsed helper represents its launcher. Verified transport steps such as Git starting the signer or the managed AWS launcher starting the vendor CLI do not count toward the limit.
+IrnBru permits **one live intermediary** when inheriting a verified launcher’s permissions. An approved Blessed Script can use its explicitly declared permissions through additional interpreters. The limit still applies to inherited permissions. An endorsed helper represents its launcher. Verified transport steps such as Git starting the signer or the managed AWS launcher starting the vendor CLI do not count toward the limit.
 
 | Live chain | Approval behavior |
 | --- | --- |

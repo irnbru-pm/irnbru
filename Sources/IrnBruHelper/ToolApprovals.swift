@@ -54,6 +54,7 @@ struct GateHistory {
         var sessionFlow: SessionAuthFlow?
         var isAuthentication: Bool { githubFlow != nil || sessionFlow != nil }
         var processScope: ProcessDecisions.Scope?
+        var reviewRead: ProcessDecisions.Read? { isAuthentication ? nil : processScope?.read }
         let gate: String
         let gitSSHNotice: String?
         let launchers: [VerifiedLauncher]
@@ -522,7 +523,8 @@ struct GateHistory {
                     return
                 }
             }
-            if !evidence.exceedsIntermediaryLimit, evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
+            if evidence.launcherVerificationFailure == nil, sshApprovalReason == nil,
+               scriptDecision.allowsAutomatically(ordinaryDecision: decision, exceedsIntermediaryLimit: evidence.exceedsIntermediaryLimit) {
                 let result = try fulfill(entry, verification: verification)
                 counts.record(.automaticApproval)
                 record(.allowed, entry: entry, message: "Allowed automatically.")
@@ -594,7 +596,22 @@ struct GateHistory {
         UserDefaults.standard.set(counts, forKey: "githubAuthTokenReturnsByKey")
     }
     var historyEvents: [GateEvent] { Self.history.events(for: gateID) }
-    var pendingSummaries: [ApprovalSummary] { order.compactMap { pending[$0].map(summary) } }
+    // Keep each caller independently cancelable and revalidate it before release.
+    // A read being authenticated has left order but still owns the prompt.
+    private var reviewOrder: [UUID] {
+        guard rememberApprovals, !order.isEmpty else { return order }
+        var seen = pending.compactMap { id, entry in
+            order.contains(id) ? nil : entry.reviewRead
+        }
+        return order.filter { id in
+            guard let read = pending[id]?.reviewRead else { return true }
+            guard !seen.contains(read), !recheckingReads.contains(read) else { return false }
+            seen.append(read)
+            return true
+        }
+    }
+    private var recheckingReads: [ProcessDecisions.Read] = []
+    var pendingSummaries: [ApprovalSummary] { reviewOrder.compactMap { pending[$0].map(summary) } }
 
     func snapshot(for selection: String? = nil) throws -> Data {
         let summaries = pendingSummaries
@@ -772,15 +789,21 @@ struct GateHistory {
     private func rememberRead(_ read: ProcessDecisions.Read?, generation: UUID) {
         guard rememberApprovals, generation == windowGeneration, let read else { return }
         processDecisions.approve(read)
-        if !order.isEmpty { Task { await approveWaitingReads(read) } }
+        if order.contains(where: { pending[$0]?.reviewRead == read }) {
+            recheckingReads.append(read)
+            Task { await approveWaitingReads(read) }
+        }
     }
 
     // Concurrent XPC clients can enqueue an identical read before the user decides.
     // Re-verify each connection independently, including after every suspension.
     private func approveWaitingReads(_ read: ProcessDecisions.Read) async {
-        defer { refreshCards() }
+        defer {
+            recheckingReads.removeAll { $0 == read }
+            refreshCards()
+        }
         for id in order {
-            guard let waiting = pending[id], waiting.processScope?.read == read,
+            guard let waiting = pending[id], waiting.reviewRead == read,
                   processDecisions.allows(read) else { continue }
             let verification: ExecutionVerification
             do { verification = try await verifyDecision(waiting) }
@@ -862,7 +885,7 @@ struct GateHistory {
             return
         }
         guard tool != .gpg || ["allow", "allowOnce", "allowTimed", "allowIntermediary", "deny"].contains(action) else { throw AuthorizationFailure("Choose an available signing approval action.") }
-        guard let position = order.firstIndex(of: id), let entry = pending[id] else {
+        guard reviewOrder.contains(id), let position = order.firstIndex(of: id), let entry = pending[id] else {
             throw AuthorizationFailure("Request is no longer pending.")
         }
         if action == "allowAuthentication" && !entry.isAuthentication {
@@ -1361,7 +1384,7 @@ struct GateHistory {
         card.beginSheet(editor.window)
     }
     private func refreshCards() {
-        for id in order where cards[id] == nil {
+        for id in reviewOrder where cards[id] == nil {
             guard let slot = ApprovalCard.availableSlot, let entry = pending[id] else { break }
             let evidence = entry.request.evidence
             let request = summary(entry)

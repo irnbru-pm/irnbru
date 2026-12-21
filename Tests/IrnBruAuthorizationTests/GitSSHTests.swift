@@ -53,7 +53,7 @@ import Testing
     let process = try ProcessExecution.capture(getpid())
     let launcher = VerifiedLauncher(execution: process, identifier: "terminal", requirement: "terminal", runtime: .hardened, name: "Terminal")
     let push = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-receive-pack 'repo'"])
-    let evidence = ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
+    var evidence = ExecutionEvidence(kind: .sshClient, target: process, targetCodeHash: Data(), ancestors: [],
                                      launchers: [launcher], arguments: [], workingDirectory: "/")
     let key = "BRU_SSH_CREDENTIAL_" + UUID().uuidString
     func request(_ git: GitSSHOperation?) throws -> CredentialRequest {
@@ -74,6 +74,9 @@ import Testing
     #expect(try policy().decision(for: request(push)) == .allow)
     #expect(try policy().decision(for: request(nil)) == .deny)
     #expect(try GateConfiguration(defaultAccess: .noAccess).decision(for: request(push)) == .approvalRequired)
+    evidence.inheritanceBlock = .multipleIntermediaries(outer: "bash", inner: "Python")
+    #expect(try policy().decision(for: request(push)) == .approvalRequired)
+    #expect(try policy().evaluation(for: request(push), gitPermission: .allow).decision == .allow)
     rule.denial = .fullExceptSecretDumps
     #expect(try policy().evaluation(for: request(push), gitPermission: .allow).decision == .deny)
 }

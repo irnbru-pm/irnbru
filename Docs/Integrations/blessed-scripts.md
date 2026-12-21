@@ -147,6 +147,12 @@ approval. Use `# policies: { inherit: true }` to explicitly retain ordinary
 context permissions. Every script needs a manifest. Nested explicit
 ceilings intersect; an inner script cannot widen its outer script's permissions.
 
+The one-intermediary limit applies to launcher permissions, including
+`inherit: true`. An approved script with `gh: write` can run bash → Python → gh
+for a recognized GitHub write. Both interpreters can use the script’s declared
+access during that run. This grants neither interpreter permanent trust.
+Explicit denials still apply.
+
 A Blessing covers the reviewed script, not its sourced files, commands found via
 PATH, or other external inputs. It is not a sandbox. Arguments remain part of the
 caller's responsibility. Detached descendants lose the scope when their original
@@ -169,5 +175,9 @@ DEPLOY_TOKEN=$(/opt/bru/bin/keyring get deploy production) || exit 1
 The command writes the approved value to stdout. Keep shell tracing disabled while handling it. Scripts that declare a bare secret name can read it using `bru secret NAME`.
 
 ## Repeat approvals
+
+With **Remember matching approvals** enabled, simultaneous identical reads
+from one command share a prompt. IrnBru checks each caller again before
+releasing the credential. Canceling one caller leaves the others pending.
 
 A timed run approval covers the same launcher process, blessing revision, arguments and working directory. A credential approval inside a script also matches the active script processes and blessing revisions. Endorsements remain a separate standing decision.

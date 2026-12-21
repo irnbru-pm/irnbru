@@ -7,20 +7,53 @@ import Testing
 extension ApprovalCardTests {
     @MainActor struct CallerCancellationTests {
         private func enqueue(on gate: ToolApprovals, connection: RequestCancellation, pid: Int32 = getpid(),
-                             block: ExecutionEvidence.InheritanceBlock? = nil,
+                             block: ExecutionEvidence.InheritanceBlock? = nil, readKey: String? = nil,
                              finish: @escaping (Result<String?, Error>, Bool) -> Void) throws -> UUID {
             _ = NSApplication.shared
             var evidence = ExecutionEvidence(kind: .github, target: try ProcessExecution.capture(pid), targetCodeHash: Data(),
                 ancestors: [], launchers: [], arguments: ["pr", "create"], workingDirectory: "/")
             evidence.inheritanceBlock = block
-            let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
+            let request = try CredentialRequest(operation: .use, key: readKey ?? "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
             let script = BlessingService.Context(decision: { _, _ in .ordinaryPolicy }, scoped: false,
                 processes: [], revisions: [], validatePending: {}, controllers: [], seals: RequestSeals(), validateControllers: { _ in })
             let scope = try CredentialTool.gh.credentialGate(key: request.key)
-            gate.enqueue(.init(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false,
+            var entry = ToolApprovals.Pending(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false,
                 request: request, cancellation: connection, machineRevision: gate.currentRevision, policyRevision: gate.policy(for: scope).revision,
-                performOAuth: nil, script: script, validateContext: {}, finish: finish), notify: {})
+                performOAuth: nil, script: script, validateContext: {}, finish: finish)
+            if readKey != nil {
+                entry.processScope = ProcessDecisions.scope(entry, aws: nil, destinations: [], service: nil,
+                                                            redactsRedirects: false, session: nil)
+            }
+            gate.enqueue(entry, notify: {})
             return request.id
+        }
+
+        @Test func concurrentMatchingReadsShareOneCardUntilDisconnect() async throws {
+            let gate = ToolApprovals(counts: ApprovalCounts())
+            defer { gate.cancelAll() }
+            gate.setApprovalPreferences(KeychainDefaults(rememberApprovals: true))
+            let first = RequestCancellation()
+            func read(_ connection: RequestCancellation, key: String = "GH_TOKEN_TEST") throws -> UUID {
+                try enqueue(on: gate, connection: connection, block: .multipleIntermediaries(outer: "bash", inner: "Python"),
+                            readKey: key) { _, _ in }
+            }
+            func visible() -> Int { NSApp.windows.compactMap { $0 as? ApprovalCard }.filter(\.isVisible).count }
+            let a = try read(first)
+            let b = try read(RequestCancellation())
+            #expect(visible() == 1)
+            #expect(gate.pendingSummaries.map(\.id) == [a])
+            await #expect(throws: AuthorizationFailure.self) {
+                try await gate.decide(id: b, action: "deny", configuration: nil)
+            }
+            let other = try read(RequestCancellation(), key: "GH_TOKEN_OTHER")
+            #expect(gate.pendingSummaries.map(\.id) == [a, other])
+            gate.disconnected(first)
+            #expect(gate.pendingSummaries.map(\.id) == [b, other])
+            #expect(visible() == 2)
+            gate.setApprovalPreferences(KeychainDefaults(rememberApprovals: false))
+            let c = try read(RequestCancellation())
+            #expect(gate.pendingSummaries.map(\.id) == [b, other, c])
+            #expect(visible() == 3)
         }
 
         @Test func intermediaryDecisionCannotBeInjectedForAnIneligibleRequest() async throws {
