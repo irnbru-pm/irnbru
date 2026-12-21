@@ -872,7 +872,7 @@ import SwiftUI
             ]))
         }
         func colorRevisionSuffix(of version: String) {
-            guard let suffix = version.range(of: #"_[0-9]+$"#, options: .regularExpression) else { return }
+            guard let suffix = version.range(of: #"(_|\+bru\.)[0-9]+$"#, options: .regularExpression) else { return }
             let length = version[suffix].utf16.count
             value.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
                                range: NSRange(location: value.length - length, length: length))
@@ -925,15 +925,11 @@ private final class VersionCell: NSTableCellView {
         }
         let selected = NSMutableAttributedString(attributedString: version)
         let range = NSRange(location: 0, length: version.length)
-        if identifier?.rawValue == "Installed" {
-            // A custom foreground color prevents AppKit from adapting the label colors for selection.
-            version.enumerateAttribute(.foregroundColor, in: range) { color, run, _ in
-                if color as? NSColor == .systemOrange {
-                    selected.addAttribute(.foregroundColor, value: NSColor.labelColor, range: run)
-                }
+        // A custom foreground color prevents AppKit from adapting the label colors for selection.
+        version.enumerateAttribute(.foregroundColor, in: range) { color, run, _ in
+            if color as? NSColor == .systemOrange {
+                selected.addAttribute(.foregroundColor, value: NSColor.labelColor, range: run)
             }
-        } else {
-            selected.addAttribute(.foregroundColor, value: NSColor.alternateSelectedControlTextColor, range: range)
         }
         textField?.attributedStringValue = selected
     }

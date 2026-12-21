@@ -598,40 +598,44 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(packages.rows.map(\.name) == ["uncatalogued-fixture", "b", "a"])
 }
 
-@Test @MainActor func availableUpdateAppearsInInstalledColumnWithOrangeTarget() throws {
+@Test(arguments: [("1_2", "2_12"), ("1+bru.2", "2+bru.12")])
+@MainActor func availableUpdateAppearsInInstalledColumnWithOrangeTarget(installed: String, available: String) throws {
     _ = NSApplication.shared
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
-    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"1_2"}]}"#.utf8)
-    snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"1_2","latest":"2_12","majorUpgradeDeadline":1,"status":"available"}]}"#.utf8)
+    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"\#(installed)"}]}"#.utf8)
+    snapshot.updates = Data(#"{"packages":[{"name":"jq","installed":"\#(installed)","latest":"\#(available)","majorUpgradeDeadline":1,"status":"available"}]}"#.utf8)
     packages.apply(snapshot)
     #expect(!packages.table.tableColumns.contains { $0.title == "Updates" })
     let column = try #require(packages.table.tableColumns.first { $0.title == "Installed" })
     let cell = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
     let value = try #require(cell.textField?.attributedStringValue)
-    #expect(value.string == "1_2 → 2_12")
+    #expect(value.string == "\(installed) → \(available)")
     #expect(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
-    #expect(value.attribute(.foregroundColor, at: 4, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
-    #expect(value.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == .systemOrange)
-    for index in [1, 2, 7, 8, 9] {
+    let target = installed.utf16.count + " → ".utf16.count
+    #expect(value.attribute(.foregroundColor, at: target - 2, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
+    #expect(value.attribute(.foregroundColor, at: target, effectiveRange: nil) as? NSColor == .systemOrange)
+    for index in Array(1..<installed.utf16.count) + Array((target + 1)..<value.length) {
         #expect(value.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
     }
     cell.backgroundStyle = .emphasized
     #expect(cell.textField?.cell?.backgroundStyle == .emphasized)
     let selected = NSMutableAttributedString(attributedString: value)
-    selected.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: 6, length: 1))
+    selected.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: target, length: 1))
     #expect(cell.textField?.attributedStringValue == selected)
     cell.backgroundStyle = .normal
     #expect(cell.textField?.attributedStringValue == value)
     let latestColumn = try #require(packages.table.tableColumn(withIdentifier: .init("Latest version")))
     let latestCell = try #require(packages.tableView(packages.table, viewFor: latestColumn, row: 0) as? NSTableCellView)
     let latest = try #require(latestCell.textField?.attributedStringValue)
-    #expect(latest.string == "2_12")
+    #expect(latest.string == available)
     #expect(latest.attribute(.foregroundColor, at: 1, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
-    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"2_12"}]}"#.utf8)
+    latestCell.backgroundStyle = .emphasized
+    #expect(latestCell.textField?.attributedStringValue == latest)
+    snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"\#(available)"}]}"#.utf8)
     packages.apply(snapshot)
     let updated = try #require(packages.tableView(packages.table, viewFor: column, row: 0) as? NSTableCellView)
-    #expect(updated.textField?.stringValue == "2_12")
+    #expect(updated.textField?.stringValue == available)
     #expect(packages.rows.first?.updateVersion == nil)
 }
 
