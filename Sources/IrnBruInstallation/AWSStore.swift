@@ -274,7 +274,7 @@ extension InstallationStore {
         guard data.count == length else { throw InstallError.message("Distribution file changed during read.") }
         return data
     }
-    func openTreeFile(_ name: String, parent: Int32, size: Int?, mode: mode_t?, limit: Int = 4 * 1024 * 1024) throws -> (FileHandle, Int) {
+    func openTreeFile(_ name: String, parent: Int32, size: Int?, mode: mode_t?, allowSetUID: Bool = false, limit: Int = 4 * 1024 * 1024) throws -> (FileHandle, Int) {
         let fd = openat(parent, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw Self.failure() }
         let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
@@ -283,7 +283,13 @@ extension InstallationStore {
               info.st_size >= 0, info.st_size <= (size ?? limit),
               size.map({ info.st_size == $0 }) ?? true else { throw InstallError.message("Unsafe distribution file.") }
         if let mode {
-            guard info.st_uid == owner, info.st_mode & 0o7777 == mode, Self.hasNoACL(fd) else { throw InstallError.message("Writable or unsafe installed resource.") }
+            let actual = info.st_mode & 0o7777
+            guard info.st_uid == owner, Self.hasNoACL(fd) else {
+                throw InstallError.message("Unsafe owner or access control list on installed resource \(name).")
+            }
+            guard actual == mode || (allowSetUID && mode == 0o555 && actual == 0o4555) else {
+                throw InstallError.message("Unsafe permissions on installed resource \(name). Expected \(String(mode, radix: 8)), found \(String(actual, radix: 8)).")
+            }
         }
         return (file, Int(info.st_size))
     }

@@ -1540,12 +1540,38 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
         let original = try receipt("a"), incoming = try receipt("b")
         let directory = source.appendingPathComponent("bin")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data("hello".utf8).write(to: directory.appendingPathComponent("softnet"))
-        _ = try store.sealPreparedGeneration(source: source, manifest: original)
+        let staged = directory.appendingPathComponent("softnet")
+        try Data("hello".utf8).write(to: staged)
+        #expect(chmod(staged.path, 0o4555) == 0)
+        let sealed = try store.sealPreparedGeneration(source: source, manifest: original)
+        let installed = sealed.directory.appendingPathComponent("bin/softnet")
+        var info = stat()
+        #expect(lstat(installed.path, &info) == 0)
+        #expect(info.st_mode & 0o7777 == 0o555)
+        #expect(try store.sealPreparedGeneration(source: source, manifest: incoming).receipt == original)
+
+        #expect(chmod(installed.path, 0o4555) == 0)
         #expect(try store.sealPreparedGeneration(source: source, manifest: incoming).receipt == original)
         #expect(throws: (any Error).self) {
             try store.sealPreparedGeneration(source: source, manifest: receipt("b", content: "other"))
         }
+        #expect(chmod(installed.path, 0o4755) == 0)
+        #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: incoming) }
+        try Data("other".utf8).write(to: installed)
+        #expect(chmod(installed.path, 0o4555) == 0)
+        #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: incoming) }
+    }
+}
+
+@Test func setuidSoftnetFromAnotherPackageIsRejected() throws {
+    try fixture { _, store, source, _ in
+        let data = try bottle("other", command: "softnet")
+        let bin = source.appendingPathComponent("bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: bin.appendingPathComponent("softnet"))
+        let sealed = try store.sealPreparedGeneration(source: source, manifest: data)
+        #expect(chmod(sealed.directory.appendingPathComponent("bin/softnet").path, 0o4555) == 0)
+        #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: data) }
     }
 }
 

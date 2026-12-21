@@ -125,13 +125,18 @@ extension InstallationStore {
         try validateDirectory(root)
         let receipt = try treeRead(".irnbru-receipt.json", parent: root, size: data.count, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
         guard receipt == data else { throw InstallError.message("Installed generation receipt changed.") }
+        let identity = try manifest.descriptor()
+        let isSoftnet = identity.recipe == "homebrew-formula-v1" && identity.name == "formula.openai.tools.softnet"
         for entry in manifest.entries {
             let parts = entry.path.components(separatedBy: "/"), name = parts.last!
             let parent = try treeParent(parts, root: root, create: false, protected: true)
             defer { close(parent) }
             switch entry.kind {
             case "file":
-                try verifyGenerationFile(entry, name: name, source: parent, destination: nil)
+                // An administrator may have enabled setuid for Tart networking.
+                // Accept it only on the installed helper. Sealing never grants or copies it.
+                try verifyGenerationFile(entry, name: name, source: parent, destination: nil,
+                                         allowSetUID: isSoftnet && entry.path == "bin/softnet")
             case "directory":
                 let directory = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard directory >= 0 else { throw Self.failure() }; defer { close(directory) }
@@ -143,9 +148,9 @@ extension InstallationStore {
         }
     }
     // Hash exactly the bytes copied into the private stage, or re-read the sealed file.
-    private func verifyGenerationFile(_ entry: PreparedGeneration.Entry, name: String, source: Int32, destination: Int32?) throws {
+    private func verifyGenerationFile(_ entry: PreparedGeneration.Entry, name: String, source: Int32, destination: Int32?, allowSetUID: Bool = false) throws {
         let (input, length) = try openTreeFile(name, parent: source, size: entry.size!,
-                                              mode: destination == nil ? entry.sealedMode : nil)
+                                              mode: destination == nil ? entry.sealedMode : nil, allowSetUID: allowSetUID)
         var output: FileHandle?
         if let destination {
             let fd = openat(destination, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
