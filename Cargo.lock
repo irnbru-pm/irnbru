@@ -4198,6 +4198,7 @@ dependencies = [
 name = "zb_core"
 version = "0.4.2"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
 ]

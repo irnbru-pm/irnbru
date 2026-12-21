@@ -88,18 +88,28 @@ fn is_compatible_linux_bottle_tag(tag: &str) -> bool {
     is_compatible_linux_bottle_tag_for_arch(tag, std::env::consts::ARCH)
 }
 
-/// The running macOS major version, asked of `sw_vers` once per process.
+/// Query in-process because the preparation sandbox cannot launch sw_vers.
 #[cfg(target_os = "macos")]
 pub fn macos_major_version() -> Option<u32> {
     static VERSION: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
     *VERSION.get_or_init(|| {
-        let output = std::process::Command::new("/usr/bin/sw_vers")
-            .env_clear()
-            .arg("-productVersion")
-            .output()
-            .ok()?;
-        let version = String::from_utf8_lossy(&output.stdout);
-        version.trim().split('.').next()?.parse().ok()
+        let mut buf = [0u8; 64];
+        let mut len = buf.len();
+        // SAFETY: buf is writable for len bytes and no new value is supplied.
+        let result = unsafe {
+            libc::sysctlbyname(
+                c"kern.osproductversion".as_ptr(),
+                buf.as_mut_ptr().cast(),
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if result != 0 {
+            return None;
+        }
+        let version = std::ffi::CStr::from_bytes_until_nul(buf.get(..len)?).ok()?;
+        version.to_str().ok()?.split('.').next()?.parse().ok()
     })
 }
 

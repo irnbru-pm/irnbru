@@ -15,22 +15,8 @@ pub struct BinaryCask {
 // platform variations need an explicit mapping before selecting an archive.
 pub fn host_platform() -> Result<&'static str, String> {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    {
-        let mut buf = [0u8; 64];
-        let mut len = buf.len();
-        if unsafe {
-            libc::sysctlbyname(
-                c"kern.osproductversion".as_ptr(),
-                buf.as_mut_ptr().cast(),
-                &mut len,
-                std::ptr::null_mut(),
-                0,
-            )
-        } == 0
-            && buf.starts_with(b"27.")
-        {
-            return Ok("arm64_golden_gate");
-        }
+    if zb_core::macos_major_version() == Some(27) {
+        return Ok("arm64_golden_gate");
     }
     Err("unsupported host platform for binary casks".into())
 }
