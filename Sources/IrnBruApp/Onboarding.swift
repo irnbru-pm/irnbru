@@ -212,6 +212,7 @@ struct OnboardingDiscovery {
         discovery.credentialPackages.filter { !migratedPackages.contains($0) }
     }
     private weak var pickerAction: NSButton?
+    private let hasLogin: (ManagedPackage) -> Bool
     private var signOut: SignOutReview?
     private var pendingMigration: (() -> Void)?
     private let actions = NSStackView()
@@ -251,9 +252,11 @@ struct OnboardingDiscovery {
     private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: signOut != nil) }
     init(peer: @escaping () -> EngineService?, install: @escaping (String, @escaping InstallReply) -> Void, enableHelper: @escaping () -> Void,
          defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(),
+         hasLogin: @escaping (ManagedPackage) -> Bool = { MigrationLogin().contains($0) },
          uninstallHomebrew: @escaping ([String: UInt64], Set<String>) async -> HomebrewCleanup.Report = HomebrewCleanup.uninstall,
          trashHomebrew: @escaping (UInt64, [String]) async throws -> Bool = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
         self.peer = peer; self.install = install; self.enableHelper = enableHelper; self.finished = finished
+        self.hasLogin = hasLogin
         self.trashHomebrew = trashHomebrew
         self.uninstallHomebrew = uninstallHomebrew
         progress = OnboardingProgress(defaults: defaults); self.discovery = discovery
@@ -426,9 +429,6 @@ struct OnboardingDiscovery {
             migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Choose whether to uninstall migrated formulae and move Homebrew to Trash.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !remainingPackages.isEmpty)
             migrationChoice("Migrate hardened tools", "Use IrnBru’s credential and execution controls for selected tools. Keep using Homebrew for everything else.", "Choose Tools…", #selector(chooseCredentialTools), available: !remainingPackages.isEmpty)
             migrationChoice("Skip migration", "Keep your current setup. You can return here from the Help menu.", "Skip", #selector(skipMigration), available: true)
-            if !discovery.tools.isEmpty {
-                add(NSButton(title: "Review Installed CLI Sign-Outs…", target: self, action: #selector(reviewInstalled)))
-            }
         case .tools:
             if let signOut {
                 add(signOut.views)
@@ -486,7 +486,11 @@ struct OnboardingDiscovery {
     }
 
     @objc private func skipMigration() {
-        advance()
+        confirmSelection([]) { [weak self] names in
+            guard let self else { return }
+            if names.isEmpty { self.advance() }
+            else { self.reviewSignOut(names, hardenedToolsOnly: true, moveToTrash: false) }
+        }
     }
     @objc private func choosePackages() { chooseMigration(credentialToolsOnly: false) }
     @objc private func chooseCredentialTools() { chooseMigration(credentialToolsOnly: true) }
@@ -544,22 +548,52 @@ struct OnboardingDiscovery {
             }
             if !credentialToolsOnly { self.uninstallRequested = uninstall.state == .on }
             let names = boxes.filter { $0.state == .on }.map(\.title)
-            let packages = Set(names.compactMap(ManagedPackage.init(installName:))).subtracting([.jq])
-            self.reviewSignOut(packages) { [weak self] in
-                self?.migratePackages(names, hardenedToolsOnly: credentialToolsOnly, moveToTrash: moveToTrash)
+            self.confirmSelection(names) { [weak self] selected in
+                self?.reviewSignOut(selected, hardenedToolsOnly: credentialToolsOnly, moveToTrash: moveToTrash)
             }
         }
     }
-    @objc private func reviewInstalled() {
-        reviewSignOut(Set(discovery.originals.keys), migrating: false) { [weak self] in self?.render() }
+
+    private func confirmSelection(_ names: [String], proceed: @escaping ([String]) -> Void) {
+        var seen = Set((names + Array(migratedPackages)).compactMap(ManagedPackage.init(installName:)))
+        let omitted = remainingPackages.filter { name in
+            guard let tool = ManagedPackage(installName: name), seen.insert(tool).inserted else { return false }
+            return hasLogin(tool)
+        }
+        guard !omitted.isEmpty else { proceed(names); return }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = omitted.count == 1
+            ? "Are you sure you want to skip \(omitted[0])?"
+            : "Are you sure you want to skip these signed-in tools?"
+        alert.informativeText = """
+        IrnBru found saved credentials for \(omitted.formatted(.list(type: .and))).
+
+        Other apps or scripts may be able to use these credentials. We strongly recommend migrating and signing out of the original CLI before installation.
+        """
+        alert.addButton(withTitle: omitted.count == 1 ? "Include \(omitted[0])" : "Include Signed-In Tools")
+        alert.addButton(withTitle: "Skip Anyway")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { response in
+            switch response {
+            case .alertFirstButtonReturn: proceed(names + omitted)
+            case .alertSecondButtonReturn: proceed(names)
+            default: break
+            }
+        }
     }
 
-    private func reviewSignOut(_ packages: Set<ManagedPackage>, migrating: Bool = true, then proceed: @escaping () -> Void) {
+    private func reviewSignOut(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
+        let proceed: () -> Void = { [weak self] in
+            self?.migratePackages(names, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash)
+        }
+        let packages = Set(names.compactMap(ManagedPackage.init(installName:))).subtracting([.jq])
         guard !packages.isEmpty else { proceed(); return }
         let tools = packages.sorted { $0.name < $1.name }.map {
             SignOutTool(package: $0, executable: discovery.originals[$0])
         }
-        let review = SignOutReview(tools: tools, migrating: migrating)
+        let review = SignOutReview(tools: tools)
         review.changed = { [weak self] in self?.updateMigrationControls() }
         signOut = review
         pendingMigration = proceed

@@ -121,7 +121,7 @@ struct SignOutRun {
     var selected: [SignOutTool] { rows.filter { $0.box.state == .on }.map(\.tool) }
     var preview: String { selected.compactMap(\.command).joined(separator: "\n") }
 
-    init(tools: [SignOutTool], migrating: Bool = true) {
+    init(tools: [SignOutTool]) {
         self.tools = tools
         super.init()
         views.orientation = .vertical
@@ -139,9 +139,7 @@ struct SignOutRun {
             field.setContentCompressionResistancePriority(.required, for: .vertical)
             return field
         }
-        add(NSTextField(wrappingLabelWithString: migrating
-            ? "Choose which tools to sign out of before installation. Skip to migrate without signing out."
-            : "Choose which original tools to sign out of. Return to migration when you’re done."))
+        add(NSTextField(wrappingLabelWithString: "Choose which tools to sign out of before installation. Skip to migrate without signing out."))
         for tool in tools {
             let box = NSButton(checkboxWithTitle: tool.package.name, target: self, action: #selector(update))
             box.font = .systemFont(ofSize: 13, weight: .semibold)

@@ -1,8 +1,10 @@
 # Sign out before migrating
 
-In the onboarding wizard, select the packages or hardened tools you want to migrate. **Sign Out Before Migrating** appears before installation or Homebrew cleanup when your selection includes a supported CLI. **Review Installed CLI Sign-Outs** lets you review other detected clients independently.
+In the onboarding wizard, select the packages or hardened tools you want to migrate. **Sign Out Before Migrating** appears before installation or Homebrew cleanup when your selection includes a supported CLI.
 
-Make sure you can sign in again. IrnBru looks for executables and resolves their original paths. It does not inspect credential files or Keychain entries to decide what to show. A tool can be listed even if you have never signed in. If the path or account is unexpected, leave it unchecked. For custom configurations, check the original CLI in your usual shell.
+If you omit a supported tool or skip migration, IrnBru checks for saved logins in local CLI configuration and credential files. When it finds one, you can add the tool to your selection or choose **Skip Anyway**. This check runs locally without launching the CLI, querying Keychain or contacting the provider. It can miss custom configurations and Keychain-only logins, and saved credentials may have expired.
+
+Only selected tools appear in the sign-out review, even if IrnBru detects other clients. Make sure you can sign in again. IrnBru resolves the original executable paths for the commands it shows. If the path or account is unexpected, leave it unchecked. For custom configurations, check the original CLI in your usual shell.
 
 - Select tools individually. **Copy Commands** copies the displayed commands. Inspect them and run them in your shell. IrnBru cannot see their results.
 - **Run in Terminal** opens a temporary command file in Terminal. Respond to each tool’s prompts there. IrnBru receives only completion markers. A zero exit code does not prove revocation. Check for warnings and confirm with the provider.

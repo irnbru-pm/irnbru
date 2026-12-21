@@ -745,3 +745,79 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     aws.clickForTest()
     #expect(review.preview.isEmpty)
 }
+
+@Test func migrationLoginRequiresSavedAccountEvidence() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let login = MigrationLogin(home: home.path, environment: [:])
+    func write(_ path: String, _ text: String) throws {
+        let file = home.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+    try write(".config/gh/hosts.yml", "github.com:\n    git_protocol: ssh")
+    try write(".aws/credentials", "[default]\nregion = us-west-2")
+    try write(".railway/config.json", #"{"user":{},"projects":{}}"#)
+    #expect(!login.contains(.gh))
+    #expect(!login.contains(.aws))
+    #expect(!login.contains(.railway))
+    try write(".config/gh/hosts.yml", "github.com:\n    user: example")
+    try write(".aws/credentials", "[default]\naws_secret_access_key = example")
+    try write(".railway/config.json", #"{"user":{"token":"example"}}"#)
+    #expect(login.contains(.gh))
+    #expect(login.contains(.aws))
+    #expect(login.contains(.railway))
+}
+
+@Test @MainActor func migrationConfirmsOnlyOmittedLogins() async throws {
+    _ = NSApplication.shared
+    for choice in ["Choose Packages…", "Choose Tools…", "Skip"] {
+        let suite = "migration-login-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let progress = OnboardingProgress(defaults: defaults)
+        progress.step = .homebrew
+        let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
+                                discovery: .init(tools: [], formulae: [], notes: [], credentialPackages: ["gh", "awscli", "flyctl"]),
+                                hasLogin: { $0 == .aws }, finished: {})
+        let root = try #require(wizard.window.contentView)
+        let buttons = migrationButtons(root)
+        #expect(!buttons.contains { $0.title.contains("Review Installed") })
+        try #require(buttons.first { $0.title == choice }).clickForTest()
+        if choice != "Skip" {
+            let picker = try #require(wizard.window.attachedSheet)
+            let boxes = migrationButtons(picker.contentView!)
+            for name in ["awscli", "flyctl"] {
+                try #require(boxes.first { $0.title == name }).clickForTest()
+            }
+            wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        let warning = try #require(wizard.window.attachedSheet)
+        #expect(migrationButtons(warning.contentView!).contains { $0.title == "Include awscli" })
+        #expect(progress.step == .homebrew)
+        wizard.window.endSheet(warning, returnCode: choice == "Choose Packages…" ? .alertSecondButtonReturn : .alertFirstButtonReturn)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(progress.step == .tools)
+        let review = migrationButtons(root).map(\.title)
+        #expect(review.contains("GitHub CLI") == (choice != "Skip"))
+        #expect(review.contains("AWS CLI") == (choice != "Choose Packages…"))
+        #expect(!review.contains("flyctl"))
+    }
+}
+
+@Test @MainActor func skippingSignedOutToolsNeedsNoConfirmation() throws {
+    _ = NSApplication.shared
+    let suite = "migration-skip-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.step = .homebrew
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
+                            discovery: .init(tools: ["gh"], formulae: [], notes: [], credentialPackages: ["gh"]),
+                            hasLogin: { _ in false }, finished: {})
+    let buttons = migrationButtons(wizard.window.contentView!)
+    try #require(buttons.first { $0.title == "Skip" }).clickForTest()
+    #expect(wizard.window.attachedSheet == nil)
+    #expect(progress.step == .finish)
+}
