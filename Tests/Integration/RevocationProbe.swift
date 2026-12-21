@@ -14,6 +14,25 @@ import AppKit
     }
 
     static func run() async throws {
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--session-xpc"] {
+            _ = NSApplication.shared
+            try requireGuest()
+            var failed = false
+            for tool: CredentialTool in [.doctl, .railway, .supabase, .cf, .gcloud, .vercel] {
+                do { try await sessionAuthXPC(tool) }
+                catch { print(tool.rawValue, error); failed = true }
+            }
+            try check(!failed, "Session XPC checks failed")
+            return
+        }
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--session-auth"] {
+            _ = NSApplication.shared
+            try requireGuest()
+            for tool: CredentialTool in [.doctl, .gcloud, .cf, .railway, .supabase, .vercel] {
+                try await sessionAuthentication(tool)
+            }
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--gh-auth"] {
             _ = NSApplication.shared
             try await githubAuth()
