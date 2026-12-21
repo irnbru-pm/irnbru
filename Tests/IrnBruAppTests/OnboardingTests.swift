@@ -901,7 +901,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
                      "rsync", "uv", "webp", "xc", "zig", "zopfli", "gcloud-cli"]
     let discovery = OnboardingDiscovery(tools: [], formulae: installed.dropLast() + ["mxcl/made/cig", "mxcl/made/swift-sh"],
                                         notes: ["ollama-app — unsupported cask", "visual-studio-code — unsupported cask"],
-                                        credentialPackages: ["gcloud-cli"], caskOnlyPackages: ["gcloud-cli"], homebrewInode: 42)
+                                        credentialPackages: ["gcloud-cli"], caskOnlyPackages: ["gcloud-cli"],
+                                        gcloudCasks: ["/opt/homebrew": ["gcloud-cli"]], homebrewInode: 42)
     let wizard = Onboarding(peer: { nil }, install: { names, reply in
         #expect(names.components(separatedBy: "\n").contains("gcloud-cli"))
         reply(installed.map(MigrationCheck.storeName).joined(separator: "\n"), """
@@ -909,8 +910,10 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         Skipped formula.mxcl.made.swift-sh — sandboxed formula failed: expected an installed executable
         from /private/var/lib/irnbru/jobs
         """)
-    }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { _, _ in
-        .init(notes: ["Kept python@3.14 for gcloud-cli."], removed: Set(installed.dropLast()))
+    }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { source, successful in
+        #expect(source.gcloudCasks["/opt/homebrew"] == ["gcloud-cli"])
+        #expect(successful == Set(installed))
+        return .init(removed: successful.union(["python@3.14"]))
     }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
@@ -942,4 +945,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
     #expect(report.rows.first?.name == "gcloud-cli")
     #expect(report.rows.first?.detail == "Hardened tool · /opt/bru/bin/gcloud")
+    report.tabs.selectedSegment = 2
+    report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
+    #expect(report.rows.contains { $0.name == "gcloud-cli" && $0.detail == "Removed from Homebrew" })
+    #expect(report.rows.contains { $0.name == "python@3.14" && $0.detail == "Removed from Homebrew" })
 }

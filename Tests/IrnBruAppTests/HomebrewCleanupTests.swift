@@ -66,7 +66,7 @@ import Testing
             .write(to: path.appendingPathComponent("INSTALL_RECEIPT.json"))
     }
     let cleanup = HomebrewCleanup(prefix: root)
-    let report = try cleanup.removeFormulae(packages, remove: cleanup.brewRemove)
+    let report = try cleanup.removeFormulae(packages) { try cleanup.brewRemove($0) }
     #expect(report.failed)
     #expect(report.notes.contains { $0.contains("formula is pinned") })
     #expect(report.notes.contains { $0.contains("uninstall failed") })
@@ -101,4 +101,78 @@ import Testing
     }
     #expect(removed == ["tool", "middle", "leaf"])
     #expect(!report.failed)
+}
+
+@Test(arguments: ["gcloud-cli", "google-cloud-sdk"])
+func migratedGoogleCloudCaskReleasesOnlyUnusedDependencies(token: String) throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    func receipt(_ path: String, _ deps: [String], requested: Bool = false, tap: String? = nil) throws {
+        let dir = root.appendingPathComponent(path)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let cask = path.hasPrefix("Caskroom/")
+        let rows = deps.map { ["full_name": $0] }
+        let fields: [String: Any] = [
+            "source": ["tap": tap ?? (cask ? "homebrew/cask" : "homebrew/core")],
+            "installed_on_request": requested,
+            "runtime_dependencies": cask ? ["formula": rows] as Any : rows
+        ]
+        try JSONSerialization.data(withJSONObject: fields).write(to: dir.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    let brew = root.appendingPathComponent("bin/brew")
+    try fm.createDirectory(at: brew.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let script = #"""
+    #!/bin/sh
+    set -eu
+    cd "$(dirname "$0")/.."
+    test "$HOMEBREW_NO_AUTOREMOVE" = 1
+    test "$1" = rm && test "$#" = 3 || exit 1
+    echo "$2 $3" >> calls
+    case "$2" in
+      --cask) test ! -f retain || exit 0; mv "Caskroom/$3" removed-cask ;;
+      --formula) mv "Cellar/$3" "removed-$3" ;;
+      *) exit 1 ;;
+    esac
+    """#
+    try Data(script.utf8).write(to: brew)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
+    let cask = "Caskroom/\(token)/.metadata"
+    try receipt(cask, ["python@3.14", "explicit", "shared"])
+    try receipt("Caskroom/other/.metadata", ["shared"])
+    try receipt("Cellar/python@3.14/1", ["mpdecimal", "sqlite"])
+    try receipt("Cellar/mpdecimal/1", [])
+    try receipt("Cellar/sqlite/1", [])
+    try receipt("Cellar/other/1", ["sqlite"], requested: true)
+    try receipt("Cellar/explicit/1", [], requested: true)
+    try receipt("Cellar/shared/1", [])
+    try receipt("Cellar/unrelated/1", [])
+    func scan() -> OnboardingDiscovery { .scan(prefixes: [root.path], paths: []) }
+    let original = scan()
+    let cleanup = HomebrewCleanup(prefix: root)
+    let calls = root.appendingPathComponent("calls")
+    let installed: Set<String> = ["gcloud-cli"]
+    #expect(original.migratedRacks(in: installed).isEmpty)
+    #expect(try cleanup.removeMigrated(["unavailable"], discovery: original, current: scan()).removed.isEmpty)
+    try receipt(cask, ["python@3.14"], tap: "vendor/custom")
+    let custom = scan()
+    #expect(throws: (any Error).self) {
+        try cleanup.removeMigrated(installed, discovery: original, current: custom)
+    }
+    #expect(try cleanup.removeMigrated(installed, discovery: custom, current: custom).removed.isEmpty)
+    #expect(!fm.fileExists(atPath: calls.path))
+
+    try receipt(cask, ["python@3.14", "explicit", "shared"])
+    let retain = root.appendingPathComponent("retain")
+    try Data().write(to: retain)
+    let failed = try cleanup.removeMigrated(installed, discovery: original, current: scan())
+    #expect(failed.failed)
+    #expect(failed.removed.isEmpty)
+    #expect(try String(contentsOf: calls, encoding: .utf8) == "--cask \(token)\n")
+    try fm.removeItem(at: retain)
+    try fm.removeItem(at: calls)
+    let result = try cleanup.removeMigrated(installed, discovery: original, current: scan())
+    #expect(!result.failed)
+    #expect(result.removed == [token, "python@3.14", "mpdecimal"])
+    #expect(try String(contentsOf: calls, encoding: .utf8) == "--cask \(token)\n--formula python@3.14\n--formula mpdecimal\n")
 }

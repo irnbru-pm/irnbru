@@ -40,6 +40,7 @@ struct OnboardingDiscovery {
     var indirectDependencyCount: Int { indirectDependencies.count }
     var credentialPackages: [String] = []
     var caskOnlyPackages = Set<String>()
+    var gcloudCasks: [String: Set<String>] = [:]
     var homebrewInode: UInt64?
     var intelHomebrewInode: UInt64?
     var brewPrefixes: [String: UInt64] {
@@ -100,6 +101,7 @@ struct OnboardingDiscovery {
         let tools = originals.keys.map(\.rawValue).sorted()
         var formulae = Set<String>(), dependencies = Set<String>(), explicit = Set<String>(), notes: [String] = []
         var credentialPackages = Set<String>(), managedCasks = Set<String>()
+        var gcloudCasks: [String: Set<String>] = [:]
         var hasAutomicVaultTap = false
         func offerCore(_ name: String) {
             if let package = ManagedPackage(installName: name), package != .jq { credentialPackages.insert(name) }
@@ -142,6 +144,7 @@ struct OnboardingDiscovery {
                 if ["gcloud-cli", "google-cloud-sdk"].contains(token),
                    (fields?["source"] as? [String: Any])?["tap"] as? String == "homebrew/cask" {
                     managedCasks.insert(ManagedPackage.gcloud.packageName)
+                    gcloudCasks[prefix, default: []].insert(token)
                 } else {
                     let artifacts = fields?["uninstall_artifacts"] as? [[String: Any]] ?? []
                     let pkg = artifacts.contains { artifact in
@@ -211,7 +214,7 @@ struct OnboardingDiscovery {
             } catch { notes.append("Could not read \(cellar.path): \(error.localizedDescription)") }
         }
         return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencies: dependencies.subtracting(explicit), credentialPackages: credentialPackages.union(managedCasks).sorted(),
-                    caskOnlyPackages: managedCasks.subtracting(credentialPackages),
+                    caskOnlyPackages: managedCasks.subtracting(credentialPackages), gcloudCasks: gcloudCasks,
                     homebrewInode: brewInode("/opt/homebrew"), intelHomebrewInode: brewInode("/usr/local"), hasAutomicVaultTap: hasAutomicVaultTap, originals: originals)
     }
 }
@@ -269,12 +272,12 @@ struct OnboardingDiscovery {
     private let packageInfo = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Manual migration details")!, target: nil, action: nil)
     private let packagePopover = NSPopover()
     private var packageCheckboxes: [NSButton] = []
-    private let uninstallHomebrew: ([String: UInt64], Set<String>) async -> HomebrewCleanup.Report
+    private let uninstallHomebrew: (OnboardingDiscovery, Set<String>) async -> HomebrewCleanup.Report
     private var uninstallRequested = true
     private var uninstallFailed = false
     private let trashHomebrew: (UInt64, [String]) async throws -> Bool
     private var migrationFailures: [String: String] = [:]
-    private var removedFormulae = Set<String>()
+    private var removedPackages = Set<String>()
     private var cleanupNotes: [String] = []
     private var chosePackages = false
     private var migratedPackages = Set<String>()
@@ -288,7 +291,7 @@ struct OnboardingDiscovery {
     init(peer: @escaping () -> EngineService?, install: @escaping (String, @escaping InstallReply) -> Void, enableHelper: @escaping () -> Void,
          defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(),
          hasLogin: @escaping (ManagedPackage) -> Bool = { MigrationLogin().contains($0) },
-         uninstallHomebrew: @escaping ([String: UInt64], Set<String>) async -> HomebrewCleanup.Report = HomebrewCleanup.uninstall,
+         uninstallHomebrew: @escaping (OnboardingDiscovery, Set<String>) async -> HomebrewCleanup.Report = HomebrewCleanup.uninstall,
          trashHomebrew: @escaping (UInt64, [String]) async throws -> Bool = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
         self.peer = peer; self.install = install; self.enableHelper = enableHelper; self.finished = finished
         self.hasLogin = hasLogin
@@ -461,7 +464,7 @@ struct OnboardingDiscovery {
                 add(migrationProgress)
                 break
             }
-            migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Choose whether to uninstall migrated formulae and move Homebrew to Trash.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !remainingPackages.isEmpty)
+            migrationChoice("Migrate all Homebrew packages", "Install selected packages with IrnBru. Choose whether to uninstall migrated packages and move Homebrew to Trash.", "Choose Packages…", #selector(choosePackages), available: !packageCheckboxes.isEmpty || !remainingPackages.isEmpty)
             migrationChoice("Migrate hardened tools", "Use IrnBru’s credential and execution controls for selected tools. Keep using Homebrew for everything else.", "Choose Tools…", #selector(chooseCredentialTools), available: !remainingPackages.isEmpty)
             migrationChoice("Skip migration", "Keep your current setup. You can return here from the Help menu.", "Skip", #selector(skipMigration), available: true)
         case .tools:
@@ -477,15 +480,10 @@ struct OnboardingDiscovery {
                 let remaining = Set(discovery.formulae + discovery.credentialPackages).subtracting(migratedPackages)
                 let failed = migrationFailures.filter { remaining.contains($0.key) }
                 var cleanup = cleanupNotes
-                if !homebrewTrashed {
-                    if discovery.hasAutomicVaultTap { cleanup.append("Homebrew was kept for Automic Vault.") }
-                    if migratedPackages.contains(ManagedPackage.gcloud.packageName), discovery.caskOnlyPackages.contains(ManagedPackage.gcloud.packageName) {
-                        cleanup.append("The Google Cloud cask and its dependencies remain in Homebrew. Only formulae were eligible for removal.")
-                    }
-                }
+                if !homebrewTrashed && discovery.hasAutomicVaultTap { cleanup.append("Homebrew was kept for Automic Vault.") }
                 if uninstallFailed { note("Some packages couldn’t be removed from Homebrew. See Cleanup for details.") }
                 add(MigrationReportView(installed: migratedPackages, skipped: remaining.subtracting(failed.keys),
-                                        failures: failed, manual: discovery.notes, cleanup: cleanup, removed: removedFormulae))
+                                        failures: failed, manual: discovery.notes, cleanup: cleanup, removed: removedPackages))
                 if !failed.isEmpty {
                     add(NSButton(title: "Review Remaining Packages…", target: self, action: #selector(reviewRemaining)))
                 }
@@ -567,10 +565,14 @@ struct OnboardingDiscovery {
             footer.addArrangedSubview(packageInfo)
         }
         let table = MigrationPackageTable(boxes: boxes, footer: footer)
-        let uninstall = NSButton(checkboxWithTitle: "Uninstall migrated formulae with brew rm", target: nil, action: nil)
+        let uninstall = NSButton(checkboxWithTitle: "Uninstall migrated packages with brew rm", target: nil, action: nil)
         if !credentialToolsOnly, !discovery.brewPrefixes.isEmpty, !homebrewTrashed {
             uninstall.state = uninstallRequested ? .on : .off
-            table.addCleanupOption(uninstall, "Permanently remove each successfully migrated formula and its unused dependencies, even if other migrations fail. Packages still needed by Homebrew stay installed.")
+            var explanation = "Remove successfully migrated packages and their unused dependencies, even if other migrations fail."
+            if !discovery.gcloudCasks.isEmpty {
+                explanation += " Removing the Google Cloud cask also removes its companion tools."
+            }
+            table.addCleanupOption(uninstall, explanation)
         }
         if !credentialToolsOnly, discovery.homebrewInode != nil, !homebrewTrashed {
             let checkbox = NSButton(checkboxWithTitle: "Move /opt/homebrew to Trash", target: self, action: #selector(changeTrashPreference(_:)))
@@ -878,11 +880,11 @@ struct OnboardingDiscovery {
         })
         migratedPackages.formUnion(installed)
         if !installed.isEmpty, uninstallRequested, !hardenedToolsOnly {
-            reportMigrationProgress("Uninstalling migrated formulae with Homebrew…")
-            let report = await uninstallHomebrew(discovery.brewPrefixes, installed)
+            reportMigrationProgress("Uninstalling migrated packages with Homebrew…")
+            let report = await uninstallHomebrew(discovery, installed)
             guard migrationID == id else { return }
             cleanupNotes += report.notes
-            removedFormulae.formUnion(report.removed)
+            removedPackages.formUnion(report.removed)
             uninstallFailed = uninstallFailed || report.failed
         }
         if moveToTrash, !hardenedToolsOnly, let inode = discovery.homebrewInode {
@@ -899,6 +901,10 @@ struct OnboardingDiscovery {
             } else {
                 cleanupNotes.append("Homebrew stayed in place.")
             }
+        }
+        if !homebrewTrashed, !uninstallRequested, !hardenedToolsOnly,
+           installed.contains(ManagedPackage.gcloud.packageName), !discovery.gcloudCasks.isEmpty {
+            cleanupNotes.append("Homebrew kept the Google Cloud cask because uninstall was off.")
         }
         packageCheckboxes.removeAll { installed.contains($0.title) }
         migrating = false

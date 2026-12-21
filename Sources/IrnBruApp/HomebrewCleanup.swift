@@ -1,7 +1,7 @@
 import Foundation
 import IrnBruInstallation
 
-/// Formula uninstalls run as the user. Only the whole-prefix move needs the installer.
+/// Package uninstalls run as the user. Only the whole-prefix move needs the installer.
 struct HomebrewCleanup {
     let prefix: URL
     private let fm = FileManager.default
@@ -50,7 +50,8 @@ struct HomebrewCleanup {
         var failed = false
     }
 
-    @concurrent static func uninstall(prefixes: [String: UInt64], installed: Set<String>) async -> Report {
+    @concurrent static func uninstall(discovery: OnboardingDiscovery, installed: Set<String>) async -> Report {
+        let prefixes = discovery.brewPrefixes
         var report = Report()
         for path in prefixes.keys.sorted() {
             let current = OnboardingDiscovery.scan(prefixes: [path], paths: [])
@@ -59,11 +60,10 @@ struct HomebrewCleanup {
                 report.failed = true
                 continue
             }
-            let selected = current.migratedRacks(in: installed)
-            guard !selected.isEmpty else { continue }
+
             let cleanup = Self(prefix: URL(fileURLWithPath: path))
             do {
-                let result = try cleanup.removeFormulae(selected, indirect: current.indirectDependencies, remove: cleanup.brewRemove)
+                let result = try cleanup.removeMigrated(installed, discovery: discovery, current: current)
                 report.notes += result.notes
                 report.removed.formUnion(result.removed)
                 report.failed = report.failed || result.failed
@@ -75,12 +75,24 @@ struct HomebrewCleanup {
         return report
     }
 
+    func removeMigrated(_ installed: Set<String>, discovery: OnboardingDiscovery, current: OnboardingDiscovery) throws -> Report {
+        let selected = current.migratedRacks(in: installed).intersection(discovery.migratedRacks(in: installed))
+        let casks = installed.contains(ManagedPackage.gcloud.packageName) ? discovery.gcloudCasks[prefix.path] ?? [] : []
+        guard !selected.isEmpty || !casks.isEmpty else { return Report() }
+        guard casks.isSubset(of: current.gcloudCasks[prefix.path] ?? []) else {
+            throw InstallError.message("The Google Cloud cask changed during migration.")
+        }
+        return try removeFormulae(selected, indirect: current.indirectDependencies, migratedCasks: casks) {
+            try brewRemove($0)
+        }
+    }
+
     // Let Homebrew unlink its own files. Never force removal or implicitly remove
     // unrelated dependencies, and never invoke the privileged installer here.
-    func brewRemove(_ name: String) throws {
+    func brewRemove(_ name: String, cask: Bool = false) throws {
         let task = Process()
         task.executableURL = prefix.appendingPathComponent("bin/brew")
-        task.arguments = ["rm", "--formula", name]
+        task.arguments = ["rm", cask ? "--cask" : "--formula", name]
         task.environment = [
             "HOME": fm.homeDirectoryForCurrentUser.path,
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
@@ -96,16 +108,16 @@ struct HomebrewCleanup {
         try task.run()
         task.waitUntilExit()
         // Some brew versions report a pinned formula on stderr and still exit zero.
-        let retained = fm.fileExists(atPath: prefix.appendingPathComponent("Cellar/" + name).path)
+        let retained = fm.fileExists(atPath: prefix.appendingPathComponent((cask ? "Caskroom/" : "Cellar/") + name).path)
         guard task.terminationStatus != 0 || retained else { return }
         try errors.seek(toOffset: 0)
         let lines = String(decoding: try errors.read(upToCount: 8192) ?? Data(), as: UTF8.self).split(whereSeparator: \.isNewline)
         let reason = lines.first { $0.hasPrefix("Error:") } ?? lines.first
-        let fallback = task.terminationStatus == 0 ? "Homebrew retained a version of this formula." : "brew rm exited with status \(task.terminationStatus)."
+        let fallback = task.terminationStatus == 0 ? "Homebrew retained a version of this package." : "brew rm exited with status \(task.terminationStatus)."
         throw InstallError.message(reason.map { String($0.prefix(300)) } ?? fallback)
     }
 
-    func removeFormulae(_ migrated: Set<String>, indirect: Set<String> = [], remove: (String) throws -> Void) throws -> Report {
+    func removeFormulae(_ migrated: Set<String>, indirect: Set<String> = [], migratedCasks: Set<String> = [], remove: (String) throws -> Void) throws -> Report {
         let cellar = prefix.appendingPathComponent("Cellar")
         var graph: [String: Set<String>] = [:]
         for rack in try directories(cellar) {
@@ -115,15 +127,34 @@ struct HomebrewCleanup {
                 graph[rack.lastPathComponent, default: []].formUnion(try dependencies(version))
             }
         }
-        var requiredBy: [String: String] = [:]
+        // Snapshot the dependency edges before brew removes the cask receipts.
+        var caskDependencies: [String: Set<String>] = [:]
         for cask in try directories(prefix.appendingPathComponent("Caskroom")) {
-            for dependency in try dependencies(cask.appendingPathComponent(".metadata"), cask: true) {
-                requiredBy[dependency] = cask.lastPathComponent
+            caskDependencies[cask.lastPathComponent] = try dependencies(cask.appendingPathComponent(".metadata"), cask: true)
+        }
+        var report = Report()
+        var released = Set<String>()
+        for token in migratedCasks.sorted() {
+            guard let dependencies = caskDependencies[token] else {
+                throw InstallError.message("Missing Google Cloud cask receipt.")
             }
+            do {
+                try brewRemove(token, cask: true)
+                report.removed.insert(token)
+                released.formUnion(dependencies)
+                caskDependencies[token] = nil
+            } catch {
+                report.failed = true
+                report.notes.append("Couldn’t uninstall \(token) from Homebrew. \(error.localizedDescription)")
+            }
+        }
+        var requiredBy: [String: String] = [:]
+        for (token, dependencies) in caskDependencies {
+            for dependency in dependencies { requiredBy[dependency] = token }
         }
         // Limit cleanup to the migrated roots and their dependency-only descendants.
         // A global brew autoremove would also remove unrelated pre-existing orphans.
-        var candidates = migrated.intersection(graph.keys)
+        var candidates = migrated.union(released.intersection(indirect)).intersection(graph.keys)
         var frontier = candidates
         while let name = frontier.popFirst() {
             for dependency in graph[name] ?? [] where indirect.contains(dependency) && graph[dependency] != nil {
@@ -141,18 +172,16 @@ struct HomebrewCleanup {
             }
         }
 
-        var notes = migrated.intersection(requiredBy.keys).sorted().map {
+        report.notes += migrated.intersection(requiredBy.keys).sorted().map {
             "Kept \($0) for \(requiredBy[$0]!)."
         }
         var pending = candidates.subtracting(requiredBy.keys)
         // Remove dependents first. If an uninstall fails, keep its entire dependency chain.
-        var removed = Set<String>()
-        var failed = false
         while !pending.isEmpty {
             let needed = Set(graph.values.joined())
             let ready = pending.subtracting(needed)
             if ready.isEmpty {
-                notes.append("Kept dependencies still in use: " + pending.sorted().joined(separator: ", "))
+                report.notes.append("Kept dependencies still in use: " + pending.sorted().joined(separator: ", "))
                 break
             }
             for name in ready.sorted() {
@@ -160,13 +189,13 @@ struct HomebrewCleanup {
                 do {
                     try remove(name)
                     graph.removeValue(forKey: name)
-                    removed.insert(name)
+                    report.removed.insert(name)
                 } catch {
-                    failed = true
-                    notes.append("Couldn’t uninstall \(name) from Homebrew. \(error.localizedDescription)")
+                    report.failed = true
+                    report.notes.append("Couldn’t uninstall \(name) from Homebrew. \(error.localizedDescription)")
                 }
             }
         }
-        return Report(notes: notes, removed: removed, failed: failed)
+        return report
     }
 }

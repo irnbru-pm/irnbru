@@ -371,10 +371,12 @@ files, hooks or changes to running packages can require another review.
 When a build fails, IrnBru can retry the remaining packages under the same
 approval only while their resolved inputs and installed inventory still match.
 
-Homebrew cleanup removes successfully migrated formulae and their unused
-dependencies. It keeps packages needed by retained formulae and casks.
-For example, migrating Google Cloud CLI leaves the Homebrew cask and its
-Python dependency in place when you keep the Homebrew installation.
+If you select **Uninstall migrated packages with brew rm**, cleanup removes
+successfully migrated formulae and the official Google Cloud CLI cask
+(including its companion tools). It also removes newly unused dependencies.
+For example, if Homebrew keeps the Google Cloud cask, cleanup keeps the
+Python version it requires. Other casks, explicitly requested dependencies
+and dependencies still in use stay installed.
 The results page lets you review remaining packages after a partial migration.
 
 ## Check a Homebrew migration
