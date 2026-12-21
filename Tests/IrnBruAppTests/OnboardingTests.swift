@@ -898,10 +898,12 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     progress.step = .homebrew
     let installed = ["ack", "actionlint", "caddy", "direnv", "dotenvx/brew/dotenvx", "findutils", "fswatch",
                      "imagemagick", "libtiff", "mxcl/made/git-cryobank", "node", "pandoc", "pnpm", "ripgrep",
-                     "rsync", "uv", "webp", "xc", "zig", "zopfli", "python@3.14"]
-    let discovery = OnboardingDiscovery(tools: [], formulae: installed + ["mxcl/made/cig", "mxcl/made/swift-sh"],
-                                        notes: ["ollama-app — unsupported cask", "visual-studio-code — unsupported cask"], homebrewInode: 42)
-    let wizard = Onboarding(peer: { nil }, install: { _, reply in
+                     "rsync", "uv", "webp", "xc", "zig", "zopfli", "gcloud-cli"]
+    let discovery = OnboardingDiscovery(tools: [], formulae: installed.dropLast() + ["mxcl/made/cig", "mxcl/made/swift-sh"],
+                                        notes: ["ollama-app — unsupported cask", "visual-studio-code — unsupported cask"],
+                                        credentialPackages: ["gcloud-cli"], caskOnlyPackages: ["gcloud-cli"], homebrewInode: 42)
+    let wizard = Onboarding(peer: { nil }, install: { names, reply in
+        #expect(names.components(separatedBy: "\n").contains("gcloud-cli"))
         reply(installed.map(MigrationCheck.storeName).joined(separator: "\n"), """
         Skipped formula.mxcl.made.cig — formula.mxcl.made.cig: sandboxed formula failed (signal: 9 (SIGKILL))
         Skipped formula.mxcl.made.swift-sh — sandboxed formula failed: expected an installed executable
@@ -913,6 +915,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
     wizard.window.endSheet(try #require(wizard.window.attachedSheet), returnCode: .alertFirstButtonReturn)
+    for _ in 0..<100 where progress.step != .tools { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(progress.step == .tools)
+    try #require(migrationButtons(root).first { $0.title == "Skip" }).clickForTest()
     for _ in 0..<100 where progress.step != .finish { try await Task.sleep(for: .milliseconds(10)) }
     root.layoutSubtreeIfNeeded()
     let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
@@ -933,4 +938,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         root.cacheDisplay(in: root.bounds, to: image)
         try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
+    report.tabs.selectedSegment = 1
+    report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
+    #expect(report.rows.first?.name == "gcloud-cli")
+    #expect(report.rows.first?.detail == "Hardened tool · /opt/bru/bin/gcloud")
 }

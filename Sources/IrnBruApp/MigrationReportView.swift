@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruInstallation
 
 @MainActor final class MigrationReportView: NSStackView, NSTableViewDataSource, NSTableViewDelegate {
     struct Row {
@@ -31,9 +32,16 @@ import AppKit
         let issues = failed + manualRows
         if !issues.isEmpty { sections.append(("Needs attention (\(issues.count))", issues)) }
         if !installed.isEmpty {
-            sections.append(("Installed (\(installed.count))", installed.sorted().map {
-                Row(name: $0, detail: "", symbol: "checkmark.circle.fill", color: .systemGreen)
-            }))
+            var hardened: [Row] = [], standard: [Row] = []
+            for name in installed.sorted() {
+                if let tool = ManagedPackage(installName: name), tool != .jq {
+                    hardened.append(Row(name: name, detail: "Hardened tool · " + tool.command,
+                                        symbol: "checkmark.shield.fill", color: .systemGreen))
+                } else {
+                    standard.append(Row(name: name, detail: "", symbol: "checkmark.circle.fill", color: .systemGreen))
+                }
+            }
+            sections.append(("Installed (\(installed.count))", hardened + standard))
         }
         if !skipped.isEmpty {
             sections.append(("Skipped (\(skipped.count))", skipped.sorted().map {
