@@ -595,7 +595,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         reply("jq\nformula.openai.tools.tart-guest-agent", "Skipped wget — Download failed")
     }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { _, names in
         cleaned = names.sorted()
-        return .init(notes: ["Uninstalled with Homebrew: jq, tart-guest-agent"])
+        return .init(removed: ["jq", "tart-guest-agent"])
     }, trashHomebrew: { _, _ in Issue.record("Partial migration trashed Homebrew"); return false }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
@@ -611,11 +611,16 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(progress.step == .finish)
     let document = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
     let stack = try #require(document.subviews.first as? NSStackView)
-    let report = stack.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "\n")
-    #expect(report.contains("git-credential-manager — unsupported .pkg cask"))
-    #expect(report.contains("wget — Download failed"))
-    #expect(report.contains("Skipped by choice\ntree"))
-    #expect(report.contains("Uninstalled with Homebrew: jq, tart-guest-agent"))
+    let report = try #require(stack.arrangedSubviews.compactMap { $0 as? MigrationReportView }.first)
+    #expect(report.rows.map(\.name) == ["wget", "git-credential-manager"])
+    #expect(report.rows.first?.detail == "Download failed")
+    #expect(report.tabs.segmentCount == 4)
+    for (index, names) in [(1, ["jq", "openai/tools/tart-guest-agent"]), (2, ["tree"]), (3, ["jq", "tart-guest-agent"])] {
+        report.tabs.selectedSegment = index
+        report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
+        #expect(report.rows.map(\.name) == names)
+        #expect(report.table.numberOfRows == names.count)
+    }
 }
 
 @Test func tapMigrationMatchesWorkerFailuresToQualifiedSelections() {
@@ -685,10 +690,12 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(cleaned == [names[2]])
     let document = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
     let stack = try #require(document.subviews.first as? NSStackView)
-    let report = stack.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "\n")
-    #expect(report.contains("Installed\nc/utilities/tool"))
-    #expect(report.contains("a/tools/widget — Unsupported build"))
-    #expect(report.contains("b/tools/widget — Denied"))
+    let report = try #require(stack.arrangedSubviews.compactMap { $0 as? MigrationReportView }.first)
+    #expect(report.rows.map(\.name) == Array(names.prefix(2)))
+    #expect(report.rows.map(\.detail) == ["Unsupported build", "Denied"])
+    report.tabs.selectedSegment = 1
+    report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
+    #expect(report.rows.map(\.name) == [names[2]])
     try #require(migrationButtons(root).first { $0.title == "Review Remaining Packages…" }).clickForTest()
     let retry = try #require(wizard.window.attachedSheet)
     let titles = migrationButtons(retry.contentView!).map(\.title)
@@ -880,4 +887,50 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(scan.formulae == ["admin", "libheif"])
     #expect(scan.indirectDependencies == ["libtiff", "webp", "caskdep", "simdjson"])
     #expect(!scan.canTrashPrefix)
+}
+
+@Test @MainActor func migrationResultsFitLongListsAndSummarizeBuildFailures() async throws {
+    _ = NSApplication.shared
+    let suite = "migration-results-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.step = .homebrew
+    let installed = ["ack", "actionlint", "caddy", "direnv", "dotenvx/brew/dotenvx", "findutils", "fswatch",
+                     "imagemagick", "libtiff", "mxcl/made/git-cryobank", "node", "pandoc", "pnpm", "ripgrep",
+                     "rsync", "uv", "webp", "xc", "zig", "zopfli", "python@3.14"]
+    let discovery = OnboardingDiscovery(tools: [], formulae: installed + ["mxcl/made/cig", "mxcl/made/swift-sh"],
+                                        notes: ["ollama-app — unsupported cask", "visual-studio-code — unsupported cask"], homebrewInode: 42)
+    let wizard = Onboarding(peer: { nil }, install: { _, reply in
+        reply(installed.map(MigrationCheck.storeName).joined(separator: "\n"), """
+        Skipped formula.mxcl.made.cig — formula.mxcl.made.cig: sandboxed formula failed (signal: 9 (SIGKILL))
+        Skipped formula.mxcl.made.swift-sh — sandboxed formula failed: expected an installed executable
+        from /private/var/lib/irnbru/jobs
+        """)
+    }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { _, _ in
+        .init(notes: ["Kept python@3.14 for gcloud-cli."], removed: Set(installed.dropLast()))
+    }, finished: {})
+    let root = try #require(wizard.window.contentView)
+    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
+    wizard.window.endSheet(try #require(wizard.window.attachedSheet), returnCode: .alertFirstButtonReturn)
+    for _ in 0..<100 where progress.step != .finish { try await Task.sleep(for: .milliseconds(10)) }
+    root.layoutSubtreeIfNeeded()
+    let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
+    let document = try #require(scroll.documentView)
+    let stack = try #require(document.subviews.first as? NSStackView)
+    let report = try #require(stack.arrangedSubviews.compactMap { $0 as? MigrationReportView }.first)
+    #expect(report.rows.count == 4)
+    #expect(report.rows.allSatisfy { !$0.detail.contains("SIGKILL") && !$0.detail.contains("/private/") })
+    #expect(report.tabs.label(forSegment: 1) == "Installed (21)")
+    #expect(report.table.rect(ofRow: 0).height >= 48)
+    #expect(report.table.rect(ofRow: 3).maxY <= report.table.visibleRect.height)
+    #expect(document.frame.width <= scroll.frame.width)
+    if let path = ProcessInfo.processInfo.environment["IRNBRU_MIGRATION_PREVIEW"] {
+        root.wantsLayer = true
+        root.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        root.layoutSubtreeIfNeeded()
+        let image = try #require(root.bitmapImageRepForCachingDisplay(in: root.bounds))
+        root.cacheDisplay(in: root.bounds, to: image)
+        try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
 }

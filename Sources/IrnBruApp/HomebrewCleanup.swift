@@ -46,6 +46,7 @@ struct HomebrewCleanup {
 
     struct Report: Sendable {
         var notes: [String] = []
+        var removed = Set<String>()
         var failed = false
     }
 
@@ -64,6 +65,7 @@ struct HomebrewCleanup {
             do {
                 let result = try cleanup.removeFormulae(selected, indirect: current.indirectDependencies, remove: cleanup.brewRemove)
                 report.notes += result.notes
+                report.removed.formUnion(result.removed)
                 report.failed = report.failed || result.failed
             } catch {
                 report.notes.append("Couldn’t check Homebrew dependencies at \(path). " + error.localizedDescription)
@@ -144,7 +146,7 @@ struct HomebrewCleanup {
         }
         var pending = candidates.subtracting(requiredBy.keys)
         // Remove dependents first. If an uninstall fails, keep its entire dependency chain.
-        var removed: [String] = []
+        var removed = Set<String>()
         var failed = false
         while !pending.isEmpty {
             let needed = Set(graph.values.joined())
@@ -158,14 +160,13 @@ struct HomebrewCleanup {
                 do {
                     try remove(name)
                     graph.removeValue(forKey: name)
-                    removed.append(name)
+                    removed.insert(name)
                 } catch {
                     failed = true
                     notes.append("Couldn’t uninstall \(name) from Homebrew. \(error.localizedDescription)")
                 }
             }
         }
-        if !removed.isEmpty { notes.insert("Uninstalled with Homebrew: " + removed.sorted().joined(separator: ", "), at: 0) }
-        return Report(notes: notes, failed: failed)
+        return Report(notes: notes, removed: removed, failed: failed)
     }
 }

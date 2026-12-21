@@ -14,7 +14,10 @@ enum MigrationCheck {
         let lines = failure.components(separatedBy: "\n")
         var reason = lines.first(where: { $0.hasPrefix(prefix) }).map { String($0.dropFirst(prefix.count)) } ?? lines[0]
         if reason.hasPrefix(store + ": ") { reason.removeFirst(store.count + 2) }
-        if reason.contains("expected an installed executable") { return "The formula needs a build command the sandbox doesn’t support." }
+        if reason.contains("sandboxed formula failed"), reason.contains("SIGKILL") {
+            return "The build was interrupted. You can retry this package."
+        }
+        if reason.contains("expected an installed executable") { return "The build requires a command the sandbox doesn’t support." }
         return String(reason.prefix(240))
     }
 

@@ -274,6 +274,7 @@ struct OnboardingDiscovery {
     private var uninstallFailed = false
     private let trashHomebrew: (UInt64, [String]) async throws -> Bool
     private var migrationFailures: [String: String] = [:]
+    private var removedFormulae = Set<String>()
     private var cleanupNotes: [String] = []
     private var chosePackages = false
     private var migratedPackages = Set<String>()
@@ -470,39 +471,36 @@ struct OnboardingDiscovery {
                 actions.addArrangedSubview(signOut.run)
             }
         case .finish:
-            let incomplete = chosePackages && (!migrationFailures.isEmpty || !discovery.notes.isEmpty || uninstallFailed)
-            if incomplete { heading.stringValue = "Migration Results" }
-            else { add(OnboardingArt()) }
-            if chosePackages || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty) {
+            let showReport = chosePackages || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty)
+            if showReport {
+                heading.stringValue = "Migration Results"
                 let remaining = Set(discovery.formulae + discovery.credentialPackages).subtracting(migratedPackages)
-                let skipped = remaining.subtracting(migrationFailures.keys)
-                let failed = remaining.sorted().compactMap { name in migrationFailures[name].map { name + " — " + $0 } }
-                let summary = "\(migratedPackages.count) installed · \(failed.count) failed · \(skipped.count) skipped"
-                add(GlossaryLabel(summary, font: .boldSystemFont(ofSize: NSFont.systemFontSize)))
-                if !failed.isEmpty {
-                    note("Couldn’t migrate\n" + failed.joined(separator: "\n"))
-                    add(NSButton(title: "Review Remaining Packages…", target: self, action: #selector(reviewRemaining)))
-                }
-                if !discovery.notes.isEmpty { note("Needs manual migration\n" + discovery.notes.joined(separator: "\n")) }
-                if !skipped.isEmpty { note("Skipped by choice\n" + skipped.sorted().joined(separator: ", ")) }
+                let failed = migrationFailures.filter { remaining.contains($0.key) }
+                var cleanup = cleanupNotes
                 if !homebrewTrashed {
-                    if discovery.hasAutomicVaultTap { note("Homebrew was kept for Automic Vault.") }
+                    if discovery.hasAutomicVaultTap { cleanup.append("Homebrew was kept for Automic Vault.") }
                     if migratedPackages.contains(ManagedPackage.gcloud.packageName), discovery.caskOnlyPackages.contains(ManagedPackage.gcloud.packageName) {
-                        note("Homebrew’s Google Cloud cask and its dependencies remain installed. The uninstall option only removes formulae.")
+                        cleanup.append("The Google Cloud cask and its dependencies remain in Homebrew. Only formulae were eligible for removal.")
                     }
                 }
-                for line in cleanupNotes { note(line) }
-                if !migratedPackages.isEmpty { note("Installed\n" + migratedPackages.sorted().joined(separator: ", ")) }
+                if uninstallFailed { note("Some packages couldn’t be removed from Homebrew. See Cleanup for details.") }
+                add(MigrationReportView(installed: migratedPackages, skipped: remaining.subtracting(failed.keys),
+                                        failures: failed, manual: discovery.notes, cleanup: cleanup, removed: removedFormulae))
+                if !failed.isEmpty {
+                    add(NSButton(title: "Review Remaining Packages…", target: self, action: #selector(reviewRemaining)))
+                }
+            } else {
+                add(OnboardingArt())
+                note("You’re ready to explore. Find packages in the sidebar, and adjust credential access and Keychain defaults in Settings.")
             }
-            note("Open a new Terminal window and run /opt/bru/bin/bru doctor to check helper setup and see where your tools resolve.")
-            note("You’re ready to explore. Find packages in the sidebar, and adjust credential access and Keychain defaults in Settings.")
+            note("Run /opt/bru/bin/bru doctor in a new Terminal window to check your setup.")
             let commands = installedDuringSetup.sorted().compactMap { ManagedPackage(rawValue: $0)?.command }
             if homebrewTrashed {
                 note("Homebrew is in your Trash. You can find its configuration and data in the homebrew folder there.")
             } else if !commands.isEmpty {
                 note("Run " + commands.joined(separator: " or ") + " to use IrnBru’s protected tools. Your usual brew commands still manage the rest.")
             } else {
-                note("Put /opt/bru/bin before Homebrew in your PATH. Check migrated tools before removing originals or plaintext keys. Revisit setup from Help → Set Up IrnBru.")
+                note("Put /opt/bru/bin before Homebrew in your PATH. Check migrated tools before removing originals or plaintext keys.")
             }
         }
         window.contentView?.layoutSubtreeIfNeeded()
@@ -884,6 +882,7 @@ struct OnboardingDiscovery {
             let report = await uninstallHomebrew(discovery.brewPrefixes, installed)
             guard migrationID == id else { return }
             cleanupNotes += report.notes
+            removedFormulae.formUnion(report.removed)
             uninstallFailed = uninstallFailed || report.failed
         }
         if moveToTrash, !hardenedToolsOnly, let inode = discovery.homebrewInode {

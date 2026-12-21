@@ -70,7 +70,7 @@ import Testing
     #expect(report.failed)
     #expect(report.notes.contains { $0.contains("formula is pinned") })
     #expect(report.notes.contains { $0.contains("uninstall failed") })
-    #expect(report.notes.contains("Uninstalled with Homebrew: tool"))
+    #expect(report.removed == ["tool"])
     #expect(try String(contentsOf: root.appendingPathComponent("calls"), encoding: .utf8) == "broken\npinned\ntool\n")
 }
 
