@@ -29,11 +29,11 @@ transparent background enabled. Final prompt:
 
 ## Onboarding feature explorer
 
-[Tour](../Sources/IrnBruApp/Resources/Tour) contains 2× ScreenCaptureKit captures of the helper’s own windows in light mode. Use the package review and approval card test fixtures with sample data and a generic computer name. Capture the window without its shadow. The welcome view adds the shadow and background separately.
+[Tour](../Sources/IrnBruApp/Resources/Tour) contains 2× ScreenCaptureKit captures of the helper’s own windows in light mode. Use the package review and approval card test fixtures with ChatGPT as the sample launcher, its installed app icon, a generic computer name and TestSensor for the Touch ID prompt. Capture the window without its shadow. The welcome view adds the shadow and background separately.
 
-- Packages.png shows PackageOperationWindow reviewing jq and oniguruma from Terminal.
-- Credentials.png shows ApprovalCard for GitHub token disclosure from Terminal.
-- Agents.png shows ApprovalCard for Codex requesting AWS access for `aws s3 rm`.
+- Packages.png shows PackageOperationWindow reviewing jq and oniguruma.
+- Credentials.png shows ApprovalCard for GitHub token disclosure.
+- Agents.png shows ApprovalCard for ChatGPT requesting AWS access for `aws s3 rm`.
 - Backdrop.jpg uses built-in imagegen with this prompt
 
 > Use case: stylized-concept. Landscape 3:2 wallpaper only for a macOS onboarding feature explorer. Full bleed luminous apricot and coral flowing folded translucent glass ribbons, broad diagonal overlapping arcs with a rich vermilion and raspberry lower left sweeping toward a soft peach upper right. Quiet center behind future screenshots. Minimal elegant Mac desktop wallpaper. No text, UI, objects, icons, borders or shadows.

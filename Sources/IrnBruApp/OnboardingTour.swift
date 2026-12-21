@@ -22,17 +22,17 @@ struct OnboardingTour: View {
 
         var title: String {
             switch self {
-            case .packages: "Review what gets installed"
-            case .credentials: "Keep tokens in Keychain"
-            case .agents: "Review an agent’s request"
+            case .packages: "A click can’t approve this install"
+            case .credentials: "Keep your token out of agent logs"
+            case .agents: "Allow reads. Review deletes."
             }
         }
 
         var detail: LocalizedStringKey {
             switch self {
-            case .packages: "Before you install `jq`, IrnBru shows you that it also needs `oniguruma`. Review both packages before you approve."
-            case .credentials: "IrnBru asks before GitHub CLI can reveal your token, even when a script runs `gh auth token`."
-            case .agents: "Here, Codex wants to delete a file from Amazon S3. Check the command and AWS profile before you decide."
+            case .packages: "An agent with Computer Use can click an Install button. With Touch ID enabled, ChatGPT needs your fingerprint to install `jq`."
+            case .credentials: "If an agent runs `gh auth token`, your token could end up in its logs. IrnBru asks before letting GitHub CLI print it."
+            case .agents: "AWS credentials that let an agent list files may also let it delete them. Set rules so ChatGPT can list files but must ask before deleting one."
             }
         }
 
