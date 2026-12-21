@@ -477,8 +477,9 @@ struct GateHistory {
                     }
                 }
             }
-            if tool == .gh, evidence.arguments.first == "auth", evidence.arguments.count >= 2,
-               GitHubAuthFlow.Command(rawValue: evidence.arguments[1]) != nil {
+            let githubWords = tool == .gh ? ghCommandWords(evidence.arguments) : []
+            if githubWords.first == "auth", githubWords.count >= 2,
+               GitHubAuthFlow.Command(rawValue: githubWords[1]) != nil {
                 // Take before use. A failed or unexpected step must never leave a
                 // reusable decision behind, even if gh ignores the keyring error.
                 let active = githubFlows.removeValue(forKey: evidence.target)
@@ -504,6 +505,21 @@ struct GateHistory {
                 entry.processScope = entry.processScope.map { .init(client: $0.client, read: nil) }
                 enqueue(entry, notify: notify)
                 return
+            }
+            if operation == .save, let proposed, let change = entry.processScope?.change,
+               let release = processDecisions.takeRenewal(change) {
+                let original = try tool == .gh ? load(key).map { Data($0.value.utf8) } : sessionRecord
+                if let original, CredentialRenewal.permits(tool, from: original, to: Data(proposed.utf8)) {
+                    let written = tool == .gh ? CredentialValue(value: proposed) : nil
+                    let result = try fulfill(entry, verification: verification, written: written)
+                    if rememberApprovals {
+                        processDecisions.renewed(release, revision: written?.revision, value: proposed)
+                    }
+                    counts.record(.automaticApproval)
+                    record(.allowed, entry: entry, message: "Renewed the session for this authorized command.")
+                    finish(.success(result), false)
+                    return
+                }
             }
             if !evidence.exceedsIntermediaryLimit, evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
                 let result = try fulfill(entry, verification: verification)
@@ -953,9 +969,14 @@ struct GateHistory {
             if action == "allowIntermediary", let offer = entry.offer {
                 let settings = entry.request.evidence.settings
                 let read = entry.processScope?.read
+                let mayRenew = result != nil && CredentialRenewal.eligible(entry.request)
                 let save = { [weak self] in
                     let saved = try offer.save(in: settings)
-                    self?.rememberRead(read?.afterTrust(saved), generation: reviewedGeneration)
+                    let trusted = read?.afterTrust(saved)
+                    self?.rememberRead(trusted, generation: reviewedGeneration)
+                    if mayRenew, let trusted {
+                        self?.processDecisions.released(trusted)
+                    }
                 }
                 // AWS and signers defer enrollment until final release succeeds.
                 if let enrollment = entry.enrollment { enrollment.save = save }
@@ -1143,6 +1164,11 @@ struct GateHistory {
                 case .delete: try self.credentials.delete(entry.request.key); return nil
                 }
             })
+        if result != nil, !entry.isAuthentication, let read = entry.processScope?.read,
+           !read.evidence.exceedsIntermediaryLimit, CredentialRenewal.eligible(entry.request),
+           read.credential != nil || read.sessionDigest != nil {
+            processDecisions.released(read)
+        }
         if entry.request.operation != .use {
             processDecisions.invalidate(entry.gate)
             sessionFlows = sessionFlows.filter { $0.value.binding.gate != entry.gate }
@@ -1260,6 +1286,7 @@ struct GateHistory {
     func controlTemporary(_ id: UUID, action: String) throws {
         guard !stopped else { throw AuthorizationFailure("Service stopped.") }
         guard action == "end" else { throw AuthorizationFailure("Unknown temporary access action.") }
+        processDecisions.endRenewals()
         githubFlows = githubFlows.filter { $0.value.id != id }
         sessionFlows = sessionFlows.filter { $0.value.id != id }
         reviewWindows.end(id)

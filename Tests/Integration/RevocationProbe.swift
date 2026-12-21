@@ -14,6 +14,14 @@ import AppKit
     }
 
     static func run() async throws {
+        if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--renewal"] {
+            _ = NSApplication.shared
+            try requireGuest()
+            for tool: CredentialTool in [.railway, .doctl, .gcloud, .cf, .vercel, .hog, .firebase, .az, .fly] {
+                try await internalRenewal(tool)
+            }
+            return
+        }
         if CommandLine.arguments.dropFirst() == ["--disposable-guest", "--session-xpc"] {
             _ = NSApplication.shared
             try requireGuest()

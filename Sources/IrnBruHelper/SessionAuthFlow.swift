@@ -81,9 +81,9 @@ struct SessionAuthFlow {
     private(set) var verifyingChange = false
 
     // Railway reloads its configuration after replacing the session. Permit
-    // one read of exactly our own result, never a second mutation.
+    // repeated reads of exactly our own result, never a second mutation.
     mutating func advance(_ request: CredentialRequest) -> Bool {
-        if verifyingChange { return false }
+        if verifyingChange { return action == .signIn }
         if request.operation == .use { return true }
         guard tool == .railway else { return false }
         verifyingChange = true

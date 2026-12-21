@@ -9,10 +9,10 @@ struct ProcessDecisions {
         private(set) var evidence: ExecutionEvidence
         let key: String
         let gate: String
-        let classification: SecretGateRequestClassification
+        fileprivate(set) var classification: SecretGateRequestClassification
         let context: String
-        let credential: UUID?
-        let sessionDigest: SHA256.Digest?
+        fileprivate(set) var credential: UUID?
+        fileprivate(set) var sessionDigest: SHA256.Digest?
         let policy: UUID
         let machine: UUID?
         let service: UUID?
@@ -37,6 +37,7 @@ struct ProcessDecisions {
     struct Scope {
         let client: ProcessExecution
         let read: Read?
+        var change: Read?
     }
 
     @MainActor static func scope(_ entry: ToolApprovals.Pending, aws: AWSProfileChain?,
@@ -48,7 +49,7 @@ struct ProcessDecisions {
         guard request.tool != .ssh, request.tool != .gpg,
               !(request.tool == .gh && evidence.arguments.contains("git-credential")) else { return nil }
         let denialOnly = Scope(client: evidence.target, read: nil)
-        guard request.operation == .use, entry.task != .unavailable,
+        guard request.operation == .use || request.operation == .save, entry.task != .unavailable,
               evidence.launcherVerificationFailure == nil else { return denialOnly }
         if let aws {
             let words = AWSInvocation.words(evidence.arguments)
@@ -57,13 +58,46 @@ struct ProcessDecisions {
                 return denialOnly
             }
         }
-        return Scope(client: evidence.target, read: Read(
+        let identity = Read(
             evidence: evidence, key: request.key, gate: entry.gate, classification: request.classification,
             context: request.context, credential: request.credentialRevision,
             sessionDigest: session.map { SHA256.hash(data: $0) }, policy: entry.policyRevision,
             machine: entry.machineRevision, service: service, launchers: entry.launchers, task: entry.task,
             scripts: entry.script.processes, revisions: entry.script.revisions, aws: aws,
-            destinations: destinations, redactsRedirects: redactsRedirects, scoped: entry.script.scoped))
+            destinations: destinations, redactsRedirects: redactsRedirects, scoped: entry.script.scoped)
+        if request.operation == .save { return Scope(client: evidence.target, read: nil, change: identity) }
+        return Scope(client: evidence.target, read: identity)
+    }
+
+    private var renewals: [CredentialRenewal] = []
+
+    mutating func released(_ read: Read, now: ContinuousClock.Instant = .now) {
+        renewals.removeAll { $0.read.key == read.key && $0.read.evidence.target == read.evidence.target }
+        if renewals.count >= 128 { renewals.removeFirst() }
+        renewals.append(CredentialRenewal(read: read, deadline: now + lifetime))
+    }
+
+    mutating func endRenewals() { renewals.removeAll() }
+
+    mutating func takeRenewal(_ change: Read, now: ContinuousClock.Instant = .now) -> CredentialRenewal? {
+        guard let index = renewals.firstIndex(where: {
+            $0.read.evidence.target == change.evidence.target && $0.read.key == change.key
+        }) else { return nil }
+        let release = renewals.remove(at: index)
+        // A mutation carries no command classification. Use the one from the
+        // verified read only after requiring the rest of its scope to match.
+        var candidate = change
+        candidate.classification = release.read.classification
+        guard now < release.deadline, candidate == release.read else { return nil }
+        return release
+    }
+
+    mutating func renewed(_ release: CredentialRenewal, revision: UUID?, value: String) {
+        var next = release.read
+        next.credential = revision
+        if next.sessionDigest != nil { next.sessionDigest = SHA256.hash(data: Data(value.utf8)) }
+        if approvals.count >= 128 { approvals.removeFirst() }
+        approvals.append((next, release.deadline))
     }
 
     private var denials: [ProcessExecution: ContinuousClock.Instant] = [:]
@@ -80,6 +114,7 @@ struct ProcessDecisions {
     }
 
     mutating func deny(_ client: ProcessExecution, now: ContinuousClock.Instant = .now) {
+        renewals.removeAll { $0.read.evidence.target == client }
         approvals.removeAll { $0.0.evidence.target == client }
         denials[client] = now + lifetime
     }
@@ -91,10 +126,12 @@ struct ProcessDecisions {
     }
 
     mutating func invalidate(_ gate: String) {
+        renewals.removeAll { $0.read.gate == gate }
         approvals.removeAll { $0.0.gate == gate }
     }
 
     mutating func prune(now: ContinuousClock.Instant = .now) {
+        renewals.removeAll { $0.deadline <= now || (try? $0.read.evidence.target.validate()) == nil }
         denials = denials.filter { $0.value > now && (try? $0.key.validate()) != nil }
         approvals.removeAll { $0.1 <= now || (try? $0.0.evidence.target.validate()) == nil }
     }

@@ -22,6 +22,36 @@ import Testing
                                       redactsRedirects: false, session: session)
     }
 
+    @Test func renewalConsumesOnlyTheOriginalLiveRelease() throws {
+        let client = try ProcessExecution.capture(getpid())
+        let revision = UUID(), policy = UUID()
+        let read = try #require(try scope(client: client, revision: revision, policy: policy)?.read)
+        let change = try #require(try scope(client: client, revision: revision, policy: policy, operation: .save)?.change)
+        let now = ContinuousClock.now
+        var decisions = ProcessDecisions()
+        #expect(decisions.takeRenewal(change) == nil)
+        decisions.released(read)
+        #expect(decisions.takeRenewal(change) != nil)
+        #expect(decisions.takeRenewal(change) == nil)
+        for (r, p) in [(UUID(), policy), (revision, UUID())] {
+            decisions.released(read)
+            let other = try #require(try scope(client: client, revision: r, policy: p, operation: .save)?.change)
+            #expect(decisions.takeRenewal(other) == nil)
+            #expect(decisions.takeRenewal(change) == nil)
+        }
+        decisions.released(read, now: now)
+        #expect(decisions.takeRenewal(change, now: now + .seconds(300)) == nil)
+        decisions.released(read)
+        decisions.invalidate(read.gate)
+        #expect(decisions.takeRenewal(change) == nil)
+        decisions.released(read)
+        decisions.endRenewals()
+        #expect(decisions.takeRenewal(change) == nil)
+        decisions.released(read)
+        decisions.deny(client)
+        #expect(decisions.takeRenewal(change) == nil)
+    }
+
     @Test func approvingTrustCarriesOnlyTheReviewedReadAcrossEnrollment() throws {
         let client = try ProcessExecution.capture(getpid())
         let parent = try ProcessExecution.capture(getppid())
