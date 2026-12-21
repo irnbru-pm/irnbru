@@ -52,7 +52,7 @@ extension RevocationProbe {
                 try check(prompt == (item != nil), "Unexpected prompt count for \(operation) \(key)")
                 if let item {
                     if test == "disabled" { try check(item.primaryAllowAction == "allowOnce", "Reuse enabled") }
-                    if !reject { try check(item.primaryAllowAction == "allowGitHubAuth", "No auth option: \(item)") }
+                    if !reject { try check(item.primaryAllowAction == "allowAuthentication", "No auth option: \(item)") }
                     if reject { try? await gate.decide(id: item.id, action: "deny", configuration: nil) }
                     else { try await gate.decide(id: item.id, action: item.primaryAllowAction, configuration: nil) }
                 }
@@ -125,7 +125,7 @@ extension RevocationProbe {
             for _ in 0..<300 where client.isRunning {
                 if let item = gate.pendingSummaries.first {
                     prompts += 1
-                    try check(prompts == 1 && item.primaryAllowAction == "allowGitHubAuth",
+                    try check(prompts == 1 && item.primaryAllowAction == "allowAuthentication",
                               "Extra or unexpected XPC prompt: \(item.title) \(item.credential)")
                     try await gate.decide(id: item.id, action: item.primaryAllowAction, configuration: nil)
                 }
