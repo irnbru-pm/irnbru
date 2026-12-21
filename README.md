@@ -2,22 +2,25 @@
 
 > When I created Homebrew *you* were the only intelligence using it.
 
-IrnBru is a new kind of Package Manager built for the agentic era.
-We rebuilt Homebrew based on three beliefs that didn’t apply before.
+IrnBru is a new kind of Package Manager built for age of agents and supply-chain
+attacks.
 
-&nbsp;
+We think three new principles apply:
 
+## 1. Agents *must not* modify your stack
+- IrnBru installs packages as root
+- Gated by your fingerprint
+- Configures sub-ecosystems to do the same (eg. `npm install -g foo`)
+- Still no `sudo`—we use a restricted, privileged macOS helper
 
-## Agents *must not* modify your stack
-IrnBru installs approved packages as root. You can require Touch ID for approvals.
+## 2. Agents *must not* read your credentials
+IrnBru hardens tools like `gh`, `vercel` and `aws` to:
+- Stop them storing their secrets in plaintext
+- Stop them dumping them to stdout via subcommands without human approval
 
-## Agents *must not* read your credentials
-IrnBru hardens tools like `gh`, `vercel` and `aws` to
-stop them storing their secrets in plaintext.
-
-## Agents *must* obtain human approval
-- Review what an agent wants to do before you grant access.
-- Configure automatic approvals for each tool based on severity and caller.
+## 3. Agents *must* obtain human approval
+- Review what an agent wants to do before you grant access
+- Configure automatic approvals for each tool based on severity and caller
 
 &nbsp;
 
@@ -26,24 +29,12 @@ stop them storing their secrets in plaintext.
 
 **[Download IrnBru 1.0 RC4](https://github.com/irnbru-pm/irnbru/releases/download/v1.0.0-rc.4/IrnBru-1.0.0-rc.4.dmg)** · Apple Silicon · macOS 27+
 
-This is the build we recommend for real-world testing. RC builds also offer
-you subsequent prereleases. [0.6.0](https://github.com/irnbru-pm/irnbru/releases/tag/v0.6.0)
-is still available if you’d prefer to wait for 1.0.
-
-> [!TIP]
-> Upgrading from 0.6.0? Quit IrnBru and replace it with the download above.
-> The in-app updater can get stuck on **Updating…** during relaunch.
-
-Drag IrnBru to `/Applications`, open it and enable the helper when prompted.
-Open a new Terminal window and run `/opt/bru/bin/bru doctor`. Check where
-your commands resolve before removing any existing tools. Put `/opt/bru/bin`
-before Homebrew in your PATH. GUI apps may need their own PATH configuration.
-
-If something breaks on your Mac, [open an issue](https://github.com/irnbru-pm/irnbru/issues)
-with your macOS version and steps to reproduce it. Redact credentials and
-personal details. [Report security issues privately](SECURITY.md).
-
 ```sh
+$ bru
+command not found
+# ^^ 1. Open the app & onboard
+#    2. OPEN A NEW SHELL!
+
 $ bru i node   # approve in IrnBru, no `sudo`
 $ ls -la $(which node)
 lrwxr-xr-x  root wheel  /opt/bru/bin/node -> ../pkg/node/26.15.0/bin/node
@@ -63,8 +54,6 @@ irnbru: human approval requested, waiting for response…
 
 &nbsp;
 
-
-If you already use these CLIs, [review sign-out and provider revocation](Docs/Isotopes/sign-out.md) before migration.
 
 ## Execution Control
 
