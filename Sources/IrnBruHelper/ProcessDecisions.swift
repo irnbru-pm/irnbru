@@ -71,10 +71,10 @@ struct ProcessDecisions {
 
     private var renewals: [CredentialRenewal] = []
 
-    mutating func released(_ read: Read, now: ContinuousClock.Instant = .now) {
+    mutating func released(_ read: Read, original: SHA256.Digest, now: ContinuousClock.Instant = .now) {
         renewals.removeAll { $0.read.key == read.key && $0.read.evidence.target == read.evidence.target }
         if renewals.count >= 128 { renewals.removeFirst() }
-        renewals.append(CredentialRenewal(read: read, deadline: now + lifetime))
+        renewals.append(CredentialRenewal(read: read, original: original, deadline: now + lifetime))
     }
 
     mutating func endRenewals() { renewals.removeAll() }
