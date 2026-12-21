@@ -8,6 +8,7 @@ IrnBru gives a user on this Mac two points of control: installing code into a pr
 | --- | --- |
 | [0010 · Process ownership and local approval](0010-helper-owned-engine-and-mac-approvals.md) | Closing the app leaves the gates running. Installation authority and private credential custody belong to different processes. |
 | [0057 · Configurable approval windows](0057-two-minute-approval-windows.md) | Only a matching live caller and operation can reuse a human approval. |
+| [0060 · Internal credential renewal](0060-internal-credential-renewal.md) | Explicit renewal requires review. An authorized command can maintain its existing session. |
 | [0053 · Keychain defaults](0053-new-secret-keychain-defaults.md) | Sync and lock-state choices apply when creating secrets. Policies and blessings stay on this Mac. |
 | [0021 · Blessed Scripts](0021-local-blessed-scripts.md) | A reviewed script can exercise its declared permissions while the helper can verify the running execution. |
 
