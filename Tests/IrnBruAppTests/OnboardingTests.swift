@@ -591,11 +591,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let discovery = OnboardingDiscovery(tools: [], formulae: ["jq", "openai/tools/tart-guest-agent", "tree", "wget"],
                                         notes: ["git-credential-manager — unsupported .pkg cask"], homebrewInode: 42)
     let wizard = Onboarding(peer: { nil }, install: { names, reply in
-        if names == "jq\nwget" { reply("jq", "Download failed") }
-        else {
-            #expect(names == "formula.openai.tools.tart-guest-agent")
-            reply(names, nil)
-        }
+        #expect(names == "jq\nformula.openai.tools.tart-guest-agent\nwget")
+        reply("jq\nformula.openai.tools.tart-guest-agent", "Skipped wget — Download failed")
     }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { _, names in
         cleaned = names.sorted()
         return .init(notes: ["Uninstalled with Homebrew: jq, tart-guest-agent"])
@@ -655,7 +652,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(progress.step == .finish)
 }
 
-@Test @MainActor func migrationQueuesTapReviewsAndIgnoresLateDecisions() async throws {
+@Test @MainActor func migrationBatchesTapsAndIgnoresLateDecisions() async throws {
     _ = NSApplication.shared
     let suite = "onboarding-taps-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -676,29 +673,21 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
-    for index in names.indices {
-        for _ in 0..<100 where replies.count <= index { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(requests == names.prefix(index + 1).map(MigrationCheck.storeName))
-        #expect(progress.step == .homebrew)
-        #expect(cleaned.isEmpty)
-        #expect(wizard.migrationProgress.count.stringValue.contains(names[index]))
-        #expect(wizard.migrationProgress.count.stringValue.contains("Request \(index + 1) of 3"))
-        switch index {
-        case 0: replies[0](nil, InstallError.canceled.localizedDescription)
-        case 1:
-            replies[0](requests[0], nil)
-            replies[1](nil, "Denied")
-        default: replies[2](requests[2], nil)
-        }
-    }
+    for _ in 0..<100 where replies.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(requests == [names.map(MigrationCheck.storeName).joined(separator: "\n")])
+    #expect(progress.step == .homebrew)
+    #expect(cleaned.isEmpty)
+    replies[0]("formula.c.utilities.tool", "Skipped formula.a.tools.widget — Unsupported build\nSkipped formula.b.tools.widget — Denied")
     for _ in 0..<100 where progress.step != .finish { try await Task.sleep(for: .milliseconds(10)) }
     #expect(progress.step == .finish)
+    replies[0](requests[0], nil)
+    await Task.yield()
     #expect(cleaned == [names[2]])
     let document = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
     let stack = try #require(document.subviews.first as? NSStackView)
     let report = stack.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "\n")
     #expect(report.contains("Installed\nc/utilities/tool"))
-    #expect(report.contains("Skipped by choice\na/tools/widget"))
+    #expect(report.contains("a/tools/widget — Unsupported build"))
     #expect(report.contains("b/tools/widget — Denied"))
 }
 

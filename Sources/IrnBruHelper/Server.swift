@@ -660,6 +660,13 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 var reviewed = false
                 var ticket: ToolApprovals.ReviewWindow?
                 var matchedWindow: UUID?
+                var migrationApproval: MigrationApproval?
+                var migrationLinks: [String: Set<String>] = [:]
+                if migration, bottles.contains(where: { SandboxedFormula.qualifiedName(for: $0) != nil }) {
+                    for prefix in ["/opt/homebrew", "/usr/local"] {
+                        migrationLinks.merge(HomebrewMigration.linkedCommands(in: prefix)) { $0.union($1) }
+                    }
+                }
                 var retrying = false
                 @MainActor func attempt(_ bottles: [String]) async throws {
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision,
@@ -697,13 +704,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             revision: nil, binding: [digest])
                     }
                     matchedWindow = approvals.matchingReview(ticket)
-                    if matchedWindow != nil {
+                    let proposal = migration ? pending.map { MigrationApproval($0, links: migrationLinks) } : nil
+                    let retryApproved = proposal.map { migrationApproval?.coversRetry($0) == true } == true
+                    if matchedWindow != nil || retryApproved {
                         operation.beginApprovedOperation()
                     } else {
                         caller.begin(operation.window.title)
                         let requested = Set(bottles + (reviewed ? [] : managed.map(\.packageName)))
                         try await operation.review(pending, managed: pendingTools, catalogs: catalogs, requested: requested,
-                                                   windowSummary: ticket?.summary, authentication: approvals, willPresent: packageApprovalNotice)
+                                                   windowSummary: ticket?.summary, migrationCommands: proposal?.commands ?? [:],
+                                                   authentication: approvals, willPresent: packageApprovalNotice)
+                        migrationApproval = operation.selectedHooks.isEmpty ? proposal : nil
                     }
                     if ticket != nil { try await requester?.revalidate() }
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
@@ -714,7 +725,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     if let pending {
                         if pending.resolved == true { packagePreparationNotice() }
                         var next = try await client.approve(pending, hooks: operation.selectedHooks)
+                        var additionalDownload = false
                         while case .reviewDownload(let download) = next {
+                            additionalDownload = true
                             guard download.job == pending.job, download.requested == pending.requested, download.downloadSize != nil else {
                                 throw InstallError.message("Unexpected download approval.")
                             }
@@ -734,8 +747,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,
                                   prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
                             try checkRunning(prepared)
-                            caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Upgrade Prepared Packages" : "Install Prepared Packages")
-                            try await operation.review(prepared, followUp: true, authentication: approvals, willPresent: packageApprovalNotice)
+                            if additionalDownload || proposal?.coversPublication(prepared) != true {
+                                caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Upgrade Prepared Packages" : "Install Prepared Packages")
+                                try await operation.review(prepared, followUp: true, authentication: approvals, willPresent: packageApprovalNotice)
+                            }
                             guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                                 throw InstallError.message("Approval settings changed or requester disconnected.")
                             }
@@ -751,7 +766,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     completed.formUnion(bottles)
                 }
                 if !bottles.isEmpty || !candidates.isEmpty || failures.isEmpty {
-                    failures += try await runPackageBatch(bottles, isolateFailures: batch, attempt: attempt)
+                    failures += try await runPackageBatch(bottles, isolateFailures: batch, migration: migration, attempt: attempt)
                 }
                 // Resolution may have failed for every bottle before the combined review.
                 if !reviewed && !candidates.isEmpty { try await attempt([]) }

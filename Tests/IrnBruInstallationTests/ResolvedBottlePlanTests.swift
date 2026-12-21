@@ -33,6 +33,7 @@ private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottleP
     #expect(throws: (any Error).self) { try plan.validate(preparedResolvedFixture(relinked)) }
     let next = try resolvedPlan(changed).review(requested: "fixture", upgrading: true, job: job, inventory: inventory)
     #expect(review.digest != next.digest)
+    #expect(review.packages.first?.resolutionDigest != next.packages.first?.resolutionDigest)
     var approval = BottleApproval(review: review, connection: job)
     try approval.consume(job: job.uuidString, digest: review.digest, connection: job, connected: true)
     #expect(throws: (any Error).self) { try approval.consume(job: job.uuidString, digest: review.digest, connection: job, connected: true) }

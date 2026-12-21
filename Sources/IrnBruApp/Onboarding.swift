@@ -75,27 +75,6 @@ struct OnboardingDiscovery {
         }
     }
 
-    // A dependency can also be a command the user runs directly, e.g. python3.14.
-    // Only count executable links into this prefix’s Cellar.
-    private static func linkedCommands(in prefix: String) -> Set<String> {
-        let fm = FileManager.default
-        let root = URL(fileURLWithPath: prefix)
-        let cellar = root.appendingPathComponent("Cellar").resolvingSymlinksInPath().path + "/"
-        var racks = Set<String>()
-        for directory in ["bin", "sbin"] {
-            let links = (try? fm.contentsOfDirectory(at: root.appendingPathComponent(directory),
-                                                      includingPropertiesForKeys: [.isSymbolicLinkKey])) ?? []
-            for link in links where (try? link.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
-                let target = link.resolvingSymlinksInPath()
-                guard target.path.hasPrefix(cellar), fm.isExecutableFile(atPath: target.path),
-                      (try? target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-                      let rack = target.path.dropFirst(cellar.count).split(separator: "/").first else { continue }
-                racks.insert(String(rack))
-            }
-        }
-        return racks
-    }
-
     func migratedRacks(in installed: Set<String>) -> Set<String> {
         // Match the full source before reducing to a Cellar directory name.
         let matches = Set(formulae + credentialPackages).subtracting(caskOnlyPackages).intersection(installed)
@@ -151,7 +130,7 @@ struct OnboardingDiscovery {
             }
             let cellar = URL(fileURLWithPath: prefix).appendingPathComponent("Cellar")
             guard fm.fileExists(atPath: cellar.path) else { continue }
-            let linked = linkedCommands(in: prefix)
+            let linked = HomebrewMigration.linkedCommands(in: prefix)
             do {
                 for name in try fm.contentsOfDirectory(atPath: cellar.path).sorted() {
                     if name == ".DS_Store" { continue }
@@ -173,7 +152,7 @@ struct OnboardingDiscovery {
                     if receipts.count != versions.count {
                         notes.append("\(name): unreadable installation receipt; review manually.")
                     }
-                    if linked.contains(name) || receipts.contains(where: { $0["installed_on_request"] as? Bool == true }) {
+                    if linked[name] != nil || receipts.contains(where: { $0["installed_on_request"] as? Bool == true }) {
                         explicit.insert(name)
                         guard receipts.count == versions.count else { continue }
                         let taps = receipts.compactMap { ($0["source"] as? [String: Any])?["tap"] as? String }
@@ -815,70 +794,32 @@ struct OnboardingDiscovery {
     private func migratePackages(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
         guard !names.isEmpty else { return }
         beginMigrationProgress(count: names.count, credentialToolsOnly: hardenedToolsOnly)
-        // Core packages share a dependency plan. Each tap needs its own consent
-        // and its own installer job, including any follow-up download reviews.
-        var core: [String] = [], taps: [String] = []
-        for name in names {
-            if SandboxedFormula.storeName(for: name) == nil { core.append(name) }
-            else { taps.append(name) }
-        }
-        let groups = (core.isEmpty ? [] : [core]) + taps.map { [$0] }
-
-        submitMigration(MigrationQueue(count: names.count, groups: groups, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash))
-    }
-
-    private struct MigrationQueue {
-        let count: Int
-        let groups: [[String]]
-        let hardenedToolsOnly: Bool
-        let moveToTrash: Bool
-    }
-
-    private func submitMigration(_ queue: MigrationQueue, index: Int = 0, installed: Set<String> = [], failed: Bool = false) {
-        let groups = queue.groups
-        let group = groups[index]
         migrationID = UUID()
         let id = migrationID
-        if groups.count > 1 {
-            let subject = SandboxedFormula.storeName(for: group[0]) == nil ? "Homebrew core" : group[0]
-            migrationProgress.count.stringValue = "Request \(index + 1) of \(groups.count) · \(subject) · \(installed.count) of \(queue.count) installed"
-            reportMigrationProgress("Preparing \(subject)…")
-        }
-        install(group.map(MigrationCheck.storeName).joined(separator: "\n")) { [weak self] result, failure in
+        install(names.map(MigrationCheck.storeName).joined(separator: "\n")) { [weak self] result, failure in
             Task { @MainActor in
                 guard let self, self.migrationID == id else { return }
                 let completed = Set(result?.components(separatedBy: "\n") ?? [])
-                let successes = Set(group.filter { completed.contains(MigrationCheck.storeName($0)) })
-                let canceled = failure == InstallError.canceled.localizedDescription
-                let failures = failure.flatMap { MigrationCheck.preparationFailures($0, requested: group[...]) }
-                if !queue.hardenedToolsOnly {
-                    if !canceled || groups.count > 1 { self.chosePackages = true }
-                    for name in group where !successes.contains(name) {
-                        if canceled { self.migrationFailures[name] = nil }
-                        else if let failures { self.migrationFailures[name] = failures[name] }
-                        else { self.migrationFailures[name] = failure ?? "Installation did not complete." }
-                    }
-                }
-                let total = installed.union(successes)
-                let didFail = failed || failure != nil || successes.count != group.count
-                if groups.count > 1 {
-                    for name in group {
-                        self.reportMigrationProgress(total.contains(name) ? "Installed \(name)" : "Skipped \(name)")
-                    }
-                }
-                if index + 1 < groups.count {
-                    self.submitMigration(queue, index: index + 1, installed: total, failed: didFail)
-                } else if total.isEmpty && groups.count == 1 {
+                let installed = Set(names.filter { completed.contains(MigrationCheck.storeName($0)) })
+                let failures = failure.flatMap { MigrationCheck.preparationFailures($0, requested: names[...]) }
+                guard !installed.isEmpty else {
                     if let failures { self.reviewMigrationFailures(failures) }
                     else { self.migrationFailed(failure ?? "Installation did not complete.") }
-                } else {
-                    await self.finishMigration(total, queue: queue, failed: didFail)
+                    return
                 }
+                if !hardenedToolsOnly {
+                    self.chosePackages = true
+                    for name in names where !installed.contains(name) {
+                        self.migrationFailures[name] = failures?[name] ?? MigrationCheck.reason(for: name, failure: failure)
+                    }
+                }
+                await self.finishMigration(installed, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash,
+                                           failed: failure != nil || installed.count != names.count)
             }
         }
     }
 
-    private func finishMigration(_ installed: Set<String>, queue: MigrationQueue, failed: Bool) async {
+    private func finishMigration(_ installed: Set<String>, hardenedToolsOnly: Bool, moveToTrash: Bool, failed: Bool) async {
         migrationID = UUID()
         let id = migrationID
         installedDuringSetup.formUnion(installed.compactMap { name in
@@ -886,14 +827,14 @@ struct OnboardingDiscovery {
             return package.rawValue
         })
         migratedPackages.formUnion(installed)
-        if !installed.isEmpty, uninstallRequested, !queue.hardenedToolsOnly {
+        if !installed.isEmpty, uninstallRequested, !hardenedToolsOnly {
             reportMigrationProgress("Uninstalling migrated formulae with Homebrew…")
             let report = await uninstallHomebrew(discovery.brewPrefixes, installed)
             guard migrationID == id else { return }
             cleanupNotes += report.notes
             uninstallFailed = uninstallFailed || report.failed
         }
-        if queue.moveToTrash, !queue.hardenedToolsOnly, let inode = discovery.homebrewInode {
+        if moveToTrash, !hardenedToolsOnly, let inode = discovery.homebrewInode {
             cleanupApproved.formUnion(installed)
             let complete = !failed && !uninstallFailed && discovery.canTrashPrefix &&
                 Set(discovery.formulae + discovery.credentialPackages).isSubset(of: cleanupApproved)
