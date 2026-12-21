@@ -913,7 +913,10 @@ private final class VersionCell: NSTableCellView {
     static let upgradeRevisionColor = NSColor(name: nil) { appearance in
         var color = NSColor.tertiaryLabelColor
         appearance.performAsCurrentDrawingAppearance {
-            color = color.blended(withFraction: 0.35, of: .systemOrange) ?? color
+            // Blending with opaque orange doubles the alpha. Compensate only for the tint’s contrast loss.
+            let adjustment = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1.12 : 1.28
+            let alpha = min(1, color.alphaComponent * adjustment)
+            color = color.blended(withFraction: 0.35, of: .systemOrange)?.withAlphaComponent(alpha) ?? color
         }
         return color
     }

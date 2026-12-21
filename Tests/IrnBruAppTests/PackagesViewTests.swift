@@ -625,8 +625,16 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     for name in [NSAppearance.Name.aqua, .darkAqua] {
         let appearance = try #require(NSAppearance(named: name))
         appearance.performAsCurrentDrawingAppearance {
-            let expected = NSColor.tertiaryLabelColor.blended(withFraction: 0.35, of: .systemOrange)
-            #expect(tint.usingColorSpace(.sRGB) == expected?.usingColorSpace(.sRGB))
+            let background = name == .darkAqua ? NSColor.black : NSColor.white
+            let tinted = tint.withAlphaComponent(1).usingColorSpace(.sRGB)!
+            #expect(tinted.redComponent > tinted.greenComponent)
+            #expect(tinted.greenComponent > tinted.blueComponent)
+            func brightness(_ color: NSColor) -> CGFloat {
+                let opaque = color.withAlphaComponent(1)
+                return background.blended(withFraction: color.alphaComponent, of: opaque)!
+                    .usingColorSpace(.genericGray)!.whiteComponent
+            }
+            #expect(abs(brightness(tint) - brightness(.tertiaryLabelColor)) < 0.03)
         }
     }
     cell.backgroundStyle = .emphasized
