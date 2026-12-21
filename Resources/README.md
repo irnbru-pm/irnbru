@@ -29,7 +29,7 @@ transparent background enabled. Final prompt:
 
 ## Onboarding feature explorer
 
-[Tour](../Sources/IrnBruApp/Resources/Tour) contains 2× ScreenCaptureKit captures of the helper’s own windows in light mode. Use the package review and approval card test fixtures with ChatGPT as the sample launcher, its installed app icon, a generic computer name and TestSensor for the Touch ID prompt. Capture the window without its shadow. The welcome view adds the shadow and background separately.
+[Tour](../Sources/IrnBruApp/Resources/Tour) contains 2× ScreenCaptureKit captures of the helper’s own windows in light mode. Use the package review and approval card test fixtures with ChatGPT as the sample launcher, its installed app icon, a generic computer name and TestSensor for the Touch ID prompt. TestSensor leaves the fingerprint blank. For captures only, center the 24 pt regular `touchid` SF Symbol in system red inside the LAAuthenticationView bounds. Capture the window without its shadow. The welcome view adds the shadow and background separately.
 
 - Packages.png shows PackageOperationWindow reviewing jq and oniguruma.
 - Credentials.png shows ApprovalCard for GitHub token disclosure.
