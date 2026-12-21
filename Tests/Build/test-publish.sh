@@ -132,5 +132,13 @@ publish reached-publication v1.0.0-rc.2
 
 releases=$(jq '. + [{tagName:"v1.0.0-rc.10",isPrerelease:true,isDraft:false}]' <<<"$releases")
 publish 'candidate number must increase' v1.0.0-rc.3
+rm .git/package
+saved=$releases
+releases=$(jq 'reverse | .[0].isPrerelease=false' <<<"$releases")
+publish 'candidate number must increase' v1.0.0-rc.6
+publish 'version must increase' v0.9.0
+git tag v1.0.0-rc.10
+publish build-started v1.0.0-rc.11
+releases=$saved
 git tag -f v0.1.0 "$(git commit-tree 'HEAD^{tree}' -m divergent)"
 publish 'previous release is outside main history'

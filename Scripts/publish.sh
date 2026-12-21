@@ -77,17 +77,24 @@ else
   previous=$(python3 - "$version" "$previous" "$releases" <<'PYTHON'
 import json, re, sys
 
-current, stable, releases = sys.argv[1:]
+current, latest, releases = sys.argv[1:]
+releases = json.loads(releases)
+candidate = re.compile(r"v?1\.0\.0-rc\.([1-9][0-9]*)")
+# A candidate promoted for wider testing still has an RC version.
+stable = next((r["tagName"] for r in releases if not r["isDraft"] and
+               not r["isPrerelease"] and not candidate.fullmatch(r["tagName"])), "")
 base = current.split("-")[0]
 if stable and tuple(map(int, base.split("."))) <= tuple(map(int, stable.lstrip("v").split("."))):
     sys.exit("version must increase")
-previous = stable
+previous = latest
+if candidate.fullmatch(latest) and "-rc." not in current:
+    sys.exit("version must increase")
 if "-rc." in current:
     candidates = []
-    for release in json.loads(releases):
+    for release in releases:
         tag = release["tagName"]
-        match = re.fullmatch(r"v?1\.0\.0-rc\.([1-9][0-9]*)", tag)
-        if match and release["isPrerelease"] and not release["isDraft"]:
+        match = candidate.fullmatch(tag)
+        if match and not release["isDraft"]:
             candidates.append((int(match[1]), tag))
     if candidates:
         last, previous = max(candidates)
