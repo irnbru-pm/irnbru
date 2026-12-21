@@ -556,6 +556,26 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 
+@Test @MainActor func approvingCurrentInstallerInvalidatesCachedConnectionFailure() {
+    let view = PackagesView(peer: { nil }, enableInstaller: {}, autosaveName: nil)
+    view.installerVerified(changed: false)
+    #expect(!view.refreshAfterInstallerChange)
+
+    var snapshot = PackageSnapshot()
+    snapshot.errors = ["inventory": "Installer disconnected"]
+    view.apply(snapshot, installerStatus: .requiresApproval)
+    view.installerSetupFinished(message: "Awaiting approval")
+    #expect(view.toastMessages.contains("Awaiting approval"))
+
+    // A disconnected menu peer must leave the forced refresh queued for reconnection.
+    view.installerVerified(changed: false)
+    #expect(view.refreshAfterInstallerChange)
+    #expect(!view.toastMessages.contains("Awaiting approval"))
+    #expect(!view.installer.isDescendant(of: view.view))
+    view.apply(snapshot, installerStatus: .enabled)
+    #expect(view.toastMessages.contains("The privileged helper needs an update."))
+}
+
 @Test @MainActor func helperNoticeExplainsTheRequiredActionAndClearsOnRecovery() {
     var clicks = 0
     let view = PackagesView(peer: { nil }, enableInstaller: { clicks += 1 }, autosaveName: nil)

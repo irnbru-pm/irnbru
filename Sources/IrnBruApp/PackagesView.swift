@@ -199,7 +199,7 @@ import SwiftUI
     private let performUpgrade: ([Upgrade], @escaping @Sendable (String?, String?) -> Void) -> Void
     private var request = UUID()
     private var pending = 0
-    private var refreshAfterInstallerChange = false
+    private(set) var refreshAfterInstallerChange = false
 
     init(peer: @escaping () -> EngineService?, enableInstaller: @escaping () -> Void, autosaveName: String? = "Packages", performUpgrade: (([Upgrade], @escaping @Sendable (String?, String?) -> Void) -> Void)? = nil) {
         self.peer = peer; self.enableInstaller = enableInstaller
@@ -502,7 +502,11 @@ import SwiftUI
         refresh()
     }
     @objc func refresh() { loadSnapshot(force: false) }
-    func installerDidChange() {
+    func installerVerified(changed: Bool) {
+        // Settings can approve the current generation while the cache still holds a connection failure.
+        guard changed || installerMessage != nil || installer.isDescendant(of: view) else { return }
+        installerMessage = nil
+        showToast(nil, key: "installer")
         refreshAfterInstallerChange = true
         refresh()
     }

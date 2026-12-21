@@ -605,7 +605,7 @@ import ServiceManagement
         // Settings may take focus only after registration's defer has run.
         awaitInstallerRecheck()
         SMAppService.openSystemSettingsLoginItems()
-        return "Approve the IrnBru installer in System Settings, then click Refresh."
+        return "Approve the IrnBru installer in System Settings, then return to IrnBru."
     }
     // The launch check is scheduled before the welcome sheet is presented.
     private var checkingInstaller = true {
@@ -619,7 +619,7 @@ import ServiceManagement
         let refreshPackages = try await InstallerUpdate.ensureCurrent()
         requestedCLIRefresh = InstallerUpdate.setupComplete
         onboarding?.updateHelperStatus("")
-        if refreshPackages { packagesView.installerDidChange() }
+        if requestedCLIRefresh { packagesView.installerVerified(changed: refreshPackages) }
     }
     private func installerRefreshFailed(_ message: String) {
         requestedCLIRefresh = false
