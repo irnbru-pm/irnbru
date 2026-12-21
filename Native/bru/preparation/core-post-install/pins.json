@@ -74,10 +74,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/aravis/blobs/sha256:e754299ca0333c6eabfcf76fa59d666c6473ce345b8635818b8c78b499738e2d",
-            "sha256": "e754299ca0333c6eabfcf76fa59d666c6473ce345b8635818b8c78b499738e2d"
+            "url": "https://ghcr.io/v2/homebrew/core/aravis/blobs/sha256:32d05ebf43e0a79d09f121c0a7ade9e99e237c363fac70ef3e9b1d04492784b6",
+            "sha256": "32d05ebf43e0a79d09f121c0a7ade9e99e237c363fac70ef3e9b1d04492784b6"
           }
         }
       }
@@ -172,10 +172,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/baobab/blobs/sha256:e7e8fdd100af709c6498bf6e52ae10b1a112e17a7bed316df7c176080b0763ce",
-            "sha256": "e7e8fdd100af709c6498bf6e52ae10b1a112e17a7bed316df7c176080b0763ce"
+            "url": "https://ghcr.io/v2/homebrew/core/baobab/blobs/sha256:a8b591173bf42b9bc6b6c0013e244b93d138c07d1fb3545ba8d9e7eb0ab51717",
+            "sha256": "a8b591173bf42b9bc6b6c0013e244b93d138c07d1fb3545ba8d9e7eb0ab51717"
           }
         }
       }
@@ -244,10 +244,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/bazel/blobs/sha256:dd7d0c51ed33f30ff9f080b1bf62fbcdfc9ab05bc973564ed8a3778fdfee2e38",
-            "sha256": "dd7d0c51ed33f30ff9f080b1bf62fbcdfc9ab05bc973564ed8a3778fdfee2e38"
+            "url": "https://ghcr.io/v2/homebrew/core/bazel/blobs/sha256:32fc5d7886b874989c22fceb574b0e914c3f0c8bfd3275732afd1a3bffe6815e",
+            "sha256": "32fc5d7886b874989c22fceb574b0e914c3f0c8bfd3275732afd1a3bffe6815e"
           }
         }
       }
@@ -314,10 +314,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/bazel/7/blobs/sha256:f93bcbb668388b2b97b1ab21d56c7295cf2836fad157b1219f5c8a9839640779",
-            "sha256": "f93bcbb668388b2b97b1ab21d56c7295cf2836fad157b1219f5c8a9839640779"
+            "url": "https://ghcr.io/v2/homebrew/core/bazel/7/blobs/sha256:e8d6f123b0cc0e6a686502ac1a669687ee3703360eb2a18023df5d40acea5b89",
+            "sha256": "e8d6f123b0cc0e6a686502ac1a669687ee3703360eb2a18023df5d40acea5b89"
           }
         }
       }
@@ -387,10 +387,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/bazel/8/blobs/sha256:24e1bdc956e3f3805883bb024aaeaac924e92a43094a29e131ae3892a71f4dc0",
-            "sha256": "24e1bdc956e3f3805883bb024aaeaac924e92a43094a29e131ae3892a71f4dc0"
+            "url": "https://ghcr.io/v2/homebrew/core/bazel/8/blobs/sha256:82145d357e631aa73fa9387ace404d2263f425a55c4c1829ff08d306c5b6f45e",
+            "sha256": "82145d357e631aa73fa9387ace404d2263f425a55c4c1829ff08d306c5b6f45e"
           }
         }
       }
@@ -434,7 +434,7 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
             "url": "https://ghcr.io/v2/homebrew/core/boring/blobs/sha256:8b3575ca05245970a3e05d3a2f4059696da0eff9de90027af73f632e42c42880",
             "sha256": "8b3575ca05245970a3e05d3a2f4059696da0eff9de90027af73f632e42c42880"
@@ -588,10 +588,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/cayley/blobs/sha256:003d129d37b6752ed0431b4a65c34f49edd46864957d45d294068da53c968178",
-            "sha256": "003d129d37b6752ed0431b4a65c34f49edd46864957d45d294068da53c968178"
+            "url": "https://ghcr.io/v2/homebrew/core/cayley/blobs/sha256:59934fa2bc466df25d5e4197e038b197d2f7febf046d19e9151e12deeb7d413d",
+            "sha256": "59934fa2bc466df25d5e4197e038b197d2f7febf046d19e9151e12deeb7d413d"
           }
         }
       }
@@ -637,7 +637,7 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
             "url": "https://ghcr.io/v2/homebrew/core/composer/blobs/sha256:c4db4f6b0c271b39c4ff487c9b8993215ecb8cc2e7073233c42790dce2825550",
             "sha256": "c4db4f6b0c271b39c4ff487c9b8993215ecb8cc2e7073233c42790dce2825550"
@@ -738,10 +738,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/czkawka/blobs/sha256:513666a7487a0ab16a9818e1daa75cc045279ad7d742b4de45380e6871a84f9c",
-            "sha256": "513666a7487a0ab16a9818e1daa75cc045279ad7d742b4de45380e6871a84f9c"
+            "url": "https://ghcr.io/v2/homebrew/core/czkawka/blobs/sha256:11a32f82785ff96537f5bb64a72be6b1829f585e137e786375bd8d483e96e4f8",
+            "sha256": "11a32f82785ff96537f5bb64a72be6b1829f585e137e786375bd8d483e96e4f8"
           }
         }
       }
@@ -815,10 +815,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/dbus/blobs/sha256:43921b9f5eb2d6d402dd8555cea1a1a0eb07367691c04ba4a7c35e622c681a81",
-            "sha256": "43921b9f5eb2d6d402dd8555cea1a1a0eb07367691c04ba4a7c35e622c681a81"
+            "url": "https://ghcr.io/v2/homebrew/core/dbus/blobs/sha256:db96de4b778d134a604d4848c9dbc990715c0d98601b30fe0af96630c7c96698",
+            "sha256": "db96de4b778d134a604d4848c9dbc990715c0d98601b30fe0af96630c7c96698"
           }
         }
       }
@@ -865,10 +865,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/docbook/blobs/sha256:7b7417a524db49b20339879a597e192a07be149a2a9249245da83718f488c7ff",
-            "sha256": "7b7417a524db49b20339879a597e192a07be149a2a9249245da83718f488c7ff"
+            "url": "https://ghcr.io/v2/homebrew/core/docbook/blobs/sha256:e07b29ba00698f8a8cf80d685379a5ba12ec6bd3167a230f1d3d42eeba6accd5",
+            "sha256": "e07b29ba00698f8a8cf80d685379a5ba12ec6bd3167a230f1d3d42eeba6accd5"
           }
         }
       }
@@ -918,10 +918,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/docbook-xsl/blobs/sha256:97d7b10fee85c4ad08218efa4b9527b40a412d1e6b439612a76c5eb9c3fe22cd",
-            "sha256": "97d7b10fee85c4ad08218efa4b9527b40a412d1e6b439612a76c5eb9c3fe22cd"
+            "url": "https://ghcr.io/v2/homebrew/core/docbook-xsl/blobs/sha256:b673b7927804220e5e5864ebadb17a5f30ad62140cbba3aeb413417347bb9c77",
+            "sha256": "b673b7927804220e5e5864ebadb17a5f30ad62140cbba3aeb413417347bb9c77"
           }
         }
       }
@@ -1084,10 +1084,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/easy-tag/blobs/sha256:fc83e82e1bf16cb52d433688b8c8b89374c2d09027a453745e57ca27ee5b3b4d",
-            "sha256": "fc83e82e1bf16cb52d433688b8c8b89374c2d09027a453745e57ca27ee5b3b4d"
+            "url": "https://ghcr.io/v2/homebrew/core/easy-tag/blobs/sha256:0691714914efb06d5d02bf4a841d91742f03b89c431e603e496ba7d56f643e08",
+            "sha256": "0691714914efb06d5d02bf4a841d91742f03b89c431e603e496ba7d56f643e08"
           }
         }
       }
@@ -1230,10 +1230,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/efl/blobs/sha256:02b4765b2d84f0b9c921c86754140ddc204d1fbdbabe32bade328d3a283661a3",
-            "sha256": "02b4765b2d84f0b9c921c86754140ddc204d1fbdbabe32bade328d3a283661a3"
+            "url": "https://ghcr.io/v2/homebrew/core/efl/blobs/sha256:dc4103c6c07e0aa7d98a760407124148c7e11573db0bab26b14f64655425a1f7",
+            "sha256": "dc4103c6c07e0aa7d98a760407124148c7e11573db0bab26b14f64655425a1f7"
           }
         }
       }
@@ -1343,10 +1343,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/enter-tex/blobs/sha256:75c234cc67340d64125d0028d52941f0322cd26586b5e8cbab4df971dc766ae0",
-            "sha256": "75c234cc67340d64125d0028d52941f0322cd26586b5e8cbab4df971dc766ae0"
+            "url": "https://ghcr.io/v2/homebrew/core/enter-tex/blobs/sha256:44a65a569aeabacb64fe050c0cf9a29c88d3e36c6b02b097ea3aaca52a127ffa",
+            "sha256": "44a65a569aeabacb64fe050c0cf9a29c88d3e36c6b02b097ea3aaca52a127ffa"
           }
         }
       }
@@ -1472,10 +1472,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/evince/blobs/sha256:b1d5f9ad6fab5f058ad3940b413441692af461bcdaf44dc541af04cd49a8d4be",
-            "sha256": "b1d5f9ad6fab5f058ad3940b413441692af461bcdaf44dc541af04cd49a8d4be"
+            "url": "https://ghcr.io/v2/homebrew/core/evince/blobs/sha256:46463020ba0f562b6fe94d836fcf4a786e9e72661045ed80de2e5fb9d07310c2",
+            "sha256": "46463020ba0f562b6fe94d836fcf4a786e9e72661045ed80de2e5fb9d07310c2"
           }
         }
       }
@@ -1545,10 +1545,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/fastlane/blobs/sha256:42ff0e1364ce3d9cb17460dff9dff20164cc33540438cf521739bf2d1bde587a",
-            "sha256": "42ff0e1364ce3d9cb17460dff9dff20164cc33540438cf521739bf2d1bde587a"
+            "url": "https://ghcr.io/v2/homebrew/core/fastlane/blobs/sha256:fe1a212353ec74ae9a24caa9cf793414a1f3b2a161311146a4631db3f09892cf",
+            "sha256": "fe1a212353ec74ae9a24caa9cf793414a1f3b2a161311146a4631db3f09892cf"
           }
         }
       }
@@ -1657,10 +1657,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/file-roller/blobs/sha256:709d9681bfe54f3605b9a5f14f15f8c40b998231f7aabc0179eb93463a43d60c",
-            "sha256": "709d9681bfe54f3605b9a5f14f15f8c40b998231f7aabc0179eb93463a43d60c"
+            "url": "https://ghcr.io/v2/homebrew/core/file-roller/blobs/sha256:3c3dc6c47c4107cf489201e47eb5e2d69c4f56cdfbd58eda151d4bbd5de515f2",
+            "sha256": "3c3dc6c47c4107cf489201e47eb5e2d69c4f56cdfbd58eda151d4bbd5de515f2"
           }
         }
       }
@@ -1737,10 +1737,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/fontconfig/blobs/sha256:3eee46f2e8f28d1afc33ca4cecdddfc7af61bbb91a63909e35b4801e788f088c",
-            "sha256": "3eee46f2e8f28d1afc33ca4cecdddfc7af61bbb91a63909e35b4801e788f088c"
+            "url": "https://ghcr.io/v2/homebrew/core/fontconfig/blobs/sha256:824ffef57aa041532e77a53bdbe901520024407d24e12db562a7dcc1eb9eaa6f",
+            "sha256": "824ffef57aa041532e77a53bdbe901520024407d24e12db562a7dcc1eb9eaa6f"
           }
         }
       }
@@ -1828,98 +1828,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gcc/blobs/sha256:add0ca0614da1d0047af8a71be683be40957096851f4c98ccd89e95b0c4f4fde",
-            "sha256": "add0ca0614da1d0047af8a71be683be40957096851f4c98ccd89e95b0c4f4fde"
-          }
-        }
-      }
-    }
-  },
-  "gcc@11": {
-    "name": "gcc@11",
-    "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
-    "ruby_source_path": "Formula/g/gcc@11.rb",
-    "ruby_source_checksum": {
-      "sha256": "2a57bf3b6f18acd7c5b649596bda3dac474a928bbf27bc91b9bec26d8357fb5c"
-    },
-    "disabled": false,
-    "versions": {
-      "stable": "11.5.0",
-      "head": null,
-      "bottle": true
-    },
-    "version_scheme": 0,
-    "revision": 0,
-    "dependencies": [
-      "gmp",
-      "isl",
-      "libmpc",
-      "mpfr",
-      "zstd"
-    ],
-    "build_dependencies": [],
-    "uses_from_macos": [],
-    "requirements": [
-      {
-        "name": "maximum_macos",
-        "cask": null,
-        "download": null,
-        "version": "13",
-        "contexts": [
-          "build"
-        ],
-        "specs": [
-          "stable"
-        ]
-      }
-    ],
-    "variations": {
-      "x86_64_linux": {
-        "dependencies": [
-          "gmp",
-          "isl",
-          "libmpc",
-          "mpfr",
-          "zstd",
-          "binutils",
-          "zlib-ng-compat"
-        ],
-        "requirements": []
-      },
-      "arm64_linux": {
-        "dependencies": [
-          "gmp",
-          "isl",
-          "libmpc",
-          "mpfr",
-          "zstd",
-          "binutils",
-          "zlib-ng-compat"
-        ],
-        "requirements": []
-      }
-    },
-    "keg_only": false,
-    "keg_only_reason": null,
-    "aliases": [],
-    "oldnames": [],
-    "post_install_defined": false,
-    "post_install_steps": [
-      {
-        "type": "configure_gcc_runtime"
-      }
-    ],
-    "service": null,
-    "bottle": {
-      "stable": {
-        "files": {
-          "arm64_sonoma": {
-            "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gcc/11/blobs/sha256:55ec3e36278e110b74b148fefe5ccacf82223d0fb2fceb3c8230a03bfbc2857f",
-            "sha256": "55ec3e36278e110b74b148fefe5ccacf82223d0fb2fceb3c8230a03bfbc2857f"
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/blobs/sha256:b468e0bdd7f6412f1e4746d6d2040d080bb5c9f8feb9ad30a436357ce24654e8",
+            "sha256": "b468e0bdd7f6412f1e4746d6d2040d080bb5c9f8feb9ad30a436357ce24654e8"
           }
         }
       }
@@ -2007,10 +1919,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gcc/12/blobs/sha256:d8adb7354a111d55e61c661379749d99cb6d0cbaac40b2552e471071cb38c1a6",
-            "sha256": "d8adb7354a111d55e61c661379749d99cb6d0cbaac40b2552e471071cb38c1a6"
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/12/blobs/sha256:02859879761ea8e1e4d039e43938e860b539c047c8348c5f0191898f67aed21d",
+            "sha256": "02859879761ea8e1e4d039e43938e860b539c047c8348c5f0191898f67aed21d"
           }
         }
       }
@@ -2098,10 +2010,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gcc/13/blobs/sha256:402152114119703760e346441b301650f318be096587ed007f05bad1cd97e6f7",
-            "sha256": "402152114119703760e346441b301650f318be096587ed007f05bad1cd97e6f7"
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/13/blobs/sha256:1f6a28f791ce8986fc13548d4955deccb5d8889e81c76cdad7bc955495c6f605",
+            "sha256": "1f6a28f791ce8986fc13548d4955deccb5d8889e81c76cdad7bc955495c6f605"
           }
         }
       }
@@ -2186,10 +2098,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gcc/14/blobs/sha256:32dbe52ac8b804ab1a908c22c0c53afa3f5fbbb8144afe5c9738690bf7434e40",
-            "sha256": "32dbe52ac8b804ab1a908c22c0c53afa3f5fbbb8144afe5c9738690bf7434e40"
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/14/blobs/sha256:53e836ced7237644dd06534b96544654d59aa38801905da2dfedd881807a37dd",
+            "sha256": "53e836ced7237644dd06534b96544654d59aa38801905da2dfedd881807a37dd"
           }
         }
       }
@@ -2274,10 +2186,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gcc/15/blobs/sha256:9d1a7c3069a0c1359c6b5453ad8030b3d7744696bb6c5c46a2bd54b46a3caabc",
-            "sha256": "9d1a7c3069a0c1359c6b5453ad8030b3d7744696bb6c5c46a2bd54b46a3caabc"
+            "url": "https://ghcr.io/v2/homebrew/core/gcc/15/blobs/sha256:0b879258347c95cb581c8d5afae666653dc6e5d5717f5070cb502a9c95019c2b",
+            "sha256": "0b879258347c95cb581c8d5afae666653dc6e5d5717f5070cb502a9c95019c2b"
           }
         }
       }
@@ -2350,10 +2262,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gdk-pixbuf/blobs/sha256:f0ac042950d94a60fac215407e17eb883fbc9881c2943d972b947512d7b981aa",
-            "sha256": "f0ac042950d94a60fac215407e17eb883fbc9881c2943d972b947512d7b981aa"
+            "url": "https://ghcr.io/v2/homebrew/core/gdk-pixbuf/blobs/sha256:63f967fabe4c5f6af2ce033e907938c7942b726c2cfbf4101c6d6650935ca0b3",
+            "sha256": "63f967fabe4c5f6af2ce033e907938c7942b726c2cfbf4101c6d6650935ca0b3"
           }
         }
       }
@@ -2468,10 +2380,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gedit/blobs/sha256:28126b2fa23011ebad5c01a6d506b6fb4be2881864acff4f0e0a929353481cf2",
-            "sha256": "28126b2fa23011ebad5c01a6d506b6fb4be2881864acff4f0e0a929353481cf2"
+            "url": "https://ghcr.io/v2/homebrew/core/gedit/blobs/sha256:bd924bff8335ccf08401a5b0865b97c7640273447825199b266cc39e1d7c2a03",
+            "sha256": "bd924bff8335ccf08401a5b0865b97c7640273447825199b266cc39e1d7c2a03"
           }
         }
       }
@@ -2544,10 +2456,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/geocode-glib/blobs/sha256:099ca3555aed8dc105d24af84e64cbf301d1a825b27e439714253f01e4b46860",
-            "sha256": "099ca3555aed8dc105d24af84e64cbf301d1a825b27e439714253f01e4b46860"
+            "url": "https://ghcr.io/v2/homebrew/core/geocode-glib/blobs/sha256:413229d14328ce753508f78320d795a12354500ac310025d8b43e4fd80e6311d",
+            "sha256": "413229d14328ce753508f78320d795a12354500ac310025d8b43e4fd80e6311d"
           }
         }
       }
@@ -2635,10 +2547,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/ghex/blobs/sha256:e2037a9096186b0478c1b8b7f1456dd314be795510fb0114d5b0ce69cf9d0789",
-            "sha256": "e2037a9096186b0478c1b8b7f1456dd314be795510fb0114d5b0ce69cf9d0789"
+            "url": "https://ghcr.io/v2/homebrew/core/ghex/blobs/sha256:344b6ea9969d228233571963347ddee13d8ecb5b8d3ae14441ff6429cd7a5470",
+            "sha256": "344b6ea9969d228233571963347ddee13d8ecb5b8d3ae14441ff6429cd7a5470"
           }
         }
       }
@@ -2766,10 +2678,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gitg/blobs/sha256:758cebd9f9840d9442de01e5a2bc5e81578a8c64e138f58b239059e886554328",
-            "sha256": "758cebd9f9840d9442de01e5a2bc5e81578a8c64e138f58b239059e886554328"
+            "url": "https://ghcr.io/v2/homebrew/core/gitg/blobs/sha256:cf8bbcbdcf258286243965dea44f4ce5e049f5366f4b4373420ecc75909c749e",
+            "sha256": "cf8bbcbdcf258286243965dea44f4ce5e049f5366f4b4373420ecc75909c749e"
           }
         }
       }
@@ -2847,10 +2759,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gjs/blobs/sha256:d2e6167902aaaa5f76043f2b2852b22eb4f4d2302d490df0bd7ba4ac6eb4ac87",
-            "sha256": "d2e6167902aaaa5f76043f2b2852b22eb4f4d2302d490df0bd7ba4ac6eb4ac87"
+            "url": "https://ghcr.io/v2/homebrew/core/gjs/blobs/sha256:7d18102d51a2d1ecfe24bda60f92b6697c7c69847148cb933d7a5cdd95f2b270",
+            "sha256": "7d18102d51a2d1ecfe24bda60f92b6697c7c69847148cb933d7a5cdd95f2b270"
           }
         }
       }
@@ -2942,10 +2854,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/glade/blobs/sha256:e0a5106b1b40c33b0637a7b713a544023d04aef3006600771947360bcfafe5bf",
-            "sha256": "e0a5106b1b40c33b0637a7b713a544023d04aef3006600771947360bcfafe5bf"
+            "url": "https://ghcr.io/v2/homebrew/core/glade/blobs/sha256:2c60635ff61fb73cba21c2751e1bee96a3836b1e492b11c7e4488860beaac9c6",
+            "sha256": "2c60635ff61fb73cba21c2751e1bee96a3836b1e492b11c7e4488860beaac9c6"
           }
         }
       }
@@ -3016,10 +2928,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/glib-networking/blobs/sha256:91c6c43978f91a348e3e622d117b1f02b46b0ce3ade7d414160819b7d48e67c3",
-            "sha256": "91c6c43978f91a348e3e622d117b1f02b46b0ce3ade7d414160819b7d48e67c3"
+            "url": "https://ghcr.io/v2/homebrew/core/glib-networking/blobs/sha256:d29d9f4eb558298dc6eff44d95783df7729eca49a11ffc79d3e86c8da175d291",
+            "sha256": "d29d9f4eb558298dc6eff44d95783df7729eca49a11ffc79d3e86c8da175d291"
           }
         }
       }
@@ -3093,10 +3005,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/gnome-autoar/blobs/sha256:e55340827c5750f4a79057710c350994b6e38a7aec2968ad72f2a0881ca4d931",
-            "sha256": "e55340827c5750f4a79057710c350994b6e38a7aec2968ad72f2a0881ca4d931"
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-autoar/blobs/sha256:61d6d8f9a50af982ec4ddf0a7e3b3e26a0f44c0f96ffc471717443411eec1b23",
+            "sha256": "61d6d8f9a50af982ec4ddf0a7e3b3e26a0f44c0f96ffc471717443411eec1b23"
           }
         }
       }
@@ -3232,10 +3144,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gnome-builder/blobs/sha256:82adf89ed4bc89f83e846a4c12a47f3f99bf21ed637b6cc73686dea62a860b42",
-            "sha256": "82adf89ed4bc89f83e846a4c12a47f3f99bf21ed637b6cc73686dea62a860b42"
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-builder/blobs/sha256:555c22b9b54b91bbe0dfa54315d3db399de78a27156e79783c31e1b782fa6c24",
+            "sha256": "555c22b9b54b91bbe0dfa54315d3db399de78a27156e79783c31e1b782fa6c24"
           }
         }
       }
@@ -3361,10 +3273,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gnome-online-accounts/blobs/sha256:04cf13423a86157fcdea4e74c97705f0450c53afc44794a71d5833760db100af",
-            "sha256": "04cf13423a86157fcdea4e74c97705f0450c53afc44794a71d5833760db100af"
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-online-accounts/blobs/sha256:85333c894a54fd1ba5d003abf61b5436ff9ec52d6239b5ca14a7ceeafb347fcf",
+            "sha256": "85333c894a54fd1ba5d003abf61b5436ff9ec52d6239b5ca14a7ceeafb347fcf"
           }
         }
       }
@@ -3491,10 +3403,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gnome-papers/blobs/sha256:da53f4399ec5f490911694b5f646260278de69c9ff81499fca84a905409bdc56",
-            "sha256": "da53f4399ec5f490911694b5f646260278de69c9ff81499fca84a905409bdc56"
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-papers/blobs/sha256:6f8be0e1cbcfd5137b4cdd00cae89547cb21740fc901d9588ad6f9ecf95e9c3b",
+            "sha256": "6f8be0e1cbcfd5137b4cdd00cae89547cb21740fc901d9588ad6f9ecf95e9c3b"
           }
         }
       }
@@ -3602,10 +3514,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gnome-recipes/blobs/sha256:c3d2fe01ea97827e715cb29583797418cb4d71b00e6ee97d9f8dfaeb96bcf4e2",
-            "sha256": "c3d2fe01ea97827e715cb29583797418cb4d71b00e6ee97d9f8dfaeb96bcf4e2"
+            "url": "https://ghcr.io/v2/homebrew/core/gnome-recipes/blobs/sha256:1a29a889e9b0fdabda43e42b771f4928d8c4dd17e1899a2db971ed3d66f983cd",
+            "sha256": "1a29a889e9b0fdabda43e42b771f4928d8c4dd17e1899a2db971ed3d66f983cd"
           }
         }
       }
@@ -3724,10 +3636,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gnumeric/blobs/sha256:d52dd5b83933ebf27018a2dbf28ef48692b1df0be7bb5f091725a64da534191b",
-            "sha256": "d52dd5b83933ebf27018a2dbf28ef48692b1df0be7bb5f091725a64da534191b"
+            "url": "https://ghcr.io/v2/homebrew/core/gnumeric/blobs/sha256:fa1cddbde5d32c56f9b5b40dfe610a5e6bb43aebba8b493823a2295a7d2a4983",
+            "sha256": "fa1cddbde5d32c56f9b5b40dfe610a5e6bb43aebba8b493823a2295a7d2a4983"
           }
         }
       }
@@ -3826,10 +3738,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gnupg/blobs/sha256:0595db3544e4e50044e50a89bbcba49fb7a6683680f0e32d4396e5ded6adb38b",
-            "sha256": "0595db3544e4e50044e50a89bbcba49fb7a6683680f0e32d4396e5ded6adb38b"
+            "url": "https://ghcr.io/v2/homebrew/core/gnupg/blobs/sha256:4dd0c4b42ab790842c5bb2640869b33cc2c9f65defe7c2c17ce635de2bc66ccf",
+            "sha256": "4dd0c4b42ab790842c5bb2640869b33cc2c9f65defe7c2c17ce635de2bc66ccf"
           }
         }
       }
@@ -3882,7 +3794,7 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
             "url": "https://ghcr.io/v2/homebrew/core/gsettings-desktop-schemas/blobs/sha256:d70b0494de9d764c4f893a22f75a736aa97b8de37b9de51da36a0789f134f1a9",
             "sha256": "d70b0494de9d764c4f893a22f75a736aa97b8de37b9de51da36a0789f134f1a9"
@@ -4051,10 +3963,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gtkx3/blobs/sha256:cfb433ae2b1ac08ef423491c7236861c7b25c31743bd1de899b103e7f9cb1a05",
-            "sha256": "cfb433ae2b1ac08ef423491c7236861c7b25c31743bd1de899b103e7f9cb1a05"
+            "url": "https://ghcr.io/v2/homebrew/core/gtkx3/blobs/sha256:a999458cf54e8d440673da8f4c110481081b775b8258aaf7b47561792bdf9802",
+            "sha256": "a999458cf54e8d440673da8f4c110481081b775b8258aaf7b47561792bdf9802"
           }
         }
       }
@@ -4218,10 +4130,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gtk4/blobs/sha256:23bd4f24e87cb8570d7eebace333c63d15657edb9daa19f62bdd3470dc9628bf",
-            "sha256": "23bd4f24e87cb8570d7eebace333c63d15657edb9daa19f62bdd3470dc9628bf"
+            "url": "https://ghcr.io/v2/homebrew/core/gtk4/blobs/sha256:ac84f292cfe34edaea2c71f6fe1d5db8a35d8c977c4d2d739d3a7ddc31a95cc9",
+            "sha256": "ac84f292cfe34edaea2c71f6fe1d5db8a35d8c977c4d2d739d3a7ddc31a95cc9"
           }
         }
       }
@@ -4294,10 +4206,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gtranslator/blobs/sha256:a31efb66e77100c660097fdc464a80b0d2a0290cd66ccfab0ae57595ad874556",
-            "sha256": "a31efb66e77100c660097fdc464a80b0d2a0290cd66ccfab0ae57595ad874556"
+            "url": "https://ghcr.io/v2/homebrew/core/gtranslator/blobs/sha256:a6d399223174174830bfdaca7969447dd822866305bf17fb84172aac2473da18",
+            "sha256": "a6d399223174174830bfdaca7969447dd822866305bf17fb84172aac2473da18"
           }
         }
       }
@@ -4402,10 +4314,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gucharmap/blobs/sha256:768f8db2281a78643978397ac90f65cba1f869e4d13a9f709726c62f53e1efcf",
-            "sha256": "768f8db2281a78643978397ac90f65cba1f869e4d13a9f709726c62f53e1efcf"
+            "url": "https://ghcr.io/v2/homebrew/core/gucharmap/blobs/sha256:59469221d9d575259b06736923fc90275ab1df0d0ebc8b5a7d087e5d9109da90",
+            "sha256": "59469221d9d575259b06736923fc90275ab1df0d0ebc8b5a7d087e5d9109da90"
           }
         }
       }
@@ -4467,10 +4379,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/hunspell/blobs/sha256:4d78ed9081b45b43e45abc361025acdf66eaa57b74825bf05a40196f0f145e08",
-            "sha256": "4d78ed9081b45b43e45abc361025acdf66eaa57b74825bf05a40196f0f145e08"
+            "url": "https://ghcr.io/v2/homebrew/core/hunspell/blobs/sha256:758f13e3e0cc168aec0e5d6145bd49607333a623cdf8c044a7794a4d153a9d66",
+            "sha256": "758f13e3e0cc168aec0e5d6145bd49607333a623cdf8c044a7794a4d153a9d66"
           }
         }
       }
@@ -4631,10 +4543,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/libgweather/blobs/sha256:9fd00f76cad9cad7c3458915abfd3c74822a820d0f742bd06136590ec3eb6f37",
-            "sha256": "9fd00f76cad9cad7c3458915abfd3c74822a820d0f742bd06136590ec3eb6f37"
+            "url": "https://ghcr.io/v2/homebrew/core/libgweather/blobs/sha256:b2c105c7e3054a6fda863e2173788dd8fe275f59567b8d692607a219c128a646",
+            "sha256": "b2c105c7e3054a6fda863e2173788dd8fe275f59567b8d692607a219c128a646"
           }
         }
       }
@@ -4715,10 +4627,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/librsvg/blobs/sha256:ecb88f33c2e88536dc8d980655270c42826df05273271a844c9ab866b6d86bd1",
-            "sha256": "ecb88f33c2e88536dc8d980655270c42826df05273271a844c9ab866b6d86bd1"
+            "url": "https://ghcr.io/v2/homebrew/core/librsvg/blobs/sha256:e382db3a9f20903575ca1631583a430c76fdf85294c886e453985f69c4023324",
+            "sha256": "e382db3a9f20903575ca1631583a430c76fdf85294c886e453985f69c4023324"
           }
         }
       }
@@ -4800,10 +4712,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/llvm/19/blobs/sha256:1df57f91731116a5250d6272718c2095b2f9c652d080448f2290cc7551ef9845",
-            "sha256": "1df57f91731116a5250d6272718c2095b2f9c652d080448f2290cc7551ef9845"
+            "url": "https://ghcr.io/v2/homebrew/core/llvm/19/blobs/sha256:e7865a7b30dcc44fd36a2e61259de7cb8d92e1a042ad7ff3ed8928a82b6cb64f",
+            "sha256": "e7865a7b30dcc44fd36a2e61259de7cb8d92e1a042ad7ff3ed8928a82b6cb64f"
           }
         }
       }
@@ -4885,10 +4797,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/llvm/20/blobs/sha256:6447d4899f0cc1ee05cfec845a7097948b137ef99faa9d572e72bc137d933fa0",
-            "sha256": "6447d4899f0cc1ee05cfec845a7097948b137ef99faa9d572e72bc137d933fa0"
+            "url": "https://ghcr.io/v2/homebrew/core/llvm/20/blobs/sha256:e6e9ba39ea98d6455d5cff8d53df12b34a4a99e163ff60d4efabcfc5643f0458",
+            "sha256": "e6e9ba39ea98d6455d5cff8d53df12b34a4a99e163ff60d4efabcfc5643f0458"
           }
         }
       }
@@ -4970,10 +4882,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/llvm/21/blobs/sha256:aef68da81e94be677a2260d4901f156b54e70fbde69a92c0b47d28573eca0f8e",
-            "sha256": "aef68da81e94be677a2260d4901f156b54e70fbde69a92c0b47d28573eca0f8e"
+            "url": "https://ghcr.io/v2/homebrew/core/llvm/21/blobs/sha256:47ec474083c17dcd646723068669418c4cc2acc31162b16eebcf5cab47dbc055",
+            "sha256": "47ec474083c17dcd646723068669418c4cc2acc31162b16eebcf5cab47dbc055"
           }
         }
       }
@@ -5055,10 +4967,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/llvm/22/blobs/sha256:c115c8e72a294c14a8d6df324ae6441a4b9aa854f5724d61f7f2bc012698fad7",
-            "sha256": "c115c8e72a294c14a8d6df324ae6441a4b9aa854f5724d61f7f2bc012698fad7"
+            "url": "https://ghcr.io/v2/homebrew/core/llvm/22/blobs/sha256:32e35983ae6beb784c946e102f65cd2d361769469643c526409b7d63030a53ee",
+            "sha256": "32e35983ae6beb784c946e102f65cd2d361769469643c526409b7d63030a53ee"
           }
         }
       }
@@ -5168,10 +5080,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/lxi-tools/blobs/sha256:5d9424421034893f420799c531a9732e9719d5f69798d656e40b155f276b9ff2",
-            "sha256": "5d9424421034893f420799c531a9732e9719d5f69798d656e40b155f276b9ff2"
+            "url": "https://ghcr.io/v2/homebrew/core/lxi-tools/blobs/sha256:16c46a10aede4d39aca83941b371712952a3737964988e570054d73a71288ceb",
+            "sha256": "16c46a10aede4d39aca83941b371712952a3737964988e570054d73a71288ceb"
           }
         }
       }
@@ -5426,10 +5338,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mariadb/blobs/sha256:3815ca54ac42c49f3bd86194ad3f15b44c93d21c74691a7d76ff5f460c7f8185",
-            "sha256": "3815ca54ac42c49f3bd86194ad3f15b44c93d21c74691a7d76ff5f460c7f8185"
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/blobs/sha256:8b8f2377eab5ba3fb5ccf5b12167c2eab8fe611730e67acf5f969e2510866873",
+            "sha256": "8b8f2377eab5ba3fb5ccf5b12167c2eab8fe611730e67acf5f969e2510866873"
           }
         }
       }
@@ -5536,10 +5448,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mariadb/10.11/blobs/sha256:d709d5a77ca2c94a0e753d47bc48ae9b817f6ab25829d1f5a91c5c615118e5a8",
-            "sha256": "d709d5a77ca2c94a0e753d47bc48ae9b817f6ab25829d1f5a91c5c615118e5a8"
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/10.11/blobs/sha256:0cb683954ecf7738a92af02f291c03129333e448ccdc35cd5a48e076273a2e83",
+            "sha256": "0cb683954ecf7738a92af02f291c03129333e448ccdc35cd5a48e076273a2e83"
           }
         }
       }
@@ -5646,10 +5558,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mariadb/10.6/blobs/sha256:c9a4be125d5d6af86a1589a39ef030a5a2f3674bd6e5154e35b22ec3859ae0f3",
-            "sha256": "c9a4be125d5d6af86a1589a39ef030a5a2f3674bd6e5154e35b22ec3859ae0f3"
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/10.6/blobs/sha256:07a3364401fc451a627db1d64a094e9aa10838e9265ad6b2428e8a6ae78874fc",
+            "sha256": "07a3364401fc451a627db1d64a094e9aa10838e9265ad6b2428e8a6ae78874fc"
           }
         }
       }
@@ -5768,10 +5680,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mariadb/11.4/blobs/sha256:25f19ea7fb77cc7c56c485f82f8063832752da3d1be3d05c96161735226d8e56",
-            "sha256": "25f19ea7fb77cc7c56c485f82f8063832752da3d1be3d05c96161735226d8e56"
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/11.4/blobs/sha256:9a8287e4cad67b55a976eb34dff974e5d1dae1182c4342d05628fc51d77827fc",
+            "sha256": "9a8287e4cad67b55a976eb34dff974e5d1dae1182c4342d05628fc51d77827fc"
           }
         }
       }
@@ -5890,10 +5802,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mariadb/11.8/blobs/sha256:0ee3fc3acb23cd1960f10fb89a8c404a271842a649a5e14f7e9ae6ab9068575c",
-            "sha256": "0ee3fc3acb23cd1960f10fb89a8c404a271842a649a5e14f7e9ae6ab9068575c"
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/11.8/blobs/sha256:622a932430cb11541cc9e00c52196d0a6d9725d505d7d31722fa841e9ff30237",
+            "sha256": "622a932430cb11541cc9e00c52196d0a6d9725d505d7d31722fa841e9ff30237"
           }
         }
       }
@@ -6012,10 +5924,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mariadb/12.3/blobs/sha256:a1fc048b64176166cda6e8d3537434e2896de286a9f41ca93f2f9af92ef125eb",
-            "sha256": "a1fc048b64176166cda6e8d3537434e2896de286a9f41ca93f2f9af92ef125eb"
+            "url": "https://ghcr.io/v2/homebrew/core/mariadb/12.3/blobs/sha256:826fa77b01d1067f057585453abae696402f0571f31f9124ed303aee1f390c3c",
+            "sha256": "826fa77b01d1067f057585453abae696402f0571f31f9124ed303aee1f390c3c"
           }
         }
       }
@@ -6198,10 +6110,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/blobs/sha256:b2f07b109614d0a226f268b9386d6f013a3e8190ede9d00f36fd9e45dabcfe99",
-            "sha256": "b2f07b109614d0a226f268b9386d6f013a3e8190ede9d00f36fd9e45dabcfe99"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/blobs/sha256:84bceaca04e5ff563211305221126abd783b8e65e23974b7214988b3e90eeb38",
+            "sha256": "84bceaca04e5ff563211305221126abd783b8e65e23974b7214988b3e90eeb38"
           }
         }
       }
@@ -6319,10 +6231,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.0/blobs/sha256:5a31a5f4cfe7dca3105c1b07d1228b1f71e44b01a92e40e8113371e8f2aecc46",
-            "sha256": "5a31a5f4cfe7dca3105c1b07d1228b1f71e44b01a92e40e8113371e8f2aecc46"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.0/blobs/sha256:d47564e7bfb71b6c03b8118558ea91c48b70f6d71793db2ee901431f9cc919c2",
+            "sha256": "d47564e7bfb71b6c03b8118558ea91c48b70f6d71793db2ee901431f9cc919c2"
           }
         }
       }
@@ -6482,10 +6394,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.4/blobs/sha256:1ffb361e61bdb939ac9e645ec183c284f6070d31c4c06ed320d833b0fc5faf3b",
-            "sha256": "1ffb361e61bdb939ac9e645ec183c284f6070d31c4c06ed320d833b0fc5faf3b"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/8.4/blobs/sha256:f2717a65b9ac864d4109f3183dfde3e29473ca30912d189f54200ae5b8fa989d",
+            "sha256": "f2717a65b9ac864d4109f3183dfde3e29473ca30912d189f54200ae5b8fa989d"
           }
         }
       }
@@ -6679,10 +6591,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/9.7/blobs/sha256:8bed673f2155857ad0183ce79842a8419caca58955727aec7dc973258124a6cf",
-            "sha256": "8bed673f2155857ad0183ce79842a8419caca58955727aec7dc973258124a6cf"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/9.7/blobs/sha256:5207856c58077f16893b3ebd9d9fa5758ddf7fba02dffc92f65fefa6731d8bd1",
+            "sha256": "5207856c58077f16893b3ebd9d9fa5758ddf7fba02dffc92f65fefa6731d8bd1"
           }
         }
       }
@@ -6781,10 +6693,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/nip4/blobs/sha256:f025cae2de742d2ecd0c58a782b31795e4f6b1c496afb0caf09d9cacd124fdb5",
-            "sha256": "f025cae2de742d2ecd0c58a782b31795e4f6b1c496afb0caf09d9cacd124fdb5"
+            "url": "https://ghcr.io/v2/homebrew/core/nip4/blobs/sha256:3930c9575d294ce5516f0f7059d6e3341e0bf524a1db3ebc00ccaf83ee3ba261",
+            "sha256": "3930c9575d294ce5516f0f7059d6e3341e0bf524a1db3ebc00ccaf83ee3ba261"
           }
         }
       }
@@ -6847,10 +6759,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/opensearch/blobs/sha256:4d65215427f7732e51a418f704de7cae35f2a4a62ecbca3b0e3689f81b125363",
-            "sha256": "4d65215427f7732e51a418f704de7cae35f2a4a62ecbca3b0e3689f81b125363"
+            "url": "https://ghcr.io/v2/homebrew/core/opensearch/blobs/sha256:d5e966d1dc0af2e08d7e5ffd25cf3786103f23e87fb22aedf4629364d30a2daa",
+            "sha256": "d5e966d1dc0af2e08d7e5ffd25cf3786103f23e87fb22aedf4629364d30a2daa"
           }
         }
       }
@@ -7246,10 +7158,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/openssh/blobs/sha256:5686aec4f22f807d68dc4cba6b22d32e86f0f41b5e93391a533b04bdb65ffb45",
-            "sha256": "5686aec4f22f807d68dc4cba6b22d32e86f0f41b5e93391a533b04bdb65ffb45"
+            "url": "https://ghcr.io/v2/homebrew/core/openssh/blobs/sha256:c420fda22de5514ea105cf753099f41ff47a31fb2bb5ecd041e3debbe451373f",
+            "sha256": "c420fda22de5514ea105cf753099f41ff47a31fb2bb5ecd041e3debbe451373f"
           }
         }
       }
@@ -7454,10 +7366,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/percona-server/blobs/sha256:0b95e2405b62eece62ca816d26c353dec73b79e5f217cec3b6ebb62e472f7ede",
-            "sha256": "0b95e2405b62eece62ca816d26c353dec73b79e5f217cec3b6ebb62e472f7ede"
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/blobs/sha256:049d2ace764500d6cf6f0c9abb168c97b1e72278aef64e51277a7808c43000a5",
+            "sha256": "049d2ace764500d6cf6f0c9abb168c97b1e72278aef64e51277a7808c43000a5"
           }
         }
       }
@@ -7590,10 +7502,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.0/blobs/sha256:63658f76ea2a50908855081752abb5932350af4038979615860d900789ac18b1",
-            "sha256": "63658f76ea2a50908855081752abb5932350af4038979615860d900789ac18b1"
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.0/blobs/sha256:66a927b7e416e7815d2934ee526a5acee8585100739294e97b3d542f47b469d5",
+            "sha256": "66a927b7e416e7815d2934ee526a5acee8585100739294e97b3d542f47b469d5"
           }
         }
       }
@@ -7723,10 +7635,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.4/blobs/sha256:ac225d45a3e862e0aff628aeeb47ad5e7a5dad25e60092013272538032a8e0f7",
-            "sha256": "ac225d45a3e862e0aff628aeeb47ad5e7a5dad25e60092013272538032a8e0f7"
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.4/blobs/sha256:59d6159a6e147c2ba099647bd64b7411a9cc20126b463cff94dd93d23f85e870",
+            "sha256": "59d6159a6e147c2ba099647bd64b7411a9cc20126b463cff94dd93d23f85e870"
           }
         }
       }
@@ -7977,10 +7889,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/blobs/sha256:3474c4d122f8253b7645d2b9ec48dd8c381d3df4a14f87c230c29e61359396ee",
-            "sha256": "3474c4d122f8253b7645d2b9ec48dd8c381d3df4a14f87c230c29e61359396ee"
+            "url": "https://ghcr.io/v2/homebrew/core/php/blobs/sha256:51788c52d6fa1ba3ffa5ebd33393d04fd833d439113877d93ead01006f59120a",
+            "sha256": "51788c52d6fa1ba3ffa5ebd33393d04fd833d439113877d93ead01006f59120a"
           }
         }
       }
@@ -8137,10 +8049,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/8.1/blobs/sha256:1298460d0d7fe449932e25e39c934f6fd90b7d03c28f268305b944e81b317bd4",
-            "sha256": "1298460d0d7fe449932e25e39c934f6fd90b7d03c28f268305b944e81b317bd4"
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.1/blobs/sha256:d2e04a9fab7395d83866c9ee7ec0d264627e3d99149078cb063778f8991a4f58",
+            "sha256": "d2e04a9fab7395d83866c9ee7ec0d264627e3d99149078cb063778f8991a4f58"
           }
         }
       }
@@ -8285,10 +8197,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/8.2/blobs/sha256:329aacbbc7f6a12a44d4f12ee43953f466458624b4aca0f48d13407d85c79d5e",
-            "sha256": "329aacbbc7f6a12a44d4f12ee43953f466458624b4aca0f48d13407d85c79d5e"
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.2/blobs/sha256:0bcc60448ccacf27632cbf31dfba276a651e623099a8423a4a0c6c8cf9bffdfd",
+            "sha256": "0bcc60448ccacf27632cbf31dfba276a651e623099a8423a4a0c6c8cf9bffdfd"
           }
         }
       }
@@ -8433,10 +8345,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/8.3/blobs/sha256:e3b609d862cbe3dd7f9294d97f9b9c0924a9575b5d648cd58dcf6f83a4e472ae",
-            "sha256": "e3b609d862cbe3dd7f9294d97f9b9c0924a9575b5d648cd58dcf6f83a4e472ae"
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.3/blobs/sha256:58eb3988860aa12169498412f43cb98d4a1b65ffe9f8a6f772645c7ded3a0453",
+            "sha256": "58eb3988860aa12169498412f43cb98d4a1b65ffe9f8a6f772645c7ded3a0453"
           }
         }
       }
@@ -8576,10 +8488,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/8.4/blobs/sha256:fa1490862f546040ec2d2aea444f69719f0c2fa61dd334a554397941051eb33f",
-            "sha256": "fa1490862f546040ec2d2aea444f69719f0c2fa61dd334a554397941051eb33f"
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.4/blobs/sha256:b31c4ee23f4ced4859c8d118e303642d170afb8656c021207806bdc13bd3141a",
+            "sha256": "b31c4ee23f4ced4859c8d118e303642d170afb8656c021207806bdc13bd3141a"
           }
         }
       }
@@ -8719,10 +8631,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/php/8.5/blobs/sha256:3664d156564fa2f940137c07ca464d7e29fc23cc2ad8487de360704700d9126d",
-            "sha256": "3664d156564fa2f940137c07ca464d7e29fc23cc2ad8487de360704700d9126d"
+            "url": "https://ghcr.io/v2/homebrew/core/php/8.5/blobs/sha256:9afc718272b78011ce7487f919a8521db480a8bc55776e78555943cb17f2b658",
+            "sha256": "9afc718272b78011ce7487f919a8521db480a8bc55776e78555943cb17f2b658"
           }
         }
       }
@@ -8916,10 +8828,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/pidgin/blobs/sha256:07fabdb8ecdca7fc63c9ed7118991e5ebbc54b23ebc3bc76a6ded44e5252948c",
-            "sha256": "07fabdb8ecdca7fc63c9ed7118991e5ebbc54b23ebc3bc76a6ded44e5252948c"
+            "url": "https://ghcr.io/v2/homebrew/core/pidgin/blobs/sha256:8d95b17a318a3e1e21f5dd301a9bf4acf8f08f7cb4546f0a2e6ee1fd6a31caac",
+            "sha256": "8d95b17a318a3e1e21f5dd301a9bf4acf8f08f7cb4546f0a2e6ee1fd6a31caac"
           }
         }
       }
@@ -8972,10 +8884,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/planetiler/blobs/sha256:04162cc4b9f25044436a63f72f5e253cd67f505730a880ef3795e0b11e94bcc7",
-            "sha256": "04162cc4b9f25044436a63f72f5e253cd67f505730a880ef3795e0b11e94bcc7"
+            "url": "https://ghcr.io/v2/homebrew/core/planetiler/blobs/sha256:7834d18c4a400ed2dee80e9477f627de67c1f94358c35b3656464a344aeb09f4",
+            "sha256": "7834d18c4a400ed2dee80e9477f627de67c1f94358c35b3656464a344aeb09f4"
           }
         }
       }
@@ -9094,10 +9006,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/postgresql/15/blobs/sha256:f7178d45418e85ecc8eca0f39597bc59541e7c5977afaa5b226a344098ee48eb",
-            "sha256": "f7178d45418e85ecc8eca0f39597bc59541e7c5977afaa5b226a344098ee48eb"
+            "url": "https://ghcr.io/v2/homebrew/core/postgresql/15/blobs/sha256:50f9d3526b91adc9adc45ad0c4ad896c37d78431e7c99598d4000de7a5639055",
+            "sha256": "50f9d3526b91adc9adc45ad0c4ad896c37d78431e7c99598d4000de7a5639055"
           }
         }
       }
@@ -9213,10 +9125,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/postgresql/16/blobs/sha256:1469c2766827955cb66e3a47d6fb9f6972ce9c27eb424703add4c2bb1fbd17c0",
-            "sha256": "1469c2766827955cb66e3a47d6fb9f6972ce9c27eb424703add4c2bb1fbd17c0"
+            "url": "https://ghcr.io/v2/homebrew/core/postgresql/16/blobs/sha256:d8d1d22d2e6cdadb2d69591d2e663973d5c002b32e7dffddf316a42a4db29c70",
+            "sha256": "d8d1d22d2e6cdadb2d69591d2e663973d5c002b32e7dffddf316a42a4db29c70"
           }
         }
       }
@@ -9385,10 +9297,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/postgresql/17/blobs/sha256:3397650718a1162408707c4687228f3305f785e9af8c53e9872b155e8ee6a23c",
-            "sha256": "3397650718a1162408707c4687228f3305f785e9af8c53e9872b155e8ee6a23c"
+            "url": "https://ghcr.io/v2/homebrew/core/postgresql/17/blobs/sha256:11db98ebfada77d52ed6bf142e0646f5bcbc05f599e698ce22b3582cf6e79dd1",
+            "sha256": "11db98ebfada77d52ed6bf142e0646f5bcbc05f599e698ce22b3582cf6e79dd1"
           }
         }
       }
@@ -9558,10 +9470,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/postgresql/18/blobs/sha256:72bb84ae1958f25cfdec65e4add6688429b910bb6553aed7449403bf1b5aca87",
-            "sha256": "72bb84ae1958f25cfdec65e4add6688429b910bb6553aed7449403bf1b5aca87"
+            "url": "https://ghcr.io/v2/homebrew/core/postgresql/18/blobs/sha256:50d1ee512ef7b30ff5faa6f4fd4d76bca286f34bfbab23b0b8a929651e2fff4f",
+            "sha256": "50d1ee512ef7b30ff5faa6f4fd4d76bca286f34bfbab23b0b8a929651e2fff4f"
           }
         }
       }
@@ -9734,10 +9646,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/postgresql/19/blobs/sha256:1267181e73359f83dcc8954281e8bf12a54ebbb20df785487fc9b6b78b28607f",
-            "sha256": "1267181e73359f83dcc8954281e8bf12a54ebbb20df785487fc9b6b78b28607f"
+            "url": "https://ghcr.io/v2/homebrew/core/postgresql/19/blobs/sha256:60df5616bed49a1c85903b5d32cfcbf1f274fd6ef5d3d7d19536d5f9155b75eb",
+            "sha256": "60df5616bed49a1c85903b5d32cfcbf1f274fd6ef5d3d7d19536d5f9155b75eb"
           }
         }
       }
@@ -9840,10 +9752,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/prefixsuffix/blobs/sha256:67f1d60548d347f793c3416522ea4f6b5ea884f58cdfe6d7ef4f468345818fb3",
-            "sha256": "67f1d60548d347f793c3416522ea4f6b5ea884f58cdfe6d7ef4f468345818fb3"
+            "url": "https://ghcr.io/v2/homebrew/core/prefixsuffix/blobs/sha256:bfc154c3427275e34e16883200fcb65bda97c295b14efbed4aafc10b006e4f60",
+            "sha256": "bfc154c3427275e34e16883200fcb65bda97c295b14efbed4aafc10b006e4f60"
           }
         }
       }
@@ -9926,10 +9838,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/python/3.10/blobs/sha256:937976ef51396eb7259ea45a3df2439df3a5bdc81f6f1c95072411f3c5875c21",
-            "sha256": "937976ef51396eb7259ea45a3df2439df3a5bdc81f6f1c95072411f3c5875c21"
+            "url": "https://ghcr.io/v2/homebrew/core/python/3.10/blobs/sha256:3e0cc28d77d7099b06b9b92cafaa18aad1dbdc71f941b28e26f3b5200edae535",
+            "sha256": "3e0cc28d77d7099b06b9b92cafaa18aad1dbdc71f941b28e26f3b5200edae535"
           }
         }
       }
@@ -10009,10 +9921,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/python/3.11/blobs/sha256:3e9416f393391bb5f7e00c84d284e01ec508de9416c9c6cc7af57f7996e045b8",
-            "sha256": "3e9416f393391bb5f7e00c84d284e01ec508de9416c9c6cc7af57f7996e045b8"
+            "url": "https://ghcr.io/v2/homebrew/core/python/3.11/blobs/sha256:82ddcbdd13d6e6aa1e959050aae5284c9286ceddc6ac56f02bf7b3dab23ee346",
+            "sha256": "82ddcbdd13d6e6aa1e959050aae5284c9286ceddc6ac56f02bf7b3dab23ee346"
           }
         }
       }
@@ -10418,7 +10330,7 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
             "url": "https://ghcr.io/v2/homebrew/core/qt/blobs/sha256:08299eef289fb36ab8ac122c71601002920ca8f8a58223765eaaad51a80f6d16",
             "sha256": "08299eef289fb36ab8ac122c71601002920ca8f8a58223765eaaad51a80f6d16"
@@ -10522,10 +10434,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/redis/blobs/sha256:3ba0c133a53dca4f588884d9452e9501dee4abd76882cec50a4b7104271f8bfc",
-            "sha256": "3ba0c133a53dca4f588884d9452e9501dee4abd76882cec50a4b7104271f8bfc"
+            "url": "https://ghcr.io/v2/homebrew/core/redis/blobs/sha256:a7afac81fc6662c8a24dccc90b5c3f228f8c22b9d873659b7b092b2f9485c420",
+            "sha256": "a7afac81fc6662c8a24dccc90b5c3f228f8c22b9d873659b7b092b2f9485c420"
           }
         }
       }
@@ -10669,10 +10581,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/ruby/blobs/sha256:e916067f925e9a3d4c84761f7adc51630d425b8679486923d59adcc5537b57b2",
-            "sha256": "e916067f925e9a3d4c84761f7adc51630d425b8679486923d59adcc5537b57b2"
+            "url": "https://ghcr.io/v2/homebrew/core/ruby/blobs/sha256:3fce03a6413b497c4c53bdd72138b83e5d142dbe32f4b59a10f5e1cdc739f5f3",
+            "sha256": "3fce03a6413b497c4c53bdd72138b83e5d142dbe32f4b59a10f5e1cdc739f5f3"
           }
         }
       }
@@ -10835,10 +10747,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/rustup/blobs/sha256:f139152a752c60c690a5023ef7dca72df4769ce668b3e4275d6824cea26fc2ef",
-            "sha256": "f139152a752c60c690a5023ef7dca72df4769ce668b3e4275d6824cea26fc2ef"
+            "url": "https://ghcr.io/v2/homebrew/core/rustup/blobs/sha256:d2219bb26dc64bda8f5cd376a5982d8c104d2d2481612badff11110ab50f02e0",
+            "sha256": "d2219bb26dc64bda8f5cd376a5982d8c104d2d2481612badff11110ab50f02e0"
           }
         }
       }
@@ -10894,10 +10806,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/shared-mime-info/blobs/sha256:175d0d795dfbb1874181f80b2c113d07477e3adcde031bbf4d7dc4eafe9932a7",
-            "sha256": "175d0d795dfbb1874181f80b2c113d07477e3adcde031bbf4d7dc4eafe9932a7"
+            "url": "https://ghcr.io/v2/homebrew/core/shared-mime-info/blobs/sha256:0f296575eba0a479fdb7fe5ea9f6d048f57411c65aab6ab03d8a56b51c60f725",
+            "sha256": "0f296575eba0a479fdb7fe5ea9f6d048f57411c65aab6ab03d8a56b51c60f725"
           }
         }
       }
@@ -10993,10 +10905,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/simple-scan/blobs/sha256:30596e583545482e3ed302507f1bf848eb62758e673acd3b9f2512244319c780",
-            "sha256": "30596e583545482e3ed302507f1bf848eb62758e673acd3b9f2512244319c780"
+            "url": "https://ghcr.io/v2/homebrew/core/simple-scan/blobs/sha256:684d488a73efaf90a49126292de6cd47c7e05f15ccd5072c8f67166f37dadf69",
+            "sha256": "684d488a73efaf90a49126292de6cd47c7e05f15ccd5072c8f67166f37dadf69"
           }
         }
       }
@@ -11058,10 +10970,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/terminal-notifier/blobs/sha256:124d27b95cd3911a6d417c0f55a065ca9613a34f4ed4d53263b4bbdca2007122",
-            "sha256": "124d27b95cd3911a6d417c0f55a065ca9613a34f4ed4d53263b4bbdca2007122"
+            "url": "https://ghcr.io/v2/homebrew/core/terminal-notifier/blobs/sha256:0c21a84a332707e45558b3a57e0e36a1914fa789bf335aaef0a66eb1d7a8efaf",
+            "sha256": "0c21a84a332707e45558b3a57e0e36a1914fa789bf335aaef0a66eb1d7a8efaf"
           }
         }
       }
@@ -11120,10 +11032,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/texinfo/blobs/sha256:17f0c0cf884670ec1cb6ef941804649a40a46599f3157d66eb3462cc6555bfdd",
-            "sha256": "17f0c0cf884670ec1cb6ef941804649a40a46599f3157d66eb3462cc6555bfdd"
+            "url": "https://ghcr.io/v2/homebrew/core/texinfo/blobs/sha256:e4a78fc5cbf40fe4e772f0fd111f92f3f5bb1480307647fa381d20c4df6a3bb4",
+            "sha256": "e4a78fc5cbf40fe4e772f0fd111f92f3f5bb1480307647fa381d20c4df6a3bb4"
           }
         }
       }
@@ -11189,10 +11101,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/vipsdisp/blobs/sha256:eab72a3e8e688dbb0acd6a4fdf9e67c15f1bf95e68765fb19baa8d96ca380758",
-            "sha256": "eab72a3e8e688dbb0acd6a4fdf9e67c15f1bf95e68765fb19baa8d96ca380758"
+            "url": "https://ghcr.io/v2/homebrew/core/vipsdisp/blobs/sha256:c0672330977ae1bd8b35837d1ee43de83989cdf3fca3d0c50544a4f7186e733e",
+            "sha256": "c0672330977ae1bd8b35837d1ee43de83989cdf3fca3d0c50544a4f7186e733e"
           }
         }
       }
@@ -11317,10 +11229,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": ":any",
-            "url": "https://ghcr.io/v2/homebrew/core/webp-pixbuf-loader/blobs/sha256:467ab2b45de6bd89134d996c60f43d5e31be59fe7b456aac4438ea3983724803",
-            "sha256": "467ab2b45de6bd89134d996c60f43d5e31be59fe7b456aac4438ea3983724803"
+            "url": "https://ghcr.io/v2/homebrew/core/webp-pixbuf-loader/blobs/sha256:665dd4028b4caa882dc587b17fb481a4af606eacdc40441cce3504ce8a0c35ef",
+            "sha256": "665dd4028b4caa882dc587b17fb481a4af606eacdc40441cce3504ce8a0c35ef"
           }
         }
       }
@@ -11395,10 +11307,10 @@
     "bottle": {
       "stable": {
         "files": {
-          "arm64_tahoe": {
+          "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/zenity/blobs/sha256:b422f8fbb0db0178eaaa88fb933b6aa56596fb2b5e4d97fdc44b3902b7b3238f",
-            "sha256": "b422f8fbb0db0178eaaa88fb933b6aa56596fb2b5e4d97fdc44b3902b7b3238f"
+            "url": "https://ghcr.io/v2/homebrew/core/zenity/blobs/sha256:3d70bb36451af724c23e4b022ee533fd34a29d2ed91af47bfd0521b3df09969c",
+            "sha256": "3d70bb36451af724c23e4b022ee533fd34a29d2ed91af47bfd0521b3df09969c"
           }
         }
       }

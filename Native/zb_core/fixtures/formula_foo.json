@@ -7,8 +7,8 @@
   "bottle": {
     "stable": {
       "files": {
-        "arm64_sonoma": {
-          "url": "https://example.com/foo-1.2.3.arm64_sonoma.bottle.tar.gz",
+        "arm64_golden_gate": {
+          "url": "https://example.com/foo-1.2.3.arm64_golden_gate.bottle.tar.gz",
           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         },
         "sonoma": {

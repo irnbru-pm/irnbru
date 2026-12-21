@@ -8,18 +8,18 @@
       "name": "oniguruma",
       "source": "homebrew/core",
       "version": "6.9.10",
-      "bottle_tag": "arm64_tahoe",
-      "url": "https://ghcr.io/v2/homebrew/core/oniguruma/blobs/sha256:eb6bda3b333f497b5d294388f39fd0902a5c79a52ae16858eff711d2d104cc4d",
-      "sha256": "eb6bda3b333f497b5d294388f39fd0902a5c79a52ae16858eff711d2d104cc4d",
+      "bottle_tag": "arm64_golden_gate",
+      "url": "https://ghcr.io/v2/homebrew/core/oniguruma/blobs/sha256:faabe05d9d5379c42d47deba427021e4f40b551b3b95b74675d42e00a8321c23",
+      "sha256": "faabe05d9d5379c42d47deba427021e4f40b551b3b95b74675d42e00a8321c23",
       "dependencies": []
     },
     {
       "name": "jq",
       "source": "homebrew/core",
       "version": "1.8.2",
-      "bottle_tag": "arm64_tahoe",
-      "url": "https://ghcr.io/v2/homebrew/core/jq/blobs/sha256:ca67c64d0aaf1e5472790ec2cc081ff7972316f27095d8a8aab81b3321247036",
-      "sha256": "ca67c64d0aaf1e5472790ec2cc081ff7972316f27095d8a8aab81b3321247036",
+      "bottle_tag": "arm64_golden_gate",
+      "url": "https://ghcr.io/v2/homebrew/core/jq/blobs/sha256:d048dd4c28d867e939065a3bc8209f37e2a5be3e2c18d18c8c7da8f4d1629a4a",
+      "sha256": "d048dd4c28d867e939065a3bc8209f37e2a5be3e2c18d18c8c7da8f4d1629a4a",
       "dependencies": [
         "oniguruma"
       ]

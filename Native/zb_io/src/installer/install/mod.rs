@@ -546,7 +546,7 @@ mod test_support {
         } else if cfg!(target_arch = "x86_64") {
             "sonoma"
         } else {
-            "arm64_sonoma"
+            "arm64_golden_gate"
         }
     }
     /// Formula JSON for `name` whose bottle is served by the mock at

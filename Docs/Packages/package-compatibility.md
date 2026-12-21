@@ -5,9 +5,8 @@ or later. Core installs use JSON metadata. Source builds, unreviewed post-instal
 and service management remain outside the installer. Declarative file operations
 run inside the unpublished keg; reviewed script exemptions inherit the isolated preparation job’s sandbox. Unknown operations and paths outside the keg fail closed. The first supported third-party formula is HashiCorp Terraform.
 
-On macOS 27, the core bottle selector recognizes Apple Silicon releases
-through `arm64_tahoe`. A formula with only a macOS 27 bottle needs a
-selector update before IrnBru can install it.
+On Apple Silicon, IrnBru selects the macOS 27 bottle (`arm64_golden_gate`)
+or a universal bottle (`all`). Older macOS bottles are ineligible.
 
 ## Installing and updating
 

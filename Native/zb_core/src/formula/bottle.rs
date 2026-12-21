@@ -144,15 +144,10 @@ fn select_bottle_with_version(
     let _ = &macos_version;
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if matches!(macos_version, Some(27..))
+        && let Some(file) = formula.bottle.stable.files.get("arm64_golden_gate")
     {
-        let codenames = compatible_codenames(macos_version);
-        let tags: Vec<String> = codenames.iter().map(|c| format!("arm64_{c}")).collect();
-
-        for tag in &tags {
-            if let Some(file) = formula.bottle.stable.files.get(tag.as_str()) {
-                return Ok(SelectedBottle::from_file(tag.clone(), file));
-            }
-        }
+        return Ok(SelectedBottle::from_file("arm64_golden_gate", file));
     }
 
     #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
@@ -177,19 +172,6 @@ fn select_bottle_with_version(
 
     if let Some(file) = formula.bottle.stable.files.get("all") {
         return Ok(SelectedBottle::from_file("all".to_string(), file));
-    }
-
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    {
-        let codenames = compatible_codenames(macos_version);
-        for (tag, file) in &formula.bottle.stable.files {
-            if tag.starts_with("arm64_") && !tag.contains("linux") {
-                let bare = tag.strip_prefix("arm64_").unwrap_or(tag);
-                if codenames.contains(&bare) {
-                    return Ok(SelectedBottle::from_file(tag.clone(), file));
-                }
-            }
-        }
     }
 
     #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
@@ -231,10 +213,10 @@ mod tests {
 
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         {
-            assert_eq!(selected.tag, "arm64_sonoma");
+            assert_eq!(selected.tag, "arm64_golden_gate");
             assert_eq!(
                 selected.url,
-                "https://example.com/foo-1.2.3.arm64_sonoma.bottle.tar.gz"
+                "https://example.com/foo-1.2.3.arm64_golden_gate.bottle.tar.gz"
             );
             assert_eq!(
                 selected.sha256,
@@ -466,111 +448,29 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
-    fn sequoia_user_skips_tahoe_bottle() {
-        let mut files = BTreeMap::new();
-        files.insert(
-            "arm64_tahoe".to_string(),
-            BottleFile {
-                url: "https://example.com/tahoe.tar.gz".to_string(),
-                sha256: "aaaa".repeat(16),
-                cellar: None,
-            },
-        );
-        files.insert(
-            "arm64_sequoia".to_string(),
-            BottleFile {
-                url: "https://example.com/sequoia.tar.gz".to_string(),
-                sha256: "bbbb".repeat(16),
-                cellar: None,
-            },
-        );
-
-        let formula = Formula {
-            name: "libpq".to_string(),
-            versions: Versions {
-                stable: "18.3".to_string(),
-            },
-            dependencies: Vec::new(),
-            bottle: Bottle {
-                stable: BottleStable { files, rebuild: 0 },
-            },
-            revision: 0,
-            keg_only: KegOnly::default(),
-            keg_only_reason: None,
-            build_dependencies: Vec::new(),
-            urls: None,
-            ruby_source_path: None,
-            ruby_source_checksum: None,
-            uses_from_macos: Vec::new(),
-            requirements: Vec::new(),
-            variations: None,
-            aliases: Vec::new(),
-            oldnames: Vec::new(),
-            post_install_steps: Vec::new(),
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    fn golden_gate_or_universal_only() {
+        let mut formula: Formula =
+            serde_json::from_str(include_str!("../../fixtures/formula_foo.json")).unwrap();
+        let file = formula.bottle.stable.files["arm64_golden_gate"].clone();
+        formula.bottle.stable.files.clear();
+        let select = |formula: &Formula, version| {
+            select_bottle_with_version(formula, version).map(|b| b.tag)
         };
-
-        let selected = select_bottle_with_version(&formula, Some(15)).unwrap();
-
-        #[cfg(target_arch = "aarch64")]
-        assert_eq!(selected.tag, "arm64_sequoia");
-
-        #[cfg(target_arch = "x86_64")]
-        assert_eq!(selected.tag, "all");
-    }
-
-    #[test]
-    #[cfg(target_os = "macos")]
-    fn tahoe_user_picks_tahoe_bottle() {
-        let mut files = BTreeMap::new();
-        files.insert(
-            "arm64_tahoe".to_string(),
-            BottleFile {
-                url: "https://example.com/tahoe.tar.gz".to_string(),
-                sha256: "aaaa".repeat(16),
-                cellar: None,
-            },
-        );
-        files.insert(
-            "arm64_sequoia".to_string(),
-            BottleFile {
-                url: "https://example.com/sequoia.tar.gz".to_string(),
-                sha256: "bbbb".repeat(16),
-                cellar: None,
-            },
-        );
-
-        let formula = Formula {
-            name: "libpq".to_string(),
-            versions: Versions {
-                stable: "18.3".to_string(),
-            },
-            dependencies: Vec::new(),
-            bottle: Bottle {
-                stable: BottleStable { files, rebuild: 0 },
-            },
-            revision: 0,
-            keg_only: KegOnly::default(),
-            keg_only_reason: None,
-            build_dependencies: Vec::new(),
-            urls: None,
-            ruby_source_path: None,
-            ruby_source_checksum: None,
-            uses_from_macos: Vec::new(),
-            requirements: Vec::new(),
-            variations: None,
-            aliases: Vec::new(),
-            oldnames: Vec::new(),
-            post_install_steps: Vec::new(),
-        };
-
-        let selected = select_bottle_with_version(&formula, Some(26)).unwrap();
-
-        #[cfg(target_arch = "aarch64")]
-        assert_eq!(selected.tag, "arm64_tahoe");
-
-        #[cfg(target_arch = "x86_64")]
-        assert_eq!(selected.tag, "all");
+        for tag in ["arm64_tahoe", "arm64_sequoia", "arm64_sonoma"] {
+            formula.bottle.stable.files.insert(tag.into(), file.clone());
+            assert!(select(&formula, Some(27)).is_err());
+        }
+        formula.bottle.stable.files.insert("all".into(), file.clone());
+        assert_eq!(select(&formula, Some(27)).unwrap(), "all");
+        formula.bottle.stable.files.insert("arm64_golden_gate".into(), file);
+        for version in [None, Some(26)] {
+            assert_eq!(select(&formula, version).unwrap(), "all");
+        }
+        assert_eq!(select(&formula, Some(27)).unwrap(), "arm64_golden_gate");
+        formula.bottle.stable.files.retain(|tag, _| tag == "arm64_golden_gate");
+        assert_eq!(select(&formula, Some(27)).unwrap(), "arm64_golden_gate");
+        assert!(select(&formula, Some(26)).is_err());
     }
 
     fn bottle_with_cellar(cellar: Option<&str>) -> SelectedBottle {

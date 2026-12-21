@@ -85,7 +85,8 @@ if phase == "resolve"
   bottle = if formula.bottle_defined? && formula.pour_bottle? && formula.bottle_specification.compatible_locations?
     candidate = formula.bottle_for_tag(Utils::Bottles.tag)
     # The file-only pour checks for unresolved references to the standard ARM prefix.
-    candidate if candidate && [:any, :any_skip_relocation, "/opt/homebrew/Cellar"].include?(candidate.cellar)
+    candidate if candidate && %w[arm64_golden_gate all].include?(candidate.tag.to_s) &&
+                 [:any, :any_skip_relocation, "/opt/homebrew/Cellar"].include?(candidate.cellar)
   end
   requirements = formula.requirements.reject { |req| req.optional? || (bottle && req.tags == [:build]) }
   requirements.each do |req|

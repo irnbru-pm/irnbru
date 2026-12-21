@@ -2086,7 +2086,7 @@ mod tests {
     #[test]
     #[ignore = "requires the signed FormulaRuby runtime"]
     fn install_dependencies_track_the_selected_artifact() {
-        for tag in ["all", "x86_64_linux"] {
+        for tag in ["all", "arm64_golden_gate", "arm64_tahoe", "x86_64_linux"] {
             let work = tempfile::tempdir().unwrap();
             let mut jobs = Jobs::default();
             let store = "formula.example.tools.widget";
@@ -2110,8 +2110,9 @@ mod tests {
             let package = job.package(store, &"a".repeat(40)).unwrap();
             assert_eq!(package.formula.dependencies, ["required", "default-tool"]);
             let tools = super::super::build_dependencies::roots(&package).unwrap();
-            assert_eq!(package.metadata["bottle_tag"].is_string(), tag == "all");
-            if tag == "all" {
+            let expected = matches!(tag, "all" | "arm64_golden_gate").then_some(tag);
+            assert_eq!(package.metadata["bottle_tag"].as_str(), expected, "{tag}");
+            if expected.is_some() {
                 assert!(tools.is_empty());
             } else {
                 assert_eq!(tools, ["builder", "compiler"]);
