@@ -15,8 +15,23 @@ git config user.email tester@example.org
 git remote add origin https://github.com/irnbru-pm/irnbru.git
 echo 0.1.0 > VERSION
 echo /Build/ > .gitignore
-printf '#!/bin/bash\necho build-started\nexit 1\n' > Scripts/build-app.sh
-chmod +x Scripts/build-app.sh
+cat > Scripts/build-app.sh <<'EOF'
+#!/bin/bash
+set -eu
+[[ -f .git/package ]] || { echo build-started; exit 1; }
+app="$PWD/Build/IrnBru.app"
+mkdir -p "$app/Contents/MacOS"
+printf '#!/bin/bash\necho bru %s\n' "$(<VERSION)" > "$app/Contents/MacOS/bru"
+chmod +x "$app/Contents/MacOS/bru"
+echo "$app"
+EOF
+cat > Scripts/internal/build-dmg.sh <<'EOF'
+#!/bin/bash
+set -eu
+[[ -f $1/validated ]]
+echo fixture > "$2"
+EOF
+chmod +x Scripts/{build-app,internal/build-dmg}.sh
 git add .
 git commit -qm base
 git tag v0.1.0
@@ -39,6 +54,7 @@ gh() {
   case "$1 $2" in
     'release list') echo "$releases" ;;
     'release create')
+      if [[ $3 == v1.0.0-rc.2 ]]; then echo reached-publication; exit 1; fi
       [[ $3 == v1.0.0-rc.1 && " $* " == *" --prerelease --latest=false "* && " $* " != *" --latest "* ]] || exit 99
       shasum -a 256 "$4" | awk '{print $1}' > .git/published ;;
     'release view')
@@ -78,9 +94,23 @@ grep -q 'new RC number' .git/result
 publish build-started v1.0.0-rc.1
 [[ $(<VERSION) == 1.0.0-rc.1 ]]
 # Resume from a synthetic cached artifact and verify the final release flags and digest.
-codesign() { [[ $1 == --verify ]]; }
-xcrun() { [[ $1 == stapler && $2 == validate ]]; }
-export -f codesign xcrun
+plutil() { cat VERSION; }
+codesign() { return 0; }
+xcrun() {
+  case "$1 $2" in
+    'notarytool submit')
+      [[ -s $3 && $4 == --keychain-profile && $5 == fixture ]] || exit 99
+      echo "submit ${3##*.}" >> .git/notary
+      echo "{\"status\":\"$result\"}" ;;
+    'stapler staple') echo "staple ${3##*.}" >> .git/notary ;;
+    'stapler validate')
+      [[ -f .git/package ]] || return 0
+      echo "validate ${3##*.}" >> .git/notary
+      if [[ $3 == *.app ]]; then touch "$3/validated"; fi ;;
+    *) exit 99 ;;
+  esac
+}
+export -f plutil codesign xcrun
 output="Build/releases/1.0.0-rc.1/$(git rev-parse HEAD)"
 echo fixture > "$output/IrnBru-1.0.0-rc.1.dmg"
 bash Scripts/publish.sh --version v1.0.0-rc.1
@@ -90,6 +120,16 @@ releases=$(jq '. + [{tagName:"v1.0.0-rc.1",isPrerelease:true,isDraft:false}]' <<
 prior=$(jq .bru "$catalog")
 publish build-started v1.0.0-rc.2
 [[ $(jq .bru "$catalog") == $((prior + 1)) ]]
+# Exercise a fresh build, including failure before the image is created.
+touch .git/package
+export IRNBRU_NOTARY_PROFILE=fixture result=Invalid
+publish 'app-notary.json' v1.0.0-rc.2
+[[ $(<.git/notary) == 'submit zip' ]]
+result=Accepted
+: > .git/notary
+publish reached-publication v1.0.0-rc.2
+[[ $(<.git/notary) == $'submit zip\nstaple app\nvalidate app\nsubmit dmg\nstaple dmg\nvalidate dmg\nvalidate dmg' ]]
+
 releases=$(jq '. + [{tagName:"v1.0.0-rc.10",isPrerelease:true,isDraft:false}]' <<<"$releases")
 publish 'candidate number must increase' v1.0.0-rc.3
 git tag -f v0.1.0 "$(git commit-tree 'HEAD^{tree}' -m divergent)"

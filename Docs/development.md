@@ -268,7 +268,8 @@ after the rule was encoded and decoded.
 
 From a clean `main` that matches GitHub, bless the publisher and run
 `Scripts/publish.sh --version v0.3.0`. The publisher builds on the local Apple
-Silicon Mac, signs and notarizes the DMG, staples the ticket, and verifies the
+Silicon Mac, notarizes the signed app and staples its ticket before creating
+the DMG. It then signs, notarizes and staples the DMG and verifies the
 published asset. Set `IRNBRU_NOTARY_PROFILE` to use a local notarytool Keychain
 profile. The script can also use the IrnBru `apple-notarization` Keyring entry.
 The repository uses mutable releases during the 0.x rollout.

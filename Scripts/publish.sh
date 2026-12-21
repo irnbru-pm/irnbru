@@ -153,20 +153,31 @@ if [[ ! -f $output/$dmg ]]; then
   codesign --verify --deep --strict "$app"
   [[ $(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist") == "$version" ]] || fail 'wrong app version'
   [[ $("$app/Contents/MacOS/bru" --version) == "bru $version" ]] || fail 'wrong bru version'
-  Scripts/internal/build-dmg.sh "$app" "$tmp/$dmg"
-  codesign --sign "${IRNBRU_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}" --timestamp "$tmp/$dmg"
-
   if [[ -n ${IRNBRU_NOTARY_PROFILE:-} ]]; then
-    xcrun notarytool submit "$tmp/$dmg" --keychain-profile "$IRNBRU_NOTARY_PROFILE" --wait --output-format json > "$output/notary.json"
+    notary_auth=(--keychain-profile "$IRNBRU_NOTARY_PROFILE")
   else
     apple_id=${APPLE_USERNAME:-mxcl@me.com}
     password=${APPLE_PASSWORD:-$(/opt/bru/bin/keyring get apple-notarization "$apple_id")}
-    xcrun notarytool submit "$tmp/$dmg" --apple-id "$apple_id" --team-id "${APPLE_TEAM_ID:-ZU76A67LGU}" --password "$password" --wait --output-format json > "$output/notary.json"
+    notary_auth=(--apple-id "$apple_id" --team-id "${APPLE_TEAM_ID:-ZU76A67LGU}" --password "$password")
     unset password APPLE_PASSWORD
   fi
-  jq -e '.status == "Accepted"' "$output/notary.json" >/dev/null || fail "notarization failed, see $output/notary.json"
-  xcrun stapler staple "$tmp/$dmg"
-  xcrun stapler validate "$tmp/$dmg"
+  notarize() {
+    local upload=$1 target=$2 report=$3
+    xcrun notarytool submit "$upload" "${notary_auth[@]}" --wait --output-format json > "$report"
+    jq -e '.status == "Accepted"' "$report" >/dev/null || fail "notarization failed, see $report"
+    xcrun stapler staple "$target"
+    xcrun stapler validate "$target"
+  }
+
+  # The ZIP is only for submission. Package the stapled app in the signed image.
+  ditto -c -k --keepParent "$app" "$tmp/IrnBru.zip"
+  notarize "$tmp/IrnBru.zip" "$app" "$output/app-notary.json"
+  codesign --verify --deep --strict "$app"
+  Scripts/internal/build-dmg.sh "$app" "$tmp/$dmg"
+  codesign --sign "${IRNBRU_SIGNING_IDENTITY:-Developer ID Application: Max Howell (ZU76A67LGU)}" --timestamp "$tmp/$dmg"
+
+  notarize "$tmp/$dmg" "$tmp/$dmg" "$output/notary.json"
+  unset notary_auth
   mv "$tmp/$dmg" "$output/$dmg"
 fi
 codesign --verify --strict -R '=anchor apple generic and certificate leaf[subject.OU] = "ZU76A67LGU"' "$output/$dmg"
