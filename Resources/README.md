@@ -27,13 +27,16 @@ transparent background enabled. Final prompt:
 
 > Use case: illustration-story. Asset type: compact macOS developer-tool onboarding illustration. Draw an exquisite, friendly editorial line drawing of an open cardboard parcel with a little leafy sprig growing out of it, suggesting tools finding a new home. Thin confident flowing ink contours, gently irregular hand-drawn curves, elegant botanical leaves and believable folded box flaps. A few delicate short hatch marks for craft, no dense shading. Single muted medium blue ink, readable on both white and dark app backgrounds. Landscape composition, subject centered and closely framed, about 2:1 width to height. Transparent background, transparent interiors between strokes. No text, no lettering, no gradients, no filled backdrop, no border, no watermark, no extra objects. Sophisticated and warm, not a geometric wireframe or clip-art icon.
 
-## Onboarding mural
+## Onboarding feature explorer
 
-- Tool: `built-in image_gen (transparent_background: true)`
-- Reference: [AppIcon.png](../Resources/AppIcon.png)
-- Asset: [OnboardingMural.png](../Sources/IrnBruApp/Resources/OnboardingMural.png)
+[Tour](../Sources/IrnBruApp/Resources/Tour) contains 2× ScreenCaptureKit captures of the helper’s own windows in light mode. Use the package review and approval card test fixtures with sample data and a generic computer name. Capture the window without its shadow. The welcome view adds the shadow and background separately.
 
-> Use case: illustration-story. Asset: wide onboarding mural for the IrnBru macOS app, approximately 3:1 landscape. Reference image is the actual IrnBru logo/app icon; preserve its distinctive dark graphite-blue metal package, brushed silver latch, and silver geometric package emblem. Reimagine that same package as an OPEN three-dimensional container, lid lifted, with several smaller packages emerging and floating outward in a graceful arc across the entire banner from far left to far right. Keep the main branded open container at center, smaller parcels varied in size and rotation on both sides. Premium polished macOS icon illustration, soft studio lighting and restrained detail matching the supplied logo. Clearly recognizable logo emblem on the main container front. Compose as a full-width mural, use almost all canvas width, keep every object fully visible with a small even margin. Transparent background and space between objects, no backdrop, no frame, no floor, no text or lettering, no plants, no watermark. The asset will display at 484 by about 170 points, so prioritize a readable silhouette and bold clean forms.
+- Packages.png shows PackageOperationWindow reviewing jq and oniguruma from Terminal.
+- Credentials.png shows ApprovalCard for GitHub token disclosure from Terminal.
+- Agents.png shows ApprovalCard for Codex requesting AWS access for `aws s3 rm`.
+- Backdrop.jpg uses built-in imagegen with this prompt
+
+> Use case: stylized-concept. Landscape 3:2 wallpaper only for a macOS onboarding feature explorer. Full bleed luminous apricot and coral flowing folded translucent glass ribbons, broad diagonal overlapping arcs with a rich vermilion and raspberry lower left sweeping toward a soft peach upper right. Quiet center behind future screenshots. Minimal elegant Mac desktop wallpaper. No text, UI, objects, icons, borders or shadows.
 
 ## Disk image
 
