@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import IrnBruCore
 import IrnBruAuthorization
 import IrnBruInstallation
@@ -202,6 +203,8 @@ struct OnboardingDiscovery {
     private let enableHelper: () -> Void
     private let finished: () -> Void
     private let content = NSStackView()
+    private let tour = NSHostingView(rootView: OnboardingTour())
+    private let helperNote = NSTextField(labelWithString: "IrnBru needs a privileged helper to install packages.")
     private let heading = NSTextField(wrappingLabelWithString: "")
     private let scroll = NSScrollView()
     private var installedDuringSetup = Set<String>()
@@ -288,10 +291,16 @@ struct OnboardingDiscovery {
         packageInfo.setAccessibilityLabel("Manual migration details")
         packageInfo.target = self; packageInfo.action = #selector(showManualMigrationDetails)
         packagePopover.behavior = .transient
-        let footer = NSStackView(views: [back, actions, NSView(), configure, next]); footer.spacing = 12
-        for view in [closeButton, counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
+        helperNote.textColor = .secondaryLabelColor
+        tour.sizingOptions = []
+        let footer = NSStackView(views: [back, actions, helperNote, helperStatus, NSView(), configure, next]); footer.spacing = 12
+        for view in [tour, closeButton, counter, heading, scroll, footer] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         content.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
+            tour.topAnchor.constraint(equalTo: root.topAnchor),
+            tour.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            tour.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            tour.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -12),
             closeButton.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
             standardClose == nil ? closeButton.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12) : closeButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
             counter.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
@@ -356,7 +365,7 @@ struct OnboardingDiscovery {
     func updateHelperControls(status: SMAppService.Status, setupComplete: Bool = InstallerUpdate.setupComplete) {
         helperEnabled = status == .enabled && setupComplete
         helperRegistrationStatus = status
-        helperStatus.isHidden = status != .requiresApproval && !helperBusy
+        updateWelcomeFooter()
         if status == .requiresApproval { helperStatus.stringValue = "Approve the helper in System Settings, then return to IrnBru." }
         else if helperBusy { helperStatus.stringValue = "Enabling helper…" }
         updateMigrationControls()
@@ -369,22 +378,30 @@ struct OnboardingDiscovery {
     private func note(_ text: String) {
         add(GlossaryLabel(text, color: .secondaryLabelColor))
     }
+    private func updateWelcomeFooter() {
+        helperStatus.isHidden = progress.step != .welcome || (!helperBusy && helperRegistrationStatus != .requiresApproval)
+        helperNote.isHidden = progress.step != .welcome || helperEnabled || !helperStatus.isHidden
+    }
+
     private func render() {
         packagePopover.close()
         for button in actions.arrangedSubviews { actions.removeArrangedSubview(button); button.removeFromSuperview() }
         actions.isHidden = progress.step != .tools
         for view in content.arrangedSubviews { content.removeArrangedSubview(view); view.removeFromSuperview() }
         let step = progress.step
+        tour.isHidden = step != .welcome
+        for view in [heading, counter, scroll, back] { view.isHidden = step == .welcome }
+        updateWelcomeFooter()
         heading.stringValue = migrating && step == .homebrew ? "Migrating Packages" : step.title
         counter.stringValue = "ONBOARDING  ·  \((steps.firstIndex(of: step) ?? 0) + 1) OF \(steps.count)"
         updateMigrationControls()
         switch step {
         case .welcome:
-            add(OnboardingArt(mural: true))
-            note("IrnBru is Homebrew, rebuilt for agents. Protected installs, Installation Control & Granular Execution Control.")
-            note("To get started we need to first enable the IrnBru Privileged Helper.")
-            add(helperStatus)
-            helperStatus.isHidden = !helperBusy && helperRegistrationStatus != .requiresApproval
+            window.setContentSize(NSSize(width: 812, height: 566))
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.recalculateKeyViewLoop()
+            window.makeFirstResponder(next)
+            return
         case .keychain:
             touchIDAvailable = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
             var options = [
@@ -877,13 +894,13 @@ struct OnboardingDiscovery {
 }
 
 @MainActor private final class OnboardingArt: NSImageView {
-    init(mural: Bool = false) {
+    init() {
         super.init(frame: .zero)
-        image = NSImage(contentsOf: Bundle.module.url(forResource: mural ? "OnboardingMural" : "Onboarding", withExtension: "png")!)
+        image = NSImage(contentsOf: Bundle.module.url(forResource: "Onboarding", withExtension: "png")!)
         imageScaling = .scaleProportionallyUpOrDown
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        heightAnchor.constraint(equalToConstant: mural ? 170 : 150).isActive = true
+        heightAnchor.constraint(equalToConstant: 150).isActive = true
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { nil }

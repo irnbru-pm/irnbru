@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Foundation
 @testable import IrnBruAuthorization
 import IrnBruInstallation
@@ -136,6 +137,18 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
         wizard.window.contentView?.layoutSubtreeIfNeeded()
         let root = wizard.window.contentView!
         let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
+        let tour = try #require(root.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
+        #expect(tour.isHidden == (step != .welcome))
+        #expect(scroll.isHidden == (step == .welcome))
+        if step == .welcome {
+            #expect(root.bounds.contains(tour.frame))
+            #expect(tour.frame.width == root.frame.width)
+            #expect(root.frame.height <= 660)
+            for feature in OnboardingTour.Feature.allCases {
+                #expect(feature.screenshot.isValid)
+            }
+            continue
+        }
         let document = try #require(scroll.documentView)
         #expect(document.isFlipped)
         #expect(abs(document.visibleRect.minY) < 1)
