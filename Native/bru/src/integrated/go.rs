@@ -58,7 +58,7 @@ pub(super) fn run(args: Vec<OsString>) -> Result<()> {
     if let Some(spec) = requested_package(&args).filter(|_| standard_install_environment()) {
         super::require_normal_user()?;
         let reply = super::request("bottle-install", &format!("go:{spec}"))?;
-        println!(
+        outln!(
             "{}",
             reply["result"]
                 .as_str()

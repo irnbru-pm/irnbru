@@ -186,3 +186,39 @@ fn services_cli_help_and_argument_errors_are_local() {
         }
     }
 }
+
+#[test]
+fn closed_stdout_is_quiet() {
+    for args in [
+        &["doctor"][..],
+        &["--help"],
+        &["--version"],
+        &["services", "--help"],
+        &["list"],
+    ] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let result = Command::new(env!("CARGO_BIN_EXE_bru"))
+            .args(args)
+            .stdout(writer)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(0), "{args:?}: {result:?}");
+        assert!(result.stderr.is_empty(), "{args:?}: {result:?}");
+    }
+}
+
+#[test]
+fn other_stdout_errors_are_reported() {
+    // An unconnected datagram socket fails writes without producing EPIPE.
+    let socket = std::os::unix::net::UnixDatagram::unbound().unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_bru"))
+        .arg("doctor")
+        .stdout(std::os::fd::OwnedFd::from(socket))
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    let error = String::from_utf8(result.stderr).unwrap();
+    assert!(error.starts_with("bru: ") && error.contains("os error"), "{error}");
+    assert!(!error.contains("panicked"), "{error}");
+}

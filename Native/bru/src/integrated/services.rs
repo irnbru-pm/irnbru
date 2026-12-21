@@ -124,7 +124,7 @@ impl Row {
 
 pub(super) fn run(args: &[String]) -> Result<()> {
     if matches!(args, [flag] if flag == "-h" || flag == "--help") {
-        println!("{USAGE}");
+        outln!("{USAGE}");
         return Ok(());
     }
     let mut words = Vec::new();
@@ -152,7 +152,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             return Err("--json is supported for services list and info".into());
         }
         let reply = request(&format!("service-{verb}"), target.unwrap())?;
-        println!(
+        outln!(
             "{}",
             reply["result"].as_str().ok_or("invalid service reply")?
         );
@@ -172,23 +172,23 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         return Err("no eligible or registered service for this formula".into());
     }
     if json {
-        println!("{}", serde_json::to_string_pretty(&records)?);
+        outln!("{}", serde_json::to_string_pretty(&records)?);
     } else if verb == "info" {
         let r = &records[0];
-        println!(
+        outln!(
             "{} ({})",
             r["name"].as_str().unwrap(),
             r["service_name"].as_str().unwrap()
         );
-        println!(
+        outln!(
             "Running: {}\nLoaded: {}\nSchedulable: false\nRegistered at login: {}",
             r["running"], r["loaded"], r["registered"]
         );
         if let Some(pid) = r["pid"].as_i64() {
-            println!("User: {user}\nPID: {pid}");
+            outln!("User: {user}\nPID: {pid}");
         }
         if let Some(code) = r["exit_code"].as_i64() {
-            println!("Last exit code: {code}");
+            outln!("Last exit code: {code}");
         }
     } else if !records.is_empty() {
         let width = records
@@ -198,7 +198,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             .max()
             .unwrap()
             .max(4);
-        println!("{:width$} {:10} {:8} File", "Name", "Status", "User");
+        outln!("{:width$} {:10} {:8} File", "Name", "Status", "User");
         for r in records {
             let mut status = r["status"].as_str().unwrap().to_owned();
             if status == "error" {
@@ -209,7 +209,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
                     .as_str()
                     .unwrap_or("")
                     .replacen(home.to_string_lossy().as_ref(), "~", 1);
-            println!(
+            outln!(
                 "{:width$} {:10} {:8} {}",
                 r["name"].as_str().unwrap(),
                 status,

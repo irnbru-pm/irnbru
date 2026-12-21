@@ -151,7 +151,7 @@ pub(super) fn dispatch(channel: &str, args: &[OsString]) -> Result<bool> {
         "bottle-install",
         &format!("cargo:{}", serde_json::to_string(&req)?),
     )?;
-    println!(
+    outln!(
         "{}",
         reply["result"]
             .as_str()

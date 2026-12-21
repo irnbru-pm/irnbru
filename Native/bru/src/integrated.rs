@@ -1,4 +1,20 @@
 //! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
+// A closed display pipe must not cancel the rest of a multi-package operation.
+// Handle only stdout writes here so internal pipes and command failures still surface.
+fn display_result(result: std::io::Result<()>) -> std::io::Result<()> {
+    match result {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        other => other,
+    }
+}
+
+macro_rules! outln {
+    ($($args:tt)*) => {{
+        use std::io::Write as _;
+        $crate::integrated::display_result(writeln!(std::io::stdout(), $($args)*))?
+    }};
+}
+
 mod cargo;
 mod go;
 mod uv;
@@ -162,18 +178,18 @@ pub fn run() -> Result<()> {
                     _ => return Err("invalid npm operation".into()),
                 };
                 let reply = request(op, &name)?;
-                println!("{}", reply["result"].as_str().ok_or("invalid npm installation reply")?);
+                outln!("{}", reply["result"].as_str().ok_or("invalid npm installation reply")?);
             }
         }
         [route, name, version, generation] if route == "--service-exec" => return services::execute(name, version, generation),
         [command, params @ ..] if command == "services" => return services::run(params),
-        [] => help(),
+        [] => help()?,
         [command] if command == "doctor" => crate::doctor::run()?,
-        [flag] if flag == "--help" || flag == "-h" => help(),
+        [flag] if flag == "--help" || flag == "-h" => help()?,
         [flag] if flag == "--version" || flag == "-v" => {
-            println!("bru {}", include_str!("../../../VERSION").trim())
+            outln!("bru {}", include_str!("../../../VERSION").trim())
         }
-        [flag] if flag == "--prefix" => println!("{}", crate::PREFIX),
+        [flag] if flag == "--prefix" => outln!("{}", crate::PREFIX),
         #[cfg(debug_assertions)]
         [command, names @ ..] if command == "plan" && !names.is_empty() => {
             crate::cancel::install()?;
@@ -201,7 +217,7 @@ pub fn run() -> Result<()> {
                 (crate::tap::homebrew::qualified(&name).unwrap_or(name), version, source.to_owned())
             }).collect::<Vec<_>>();
             write_columns(&rows, &mut std::io::stdout().lock())?;
-            println!("Plan only; installation will resolve and review a fresh concrete candidate.");
+            outln!("Plan only; installation will resolve and review a fresh concrete candidate.");
         }
         [command] if command == "--check-homebrew-updates" || command == "outdated" => {
             let inventory = request("bottles", "")?;
@@ -221,7 +237,7 @@ pub fn run() -> Result<()> {
                 }
                 if !failures.is_empty() { return Err(failures.join("\n").into()); }
             } else {
-                println!("{}", serde_json::to_string(&result)?);
+                outln!("{}", serde_json::to_string(&result)?);
             }
         }
         [tap,preview,name,formula,archive,destination] if tap=="tap" && preview=="preview" => {
@@ -235,7 +251,7 @@ pub fn run() -> Result<()> {
             for name in installed_names(names)? {
                 let opt = prefix.join("opt").join(&name);
                 let directory = if opt.is_dir() {
-                    if command == "--prefix" { println!("{}", opt.display()); continue; }
+                    if command == "--prefix" { outln!("{}", opt.display()); continue; }
                     opt.canonicalize()?
                 } else {
                     let tool = managed_tool(&name).ok_or_else(|| format!("{name} is not installed"))?;
@@ -246,7 +262,7 @@ pub fn run() -> Result<()> {
                     let generation = executable.strip_prefix(&rack)?.components().next().ok_or("invalid managed generation")?;
                     rack.join(generation)
                 };
-                if command == "--prefix" { println!("{}", directory.display()); continue; }
+                if command == "--prefix" { outln!("{}", directory.display()); continue; }
                 use std::io::Write;
                 let mut output = std::io::stdout().lock();
                 for entry in walkdir::WalkDir::new(directory).sort_by_file_name() {
@@ -264,7 +280,7 @@ pub fn run() -> Result<()> {
             eprintln!("irnbru: Preparing installation of {}…", names.join(", "));
             install_groups(&names, |group| {
                 let reply = request("bottle-install", group)?;
-                println!("{}", reply["result"].as_str().ok_or("invalid install response")?);
+                outln!("{}", reply["result"].as_str().ok_or("invalid install response")?);
                 Ok(())
             })?;
         }
@@ -276,7 +292,7 @@ pub fn run() -> Result<()> {
             for name in &names { policy::core_name(name)?; }
             eprintln!("irnbru: Checking for inactive versions…");
             let reply = request("cleanup", &names.join("\n"))?;
-            println!("{}", reply["result"].as_str().ok_or("invalid cleanup response")?);
+            outln!("{}", reply["result"].as_str().ok_or("invalid cleanup response")?);
         }
         [command, names @ ..] if command == "uninstall" && !names.is_empty() => {
             let names = installed_names(names)?;
@@ -289,7 +305,7 @@ pub fn run() -> Result<()> {
             }
             eprintln!("irnbru: Preparing uninstall of {}…", names.join(", "));
             let reply = request("uninstall", &names.join("\n"))?;
-            println!(
+            outln!(
                 "{}",
                 reply["result"]
                     .as_str()
@@ -458,7 +474,7 @@ async fn upgrade_named(
             && std::fs::read_link(&active).ok().as_deref()
                 == Some(Path::new("../pkg").join(name).join(&installed).as_path())
         {
-            writeln!(output, "{name} {installed} is already current.")?;
+            display_result(writeln!(output, "{name} {installed} is already current."))?;
             continue;
         }
         crate::cancel::check()?;
@@ -467,7 +483,7 @@ async fn upgrade_named(
             Some(tool) => perform("managed-upgrade", tool),
             None => perform("bottle-upgrade", name),
         }?;
-        writeln!(output, "{}", reply["result"].as_str().ok_or("invalid upgrade response")?)?;
+        display_result(writeln!(output, "{}", reply["result"].as_str().ok_or("invalid upgrade response")?))?;
     }
     Ok(())
 }
@@ -538,12 +554,12 @@ fn deferred(deadline: Option<f64>) -> bool {
 }
 
 fn upgrade_targets_using(targets: &[(String, String)], mut perform: impl FnMut(&str, &str) -> Result<Value>) -> Result<()> {
-    if targets.is_empty() { println!("No packages are eligible for Upgrade All."); }
+    if targets.is_empty() { outln!("No packages are eligible for Upgrade All."); }
     for (index, (operation, name)) in targets.iter().enumerate() {
         let package = if operation == "managed-upgrade" { managed_package_name(name) } else { name };
         eprintln!("irnbru: Preparing upgrade for {package} ({} of {})…", index + 1, targets.len());
         let reply = perform(operation, name)?;
-        println!("{}", reply["result"].as_str().ok_or("invalid upgrade response")?);
+        outln!("{}", reply["result"].as_str().ok_or("invalid upgrade response")?);
     }
     Ok(())
 }
@@ -553,8 +569,8 @@ fn status() -> Result<()> {
     write_columns(&rows, &mut std::io::stdout().lock())
 }
 
-fn help() {
-    println!(
+fn help() -> Result<()> {
+    outln!(
         "bru: Homebrew, rebuilt for agents
 
   install FORMULA...     Review installation
@@ -580,15 +596,15 @@ modes
   --brew               `brew` compatibility"
     );
     #[cfg(debug_assertions)]
-    println!("\nDebug only: plan FORMULA... (p) previews dependency resolution.");
-
+    outln!("\nDebug only: plan FORMULA... (p) previews dependency resolution.");
+    Ok(())
 }
 
 fn write_columns(rows: &[(String, String, String)], output: &mut impl std::io::Write) -> Result<()> {
     let name_width = rows.iter().map(|(name, _, _)| name.chars().count()).max().unwrap_or(0);
     let version_width = rows.iter().map(|(_, version, _)| version.chars().count()).max().unwrap_or(0);
     for (name, installed, latest) in rows {
-        writeln!(output, "{name:<name_width$}  {installed:<version_width$}  {latest}")?;
+        display_result(writeln!(output, "{name:<name_width$}  {installed:<version_width$}  {latest}"))?;
     }
     Ok(())
 }

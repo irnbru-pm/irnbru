@@ -299,7 +299,7 @@ fn change(action: &str, args: &[String], kind: Option<&str>) -> Result<()> {
             )
         };
         let reply = request(operation, &subject)?;
-        println!(
+        outln!(
             "{}",
             reply["result"]
                 .as_str()
@@ -349,7 +349,7 @@ pub fn run(tool: &str, mut argv: Vec<OsString>) -> Result<()> {
         ] => change(action, &args[2..], Some(kind)),
         ["toolchain", "list"] => {
             for name in installed()? {
-                println!("{name}-{}", rustup::host());
+                outln!("{name}-{}", rustup::host());
             }
             Ok(())
         }
@@ -373,7 +373,7 @@ pub fn run(tool: &str, mut argv: Vec<OsString>) -> Result<()> {
             if !path.is_file() {
                 return Err("tool is missing from the selected toolchain".into());
             }
-            println!("{}", path.display());
+            outln!("{}", path.display());
             Ok(())
         }
         ["run", name, command, ..] if rustup::PROXIES.contains(command) && *command != "rustup" => {

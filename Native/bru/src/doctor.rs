@@ -2,6 +2,7 @@ use crate::Result;
 use serde::Deserialize;
 use std::{
     env, fs,
+    io::{self, Write},
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Stdio,
@@ -141,21 +142,28 @@ fn resolve(path: &str, name: &str) -> Option<PathBuf> {
         .find(|p| executable(p))
 }
 
-fn check(label: &str, ok: bool) -> bool {
-    println!("  {}  {label}", if ok { "ok   " } else { "check" });
-    ok
+fn check(out: &mut impl Write, label: &str, ok: bool) -> io::Result<bool> {
+    writeln!(out, "  {}  {label}", if ok { "ok   " } else { "check" })?;
+    Ok(ok)
 }
 
-fn paths(label: &str, path: &str, names: &[String], resolved: &[String]) -> bool {
-    println!("\n{label}");
-    let mut ok = check(&format!("PATH = {path}"), ordered(path));
+fn paths(
+    out: &mut impl Write,
+    label: &str,
+    path: &str,
+    names: &[String],
+    resolved: &[String],
+) -> io::Result<bool> {
+    writeln!(out, "\n{label}")?;
+    let mut ok = check(out, &format!("PATH = {path}"), ordered(path))?;
     for (name, found) in names.iter().zip(resolved) {
         ok &= check(
+            out,
             &format!("{name} → {found}"),
             Path::new(found) == Path::new(BIN).join(name),
-        );
+        )?;
     }
-    ok
+    Ok(ok)
 }
 
 async fn login(names: &[String]) -> Result<(String, Vec<String>)> {
@@ -194,7 +202,7 @@ async fn login(names: &[String]) -> Result<(String, Vec<String>)> {
     Ok((snapshot.0.into(), resolved))
 }
 
-async fn git_signing() -> Result<()> {
+async fn git_signing() -> Result<Option<String>> {
     let config = output(Command::new("git").args([
         "config",
         "--null",
@@ -205,8 +213,7 @@ async fn git_signing() -> Result<()> {
     ]))
     .await?;
     if config.status.code() == Some(1) && config.stdout.is_empty() {
-        println!("  Git uses its default signing configuration.");
-        return Ok(());
+        return Ok(None);
     }
     if !config.status.success() {
         return Err(String::from_utf8_lossy(&config.stderr)
@@ -214,11 +221,10 @@ async fn git_signing() -> Result<()> {
             .to_owned()
             .into());
     }
-    print_signing_settings(std::str::from_utf8(&config.stdout)?);
-    Ok(())
+    Ok(Some(String::from_utf8(config.stdout)?))
 }
 
-fn print_signing_settings(config: &str) {
+fn print_signing_settings(out: &mut impl Write, config: &str) -> io::Result<()> {
     let mut format = "openpgp";
     let mut program = "";
     let mut signing_key = None;
@@ -242,37 +248,47 @@ fn print_signing_settings(config: &str) {
         )
     {
         if let Some((scope, origin, value)) = signing_key.filter(|(_, _, v)| !v.is_empty()) {
-            println!(
+            writeln!(
+                out,
                 "  user.signingKey = {value} ({scope}, {origin}) overrides automatic launcher key selection."
-            );
+            )?;
             if scope == "global" {
-                println!(
+                writeln!(
+                    out,
                     "  To restore automatic selection, run git config --global --unset user.signingKey."
-                );
+                )?;
             }
-            println!(
+            writeln!(
+                out,
                 "  To select a key for this repository, set its full fingerprint with git config --local user.signingKey. commit.gpgsign can stay enabled."
-            );
+            )?;
         } else {
-            println!("  IrnBru uses automatic launcher key selection.");
+            writeln!(out, "  IrnBru uses automatic launcher key selection.")?;
         }
     } else {
-        println!("  Git uses another signing configuration.");
+        writeln!(out, "  Git uses another signing configuration.")?;
     }
+    Ok(())
 }
 
 pub fn run() -> Result<()> {
-    tokio::runtime::Builder::new_current_thread()
+    let report = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(diagnose())
+        .block_on(diagnose(&mut io::stdout()));
+    match report {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("some checks need attention".into()),
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        Err(e) => Err(e.into()),
+    }
 }
 
-async fn diagnose() -> Result<()> {
+async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
     let names = sample();
     let mut ok = true;
     let mut path_issue = false;
-    println!("Helper setup");
+    writeln!(out, "Helper setup")?;
     // Also allow a developer to run the CLI inside a freshly built signed bundle.
     let executable = env::current_exe()?;
     let app = executable
@@ -295,13 +311,19 @@ async fn diagnose() -> Result<()> {
                 ),
                 ("Installed bru matches the signed bundled CLI", p.files.cli),
             ] {
-                ok &= check(label, healthy);
+                ok &= check(out, label, healthy)?;
             }
             if !ok {
-                println!("  Open IrnBru to enable or repair the privileged helper.");
+                writeln!(
+                    out,
+                    "  Open IrnBru to enable or repair the privileged helper."
+                )?;
             }
             if let Some(error) = gui_error {
-                println!("  Could not verify paths for a newly launched app: {error}");
+                writeln!(
+                    out,
+                    "  Could not verify paths for a newly launched app: {error}"
+                )?;
                 ok = false;
             } else {
                 let resolved = names
@@ -311,38 +333,52 @@ async fn diagnose() -> Result<()> {
                             .map_or_else(|| "missing".into(), |v| v.display().to_string())
                     })
                     .collect::<Vec<_>>();
-                path_issue |= !paths("Freshly launched IrnBru app", &p.path, &names, &resolved);
+                path_issue |= !paths(
+                    out,
+                    "Freshly launched IrnBru app",
+                    &p.path,
+                    &names,
+                    &resolved,
+                )?;
             }
         }
         Err(e) => {
             ok = false;
-            println!("  Could not verify helper setup or GUI paths: {e}");
+            writeln!(out, "  Could not verify helper setup or GUI paths: {e}")?;
         }
     }
-    println!("  Other apps can set their own PATH or use absolute paths.");
+    writeln!(
+        out,
+        "  Other apps can set their own PATH or use absolute paths."
+    )?;
     match login(&names).await {
-        Ok((path, resolved)) => path_issue |= !paths("Fresh login shell", &path, &names, &resolved),
+        Ok((path, resolved)) => {
+            path_issue |= !paths(out, "Fresh login shell", &path, &names, &resolved)?
+        }
         Err(e) => {
             ok = false;
-            println!("Fresh login shell could not be verified: {e}");
+            writeln!(out, "Fresh login shell could not be verified: {e}")?;
         }
     }
     if path_issue {
         ok = false;
-        println!(
+        writeln!(
+            out,
             "For PATH issues, put /opt/bru/bin before Homebrew in your shell startup or app configuration. Open a new Terminal session and restart affected apps."
-        );
+        )?;
     }
-    println!("\nGit signing (current directory)");
-    if let Err(e) = git_signing().await {
-        ok = false;
-        println!("  Could not read Git settings: {e}");
+    writeln!(out, "\nGit signing (current directory)")?;
+    match git_signing().await {
+        Ok(Some(config)) => print_signing_settings(out, &config)?,
+        Ok(None) => writeln!(out, "  Git uses its default signing configuration.")?,
+        Err(e) => {
+            ok = false;
+            writeln!(out, "  Could not read Git settings: {e}")?;
+        }
     }
-    println!(
+    writeln!(
+        out,
         "After verifying your migrated commands, review remaining Homebrew packages, casks and custom taps before optionally uninstalling Homebrew."
-    );
-    if !ok {
-        return Err("some checks need attention".into());
-    }
-    Ok(())
+    )?;
+    Ok(ok)
 }
