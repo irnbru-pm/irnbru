@@ -22,6 +22,11 @@ Project processes launched by Railway do not inherit its credential channel. [Fo
 
 The managed launcher uses Railway’s production API. It does not forward `RAILWAY_ENV` to select a staging or development API host. You can still select a deployment environment within a project.
 
+An authorized `railway whoami` can renew an expired OAuth session without
+a separate save prompt. With **Remember matching approvals** enabled,
+a reviewed `railway login` can reread the login it saved while the same
+command finishes. A second change still needs review.
+
 ## Credential access levels
 
 Saved rules and temporary read or write approvals can cover different projects and deployment environments under one login. Choose **Allow Once** to review each request individually. A temporary disclosure approval requires matching command arguments. Changing an explicit environment flag or child command triggers a new review. Project links stored in local configuration do not create a separate grant boundary.

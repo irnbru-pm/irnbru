@@ -30,9 +30,10 @@ new browser sign-ins request expiring tokens by default. Existing logins
 and caller-supplied tokens are unchanged.
 
 For a managed expiring login, gh stores the access and refresh tokens together
-under the account. There is no separate host-default token. When gh renews the
-credential, IrnBru requires approval to save the replacement, even during a
-read. If the replacement cannot be saved, you may need to sign in again.
+under the account. There is no separate host-default token. When an authorized
+command such as `gh pr list` renews that pair internally, IrnBru saves it
+without another prompt. Explicit `gh auth refresh` still asks for approval,
+even with Write Access. A failed save may require signing in again.
 
 For Git over HTTPS, use `/opt/bru/bin/gh auth setup-git` with Git 2.46 or
 later. Avoid caching the output of `gh auth token` or exporting it as a

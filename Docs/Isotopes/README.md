@@ -38,11 +38,22 @@ both the revocation request and local removal.
 | Vercel | `vercel login` | `vercel logout` |
 
 Approval covers one running command and one credential change for up to
-five minutes. Railway may also verify the result by reading the same slot
-once. You can end the approval from the menu bar. Changes already made
-remain in effect.
+five minutes. Railway can reread the exact login it just saved while that
+command finishes. It gets one check of the empty slot after logout.
+You can end the approval from the menu bar. Changes already made remain
+in effect.
 
-A different profile, a changed credential, unsupported flags, or a command
-that refreshes credentials during ordinary work can require another
-decision. Bulk operations get no combined approval. See the
+A different profile, a changed credential or unsupported flags can require
+another decision. Bulk operations get no combined approval. See the
 [GitHub guide](gh.md#what-approval-covers) for its multi-record workflow.
+
+## When a session expires
+
+If you authorize a command such as `railway whoami`, the CLI may need to
+renew its login to finish. IrnBru saves a recognized renewal automatically
+and records **Session renewal** in history. This works with a saved rule or
+a one-time approval. Every credential exchange still goes through IrnBru.
+
+An explicit command such as `gh auth refresh` asks for approval. A new login,
+an unexpected account or scope change, a deletion or an unrecognized save
+also needs review. See the [per-tool limits](../Planning/isotope-auth-approvals.md#internal-renewal).
