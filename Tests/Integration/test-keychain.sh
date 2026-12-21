@@ -23,7 +23,7 @@ if [[ ${1:-} == --build-revocation-probe ]]; then
     d=Build/revocation-probe/debug
     xcrun swiftc -swift-version 6 -target arm64-apple-macos27.0 -parse-as-library -package-name irnbru \
         -I "$d" -Xcc -fmodule-map-file="$PWD/Build/revocation-probe/out/Intermediates.noindex/GeneratedModuleMaps/CProcessInfo.modulemap" \
-        Tests/Integration/RevocationProbe.swift Tests/Integration/RailwayApprovalProbe.swift Tests/Integration/IsotopeUpdateProbe.swift Tests/Integration/SSHPermissionsProbe.swift Tests/Integration/GPGPermissionsProbe.swift Tests/Integration/SessionPermissionsProbe.swift "$d"/ExecutableModules/IrnBruHelper*testable.o "$d"/*.o \
+        Tests/Integration/RevocationProbe.swift Tests/Integration/RailwayApprovalProbe.swift Tests/Integration/IsotopeUpdateProbe.swift Tests/Integration/SSHPermissionsProbe.swift Tests/Integration/GPGPermissionsProbe.swift Tests/Integration/SessionPermissionsProbe.swift Tests/Integration/GitHubAuthProbe.swift "$d"/ExecutableModules/IrnBruHelper*testable.o "$d"/*.o \
         -lbsm -o "$app/Contents/MacOS/Probe"
 elif [[ ${1:-} == --build-locked-store-probe ]]; then
     swift build --scratch-path Build/grant-probe --disable-automatic-resolution --target IrnBruAuthorization >&2

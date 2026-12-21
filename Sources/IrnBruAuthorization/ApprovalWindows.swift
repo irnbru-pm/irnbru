@@ -162,6 +162,13 @@ package struct ApprovalWindowScope: Equatable {
 
 // Keep task identities local to the helper until all visible grants are known.
 package struct ActiveGrant: Equatable, Sendable {
+    package init(id: UUID, title: String, task: AgentTaskContext?, remaining: Int) {
+        self.id = id
+        self.title = title
+        self.task = task
+        self.remaining = remaining
+    }
+
     package let id: UUID
     let title: String
     let task: AgentTaskContext?

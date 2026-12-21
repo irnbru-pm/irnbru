@@ -36,6 +36,7 @@ struct GateHistory {
         fileprivate let verification: ExecutionVerification
     }
     private var processDecisions = ProcessDecisions()
+    private var githubFlows: [ProcessExecution: GitHubAuthFlow] = [:]
     struct Pending {
         var enrollment: IntermediaryEnrollment?
         var offer: LauncherIntermediary? {
@@ -48,6 +49,7 @@ struct GateHistory {
         var disclosesGitHubToken: Bool {
             request.tool == .gh && request.operation == .use && request.classification == .secretDump
         }
+        var githubFlow: GitHubAuthFlow?
         var processScope: ProcessDecisions.Scope?
         let gate: String
         let gitSSHNotice: String?
@@ -279,8 +281,22 @@ struct GateHistory {
         publishWindows()
     }
 
+    private func authGrants() -> [ActiveGrant] {
+        let now = ContinuousClock.now
+        githubFlows = githubFlows.filter { client, flow in
+            guard let deadline = flow.deadline, deadline > now else { return false }
+            return (try? client.validate()) != nil
+        }
+        return githubFlows.values.compactMap { flow in
+            guard let deadline = flow.deadline else { return nil }
+            return ActiveGrant(id: flow.id, title: "gh auth " + flow.plan.command.rawValue + " · " + flow.plan.current.name
+                + " (PID " + String(flow.evidence.target.pid) + ")", task: flow.task.context,
+                remaining: Int(now.duration(to: deadline).components.seconds) + 1)
+        }
+    }
+
     private func publishWindows() {
-        grantsChanged(windows.activeGrants() + reviewWindows.activeGrants())
+        grantsChanged(windows.activeGrants() + reviewWindows.activeGrants() + authGrants())
     }
 
     private var windowGeneration = UUID()
@@ -430,6 +446,36 @@ struct GateHistory {
                 counts.record(.automaticDenial)
                 throw AuthorizationFailure(denialReason)
             }
+            if tool == .gh, evidence.arguments.first == "auth", evidence.arguments.count >= 2,
+               GitHubAuthFlow.Command(rawValue: evidence.arguments[1]) != nil {
+                // Take before use. A failed or unexpected step must never leave a
+                // reusable decision behind, even if gh ignores the keyring error.
+                let active = githubFlows.removeValue(forKey: evidence.target)
+                defer { if active != nil { publishWindows() } }
+                if rememberApprovals, task != .unavailable, evidence.launcherVerificationFailure == nil,
+                   !evidence.exceedsIntermediaryLimit, !script.scoped, script.processes.isEmpty,
+                   !launchers.isEmpty || entry.offer != nil {
+                    if let active, active.matches(entry), try currentAuthFlow(active),
+                       let next = active.next(operation, key: key, proposed: proposed) {
+                        try finishAuthStep(entry, flow: active, next: next, verification: verification, human: false)
+                        return
+                    }
+                    if let plan = GitHubAuthFlow.Plan(request, labels: GitHubAccount.githubAccounts()) {
+                        let flow = try makeAuthFlow(plan, entry: entry)
+                        if flow.next(operation, key: key, proposed: proposed) != nil {
+                            entry.githubFlow = flow
+                            entry.denialOffered = false
+                            enqueue(entry, notify: notify)
+                            return
+                        }
+                    }
+                }
+                // Unsupported, ambiguous or out-of-order operations are reviewed individually.
+                entry.approvalReason = "Only this credential request can be approved."
+                entry.processScope = entry.processScope.map { .init(client: $0.client, read: nil) }
+                enqueue(entry, notify: notify)
+                return
+            }
             if !evidence.exceedsIntermediaryLimit, evidence.launcherVerificationFailure == nil, sshApprovalReason == nil, scriptDecision.allowsAutomatically(ordinaryDecision: decision) {
                 let result = try fulfill(entry, verification: verification)
                 counts.record(.automaticApproval)
@@ -542,7 +588,7 @@ struct GateHistory {
             snapshot.githubTrackingSince = githubTrackingSince
             snapshot.githubTokenReturns = githubTokenReturns.filter { names.contains($0.key) }
         }
-        snapshot.grants = windows.summaries()
+        snapshot.grants = (windows.activeGrants() + authGrants()).summaries()
         snapshot.denials = denials[selected]?.active() ?? []; snapshot.launcherNames = launcherNames
         let listed = settings.launchers.filter { $0.value.toolReferences.contains(selected) }
         snapshot.launcherSettingsRevision = settings.revision
@@ -594,13 +640,13 @@ struct GateHistory {
         let r = entry.request
         let command = r.safeFlyCommand.map { String($0.dropFirst("flyctl ".count)) } ?? (tool == .cf ? "(see verified command below)" : redactedAuthorizationArguments(tool: tool.rawValue, arguments: r.evidence.arguments).joined(separator: " "))
         let effect = tool == .gpg ? "Each approval permits a detached OpenPGP signature. A matching window can authorize signatures for other payloads. Git receives the signature, never the private key." : tool == .ssh ? "Each matching request permits an SSH authentication signature. The client receives no private key. Authentication may grant remote writes; key names do not restrict destinations." : r.operation == .use ? "Approving gives this Target control of the credential in its memory." : r.operation == .save ? "Approving stores the credential supplied by this Target in IrnBru's private Keychain." : "Approving removes this credential from IrnBru's private Keychain."
-        let title = tool == .keyring ? "Allow Keyring credential " + r.operation.rawValue + "?" : tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?"
+        let title = entry.githubFlow?.plan.title ?? (tool == .keyring ? "Allow Keyring credential " + r.operation.rawValue + "?" : tool.usesCloudSession ? "Allow "+tool.title+" credential "+r.operation.rawValue+"?" : tool == .fly ? "Allow Fly credential \(r.operation.rawValue)?" : tool == .cf ? "Allow Cloudflare credential \(r.operation.rawValue)?" : tool == .gcloud ? "Allow Google Cloud credential \(r.operation.rawValue)?" : tool == .gpg ? "Allow GPG signing?" : tool == .ssh ? "Allow SSH authentication?" : tool == .aws ? (r.classification == .secretDump ? "Use elevated AWS authority?" : "Allow AWS credential use?") : r.operation == .save ? "Save GitHub credential?" : r.operation == .delete ? "Delete GitHub credential?" : r.classification == .secretDump ? "Disclose GitHub token?" : "Allow GitHub credential use?")
         let credential = r.awsProfileDisplayName ?? CloudSessionContext.profile(forKey: r.key) ?? r.key
         let credentialLabel = entry.signingKeyName.map { "Signing key: " + $0 } ?? "Credential: " + credential
         let gitDetails = r.gitSSH.map { "Destination: \($0.destination)\nRepository: \($0.repository)\nService: \($0.service)" } ?? entry.gitSSHNotice
         var summary = ApprovalSummary(id: r.id, title: r.gitSSH.map { "Allow " + $0.title + " over SSH?" } ?? title, credential: tool == .fly ? FlyContext.app(forKey: r.key) ?? r.key : tool == .cf ? CloudflareContext.profile(forKey: r.key) ?? r.key : tool == .gcloud ? GcloudContext.account(forKey: r.key) ?? r.key : credential,
             launcher: entry.displayLauncher?.name ?? "Unverified Launcher",
-            classification: Self.operationTitle(r),
+            classification: entry.githubFlow == nil ? Self.operationTitle(r) : "Account authentication",
             details: (gitDetails.map { $0 + "\n\n" } ?? "") + "\(credentialLabel)\nCommand: \(tool.rawValue) \(command)\n\n\(ApprovalCard.callerDetails(r.evidence, launcher: entry.launchers.first))\n\n\(effect)\n\(r.context)\(r.operation == .use && r.classification == .unknown ? " This command is unclassified and may disclose the token." : "")",
             remembersApproval: entry.windowScope != nil, canDenyTwoMinutes: entry.denialOffered)
         if tool != .cf { summary.command = tool.rawValue + " " + command }
@@ -625,8 +671,13 @@ struct GateHistory {
             summary.signingKeys = review.choices
             summary.signingSlot = review.selected.slot
         }
+        if let flow = entry.githubFlow {
+            summary.githubAuthAction = flow.plan.command.action
+            summary.approvalReason = flow.plan.explanation
+            summary.reusesCommandRead = false
+        }
         summary.launcherRequirement = entry.launchers.first?.requirement
-        summary.configurableParents = tool == .gpg ? nil : r.evidence.configurableParents
+        summary.configurableParents = tool == .gpg || entry.githubFlow != nil ? nil : r.evidence.configurableParents
         summary.gatePolicyHint = r.gatePolicyHint
         summary.describeLauncher(entry.displayLauncher)
         summary.approvalDuration = windows.duration
@@ -645,7 +696,7 @@ struct GateHistory {
             let origin = entry.script.scoped ? " · Blessed Script" : ""
             return tool.title + " approval · " + Self.operationTitle(entry.request) + origin
         }
-        return requests + (windows.activeGrants() + reviewWindows.activeGrants()).summaries().map { "Approval window · " + $0.name }
+        return requests + (windows.activeGrants() + reviewWindows.activeGrants() + authGrants()).summaries().map { "Approval window · " + $0.name }
     }
 
     func enqueue(_ entry: Pending, notify: () -> Void) {
@@ -763,6 +814,12 @@ struct GateHistory {
         guard let position = order.firstIndex(of: id), let entry = pending[id] else {
             throw AuthorizationFailure("Request is no longer pending.")
         }
+        if action == "allowGitHubAuth" && entry.githubFlow == nil {
+            throw AuthorizationFailure("No GitHub account operation is pending.")
+        }
+        if entry.githubFlow != nil, !["allowGitHubAuth", "allowIntermediary", "deny"].contains(action) {
+            throw AuthorizationFailure("Review the GitHub account operation.")
+        }
         if entry.request.evidence.exceedsIntermediaryLimit, !["allowOnce", "allow", "deny"].contains(action) {
             throw AuthorizationFailure("Multiple intermediaries require a one-time decision.")
         }
@@ -788,8 +845,9 @@ struct GateHistory {
             switch action {
             case "deny": verification = nil
             case "denyTwoMinutes": verification = try await verifyDecision(entry)
-            case "allow", "allowOnce", "allowTimed", "allowIntermediary", "configureAndAllow":
+            case "allow", "allowOnce", "allowTimed", "allowIntermediary", "allowGitHubAuth", "configureAndAllow":
                 let title = switch action {
+                case "allowGitHubAuth": summary(entry).primaryAllowTitle
                 case "allowTimed": windows.duration.allowTitle
                 case "allowIntermediary": "Approve Once & Save Trust"
                 case "configureAndAllow": "Configure and allow"
@@ -812,6 +870,7 @@ struct GateHistory {
                 failure = .denied
                 let message = "You denied this request. Run the command again to request approval."
                 if let client = entry.processScope?.client {
+                    githubFlows[client] = nil
                     processDecisions.deny(client)
                     for (other, sibling) in pending where sibling.processScope?.client == client {
                         cancel(other, outcome: .denied, message: message)
@@ -826,6 +885,15 @@ struct GateHistory {
                 expire()
                 failure = .denied
                 throw AuthorizationFailure("You denied requests at this level and above for two minutes. Retry after the denial expires, or choose End under \(tool.title) → Execution Control in IrnBru.")
+            }
+            if let flow = entry.githubFlow {
+                guard reviewedGeneration == windowGeneration, rememberApprovals, try currentAuthFlow(flow),
+                      let next = flow.next(entry.request.operation, key: entry.request.key, proposed: entry.request.proposedValue) else {
+                    throw AuthorizationFailure("GitHub credentials or permissions changed during approval.")
+                }
+                try finishAuthStep(entry, flow: flow, next: next, verification: verification,
+                                   human: true, trust: action == "allowIntermediary")
+                return
             }
             let replacement: GateConfiguration?
             if action == "configureAndAllow" {
@@ -943,6 +1011,7 @@ struct GateHistory {
 
     func closeApprovalWindows(duration: ApprovalDuration? = nil) {
         processDecisions = ProcessDecisions()
+        githubFlows.removeAll()
         windowGeneration = UUID()
         windows = ApprovalWindows(duration: duration ?? windows.duration)
         reviewWindows = ApprovalWindows(duration: windows.duration)
@@ -950,7 +1019,50 @@ struct GateHistory {
         grantsChanged([])
     }
 
-    private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil, verification: ExecutionVerification?) throws -> String? {
+    private func makeAuthFlow(_ plan: GitHubAuthFlow.Plan, entry: Pending) throws -> GitHubAuthFlow {
+        var policies: [String: UUID] = [:]
+        var revisions: [String: UUID?] = [:]
+        for key in plan.keys {
+            revisions.updateValue(try credentialRevision(key), forKey: key)
+            let gate = try tool.credentialGate(key: key)
+            policies[gate] = policy(for: gate).revision
+        }
+        policies[entry.gate] = entry.policyRevision
+        return GitHubAuthFlow(id: entry.request.id, plan: plan, evidence: entry.request.evidence, task: entry.task,
+                              machine: entry.machineRevision, policies: policies, revisions: revisions)
+    }
+
+    private func currentAuthFlow(_ flow: GitHubAuthFlow) throws -> Bool {
+        for (id, revision) in flow.policies where policy(for: id).revision != revision { return false }
+        for (key, revision) in flow.revisions where try credentialRevision(key) != revision { return false }
+        return true
+    }
+
+    private func finishAuthStep(_ entry: Pending, flow: GitHubAuthFlow, next: GitHubAuthFlow.Phase,
+                                verification: ExecutionVerification?, human: Bool, trust: Bool = false) throws {
+        var flow = flow
+        let request = entry.request
+        let written = request.proposedValue.map { CredentialValue(value: $0) }
+        let value = try fulfill(entry, verification: verification, written: written)
+        if trust, let offer = entry.offer {
+            let saved = try offer.save(in: flow.evidence.settings)
+            guard let updated = flow.evidence.expectedAfterTrust(saved) else {
+                throw AuthorizationFailure("The launcher changed while approving GitHub authentication.")
+            }
+            flow.evidence = updated
+        }
+        flow.advance(to: next, key: request.key, value: value,
+                     revision: request.operation == .use ? request.credentialRevision : written?.revision)
+        if human { flow.deadline = .now + .seconds(300) }
+        if flow.phase != .complete { githubFlows[flow.evidence.target] = flow }
+        publishWindows()
+        counts.record(human ? .manualApproval : .automaticApproval)
+        record(.allowed, entry: entry, message: (human ? "Approved " : "Reused approval for ") + "gh auth " + flow.plan.command.rawValue + ".")
+        entry.finish(.success(value), human)
+    }
+
+    private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil, verification: ExecutionVerification?,
+                         written: CredentialValue? = nil) throws -> String? {
         let result: String? = try AuthorizationTransaction.fulfill(request: entry.request, cancellation: entry.cancellation,
             expectedPolicyRevision: entry.policyRevision, currentPolicyRevision: { self.policy(for: entry.gate).revision },
             currentCredentialRevision: { try self.credentialRevision(entry.request.key) },
@@ -963,14 +1075,19 @@ struct GateHistory {
                 case .use: return try self.load(entry.request.key)?.value
                 case .save:
                     guard let proposed = entry.request.proposedValue else { throw AuthorizationFailure("Missing credential value.") }
-                    try self.credentials.write(JSONEncoder().encode(CredentialValue(value: proposed)), account: entry.request.key)
+                    try self.credentials.write(JSONEncoder().encode(written ?? CredentialValue(value: proposed)), account: entry.request.key)
                     return nil
                 case .delete: try self.credentials.delete(entry.request.key); return nil
                 }
             })
         if entry.request.operation != .use {
             processDecisions.invalidate(entry.gate)
-            if tool == .gh { githubInventory = nil }
+            if tool == .gh {
+                githubInventory = nil
+                githubFlows = githubFlows.filter { !$0.value.plan.keys.contains(entry.request.key) }
+                windows.end(gate: entry.gate)
+                publishWindows()
+            }
             // OAuth sessions reuse a key without a revision. Retire grants after the
             // write succeeds, using the same account or shared scope as authorization.
             // Keyring has its own revisions. Legacy Fly app removals don't change the login.
@@ -1079,6 +1196,7 @@ struct GateHistory {
     func controlTemporary(_ id: UUID, action: String) throws {
         guard !stopped else { throw AuthorizationFailure("Service stopped.") }
         guard action == "end" else { throw AuthorizationFailure("Unknown temporary access action.") }
+        githubFlows = githubFlows.filter { $0.value.id != id }
         reviewWindows.end(id)
         windows.end(id)
         for gate in denials.keys { denials[gate]?.cancel(id) }
@@ -1432,7 +1550,7 @@ struct GateHistory {
         chain.textStorage?.setAttributedString(body)
         chain.setAccessibilityLabel("Approval reason and process chain")
         processHover = ProcessChainHover(text: chain, entries: entries)
-        let primaryAction = summary.opensWindowByDefault ? #selector(allowTimed) : #selector(allowOnce)
+        let primaryAction = summary.githubAuthAction != nil ? #selector(allowGitHubAuth) : summary.opensWindowByDefault ? #selector(allowTimed) : #selector(allowOnce)
         let allow = primaryButton
         allow.target = self
         allow.action = allowTitle == nil ? primaryAction : #selector(allowRequest)
@@ -1621,11 +1739,12 @@ struct GateHistory {
         touchID.cancelAuthentication()
         let trusting = sender.state == .on
         primaryButton.title = trustOffer.approvalTitle(trusting: trusting)
-        primaryButton.action = trusting ? #selector(allowIntermediary) : #selector(allowOnce)
+        primaryButton.action = trusting ? #selector(allowIntermediary) : trustOffer.githubAuthAction != nil ? #selector(allowGitHubAuth) : #selector(allowOnce)
     }
 
     @objc private func allowIntermediary() { onDecide("allowIntermediary") }
     @objc private func openIntermediaryGuide() { NSWorkspace.shared.open(ApprovalSummary.intermediaryGuide) }
+    @objc private func allowGitHubAuth() { onDecide("allowGitHubAuth") }
     @objc private func allowOnce() { onDecide("allowOnce") }
     @objc private func allowTimed() { onDecide("allowTimed") }
     @objc private func allowRequest() { onDecide("allow") }

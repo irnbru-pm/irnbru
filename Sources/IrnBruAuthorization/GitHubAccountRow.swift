@@ -1,8 +1,9 @@
 import Foundation
 
-struct GitHubAccount: Hashable {
-    let host: String
-    let login: String?
+package struct GitHubAccount: Hashable, Sendable {
+    package let host: String
+    package let login: String?
+    package init(host: String, login: String?) { self.host = host; self.login = login }
 }
 
 /// A unique host-default match shares the account’s standing rules. Each slot retains its own revision and history.
@@ -96,14 +97,14 @@ extension GitHubAccount {
         return accounts
     }
 
-    private static func githubKey(service: String, account: String) -> String {
+    package static func githubKey(service: String, account: String) -> String {
         func part(_ text: String) -> String {
             text.uppercased().split { !$0.isASCII || !($0.isLetter || $0.isNumber) }.joined(separator: "_")
         }
         return "GH_TOKEN_" + part(service) + (account.isEmpty ? "" : "_" + part(account))
     }
 
-    static func githubAccounts() -> [String: Set<GitHubAccount>] {
+    package static func githubAccounts() -> [String: Set<GitHubAccount>] {
         let env = ProcessInfo.processInfo.environment
         let directory = env["GH_CONFIG_DIR"] ?? ((env["XDG_CONFIG_HOME"] ?? NSHomeDirectory() + "/.config") + "/gh")
         guard let contents = try? AWSProfiles.read(directory + "/hosts.yml") else { return [:] }

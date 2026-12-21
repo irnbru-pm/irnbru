@@ -104,11 +104,13 @@ public struct ApprovalSummary: Equatable, Codable, Identifiable, Sendable {
     public var approvalDuration: ApprovalDuration = .standard
     public var opensWindowByDefault: Bool { remembersApproval && sshKeyWindowNotice == nil && hasUnendorsedIntermediary != true && launcherRuntime == .hardened }
     public var offersWindowChoice: Bool { remembersApproval && hasUnendorsedIntermediary != true && !opensWindowByDefault }
+    package var githubAuthAction: String?
     public var primaryAllowTitle: String {
+        if let githubAuthAction { return githubAuthAction }
         if !opensWindowByDefault, disclosesGitHubToken == true { return "Disclose Once" }
         return opensWindowByDefault ? "Allow" : "Allow Once"
     }
-    public var primaryAllowAction: String { opensWindowByDefault ? "allowTimed" : "allowOnce" }
+    public var primaryAllowAction: String { githubAuthAction != nil ? "allowGitHubAuth" : opensWindowByDefault ? "allowTimed" : "allowOnce" }
 
     private var protectedExecutable: String?
 

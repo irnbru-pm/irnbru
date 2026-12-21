@@ -47,6 +47,20 @@ You can allow routine reads while requiring approval for writes.
 `gh auth token` requests **Secret Disclosure**. Approving that request
 prints a reusable bearer token. Use `gh auth status` to check a login.
 
+With **Remember matching approvals** enabled, IrnBru can ask once for
+`gh auth login`, `refresh`, `logout` or `switch`. Check the accounts and
+scope changes in the prompt. For example, **Refresh** lets this invocation
+read and replace the account credential, remove the obsolete token format
+and update the host default. **Sign Out** may also activate the remaining
+account if the prompt names it.
+
+Each Keychain operation still goes through the helper. Approval ends when
+the sequence completes, the process exits, you end the grant, or five
+minutes elapse, whichever comes first. Ending it leaves completed changes
+in place. An unexpected account, credential change, unsupported option or
+ambiguous selection can require another prompt. A separate command needs
+its own decision, even during a normal write window.
+
 With approval windows enabled, choosing **Allow** on a standard write request lets the same launcher process
 repeat that access level for the same credential. Each successful use of the approval
 restarts the timer set in General settings. A write approval cannot release a token.
