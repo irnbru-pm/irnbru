@@ -821,3 +821,29 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(wizard.window.attachedSheet == nil)
     #expect(progress.step == .finish)
 }
+
+@Test func onboardingIncludesLinkedCommandsEvenWhenInstalledAsDependencies() throws {
+    let fm = FileManager.default
+    let prefix = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: prefix) }
+    let bin = prefix.appendingPathComponent("bin")
+    try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+    for name in ["python@3.13", "python@3.14", "mpdecimal", "stripe-isotope"] {
+        let keg = prefix.appendingPathComponent("Cellar/\(name)/1")
+        try fm.createDirectory(at: keg.appendingPathComponent("bin"), withIntermediateDirectories: true)
+        let tap = name == "stripe-isotope" ? "automic-vault/isotopes" : "homebrew/core"
+        let receipt: [String: Any] = ["source": ["tap": tap], "installed_on_request": false]
+        try JSONSerialization.data(withJSONObject: receipt).write(to: keg.appendingPathComponent("INSTALL_RECEIPT.json"))
+        guard name != "mpdecimal" else { continue }
+        let command = name.replacingOccurrences(of: "@", with: "")
+        let executable = keg.appendingPathComponent("bin/\(command)")
+        try Data().write(to: executable)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        try fm.createSymbolicLink(atPath: bin.appendingPathComponent(command).path,
+                                  withDestinationPath: "../Cellar/\(name)/1/bin/\(command)")
+    }
+    let discovery = OnboardingDiscovery.scan(prefixes: [prefix.path], paths: [])
+    #expect(discovery.formulae == ["python@3.13", "python@3.14"])
+    #expect(discovery.indirectDependencies == ["mpdecimal"])
+    #expect(discovery.migratedRacks(in: ["python@3.13"]) == ["python@3.13"])
+}

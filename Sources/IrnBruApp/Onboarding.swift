@@ -75,6 +75,27 @@ struct OnboardingDiscovery {
         }
     }
 
+    // A dependency can also be a command the user runs directly, e.g. python3.14.
+    // Only count executable links into this prefix’s Cellar.
+    private static func linkedCommands(in prefix: String) -> Set<String> {
+        let fm = FileManager.default
+        let root = URL(fileURLWithPath: prefix)
+        let cellar = root.appendingPathComponent("Cellar").resolvingSymlinksInPath().path + "/"
+        var racks = Set<String>()
+        for directory in ["bin", "sbin"] {
+            let links = (try? fm.contentsOfDirectory(at: root.appendingPathComponent(directory),
+                                                      includingPropertiesForKeys: [.isSymbolicLinkKey])) ?? []
+            for link in links where (try? link.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
+                let target = link.resolvingSymlinksInPath()
+                guard target.path.hasPrefix(cellar), fm.isExecutableFile(atPath: target.path),
+                      (try? target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                      let rack = target.path.dropFirst(cellar.count).split(separator: "/").first else { continue }
+                racks.insert(String(rack))
+            }
+        }
+        return racks
+    }
+
     func migratedRacks(in installed: Set<String>) -> Set<String> {
         // Match the full source before reducing to a Cellar directory name.
         let matches = Set(formulae + credentialPackages).subtracting(caskOnlyPackages).intersection(installed)
@@ -130,6 +151,7 @@ struct OnboardingDiscovery {
             }
             let cellar = URL(fileURLWithPath: prefix).appendingPathComponent("Cellar")
             guard fm.fileExists(atPath: cellar.path) else { continue }
+            let linked = linkedCommands(in: prefix)
             do {
                 for name in try fm.contentsOfDirectory(atPath: cellar.path).sorted() {
                     if name == ".DS_Store" { continue }
@@ -151,8 +173,7 @@ struct OnboardingDiscovery {
                     if receipts.count != versions.count {
                         notes.append("\(name): unreadable installation receipt; review manually.")
                     }
-                    let requested = receipts.filter { $0["installed_on_request"] as? Bool == true }
-                    if !requested.isEmpty {
+                    if linked.contains(name) || receipts.contains(where: { $0["installed_on_request"] as? Bool == true }) {
                         explicit.insert(name)
                         guard receipts.count == versions.count else { continue }
                         let taps = receipts.compactMap { ($0["source"] as? [String: Any])?["tap"] as? String }
@@ -501,7 +522,7 @@ struct OnboardingDiscovery {
         alert.messageText = credentialToolsOnly ? "Choose hardened tools to install" : "Choose packages to migrate"
         alert.informativeText = credentialToolsOnly
             ? "Select hardened tools to install. You can sign out with the original tools before installation."
-            : "Select packages to install immutably to `/opt/bru`. Google Cloud CLI is the only supported cask. You can sign out before migration."
+            : "Includes requested packages and tools linked into Homebrew’s bin or sbin. IrnBru installs their dependencies automatically. Google Cloud CLI is the only supported cask."
         let tools = remainingPackages.map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = .on
@@ -513,7 +534,7 @@ struct OnboardingDiscovery {
         selectPackages.controlSize = .small
         if !credentialToolsOnly {
             if discovery.indirectDependencyCount > 0 {
-                let count = NSTextField(labelWithString: "About \(discovery.indirectDependencyCount) indirect dependencies with all packages")
+                let count = NSTextField(labelWithString: "\(discovery.indirectDependencyCount) other Homebrew dependencies")
                 count.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
                 count.textColor = .secondaryLabelColor
                 footer.addArrangedSubview(count)
