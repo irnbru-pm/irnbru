@@ -32,7 +32,7 @@ struct OnboardingTour: View {
             switch self {
             case .packages: "An agent with Computer Use can click an Install button. With Touch ID enabled, ChatGPT needs your fingerprint to install `jq`."
             case .credentials: "If an agent runs `gh auth token`, your token could end up in its logs. IrnBru asks before letting GitHub CLI print it."
-            case .agents: "AWS credentials that let an agent list files may also let it delete them. Set rules so ChatGPT can list files but must ask before deleting one."
+            case .agents: "Let ChatGPT list files in S3 but ask before deleting them. With **Blessed Scripts**, you can preapprove a cleanup script for that agent. If the script changes, you review it again."
             }
         }
 
