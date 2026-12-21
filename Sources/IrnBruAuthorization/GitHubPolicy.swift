@@ -341,7 +341,7 @@ private struct GhGraphQLArguments {
     }
 }
 
-private func ghCommandWords(_ args: [String]) -> [String] {
+package func ghCommandWords(_ args: [String]) -> [String] {
     var customHost = false
     var index = 0
     while index < args.count {

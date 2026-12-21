@@ -94,7 +94,14 @@ extension RevocationProbe {
             if !blocked { try await step(.use) }
             let op: CredentialOperation = ["remove", "opposite"].contains(test) ? .delete : .save
             try await step(op, prompt: blocked, reject: blocked)
-            if tool == .railway && !blocked { try await step(.use) }
+            if tool == .railway && !blocked {
+                try await step(.use)
+                if op == .save {
+                    try await step(.use)
+                    try await step(.use)
+                    try await step(.save, prompt: true, reject: true)
+                }
+            }
             try check(try store.read(key) == (blocked ? before : op == .save ? new : nil), "Wrong final record")
             try check(grants.isEmpty, "Grant survived completion")
         }
@@ -170,5 +177,111 @@ extension RevocationProbe {
         }
         try check((client.terminationStatus == 0) == approve, "Unexpected CLI result")
         try check(try store.names().isEmpty, "Unexpected final store")
+    }
+}
+
+extension RevocationProbe {
+    static func internalRenewal(_ tool: CredentialTool) async throws {
+        guard let store = tool.oauthService?.store, let package = SignedCLIPackage(rawValue: tool.rawValue),
+              let kind = ManagedTarget(rawValue: tool.rawValue) else { throw AuthorizationFailure("Unknown fixture") }
+        try check(try store.names().isEmpty, "Use an empty guest")
+        let path = try package.executable
+        let gate = ToolApprovals(tool: tool)
+        try BlessingService.shared.start(authentication: gate)
+        defer { gate.cancelAll(); BlessingService.shared.stop() }
+        let args: [String], record: String
+        var profile = "default"
+        switch tool {
+        case .railway:
+            args = ["whoami"]
+            record = #"{"id":"fixture","accessToken":"old","refreshToken":"secret","tokenExpiresAt":1}"#
+        case .doctl:
+            args = ["account", "get"]
+            record = #"{"access_token":"old","oauth":{"RefreshToken":"secret","Scope":"read"}}"#
+        case .cf:
+            args = ["zones", "list"]
+            record = cloudflareToken("old")
+        case .gcloud:
+            args = ["projects", "list"]
+            record = #"{"type":"authorized_user","client_id":"fixture","client_secret":"synthetic","refresh_token":"old","universe_domain":"googleapis.com","token_uri":"https://oauth2.googleapis.com/token","revoke_uri":"https://oauth2.googleapis.com/revoke"}"#
+        case .vercel:
+            profile = "cli-aaaaaaaaaaaaaaaa"
+            args = ["whoami"]
+            record = #"{"token":"old","refreshToken":"secret","expiresAt":1}"#
+        case .hog:
+            profile = "us.posthog.com.42"
+            args = ["whoami"]
+            record = #"{"accessToken":"old","refreshToken":"secret"}"#
+        case .firebase:
+            args = ["projects:list"]
+            record = #"{"user":{"email":"a@example.invalid"},"tokens":{"access_token":"old","refresh_token":"secret"}}"#
+        case .az:
+            profile = "AzureCloud"
+            args = ["group", "list"]
+            record = #"{"AccessToken":{"slot":{"home_account_id":"one","secret":"old","target":"read"}}}"#
+        case .fly:
+            args = ["apps", "list"]
+            record = "old"
+        default: throw AuthorizationFailure("Missing fixture")
+        }
+        print(tool.rawValue, "renewal")
+        let google = tool == .gcloud ? try googleContext() : nil
+        let cloud = tool.usesCloudSession ? CloudSessionContext(profile: profile) : nil
+        let cf = tool == .cf ? CloudflareContext(profile: profile, account: "", zone: "", operation: "zones list") : nil
+        let fly = tool == .fly ? FlyContext(app: nil, command: "flyctl apps list") : nil
+        let key = try cloud?.key(for: tool) ?? google.map { GcloudContext.key(for: $0.account) } ?? cf?.key ?? fly!.key
+        let scope = try tool.hasCredentialGates ? tool.credentialGate(key: key) : gate.gateID
+        let edit = GateEdit(revision: gate.policy(for: scope).revision, launcher: nil,
+                            rule: LauncherRule(access: .readOnly, runtime: .hardened))
+        try await gate.editGate(JSONEncoder().encode(edit), for: scope)
+        let pid = try suspendedClient(path, arguments: args)
+        let second = try suspendedClient(path, arguments: args)
+        defer { for p in [pid, second] { kill(p, SIGKILL); waitpid(p, nil, 0) } }
+        let old = Data(record.utf8)
+        let new = record.replacingOccurrences(of: "old", with: "rotated")
+        try store.write(old, account: key)
+        defer { try? store.delete(key) }
+        func step(_ op: CredentialOperation, client: pid_t, reject: Bool = false, approve: Bool = false) async throws {
+            let verified = try await ExecutionEvidence.inspect(ProcessExecution.capture(client), requiredTarget: path, kind: kind)
+            let prepared = try await gate.prepareRequest(verified)
+            let original = try store.read(key)
+            var reply: Result<String?, Error>?
+            try gate.submit(operation: op, key: key, prepared: prepared, proposed: op == .save ? new : nil,
+                cancellation: RequestCancellation(), gcloudContext: google, cfContext: cf, flyContext: fly,
+                cloudContext: cloud, sessionRecord: original, performOAuth: {
+                    if op == .use { return original.map { String(decoding: $0, as: UTF8.self) } }
+                    try store.write(Data(new.utf8), account: key)
+                    return nil
+                }, validateContext: { try check(try store.read(key) == original, "Stale record") },
+                notify: {}, finish: { result, _ in reply = result })
+            if let item = gate.pendingSummaries.first {
+                try check(reject || approve, "Unexpected prompt: \(item.title) \(item.classification)")
+                if reject { try? await gate.decide(id: item.id, action: "deny", configuration: nil) }
+                else { try await gate.decide(id: item.id, action: "allowOnce", configuration: nil) }
+            } else { try check(!reject && !approve, "Missing review") }
+            guard let reply else { throw AuthorizationFailure("Missing result") }
+            if reject {
+                if case .success = reply { throw AuthorizationFailure("Denied save succeeded") }
+            } else { _ = try reply.get() }
+        }
+        try await step(.use, client: pid)
+        try await step(.save, client: second, reject: true)
+        try await step(.save, client: pid)
+        try check(try store.read(key) == Data(new.utf8), "Missing replacement")
+        try await step(.use, client: pid)
+        try store.write(old, account: key)
+        try await step(.save, client: pid, reject: true)
+        try check(try store.read(key) == old, "Overwrote outside change")
+        if tool == .railway {
+            let ask = GateEdit(revision: gate.policy(for: scope).revision, launcher: nil,
+                               rule: LauncherRule(access: .noAccess, runtime: .hardened))
+            try await gate.editGate(JSONEncoder().encode(ask), for: scope)
+            let third = try suspendedClient(path, arguments: args)
+            defer { kill(third, SIGKILL); waitpid(third, nil, 0) }
+            try await step(.use, client: third, approve: true)
+            try await step(.save, client: third)
+            try await step(.use, client: third)
+            try await step(.delete, client: third, reject: true)
+        }
     }
 }

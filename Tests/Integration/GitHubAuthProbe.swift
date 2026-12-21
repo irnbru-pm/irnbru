@@ -25,7 +25,7 @@ extension RevocationProbe {
         try service.start()
         defer { service.stop() }
         let path = URL(fileURLWithPath: "/opt/bru/bin/gh").resolvingSymlinksInPath().path
-        for test in ["login", "refresh", "switch", "logout", "revoke", "external", "substitute", "deny", "second", "renewable", "disabled"] {
+        for test in ["internal", "login", "refresh", "switch", "logout", "revoke", "external", "substitute", "deny", "second", "renewable", "disabled"] {
             print(path, test)
             defer { for key in [a.token, a.alias, a.renewable, b.token] { try? store.delete(key) } }
             let command = ["login", "switch", "logout"].contains(test) ? test : "refresh"
@@ -37,7 +37,7 @@ extension RevocationProbe {
                 try seed(a.alias, "old")
             }
             if test == "switch" { try seed(b.token, "other") }
-            let args = ["auth", command]
+            let args = test == "internal" ? ["pr", "list"] : ["auth", command]
             let pid = try suspendedClient(path, arguments: args)
             defer { kill(pid, SIGKILL); waitpid(pid, nil, 0) }
             func step(_ operation: CredentialOperation, _ key: String, _ value: String? = nil,
@@ -52,7 +52,7 @@ extension RevocationProbe {
                 try check(prompt == (item != nil), "Unexpected prompt count for \(operation) \(key)")
                 if let item {
                     if test == "disabled" { try check(item.primaryAllowAction == "allowOnce", "Reuse enabled") }
-                    if !reject { try check(item.primaryAllowAction == "allowAuthentication", "No auth option: \(item)") }
+                    if !reject && test != "internal" { try check(item.primaryAllowAction == "allowAuthentication", "No auth option: \(item)") }
                     if reject { try? await gate.decide(id: item.id, action: "deny", configuration: nil) }
                     else { try await gate.decide(id: item.id, action: item.primaryAllowAction, configuration: nil) }
                 }
@@ -60,6 +60,20 @@ extension RevocationProbe {
                 if reject {
                     if case .success = reply { throw AuthorizationFailure("Accepted after denial") }
                 } else { _ = try reply.get() }
+            }
+            if test == "internal" {
+                let old = #"{"access_token":"old","refresh_token":"original"}"#
+                let new = #"{"access_token":"new","refresh_token":"rotated"}"#
+                try seed(a.renewable, old)
+                let scope = try CredentialTool.gh.credentialGate(key: a.renewable)
+                let edit = GateEdit(revision: gate.policy(for: scope).revision, launcher: nil,
+                                    rule: LauncherRule(access: .readOnly, runtime: .hardened))
+                try await gate.editGate(JSONEncoder().encode(edit), for: scope)
+                try await step(.use, a.renewable)
+                try await step(.save, a.renewable, new)
+                try await step(.use, a.renewable)
+                try await step(.save, a.renewable, "not a pair", prompt: true, reject: true)
+                continue
             }
             if test == "disabled" {
                 gate.setApprovalPreferences(KeychainDefaults(rememberApprovals: false))
