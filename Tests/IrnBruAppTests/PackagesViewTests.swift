@@ -615,13 +615,25 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     let target = installed.utf16.count + " → ".utf16.count
     #expect(value.attribute(.foregroundColor, at: target - 2, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
     #expect(value.attribute(.foregroundColor, at: target, effectiveRange: nil) as? NSColor == .systemOrange)
-    for index in Array(1..<installed.utf16.count) + Array((target + 1)..<value.length) {
+    for index in 1..<installed.utf16.count {
         #expect(value.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
+    }
+    let suffix = NSRange(location: target + 1, length: available.utf16.count - 1)
+    var run = NSRange()
+    let tint = try #require(value.attribute(.foregroundColor, at: suffix.location, effectiveRange: &run) as? NSColor)
+    #expect(run == suffix)
+    for name in [NSAppearance.Name.aqua, .darkAqua] {
+        let appearance = try #require(NSAppearance(named: name))
+        appearance.performAsCurrentDrawingAppearance {
+            let expected = NSColor.tertiaryLabelColor.blended(withFraction: 0.35, of: .systemOrange)
+            #expect(tint.usingColorSpace(.sRGB) == expected?.usingColorSpace(.sRGB))
+        }
     }
     cell.backgroundStyle = .emphasized
     #expect(cell.textField?.cell?.backgroundStyle == .emphasized)
     let selected = NSMutableAttributedString(attributedString: value)
     selected.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: target, length: 1))
+    selected.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: suffix)
     #expect(cell.textField?.attributedStringValue == selected)
     cell.backgroundStyle = .normal
     #expect(cell.textField?.attributedStringValue == value)

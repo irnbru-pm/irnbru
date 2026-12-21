@@ -871,10 +871,10 @@ import SwiftUI
                 .paragraphStyle: paragraph,
             ]))
         }
-        func colorRevisionSuffix(of version: String) {
+        func colorRevisionSuffix(of version: String, color: NSColor = .tertiaryLabelColor) {
             guard let suffix = version.range(of: #"(_|\+bru\.)[0-9]+$"#, options: .regularExpression) else { return }
             let length = version[suffix].utf16.count
-            value.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor,
+            value.addAttribute(.foregroundColor, value: color,
                                range: NSRange(location: value.length - length, length: length))
         }
         if isVersion {
@@ -883,7 +883,7 @@ import SwiftUI
         if column.identifier.rawValue == "Installed", let version = item.updateVersion {
             value.append(NSAttributedString(string: " → ", attributes: [.foregroundColor: NSColor.secondaryLabelColor]))
             value.append(NSAttributedString(string: version, attributes: [.foregroundColor: NSColor.systemOrange]))
-            colorRevisionSuffix(of: version)
+            colorRevisionSuffix(of: version, color: VersionCell.upgradeRevisionColor)
         }
         let font = isSize
             ? NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
@@ -910,6 +910,14 @@ import SwiftUI
 }
 
 private final class VersionCell: NSTableCellView {
+    static let upgradeRevisionColor = NSColor(name: nil) { appearance in
+        var color = NSColor.tertiaryLabelColor
+        appearance.performAsCurrentDrawingAppearance {
+            color = color.blended(withFraction: 0.35, of: .systemOrange) ?? color
+        }
+        return color
+    }
+
     var version = NSAttributedString() {
         didSet { updateText() }
     }
@@ -929,6 +937,8 @@ private final class VersionCell: NSTableCellView {
         version.enumerateAttribute(.foregroundColor, in: range) { color, run, _ in
             if color as? NSColor == .systemOrange {
                 selected.addAttribute(.foregroundColor, value: NSColor.labelColor, range: run)
+            } else if color as? NSColor == Self.upgradeRevisionColor {
+                selected.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: run)
             }
         }
         textField?.attributedStringValue = selected
