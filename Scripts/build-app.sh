@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+umask 022
 cd "$(dirname "$0")/.."
 stage=false
 rust_profile=local
@@ -130,9 +131,8 @@ plist="$app/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist"
 /usr/bin/plutil -insert EnvironmentVariables -dictionary "$plist"
 /usr/bin/plutil -insert EnvironmentVariables.IRNBRU_INSTALLER_GENERATION -string "$generation" "$plist"
 codesign --force --sign "$identity" --options runtime --timestamp "$app"
-# The isolated _irnbru_prepare account snapshots Ruby from the installed
-# bundle. A private build umask or cached inputs can leave it owner-only.
-chmod go+x "$app" "$app/Contents" "$app/Contents/Helpers"
-chmod -R go+rX "$app/Contents/Helpers/FormulaRuby.app"
+# Cached inputs can retain owner-only modes from an earlier build. Other
+# users and the isolated _irnbru_prepare account need access after install.
+chmod -R go+rX "$app"
 codesign --verify --strict --deep "$app"
 printf '%s\n' "$app"
