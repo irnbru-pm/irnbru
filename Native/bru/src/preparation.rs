@@ -255,9 +255,15 @@ fn check_inputs(names: &[String], packages: &[crate::catalog::Package], failures
     }
     let roots: Vec<_> = names.iter().filter(|name| blocked.contains_key(*name)).cloned().collect();
     if roots.is_empty() { return Err("unattributed resolution failure".into()); }
-    let details = roots.iter().map(|name| format!("{name}: {}", failure_reason_text(&blocked[name])))
-        .collect::<Vec<_>>().join("\n");
-    Err(format!("Affected packages: {}\n{details}", roots.join(", ")).into())
+    // The parent reads the final 16 KiB of the log. Never truncate the
+    // requested names that distinguish a local rejection from a fatal error.
+    let mut report = format!("Affected packages: {}", roots.join(", "));
+    for name in &roots {
+        let detail = format!("\n{name}: {}", failure_reason_text(&blocked[name]));
+        if report.len() + detail.len() > 15 * 1024 { break; }
+        report.push_str(&detail);
+    }
+    Err(report.into())
 }
 
 pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: &BTreeMap<String, String>,

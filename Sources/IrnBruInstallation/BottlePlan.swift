@@ -2,9 +2,8 @@ import Foundation
 import CryptoKit
 
 public struct PartialInstallation: Codable, LocalizedError {
-    public let succeeded: [String]
+    public package(set) var succeeded: [String]
     public let failures: [String]
-
     public let upgrading: Bool
 
     public var errorDescription: String? {

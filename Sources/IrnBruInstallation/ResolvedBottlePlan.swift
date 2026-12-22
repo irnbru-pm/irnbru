@@ -163,7 +163,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
     }
     public func validate(_ plan: BottlePlan, selectedHooks: Set<String> = [], skipped: Set<String> = []) throws {
         // BottlePlan enforces an exact dependency closure. Only remove unreachable
-        // packages when the migration worker explicitly reported failed roots.
+        // packages for the explicitly reported failures of a batch install.
         let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
         guard skipped.isDisjoint(with: prepared.keys), skipped.isSubset(of: packageNames),
               !plan.upgrading || skipped.isEmpty else { throw BottlePlan.invalid() }

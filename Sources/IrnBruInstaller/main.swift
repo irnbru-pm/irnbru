@@ -167,8 +167,8 @@ actor Installer {
             try jobState.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
             guard try store.bottleInventory(forApproval: true) == jobState.inventory else { throw InstallError.message("Installed packages changed since approval. Retry the command.") }
-            let result = try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state, runtimeOwner: connection.uid, allowedRunning: Set(jobState.review.running ?? []), batchInstall: jobState.worker.batchInstall) { connection.connected }
-            return try finish(result, keeping: jobState.alreadyInstalled, store: store)
+            return try publish(jobState.plan, review: jobState.review, worker: jobState.worker,
+                               keeping: jobState.alreadyInstalled, store: store, connection: connection)
         }
         if var removal = removals.removeValue(forKey: connection.id) {
             try removal.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
@@ -207,8 +207,8 @@ actor Installer {
             return .reviewCommands(finalReview)
         }
         connection.progress("Installing packages under /opt/bru…")
-        let result = try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state, runtimeOwner: connection.uid, batchInstall: value.worker.batchInstall) { connection.connected }
-        return try finish(result, keeping: value.alreadyInstalled, store: store)
+        return try publish(prepared, review: finalReview, worker: value.worker,
+                           keeping: value.alreadyInstalled, store: store, connection: connection)
     }
 
     private func pause(_ value: Pending, for request: DownloadSizeRequest, selectedHooks: Set<String>, connection: InstallerConnection) throws -> BottleReview {
@@ -241,13 +241,28 @@ actor Installer {
         }
     }
 
-    private func finish(_ result: String, keeping alreadyInstalled: [String], store: InstallationStore) throws -> BottleApprovalResult {
-        if !alreadyInstalled.isEmpty {
-            guard try store.missingBottles(alreadyInstalled, keepingInstalledListed: true).isEmpty else {
-                throw InstallError.message("\(result) Previously installed packages changed. Retry to finish.")
-            }
+    private func publish(_ plan: BottlePlan, review: BottleReview, worker: BottleWorker,
+                         keeping alreadyInstalled: [String], store: InstallationStore,
+                         connection: InstallerConnection) throws -> BottleApprovalResult {
+        let result: BottleApprovalResult
+        do {
+            result = .completed(try store.publishBottle(plan, source: worker.source, expectedState: review.state,
+                runtimeOwner: connection.uid, allowedRunning: Set(review.running ?? []),
+                batchInstall: worker.batchInstall) { connection.connected })
+        } catch let partial as PartialInstallation {
+            result = .partial(partial)
         }
-        return .completed(result)
+        guard !alreadyInstalled.isEmpty else { return result }
+        // Already installed roots were omitted from the worker request. Confirm
+        // them before reporting success, including after a partial activation.
+        guard connection.connected, try store.missingBottles(alreadyInstalled, keepingInstalledListed: true).isEmpty else {
+            throw InstallError.message("Previously installed packages changed or requester disconnected. Refresh Packages.")
+        }
+        if case .partial(var partial) = result {
+            partial.succeeded += alreadyInstalled
+            return .partial(partial)
+        }
+        return result
     }
 
     func keepPackageListed(_ name: String, connection: InstallerConnection) throws -> String {

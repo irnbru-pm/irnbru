@@ -131,7 +131,12 @@ fn run() -> bru::Result<()> {
             commands.start(&stage_root, name).map_err(|e| format!("Affected packages: {name}\n{e}"))?;
         }
     }
-    commands.reserve_dependencies(&stage_root)?;
+    if let Err(error) = commands.reserve_dependencies(&stage_root) {
+        let taps = names.iter().filter(|name| bru::tap::homebrew::qualified(name).is_some())
+            .cloned().collect::<Vec<_>>();
+        if taps.is_empty() { return Err(error); }
+        return Err(format!("Affected packages: {}\n{error}", taps.join(", ")).into());
+    }
     let cargo_compiler = if cargo_job { bru::preparation::start_cargo_compiler(std::path::Path::new(&output))? } else { None };
     if isolated {
         bru::preparation_sandbox::enter(std::path::Path::new(&output))?;

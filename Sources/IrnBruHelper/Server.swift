@@ -577,7 +577,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }.filter { !installing || seen.insert($0).inserted }
         let managed = installing ? names.compactMap(ManagedPackage.init(installName:)).filter { $0.candidate != nil } : ManagedPackage.allCases.filter { toolUpgrades[$0] != nil }
         let managedNames = Set(managed.map(\.packageName))
-        let bottles = installing ? names.filter { !managedNames.contains($0) } : names
+        let requestedBottles = installing ? names.filter { !managedNames.contains($0) } : names
+        let conflictingPair = managedNames.contains("cloudflare-cli") && requestedBottles.contains("cf")
+        let bottles = conflictingPair ? requestedBottles.filter { $0 != "cf" } : requestedBottles
         guard !removing || items.count <= 32,
               (removing || upgrading || reviewPackageInstall || name == "jq"),
               names.allSatisfy(BottlePlan.validName), (removing || !bottles.contains("gh")),
@@ -634,11 +636,15 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     operation?.progress(message)
                     packageProgress(message)
                 }
-                let batch = !removing && packageRequest == nil && bottles.count + managed.count > 1
+                let batch = !removing && packageRequest == nil && requestedBottles.count + managed.count > 1
                 let batchInstall = installing && batch && !cleaning
                 var candidates: [ManagedPackage] = []
                 var catalogs: [ManagedPackage: Catalog] = [:]
+                if conflictingPair {
+                    failures += ["Skipped cf — conflicts with cloudflare-cli.", "Skipped cloudflare-cli — conflicts with cf."]
+                }
                 for package in managed {
+                    if conflictingPair && package.packageName == "cloudflare-cli" { continue }
                     do {
                         let state = try await installation.state(tool: package.rawValue)
                         catalogs[package] = state.candidate
@@ -674,10 +680,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     if retrying { operation.retryPackages(subjects, upgrading: upgrading) }
                     retrying = true
                     let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning, batchInstall: batchInstall)
-                    if managedNames.contains("cloudflare-cli"), review?.packages.contains(where: { $0.name == "cf" }) == true {
-                        guard !reviewed, let index = candidates.firstIndex(where: { $0.packageName == "cloudflare-cli" }) else {
-                            throw InstallError.message("cloudflare-cli conflicts with cf. Install only one.")
-                        }
+                    if !reviewed, review?.packages.contains(where: { $0.name == "cf" }) == true,
+                       let index = candidates.firstIndex(where: { $0.packageName == "cloudflare-cli" }) {
                         candidates.remove(at: index)
                         pendingTools = candidates
                         failures.append("Skipped cloudflare-cli — conflicts with cf.")
