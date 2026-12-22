@@ -176,3 +176,33 @@ func migratedGoogleCloudCaskReleasesOnlyUnusedDependencies(token: String) throws
     #expect(result.removed == [token, "python@3.14", "mpdecimal"])
     #expect(try String(contentsOf: calls, encoding: .utf8) == "--cask \(token)\n--formula python@3.14\n--formula mpdecimal\n")
 }
+
+@Test func cleanupRespectsBuildDependentsAndRemovesOlderKegs() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    for path in ["bin", "Cellar/go/1", "Cellar/cig/1", "Cellar/sqlite/1", "Cellar/sqlite/2"] {
+        let dir = root.appendingPathComponent(path)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(#"{"runtime_dependencies":[]}"#.utf8).write(to: dir.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    let brew = root.appendingPathComponent("bin/brew")
+    try Data(#"""
+    #!/bin/sh
+    set -eu
+    cd "$(dirname "$0")/.."
+    test "$1" = rm && test "$2" = --formula && test "$#" = 3 || exit 5
+    if test "$3" = go; then
+      echo "Error: Refusing to uninstall /opt/homebrew/Cellar/go/1" >&2
+      echo "because it is required to build cig, which is currently installed." >&2
+      exit 1
+    fi
+    if test -d Cellar/sqlite/2; then mv Cellar/sqlite/2 newer; else mv Cellar/sqlite older; fi
+    """#.utf8).write(to: brew)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
+    let cleanup = HomebrewCleanup(prefix: root)
+    let report = try cleanup.removeFormulae(["go", "sqlite"]) { try cleanup.brewRemove($0) }
+    #expect(report.removed == ["sqlite"])
+    #expect(report.notes == ["Kept go to build cig."])
+    #expect(!report.failed)
+}

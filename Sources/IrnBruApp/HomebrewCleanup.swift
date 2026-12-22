@@ -89,7 +89,25 @@ struct HomebrewCleanup {
 
     // Let Homebrew unlink its own files. Never force removal or implicitly remove
     // unrelated dependencies, and never invoke the privileged installer here.
+    private struct BuildDependency: Error { let dependent: String }
+
     func brewRemove(_ name: String, cask: Bool = false) throws {
+        if cask { return try removeVersion(name, cask: true) }
+        let rack = prefix.appendingPathComponent("Cellar/" + name)
+        var versions = Set(try directories(rack))
+        while !versions.isEmpty {
+            try removeVersion(name, cask: false)
+            let remaining = Set(try directories(rack))
+            // Homebrew may remove just the linked keg. Never loop on a pin,
+            // an ambiguous result, or a newly installed version.
+            guard remaining.isStrictSubset(of: versions) else {
+                throw InstallError.message("Homebrew retained a version of this package.")
+            }
+            versions = remaining
+        }
+    }
+
+    private func removeVersion(_ name: String, cask: Bool) throws {
         let task = Process()
         task.executableURL = prefix.appendingPathComponent("bin/brew")
         task.arguments = ["rm", cask ? "--cask" : "--formula", name]
@@ -112,7 +130,14 @@ struct HomebrewCleanup {
         guard task.terminationStatus != 0 || retained else { return }
         try errors.seek(toOffset: 0)
         let lines = String(decoding: try errors.read(upToCount: 8192) ?? Data(), as: UTF8.self).split(whereSeparator: \.isNewline)
-        let reason = lines.first { $0.hasPrefix("Error:") } ?? lines.first
+        let prefix = "because it is required to build "
+        if !cask, retained, let line = lines.first(where: { $0.hasPrefix(prefix) }),
+           let dependent = line.dropFirst(prefix.count).split(separator: ",").first,
+           !dependent.isEmpty, dependent.count <= 256 {
+            throw BuildDependency(dependent: String(dependent))
+        }
+        if task.terminationStatus == 0, !cask, !lines.contains(where: { $0.hasPrefix("Error:") }) { return }
+        let reason = lines.first { $0.hasPrefix("because ") } ?? lines.first { $0.hasPrefix("Error:") } ?? lines.first
         let fallback = task.terminationStatus == 0 ? "Homebrew retained a version of this package." : "brew rm exited with status \(task.terminationStatus)."
         throw InstallError.message(reason.map { String($0.prefix(300)) } ?? fallback)
     }
@@ -190,6 +215,15 @@ struct HomebrewCleanup {
                     try remove(name)
                     graph.removeValue(forKey: name)
                     report.removed.insert(name)
+                } catch let requirement as BuildDependency {
+                    // Brew knows build-only edges absent from INSTALL_RECEIPT.json.
+                    let dependent = requirement.dependent.components(separatedBy: "/").last!
+                    if pending.contains(dependent), graph[dependent] != nil {
+                        graph[dependent]?.insert(name)
+                        pending.insert(name)
+                    } else {
+                        report.notes.append("Kept \(name) to build \(requirement.dependent).")
+                    }
                 } catch {
                     report.failed = true
                     report.notes.append("Couldn’t uninstall \(name) from Homebrew. \(error.localizedDescription)")
