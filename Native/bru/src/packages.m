@@ -34,6 +34,7 @@
 - (void)formulaServicesWithReply:(void (^)(NSData *, NSString *))reply;
 - (void)changeFormulaService:(NSString *)name action:(NSString *)action reply:(void (^)(NSString *, NSString *))reply;
 - (void)bottleInventoryWithReply:(void (^)(NSData *, NSString *))reply;
+- (void)upgradeBatch:(NSData *)request allowRunning:(BOOL)allowRunning reply:(void (^)(NSString *, NSString *))reply;
 - (void)upgradeBottle:(NSString *)name allowRunning:(BOOL)allowRunning reply:(void (^)(NSString *, NSString *))reply;
 - (void)installBottle:(NSString *)name reply:(void (^)(NSString *, NSString *))reply;
 - (void)packageInstallationState:(NSString *)package reply:(void (^)(NSData *, NSString *))reply;
@@ -97,6 +98,11 @@ char *bru_package_request(const char *operation, const char *name) {
         } else if (strcmp(operation, "uninstall") == 0) {
             [peer uninstallPackages:package reply:^(NSString *message, NSString *error) {
                 if (error || !message) { failure = error ?: @"Uninstall failed."; return; }
+                state = @{@"result": message};
+            }];
+        } else if (strcmp(operation, "batch-upgrade") == 0 || strcmp(operation, "batch-upgrade-running") == 0) {
+            [peer upgradeBatch:[package dataUsingEncoding:NSUTF8StringEncoding] allowRunning:strcmp(operation, "batch-upgrade-running") == 0 reply:^(NSString *message, NSString *error) {
+                if (error || !message) { failure = error ?: @"Upgrade failed."; return; }
                 state = @{@"result": message};
             }];
         } else if (strcmp(operation, "bottle-upgrade") == 0 || strcmp(operation, "bottle-upgrade-running") == 0) {

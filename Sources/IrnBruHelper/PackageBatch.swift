@@ -58,3 +58,19 @@ struct PackageBatchResult {
         details = lines.joined(separator: "\n")
     }
 }
+
+struct CLIUpgradeBatch: Decodable {
+    let bottles: [String]
+    let tools: [ManagedPackage]
+
+    init?(_ request: Data) {
+        guard request.count <= 128 * 1024,
+              let batch = try? JSONDecoder().decode(Self.self, from: request),
+              batch.bottles.count + batch.tools.count > 1,
+              batch.bottles.allSatisfy(BottlePlan.validName),
+              Set(batch.bottles).count == batch.bottles.count,
+              Set(batch.tools).count == batch.tools.count,
+              batch.tools.allSatisfy({ $0.candidate != nil }) else { return nil }
+        self = batch
+    }
+}

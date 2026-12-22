@@ -467,9 +467,10 @@ async fn upgrade_named(
     prefix: &Path,
     names: &[String],
     catalog: &Catalog,
-    mut perform: impl FnMut(&str, &str) -> Result<Value>,
+    perform: impl FnMut(&str, &str) -> Result<Value>,
     output: &mut impl std::io::Write,
 ) -> Result<()> {
+    let mut targets = Vec::new();
     for name in names {
         let active = prefix.join("opt").join(name);
         let managed = managed_tool(name).filter(|_| !active.is_dir());
@@ -485,13 +486,12 @@ async fn upgrade_named(
             continue;
         }
         crate::cancel::check()?;
-        eprintln!("irnbru: Preparing upgrade for {name}…");
-        let reply = match managed {
-            Some(tool) => perform("managed-upgrade", tool),
-            None => perform("bottle-upgrade", name),
-        }?;
-        display_result(writeln!(output, "{}", reply["result"].as_str().ok_or("invalid upgrade response")?))?;
+        targets.push(match managed {
+            Some(tool) => ("managed-upgrade".into(), tool.to_owned()),
+            None => ("bottle-upgrade".into(), name.clone()),
+        });
     }
+    if !targets.is_empty() { submit_upgrades(&targets, perform, output)?; }
     Ok(())
 }
 
@@ -560,14 +560,31 @@ fn deferred(deadline: Option<f64>) -> bool {
     deadline.is_some_and(|date| date > now.as_secs_f64())
 }
 
-fn upgrade_targets_using(targets: &[(String, String)], mut perform: impl FnMut(&str, &str) -> Result<Value>) -> Result<()> {
-    if targets.is_empty() { outln!("No packages are eligible for Upgrade All."); }
-    for (index, (operation, name)) in targets.iter().enumerate() {
-        let package = if operation == "managed-upgrade" { managed_package_name(name) } else { name };
-        eprintln!("irnbru: Preparing upgrade for {package} ({} of {})…", index + 1, targets.len());
-        let reply = perform(operation, name)?;
-        outln!("{}", reply["result"].as_str().ok_or("invalid upgrade response")?);
+fn upgrade_targets_using(targets: &[(String, String)], perform: impl FnMut(&str, &str) -> Result<Value>) -> Result<()> {
+    if targets.is_empty() {
+        outln!("No packages are eligible for Upgrade All.");
+        return Ok(());
     }
+    submit_upgrades(targets, perform, &mut std::io::stdout())
+}
+
+fn submit_upgrades(targets: &[(String, String)], mut perform: impl FnMut(&str, &str) -> Result<Value>,
+                   output: &mut impl std::io::Write) -> Result<()> {
+    crate::cancel::check()?;
+    let reply = if let [(operation, name)] = targets {
+        let package = if operation == "managed-upgrade" { managed_package_name(name) } else { name };
+        eprintln!("irnbru: Preparing upgrade for {package}…");
+        perform(operation, name)?
+    } else {
+        let mut bottles = Vec::new();
+        let mut tools = Vec::new();
+        for (operation, name) in targets {
+            if operation == "managed-upgrade" { tools.push(name); } else { bottles.push(name); }
+        }
+        eprintln!("irnbru: Preparing upgrades for {} packages…", targets.len());
+        perform("batch-upgrade", &serde_json::json!({"bottles": bottles, "tools": tools}).to_string())?
+    };
+    display_result(writeln!(output, "{}", reply["result"].as_str().ok_or("invalid upgrade response")?))?;
     Ok(())
 }
 
@@ -830,7 +847,8 @@ mod update_tests {
         assert_eq!(targets, vec![("bottle-upgrade".into(), "dep".into()), ("managed-upgrade".into(), "gh".into())]);
         let mut calls = Vec::new();
         assert!(upgrade_targets_using(&targets, |_, name| { calls.push(name.to_owned()); Err("Canceled".into()) }).is_err());
-        assert_eq!(calls, ["dep"]);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(serde_json::from_str::<Value>(&calls[0]).unwrap(), serde_json::json!({"bottles":["dep"],"tools":["gh"]}));
         assert_eq!(upgrade_targets(&serde_json::json!({"packages":[{"name":"bad","status":"failed","error":"offline"}]}), &managed, true).unwrap(), targets[1..]);
         let current = serde_json::json!({"installation":{"installed":{"digest":"same"},"candidate":{"digest":"same"}}});
         assert!(upgrade_targets(&serde_json::json!({"packages":[]}), &[current.clone(), current], true).unwrap().is_empty());
@@ -940,17 +958,17 @@ mod update_tests {
         let mut calls = Vec::new();
         let mut output = Vec::new();
         upgrade_named(prefix, &names, &Catalog::for_update_test(server.uri()), |operation, name| {
-            calls.push(format!("{operation} {name}"));
-            Ok(json!({"result":name}))
+            assert_eq!(operation, "batch-upgrade");
+            calls.push(serde_json::from_str::<Value>(name).unwrap());
+            Ok(json!({"result":"8 upgraded"}))
         }, &mut output).await.unwrap();
 
         assert_eq!(server.received_requests().await.unwrap().len(), 8);
-        assert_eq!(calls, [
-            "bottle-upgrade revision", "bottle-upgrade newer", "bottle-upgrade scheme",
-            "bottle-upgrade offline", "bottle-upgrade malformed", "bottle-upgrade disabled", "bottle-upgrade cask", "managed-upgrade gh",
-        ]);
+        assert_eq!(calls, [json!({
+            "bottles":["revision","newer","scheme","offline","malformed","disabled","cask"], "tools":["gh"]
+        })]);
         assert_eq!(String::from_utf8(output).unwrap(),
-            "same 2.0 is already current.\nrevision\nrebuilt 2.0 is already current.\nnewer\nscheme\noffline\nmalformed\ndisabled\ncask\ngh\n");
+            "same 2.0 is already current.\nrebuilt 2.0 is already current.\n8 upgraded\n");
     }
 
     #[tokio::test]

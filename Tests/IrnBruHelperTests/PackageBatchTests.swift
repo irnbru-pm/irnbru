@@ -149,3 +149,13 @@ func migrationReplayNeedsOnlyInitialApproval() throws {
     #expect(PackageBatchResult(upgrading: false, completed: [], unchanged: [], failures: ["Skipped a"]).summary == "0 installed, 1 skipped")
     #expect(PackageBatchResult(upgrading: true, completed: ["a"], unchanged: [], failures: []).summary == "1 upgraded")
 }
+
+@Test func cliUpgradeBatchValidatesNamesAndKeepsSourcesDistinct() throws {
+    let batch = try #require(CLIUpgradeBatch(Data(#"{"bottles":["cf","node"],"tools":["gh"]}"#.utf8)))
+    #expect(batch.bottles == ["cf", "node"])
+    #expect(batch.tools == [.gh])
+    for invalid in [#"{"bottles":["a\nb"],"tools":["gh"]}"#, #"{"bottles":["a","a"],"tools":[]}"#,
+                    #"{"bottles":["a"],"tools":["jq"]}"#, #"{"bottles":[],"tools":["gh","gh"]}"#] {
+        #expect(CLIUpgradeBatch(Data(invalid.utf8)) == nil)
+    }
+}

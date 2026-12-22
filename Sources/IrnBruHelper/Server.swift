@@ -556,6 +556,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
         changeBottle(bottles.joined(separator: "\n"), upgrading: true, showProgressWindow: true, toolUpgrades: tools, reply: reply)
     }
+    func upgradeBatch(_ request: Data, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
+        guard let targets = CLIUpgradeBatch(request) else { reply(nil, "Invalid upgrade batch."); return }
+        changeBottle(targets.bottles.joined(separator: "\n"), upgrading: true, allowRunning: allowRunning,
+                     requestedTools: Set(targets.tools), reply: reply)
+    }
     func upgradeBottle(_ name: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         changeBottle(name, upgrading: true, allowRunning: allowRunning, reply: reply)
     }
@@ -566,16 +571,16 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         changeBottle(names, upgrading: false, removing: true, reply: reply)
     }
     private func changeBottle(_ name: String, upgrading: Bool, allowRunning: Bool = false, removing: Bool = false, cleaning: Bool = false, showProgressWindow: Bool = false, packageRequest: String? = nil, toolUpgrades: [ManagedPackage: (candidate: String, replacing: String)] = [:],
-                              migration: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
+                              requestedTools: Set<ManagedPackage> = [], migration: Bool = false, reply: @escaping @Sendable (String?, String?) -> Void) {
         guard name.utf8.count <= 8192 else { reply(nil, "Package request is too large."); return }
         let requesterProcess = try? scriptRequester()
         var seen = Set<String>()
-        let items = name.isEmpty && (cleaning || !toolUpgrades.isEmpty) ? [] : name.components(separatedBy: "\n")
+        let items = name.isEmpty && (cleaning || !toolUpgrades.isEmpty || !requestedTools.isEmpty) ? [] : name.components(separatedBy: "\n")
         let installing = !upgrading && !removing
         let names = items.map { item in
             installing ? (ManagedPackage(installName: item)?.packageName ?? item) : item
         }.filter { !installing || seen.insert($0).inserted }
-        let managed = installing ? names.compactMap(ManagedPackage.init(installName:)).filter { $0.candidate != nil } : ManagedPackage.allCases.filter { toolUpgrades[$0] != nil }
+        let managed = installing ? names.compactMap(ManagedPackage.init(installName:)).filter { $0.candidate != nil } : ManagedPackage.allCases.filter { toolUpgrades[$0] != nil || requestedTools.contains($0) }
         let managedNames = Set(managed.map(\.packageName))
         let requestedBottles = installing ? names.filter { !managedNames.contains($0) } : names
         let conflictingPair = managedNames.contains("cloudflare-cli") && requestedBottles.contains("cf")
@@ -638,6 +643,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
                 let batch = !removing && packageRequest == nil && requestedBottles.count + managed.count > 1
                 var candidates: [ManagedPackage] = []
+                var replacements = toolUpgrades
                 var catalogs: [ManagedPackage: Catalog] = [:]
                 if conflictingPair {
                     failures += ["Skipped cf — conflicts with cloudflare-cli.", "Skipped cloudflare-cli — conflicts with cf."]
@@ -647,7 +653,19 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     do {
                         let state = try await installation.state(tool: package.rawValue)
                         catalogs[package] = state.candidate
-                        if let upgrade = toolUpgrades[package] {
+                        if requestedTools.contains(package) {
+                            // CLI names carry no authority to select artifacts. Pin both
+                            // digests from the helper's state before the combined review.
+                            guard let installed = state.installed else { throw InstallError.message("\(package.name) is not installed.") }
+                            if !state.updateAvailable {
+                                if let error = state.discoveryError { throw InstallError.message(error) }
+                                completed.insert(package.packageName)
+                                unchanged.insert(package.packageName)
+                                continue
+                            }
+                            replacements[package] = (state.candidate.digest, installed.digest)
+                        }
+                        if let upgrade = replacements[package] {
                             guard state.candidate.digest == upgrade.candidate, state.installed?.digest == upgrade.replacing, state.updateAvailable else { throw InstallError.message("\(package.name) changed. Refresh before upgrading.") }
                             candidates.append(package)
                         } else if state.installed == nil { candidates.append(package) }
@@ -806,9 +824,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     }
                     do {
                         guard let candidate = catalogs[package] else { throw InstallError.message("Missing reviewed release.") }
-                        if let replacing = toolUpgrades[package]?.replacing {
+                        if let replacing = replacements[package]?.replacing {
                             operation.progress("Upgrading \(package.name)…")
-                            let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, foreground: false, requester: requester?.evidence) { message in
+                            let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, allowRunning: cliPackageRequest ? allowRunning : nil, foreground: false, requester: requester?.evidence) { message in
                                 Task { @MainActor in operation.progress(message) }
                             }
                             results.append(result)
@@ -834,7 +852,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     }
                     return
                 }
-                let result = batch && showProgressWindow ? report.summary : results.joined(separator: "\n")
+                let result = batch && (showProgressWindow || upgrading) ? report.summary : results.joined(separator: "\n")
                 operation.complete()
                 if let matchedWindow { approvals.renewReview(matchedWindow) }
                 else if operation.rememberApproval { approvals.openReview(ticket) }
