@@ -403,7 +403,6 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let progress = wizard.migrationProgress
     #expect(progress.superview != nil)
     #expect(!progress.activity.isHidden)
-    #expect(progress.activity.isIndeterminate)
     #expect(progress.status.stringValue == "Checking packages and their dependencies…")
     wizard.reportMigrationProgress("Waiting for approval in the separate installation window…")
     wizard.reportMigrationProgress("Downloading jq: 50%")

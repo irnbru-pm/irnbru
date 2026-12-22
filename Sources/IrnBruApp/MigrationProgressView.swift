@@ -1,16 +1,15 @@
 import AppKit
+import SwiftUI
 
 @MainActor final class MigrationProgressView: NSStackView {
     let status = NSTextField(wrappingLabelWithString: "")
     let count = NSTextField(labelWithString: "")
-    let activity = NSProgressIndicator()
+    let activity = NSHostingView(rootView: MigrationActivityBar())
     let log = NSTextView()
 
     init() {
         super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 12
-        activity.style = .bar; activity.isIndeterminate = true
-        activity.setAccessibilityLabel("Installation in progress")
         status.maximumNumberOfLines = 3
         count.textColor = .secondaryLabelColor
         log.isEditable = false; log.isSelectable = true
@@ -32,7 +31,7 @@ import AppKit
 
     func begin(count: Int, credentialToolsOnly: Bool = false) {
         log.string = ""
-        activity.isHidden = false; activity.startAnimation(nil)
+        activity.isHidden = false
         self.count.stringValue = count == 1 ? "1 package selected" : "\(count) packages selected"
         report(credentialToolsOnly ? "Preparing to install hardened tools…" : "Checking packages and their dependencies…")
     }
@@ -44,5 +43,5 @@ import AppKit
         log.string = String((log.string + (log.string.isEmpty ? "" : "\n") + message).suffix(32768))
         log.scrollToEndOfDocument(nil)
     }
-    func stop() { activity.stopAnimation(nil); activity.isHidden = true }
+    func stop() { activity.isHidden = true }
 }

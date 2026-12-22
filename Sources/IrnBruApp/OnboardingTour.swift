@@ -186,6 +186,17 @@ private struct ParanoiaDial: View {
     }
 }
 
+struct MigrationActivityBar: View {
+    var body: some View {
+        ProgressView()
+            .progressViewStyle(.linear)
+            // The indeterminate macOS bar ignores colored tints.
+            .tint(.white)
+            .colorMultiply(amber)
+            .accessibilityLabel("Installation in progress")
+    }
+}
+
 struct DoctorCommand: View {
     @State private var copied = false
 
