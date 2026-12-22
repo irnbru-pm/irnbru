@@ -8,7 +8,9 @@ struct PackageInspector: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Divider().accessibilityHidden(true)
+            Divider()
+                .ignoresSafeArea(.container, edges: .top)
+                .accessibilityHidden(true)
             Group {
                 if let row {
                     PackageInspectorDetails(row: row).id(row.tapFormula).id(row.name)
