@@ -25,26 +25,25 @@ import IrnBruAuthorization
     let unlocked = NSButton(checkboxWithTitle: OnboardingSettingsView.unlockedTitle, target: nil, action: nil)
     private let current: KeychainDefaults
 
-    init(current: KeychainDefaults, deferMajorUpgrades: Bool, touchIDUnavailableReason: String?) {
+    init(current: KeychainDefaults, deferMajorUpgrades: Bool, touchIDAvailable: Bool) {
         self.current = current
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 0))
         orientation = .vertical; alignment = .leading; spacing = 4
         edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
-        touchID.isEnabled = touchIDUnavailableReason == nil
-        touchID.state = touchID.isEnabled ? .on : .off
+        touchID.state = touchIDAvailable ? .on : .off
         remember.state = current.rememberApprovals ? .on : .off
         flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
         sync.state = current.syncEnabled ? .on : .off
         unlocked.state = current.accessibleAfterFirstUnlock ? .on : .off
         deferMajors.state = deferMajorUpgrades ? .on : .off
-        let options = [
-            (touchID, touchIDUnavailableReason ?? Self.touchIDExplanation),
+        var options = [
             (remember, Self.rememberExplanation(current.approvalDuration)),
             (flash, Self.flashExplanation),
             (sync, OnboardingSettingsView.syncExplanation),
             (unlocked, OnboardingSettingsView.unlockedExplanation),
             (deferMajors, Self.majorUpgradeExplanation)
         ]
+        if touchIDAvailable { options.insert((touchID, Self.touchIDExplanation), at: 0) }
         for (button, text) in options {
             addArrangedSubview(button)
             let note = GlossaryLabel(text, font: .systemFont(ofSize: NSFont.smallSystemFontSize), color: .secondaryLabelColor, indent: 22)

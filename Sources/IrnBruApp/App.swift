@@ -231,7 +231,6 @@ import ServiceManagement
         presentAppUpdateIfRequested()
     }
     func applicationDidBecomeActive(_ notification: Notification) {
-        onboarding?.refreshTouchID()
         onboarding?.updateHelperStatus("")
         if connection == nil { start(recover: false) }
         else {

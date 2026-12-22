@@ -1,5 +1,4 @@
 import AppKit
-import LocalAuthentication
 import SwiftUI
 import Foundation
 @testable import IrnBruAuthorization
@@ -154,7 +153,6 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     #expect(progress.step == .homebrew)
     #expect(wizard.window.title == "IrnBru Onboarding")
-    #expect(wizard.responds(to: #selector(LAEnvironment.Observer.environment)))
 }
 
 @Test @MainActor func onboardingButtonsAdvanceAndFinishOrDismiss() throws {
@@ -429,13 +427,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 @Test(arguments: [true, false], [true, false]) @MainActor func onboardingSettingsDraftPreservesRevisionAndExplainsEachChoice(deferMajorUpgrades: Bool, touchIDAvailable: Bool) {
     _ = NSApplication.shared
     let revision = UUID()
-    let reason = touchIDAvailable ? nil : Onboarding.touchIDGuidance(.biometryDisconnected)
-    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), deferMajorUpgrades: deferMajorUpgrades, touchIDUnavailableReason: reason)
+    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), deferMajorUpgrades: deferMajorUpgrades, touchIDAvailable: touchIDAvailable)
     #expect(view.touchID.state == (touchIDAvailable ? .on : .off))
-    #expect(view.arrangedSubviews.contains(view.touchID))
-    #expect(view.touchID.isEnabled == touchIDAvailable)
-    let explanations = view.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue }
-    #expect(explanations.first == (reason ?? OnboardingSettingsView.touchIDExplanation))
+    #expect(view.arrangedSubviews.contains(view.touchID) == touchIDAvailable)
     #expect(view.sync.state == .off)
     #expect(view.unlocked.state == .off)
     #expect(view.deferMajors.state == (deferMajorUpgrades ? .on : .off))
@@ -443,7 +437,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     view.remember.state = .off
     view.sync.state = .on
     #expect(view.configuration == KeychainDefaults(syncEnabled: true, accessibleAfterFirstUnlock: false, rememberApprovals: false, revision: revision))
-    #expect(explanations.count == 6)
+    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == (touchIDAvailable ? 6 : 5))
 }
 
 @Test @MainActor func approvalDurationPickerPreservesKeychainDefaults() {
@@ -980,19 +974,6 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
     #expect(report.rows.contains { $0.name == "gcloud-cli" && $0.detail == "Removed from Homebrew" })
     #expect(report.rows.contains { $0.name == "python@3.14" && $0.detail == "Removed from Homebrew" })
-}
-
-@Test @MainActor func onboardingPreservesTouchIDChoiceAcrossDisconnection() {
-    let model = SetupModel()
-    model.touchIDUnavailableReason = Onboarding.touchIDGuidance(.biometryDisconnected)
-    #expect(!model.touchIDAvailable)
-    model.didSave(KeychainDefaults(syncEnabled: false), touchID: nil)
-    #expect(!model.choices.settings.syncEnabled)
-    #expect(model.choices.touchID)
-    model.touchIDUnavailableReason = nil
-    #expect(model.touchIDAvailable)
-    model.didSave(model.choices.settings, touchID: false)
-    #expect(!model.choices.touchID)
 }
 
 @Test @MainActor func onboardingDialResetsOverridesOnlyWhenChangingPreset() {
