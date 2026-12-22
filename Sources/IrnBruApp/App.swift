@@ -342,7 +342,7 @@ import ServiceManagement
         app.addItem(withTitle: "Quit IrnBru Window", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let package = submenu("Package")
-        package.addItem(withTitle: "Install Package…", action: #selector(installPackage), keyEquivalent: "").target = self
+        package.addItem(withTitle: "Install Package…", action: #selector(installPackage), keyEquivalent: "i").target = self
         package.addItem(withTitle: "Upgrade Outdated Packages…", action: #selector(upgradeOutdatedPackages), keyEquivalent: "").target = self
         package.addItem(.separator())
         package.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
