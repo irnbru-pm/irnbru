@@ -47,6 +47,13 @@ fn run() -> bru::Result<()> {
         println!("{}", serde_json::to_string(&failures)?);
         return Ok(());
     }
+    // Unprivileged integration replay. It has no installer channel, so any
+    // unplanned input must still receive an exact reply on stdin.
+    let migration = output == "--replay-migration";
+    if migration {
+        output = args.next().ok_or("missing replay destination")?;
+        if output == "--isolated" || output.starts_with("--") { return Err("invalid replay destination".into()); }
+    }
     let resolve_only = output == "--resolve-tap";
     let replay_revision = if output == "--replay-tap" || resolve_only {
         let rev = args.next().ok_or("missing tap revision")?;
@@ -73,7 +80,7 @@ fn run() -> bru::Result<()> {
     }
     let mut args = args.peekable();
     let mut pins = std::collections::BTreeMap::new();
-    while replay_revision.is_some() && args.peek().is_some_and(|x| x == "--pin") {
+    while (migration || replay_revision.is_some()) && args.peek().is_some_and(|x| x == "--pin") {
         args.next();
         let pin = args.next().ok_or("missing dependency pin")?;
         let (tap, rev) = pin.split_once('=').ok_or("expected tap=commit")?;
@@ -111,8 +118,9 @@ fn run() -> bru::Result<()> {
         println!("{}", serde_json::to_string(&target)?);
         return Ok(());
     }
-    commands.review_downloads = review_downloads;
-    commands.review_inputs = review_inputs;
+    commands.migration = migration;
+    commands.review_downloads = migration || review_downloads;
+    commands.review_inputs = migration || review_inputs;
     commands.replay_revision = replay_revision;
     commands.replay_pins = pins;
     for name in &names {

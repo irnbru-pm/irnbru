@@ -5,6 +5,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use zb_io::network::download::StreamingDownloader;
 use std::{
     collections::BTreeMap,
     fs,
@@ -111,16 +112,16 @@ pub fn hash(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn await_approval(mut input: impl std::io::Read) -> Result<std::collections::BTreeSet<String>> {
+fn await_approval(mut input: impl std::io::Read) -> Result<(bool, std::collections::BTreeSet<String>)> {
     let mut approval = [0u8];
     input.read_exact(&mut approval)?;
     match approval {
         [1] => Ok(Default::default()),
-        [2] => {
+        [2] | [3] => {
             let mut bytes = Vec::new();
             std::io::BufRead::read_until(&mut std::io::BufReader::new(input.take(4097)), b'\n', &mut bytes)?;
             if bytes.len() > 4096 { return Err("oversized hook selection".into()); }
-            Ok(serde_json::from_slice(&bytes)?)
+            Ok((approval == [3], serde_json::from_slice(&bytes)?))
         }
         _ => Err("preparation was not approved".into()),
     }
@@ -284,6 +285,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
     if crate::preparation_sandbox::active() || commands.review_downloads || commands.review_inputs {
         use futures::StreamExt;
         use crate::tap::review::Input;
+        let mut taps = Vec::new();
         let mut primary = Vec::new();
         for package in packages.iter().rev().filter(|p| !retained.contains_key(&p.formula.name)) {
             let archive = package.archive()?;
@@ -293,30 +295,36 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
             let name = package.formula.name.clone();
             let inputs = commands.known.entry(name.clone()).or_default();
             inputs.push(Input::new(&url, &archive.sha256));
+            inputs.extend(crate::tap::git::planned_mirrors(&name, &archive.sha256)?);
             if let Some(resources) = package.metadata["python_resources"].as_array() {
                 for res in resources {
                     inputs.push(Input::new(&reqwest::Url::parse(res["url"].as_str().ok_or("missing resource URL")?)?,
                         res["sha256"].as_str().ok_or("missing resource digest")?));
                 }
             }
-            primary.push((name, archive.sha256, url, package.metadata["git_revision"].is_string()));
+            let probes = if matches!(package.source, PackageSource::Formula(_)) { &mut taps } else { &mut primary };
+            probes.push((name, archive.sha256, url, package.metadata["git_revision"].is_string()));
         }
-        let mut probes = futures::stream::iter(primary.into_iter().map(|(name,pin,url,git)| async move {
-            let (chain, size) = crate::tap::homebrew::probe(url).await?;
-            Some((name,pin,chain,if git { None } else { size }))
-        })).buffer_unordered(6);
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(3), async {
-            while let Some(result) = probes.next().await {
-                if let Some((name,pin,chain,size)) = result {
-                    if let Some(bytes) = size { commands.reviewed_sizes.insert((name.clone(),pin.clone()),bytes); }
-                    if let Some(origin) = chain.first() {
-                        for url in chain.iter().skip(1) {
-                            commands.known.entry(name.clone()).or_default().push(Input { url:url.clone(), pin:pin.clone(), origin:Some(origin.clone()) });
+        // Redirects on tap archives require consent. A large core graph must
+        // never exhaust the probe budget before a tap even gets a slot.
+        for (batch, seconds) in [(taps, 15), (primary, 3)] {
+            let mut probes = futures::stream::iter(batch.into_iter().map(|(name,pin,url,git)| async move {
+                let (chain, size) = crate::tap::homebrew::probe(url).await?;
+                Some((name,pin,chain,if git { None } else { size }))
+            })).buffer_unordered(6);
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(seconds), async {
+                while let Some(result) = probes.next().await {
+                    if let Some((name,pin,chain,size)) = result {
+                        if let Some(bytes) = size { commands.reviewed_sizes.insert((name.clone(),pin.clone()),bytes); }
+                        if let Some(origin) = chain.first() {
+                            for url in chain.iter().skip(1) {
+                                commands.known.entry(name.clone()).or_default().push(Input { url:url.clone(), pin:pin.clone(), origin:Some(origin.clone()) });
+                            }
                         }
                     }
                 }
-            }
-        }).await;
+            }).await;
+        }
         let selection = packages.iter().map(|package| {
             if let Some(id) = retained.get(&package.formula.name) {
                 return Ok(serde_json::json!({
@@ -365,7 +373,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
     }
     if crate::preparation_sandbox::active() {
         // Only the privileged parent holds the other end; no worker-writable approval file.
-        commands.selected_hooks = await_approval(std::io::stdin())?;
+        (commands.migration, commands.selected_hooks) = await_approval(std::io::stdin())?;
         for name in &commands.selected_hooks {
             if !packages.iter().any(|p| p.formula.name == *name && p.metadata["post_install"].is_string()) {
                 return Err("unknown post_install selection".into());
@@ -473,24 +481,128 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
     fs::create_dir(output)?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))?;
     let output = output.canonicalize()?;
-    let mut identities = BTreeMap::new();
-    let mut reused = BTreeMap::new();
-    let mut writable_paths = BTreeMap::new();
-    let mut serialized = BTreeMap::new();
+    use futures::StreamExt;
+    let output = output.as_path();
+    let mut state = Staging::default();
+    let mut failures = BTreeMap::new();
+    // Poll up to four independent, bounded streaming extractions concurrently.
+    // Consume in dependency order. Never prefetch tap inputs or reusable kegs.
+    let mut registry = StreamingDownloader::default().with_bottle_limits();
+    registry.set_cancellation(crate::cancel::requested);
+    let registry = &registry;
+    let mut downloads = futures::stream::iter(packages.iter().map(|package| async move {
+        let name = &package.formula.name;
+        if matches!(package.source, PackageSource::Homebrew) && !retained.contains_key(name)
+            && !installed.is_some_and(|store| store.join(name).exists()) {
+            extract_bottle(package, output, registry).await.map(Some)
+        } else { Ok(None) }
+    })).buffered(4);
     for (index, package) in packages.iter().enumerate() {
-        let position = format!("{} of {}", index + 1, packages.len());
-        *current = Some(&package.formula.name);
+        let name = &package.formula.name;
+        *current = Some(name);
         crate::cancel::check()?;
+        let position = format!("{} of {}", index + 1, packages.len());
+        progress(output, &format!("Downloading and verifying {name} ({position})…"));
+        let archive = downloads.next().await.expect("one result per package");
+        let result = match archive {
+            Err(error) => Err(error),
+            Ok(dir) => state.stage(package, output, private, installed, retained, commands, dir, &position).await,
+        };
+        if let Err(error) = result {
+            crate::cancel::check()?;
+            if !commands.migration { return Err(error); }
+            failures.insert(name.clone(), failure_reason(error.as_ref()));
+        }
+    }
+    for name in private {
+        if state.identities.remove(name).is_some() {
+            fs::remove_dir_all(output.join(format!("prepare-{name}")))?;
+        }
+    }
+    let remaining: Vec<_> = packages.iter().filter(|p| state.identities.contains_key(&p.formula.name)
+        && !state.reused.contains_key(&p.formula.name)).collect();
+    for (index, package) in remaining.iter().enumerate() {
+        let name = &package.formula.name;
+        *current = Some(name);
+        crate::cancel::check()?;
+        let position = format!("{} of {}", index + 1, remaining.len());
+        progress(output, &format!("Finalizing {name} ({position})…"));
+        if let Err(error) = state.finalize(package, output, installed, &position) {
+            crate::cancel::check()?;
+            if !commands.migration { return Err(error); }
+            failures.insert(name.clone(), failure_reason(error.as_ref()));
+        }
+    }
+    *current = None;
+    // Only publish the runtime closure of complete roots. A failed root
+    // cannot strand its private tools or otherwise unused dependencies.
+    let mut live = std::collections::BTreeSet::new();
+    let mut skipped = BTreeMap::new();
+    for root in names {
+        let mut closure = std::collections::BTreeSet::new();
+        let mut pending = vec![root];
+        while let Some(name) = pending.pop() {
+            if let Some(reason) = failures.get(name) {
+                skipped.insert(root, format!("{name}: {reason}"));
+                break;
+            }
+            if closure.insert(name) {
+                let identity = state.identities.get(name).ok_or("missing dependency in prepared graph")?;
+                pending.extend(identity.dependencies.iter().map(|d| &d.name));
+            }
+        }
+        if !skipped.contains_key(root) { live.extend(closure); }
+    }
+    if live.is_empty() {
+        return Err(format!("Affected packages: {}\n{}", names.join(", "), skipped.values().next().unwrap()).into());
+    }
+    let generations = live.into_iter().map(|name| (name, &state.identities[name].version)).collect::<BTreeMap<_, _>>();
+    fs::write(output.join("plan.json"), serde_json::to_vec(&serde_json::json!({
+        "format": 1, "requested": names, "generations": generations, "skipped": skipped,
+    }))?)?;
+    Ok(())
+}
+
+fn failure_reason(error: &dyn std::error::Error) -> String {
+    error.to_string().lines().next().unwrap_or("Preparation failed")
+        .chars().filter(|c| !c.is_control()).take(240).collect()
+}
+
+async fn extract_bottle(package: &crate::catalog::Package, output: &Path, registry: &StreamingDownloader) -> Result<tempfile::TempDir> {
+    let bottle = package.archive()?;
+    let mut downloader = if matches!(package.source, PackageSource::Cask(_)) || bottle.tag == crate::uv::TAG {
+        StreamingDownloader::public_archive().with_bottle_limits()
+    } else {
+        registry.clone()
+    };
+    downloader.set_cancellation(crate::cancel::requested);
+    Ok(downloader.extract(&bottle.url, &bottle.sha256, &package.formula.name, Arc::new(|_| {}), output).await?)
+}
+
+#[derive(Default)]
+struct Staging {
+    identities: BTreeMap<String, Identity>,
+    reused: BTreeMap<String, std::path::PathBuf>,
+    writable_paths: BTreeMap<String, std::collections::HashSet<String>>,
+    serialized: BTreeMap<String, String>,
+}
+
+impl Staging {
+    async fn stage(&mut self, package: &crate::catalog::Package, output: &Path,
+                   private: &std::collections::BTreeSet<String>, installed: Option<&Path>,
+                   retained: &BTreeMap<String, Identity>, commands: &mut crate::tap::homebrew::Jobs,
+                   archive: Option<tempfile::TempDir>, position: &str) -> Result<()> {
+        let Self { identities, reused, writable_paths, serialized } = self;
         if let Some(selected) = retained.get(&package.formula.name) {
             let dir = installed.ok_or("missing installed store")?.join(&selected.name).join(&selected.version);
             let receipt = reusable_manifest(&dir, selected, true)?.ok_or("selected dependency receipt changed")?;
             let rack = output.join("pkg").join(&selected.name);
             fs::create_dir_all(&rack)?;
             fs::write(rack.join(format!("{}.json", selected.version)), receipt)?;
-            progress(&output, &format!("Using installed {} {} ({position})", selected.name, selected.version));
+            progress(output, &format!("Using installed {} {} ({position})", selected.name, selected.version));
             reused.insert(selected.name.clone(), dir);
             identities.insert(selected.name.clone(), selected.clone());
-            continue;
+            return Ok(());
         }
         let bottle = package.archive()?;
         let dependencies = package
@@ -536,21 +648,20 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 let rack = output.join("pkg").join(&identity.name);
                 fs::create_dir_all(&rack)?;
                 fs::write(rack.join(format!("{}.json", identity.version)), bytes)?;
-                progress(&output, &format!("Using installed {} {} ({position})", identity.name, identity.version));
+                progress(output, &format!("Using installed {} {} ({position})", identity.name, identity.version));
                 reused.insert(identity.name.clone(), installed);
                 identities.insert(identity.name.clone(), identity);
-                continue;
+                return Ok(());
             }
         }
-        progress(&output, &format!("Downloading and verifying {} ({position})…", package.formula.name));
         let staged = output.join(format!("prepare-{}", package.formula.name));
         let mut writable = std::collections::HashSet::new();
         if matches!(package.source, PackageSource::Formula(_)) {
             let mut review = commands.prepare(package, &staged, |roots| {
-                crate::tap::build_dependencies::Closure::staged(roots, &identities, &output, &reused)
+                crate::tap::build_dependencies::Closure::staged(roots, identities, output, reused)
             }).await?;
             let roots = crate::tap::build_dependencies::roots(package)?;
-            let tools = crate::tap::build_dependencies::Closure::staged(&roots, &identities, &output, &reused)?;
+            let tools = crate::tap::build_dependencies::Closure::staged(&roots, identities, output, reused)?;
             for name in tools.0.keys() {
                 let tool = &identities[name];
                 review.record_tool(&tool.bottle_url, &tool.bottle_digest)?;
@@ -563,21 +674,10 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             fs::create_dir(&staged)?;
             crate::tap::homebrew::download_executable(&bottle.url, &bottle.sha256, &staged.join(source)).await?;
         } else {
-            let downloader = if identity.cask_binaries.is_some() || identity.bottle_tag == crate::uv::TAG {
-                zb_io::network::download::StreamingDownloader::public_archive()
-            } else {
-                zb_io::network::download::StreamingDownloader::default()
+            let extracted = match archive {
+                Some(dir) => dir,
+                None => extract_bottle(package, output, &StreamingDownloader::default().with_bottle_limits()).await?,
             };
-            let extracted = downloader
-                .with_bottle_limits()
-                .extract(
-                    &bottle.url,
-                    &bottle.sha256,
-                    &package.formula.name,
-                    Arc::new(|_| {}),
-                    &output,
-                )
-                .await?;
             if identity.bottle_tag == crate::uv::TAG {
                 let bin = staged.join("bin");
                 fs::create_dir_all(&bin)?;
@@ -600,7 +700,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 if source.canonicalize()? != source || !source.is_dir() {
                     return Err("unexpected extracted package root".into());
                 }
-                progress(&output, &format!("Preparing {} ({position})…", package.formula.name));
+                progress(output, &format!("Preparing {} ({position})…", package.formula.name));
                 fs::rename(source, &staged)?;
                 let _ = manifest(&staged, "{}")?;
                 documentation::verify(&identity.name, &package.metadata, &staged)?;
@@ -666,7 +766,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         let mut selected = std::collections::HashSet::new();
         if !writable.is_empty() {
             for entry in &mut prepared.entries {
-                if entry.kind != "file" { continue; }
+                if entry.kind != "file" { return Ok(()); }
                 let info = fs::symlink_metadata(staged.join(&entry.path))?;
                 if writable.contains(&(info.dev(), info.ino())) {
                     entry.owner_writable = Some(true);
@@ -684,19 +784,12 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         serialized.insert(identity.name.clone(), bytes);
         if !crate::preparation_sandbox::active() { println!("Staged {} {}", identity.name, identity.version); }
         identities.insert(identity.name.clone(), identity);
+        Ok(())
     }
-    for name in private {
-        fs::remove_dir_all(output.join(format!("prepare-{name}")))?;
-        identities.remove(name);
-    }
-    let remaining = packages.iter().filter(|package| !private.contains(&package.formula.name) && !reused.contains_key(&package.formula.name));
-    let total = packages.len() - private.len() - reused.len();
-    for (index, package) in remaining.enumerate() {
-        *current = Some(&package.formula.name);
-        crate::cancel::check()?;
+
+    fn finalize(&self, package: &crate::catalog::Package, output: &Path, installed: Option<&Path>, position: &str) -> Result<()> {
+        let Self { identities, serialized, writable_paths, .. } = self;
         let name = &package.formula.name;
-        let position = format!("{} of {total}", index + 1);
-        progress(&output, &format!("Finalizing {name} ({position})…"));
         let identity = &identities[name];
         let version = &identity.version;
         let bottle = package.archive()?;
@@ -710,8 +803,8 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             fs::create_dir_all(&rack)?;
             fs::write(rack.join(format!("{version}.json")), bytes)?;
             fs::remove_dir_all(output.join(format!("prepare-{name}")))?;
-            progress(&output, &format!("Using verified preparation of {name} {version} ({position})"));
-            continue;
+            progress(output, &format!("Using verified preparation of {name} {version} ({position})"));
+            return Ok(());
         }
         let destination = output.join("pkg").join(name).join(version);
         fs::create_dir_all(destination.parent().unwrap())?;
@@ -789,7 +882,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                     ("@@HOMEBREW_JAVA@@".into(), home),
                 ]);
             }
-            progress(&output, &format!("Relocating and verifying {name} ({position})…"));
+            progress(output, &format!("Relocating and verifying {name} ({position})…"));
             zb_io::extraction::patch::macos::relocate_prepared_keg(
                 &destination,
                 name,
@@ -811,15 +904,8 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         }
         fs::write(destination.with_file_name(format!("{version}.json")), manifest_bytes)?;
         if !crate::preparation_sandbox::active() { println!("Prepared {name} {} ({version})", identity.version); }
+        Ok(())
     }
-    *current = None;
-    fs::write(
-        output.join("plan.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "format": 1, "requested": names, "generations": identities.iter().map(|(name, identity)| (name, &identity.version)).collect::<BTreeMap<_, _>>()
-        }))?,
-    )?;
-    Ok(())
 }
 
 // Collect bottle defaults before post-install steps run.
@@ -1069,7 +1155,10 @@ mod tests {
     fn preparation_requires_parent_approval_byte() {
         assert!(super::await_approval(&b""[..]).is_err());
         assert!(super::await_approval(&b"0"[..]).is_err());
-        assert!(super::await_approval(&[1u8][..]).is_ok());
+        assert!(!super::await_approval(&[1u8][..]).unwrap().0);
+        assert!(!super::await_approval(&b"\x02[]\n"[..]).unwrap().0);
+        assert!(super::await_approval(&b"\x03[]\n"[..]).unwrap().0);
+        assert!(super::await_approval(&b"\x03"[..]).is_err());
     }
 
     #[tokio::test]
@@ -1151,6 +1240,39 @@ mod tests {
             assert_eq!(fs::read(retry.join("pkg/dep/1.json")).unwrap(),
                        fs::read(store.join("dep/1/.irnbru-receipt.json")).unwrap());
         }
+        // Two independent failures surrounding a viable root must not discard
+        // its prepared closure. An unrelated dependency must not be published.
+        let mut broken = packages[1].clone();
+        broken.formula.name = "broken".into();
+        broken.formula.dependencies = vec!["absent".into()];
+        let mut other = broken.clone();
+        other.formula.name = "other".into();
+        let mut orphan = packages[1].clone();
+        orphan.formula.name = "orphan".into();
+        let mut orphan_id: Identity = serde_json::from_str(&serde_json::from_slice::<Manifest>(
+            &fs::read(store.join("app/1/.irnbru-receipt.json")).unwrap()).unwrap().identity).unwrap();
+        orphan_id.name = "orphan".into();
+        fs::create_dir_all(store.join("orphan/1")).unwrap();
+        fs::write(store.join("orphan/1/.irnbru-receipt.json"), json!({"format":1,
+            "identity":serde_json::to_string(&orphan_id).unwrap(),"entries":[]}).to_string()).unwrap();
+        for name in ["broken", "other"] { fs::create_dir_all(store.join(name)).unwrap(); }
+        other.formula.dependencies = vec!["orphan".into(), "broken".into()];
+        let group = [orphan, broken, packages[0].clone(), packages[1].clone(), other];
+        let selected = installed_dependency(&store, &roots, &versions, &packages[0]).unwrap().unwrap();
+        let retained = BTreeMap::from([(selected.name.clone(), selected), ("orphan".into(), orphan_id)]);
+        let mut commands = crate::tap::homebrew::Jobs::default();
+        commands.migration = true;
+        let partial = tmp.path().join("partial");
+        let requested = ["broken".to_owned(), "app".to_owned(), "other".to_owned()];
+        prepare_packages(&requested, &partial, &group, &Default::default(), Some(&store),
+            &retained, &mut None, &mut commands).await.unwrap();
+        let result: serde_json::Value = serde_json::from_slice(&fs::read(partial.join("plan.json")).unwrap()).unwrap();
+        assert_eq!(result["generations"], json!({"dep":"1", "app":"1"}));
+        assert_eq!(result["skipped"].as_object().unwrap().len(), 2);
+        assert!(result["skipped"]["broken"].is_string() && result["skipped"]["other"].is_string());
+        assert!(prepare_packages(&requested, &tmp.path().join("ordinary"), &group, &Default::default(),
+            Some(&store), &retained, &mut None, &mut Default::default()).await.is_err());
+
         let mut republished = packages[0].metadata.clone();
         republished["bottle"]["stable"]["files"]["all"]["sha256"] = "c".repeat(64).into();
         republished["bottle"]["stable"]["files"]["all"]["url"] =

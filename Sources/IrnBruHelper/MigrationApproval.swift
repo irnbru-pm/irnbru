@@ -42,14 +42,18 @@ struct MigrationApproval {
     }
 
     func coversPublication(_ prepared: BottleReview) -> Bool {
-        guard !commands.isEmpty, review.resolved == true, !review.upgrading,
-              review.job == prepared.job, review.requested == prepared.requested,
+        let skipped = prepared.migrationFailures ?? [:]
+        let surviving = commands.filter { skipped[$0.key] == nil }
+        guard review.resolved == true, !review.upgrading, review.job == prepared.job,
+              let request = try? BottlePlan.survivingRequest(review.requested, skipped: skipped, migration: true),
+              request == prepared.requested,
               review.postInstallHooks == nil, prepared.running == nil, prepared.removedDestinations.isEmpty,
               !prepared.upgrading, prepared.removing != true, prepared.resolved != true,
-              let files = prepared.formulaFiles, let evidence = prepared.formulaReviews,
-              Set(files.keys) == Set(commands.keys), Set(evidence.keys) == Set(commands.keys),
+              !surviving.isEmpty || (!skipped.isEmpty && prepared.formulaReviews == nil && prepared.formulaFiles == nil),
               !prepared.previous.contains(where: { commands[$0.name] != nil }) else { return false }
-        for (name, paths) in commands {
+        let files = prepared.formulaFiles ?? [:], evidence = prepared.formulaReviews ?? [:]
+        guard Set(files.keys) == Set(surviving.keys), Set(evidence.keys) == Set(surviving.keys) else { return false }
+        for (name, paths) in surviving {
             guard let staged = files[name], Set(staged) == paths,
                   !prepared.destinations.contains("/opt/bru/var/" + name),
                   let formula = evidence[name], formula.source == review.formulaSources?[name],

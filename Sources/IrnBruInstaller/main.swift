@@ -61,12 +61,12 @@ actor Installer {
     }
 
     func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id); preparedJobs.removeValue(forKey: connection.id) }
-    func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false) async throws -> Data {
+    func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false, migration: Bool = false) async throws -> Data {
         guard !preparing, pending.isEmpty, removals.isEmpty, preparedJobs.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
         try setupStore()
-        if !upgrading, let package = try PreparedPackage(wire: name) {
+        if !migration, !upgrading, let package = try PreparedPackage(wire: name) {
             return try await preparePackage(package, connection: connection)
         }
         let requested = try BottlePlan.requestedNames(name)
@@ -86,7 +86,7 @@ actor Installer {
         connection.progress("Resolving packages and checking installation requirements…")
         try store!.ensurePreparationAccount()
         let inventory = try store!.bottleInventory(forApproval: true)
-        let worker = try BottleWorker(executable: workerURL, formula: name, inventory: inventory)
+        let worker = try BottleWorker(executable: workerURL, formula: name, inventory: inventory, migration: migration)
         var retained = false
         defer { if !retained { worker.stop() } }
         let started = ContinuousClock.now
@@ -197,7 +197,7 @@ actor Installer {
             return .reviewDownload(review)
         }
         if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
-        if finalReview.formulaReviews != nil || value.review.downloadSize != nil || finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
+        if finalReview.migrationFailures != nil || finalReview.formulaReviews != nil || value.review.downloadSize != nil || finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
             let inventory = try store.bottleInventory(forApproval: true)
             guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
             preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,
@@ -233,8 +233,9 @@ actor Installer {
         guard connection.connected, TreeManifest.hash(try store.bottleInventory(forApproval: true)) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
         connection.progress("Verifying prepared packages against the pinned resolution…")
         let prepared = try value.worker.plan(requested: value.review.requested, upgrading: value.review.upgrading)
-        try value.plan.validate(prepared, selectedHooks: selectedHooks)
-        let finalReview = try store.bottleReview(prepared, job: value.worker.id)
+        try value.plan.validate(prepared, selectedHooks: selectedHooks, skipped: Set(value.worker.skipped.keys))
+        var finalReview = try store.bottleReview(prepared, job: value.worker.id)
+        if !value.worker.skipped.isEmpty { finalReview.migrationFailures = value.worker.skipped }
         return (prepared, finalReview)
     }
 
@@ -397,6 +398,10 @@ final class Session: NSObject, InstallationService, Sendable {
     }
     func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.prepareBottle(name, connection: connection), nil) }
+            catch { reply(nil, error.localizedDescription) } }
+    }
+    func prepareMigration(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareBottle(name, connection: connection, migration: true), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
     func prepareBottleUpgrade(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {

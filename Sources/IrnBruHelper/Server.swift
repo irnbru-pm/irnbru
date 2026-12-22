@@ -675,7 +675,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     let subjects = bottles + pendingTools.map(\.name)
                     if retrying { operation.retryPackages(subjects, upgrading: upgrading) }
                     retrying = true
-                    let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning)
+                    let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning, migration: migration)
                     if managedNames.contains("cloudflare-cli"), review?.packages.contains(where: { $0.name == "cf" }) == true {
                         throw InstallError.message("cloudflare-cli conflicts with cf. Install only one.")
                     }
@@ -722,6 +722,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     }
                     try caller.accept()
                     reviewed = true
+                    var skipped: [String: String] = [:]
                     if let pending {
                         if pending.resolved == true { packagePreparationNotice() }
                         var next = try await client.approve(pending, hooks: operation.selectedHooks)
@@ -744,7 +745,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         case .partial(let outcome): throw outcome
                         case .completed(let result): results.append(result)
                         case .reviewCommands(let prepared):
-                            guard pending.resolved == true, prepared.job == pending.job, prepared.requested == pending.requested,
+                            skipped = prepared.migrationFailures ?? [:]
+                            let survivors = try BottlePlan.survivingRequest(pending.requested, skipped: skipped, migration: migration)
+                            guard pending.resolved == true, prepared.job == pending.job, prepared.requested == survivors,
                                   prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
                             try checkRunning(prepared)
                             if additionalDownload || proposal?.coversPublication(prepared) != true {
@@ -763,10 +766,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             results.append(result)
                         }
                     }
-                    completed.formUnion(bottles)
+                    completed.formUnion(bottles.filter { skipped[$0] == nil })
+                    failures += skipped.keys.sorted().map { "Skipped \($0) — \(skipped[$0]!)" }
                 }
                 if !bottles.isEmpty || !candidates.isEmpty || failures.isEmpty {
-                    failures += try await runPackageBatch(bottles, isolateFailures: batch, migration: migration, attempt: attempt)
+                    let batchFailures = try await runPackageBatch(bottles, isolateFailures: batch, migration: migration, attempt: attempt)
+                    failures += batchFailures
                 }
                 // Resolution may have failed for every bottle before the combined review.
                 if !reviewed && !candidates.isEmpty { try await attempt([]) }

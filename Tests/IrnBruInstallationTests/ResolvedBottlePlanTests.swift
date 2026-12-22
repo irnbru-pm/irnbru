@@ -10,14 +10,14 @@ private func resolvedFixture() -> [String: Any] {
 private func resolvedPlan(_ package: [String: Any]) throws -> ResolvedBottlePlan {
     try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [package]))
 }
-private func preparedResolvedFixture(_ package: [String: Any]) throws -> BottlePlan {
+private func preparedResolvedFixture(_ package: [String: Any], upgrading: Bool = true) throws -> BottlePlan {
     var identity = package
     identity.removeValue(forKey: "notices")
     identity["recipe"] = "full-bottle-v7"
     identity["preparation_digest"] = String(repeating: "b", count: 64)
     let raw = String(decoding: try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys]), as: UTF8.self)
     let manifest = try JSONSerialization.data(withJSONObject: ["format": 1, "identity": raw, "entries": [["path": "bin", "kind": "directory"]]])
-    return try BottlePlan(requested: "fixture", manifests: [manifest], upgrading: true)
+    return try BottlePlan(requested: "fixture", manifests: [manifest], upgrading: upgrading)
 }
 @Test func resolvedApprovalBindsInputsBeforePreparation() throws {
     let package = resolvedFixture(), plan = try resolvedPlan(package)
@@ -293,4 +293,26 @@ func reviewsPinnedDownloadSizeRequest() throws {
         try latest.review(requested: "claude-code@latest", upgrading: false, job: UUID(), inventory: installedStable)
     }
     #expect(throws: (any Error).self) { try resolve("claude-code", conflicts: [], source: "bin/claude") }
+}
+
+@Test func migrationPublishesOnlyApprovedSurvivors() throws {
+    var second = resolvedFixture()
+    second["name"] = "second"
+    let resolution = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [resolvedFixture(), second]))
+    let original = "fixture\nsecond"
+    let plan = try preparedResolvedFixture(resolvedFixture(), upgrading: false)
+    let skipped = ["second": "Build failed"]
+    #expect(try BottlePlan.survivingRequest(original, skipped: skipped, migration: true) == "fixture")
+    #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: skipped, migration: false) }
+    for invalid in [["foreign": "bad"], ["second": "line\nSkipped fixture"], ["fixture": "bad", "second": "bad"]] {
+        #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: invalid, migration: true) }
+    }
+    try resolution.validate(plan, skipped: ["second"])
+    #expect(throws: (any Error).self) { try resolution.validate(plan) }
+    #expect(throws: (any Error).self) { try resolution.validate(plan, skipped: ["fixture"]) }
+    #expect(throws: (any Error).self) { try resolution.validate(plan, skipped: ["unknown"]) }
+    #expect(throws: (any Error).self) { try resolution.validate(preparedResolvedFixture(resolvedFixture()), skipped: ["second"]) }
+    var changed = resolvedFixture()
+    changed["metadata_digest"] = String(repeating: "c", count: 64)
+    #expect(throws: (any Error).self) { try resolution.validate(preparedResolvedFixture(changed, upgrading: false), skipped: ["second"]) }
 }

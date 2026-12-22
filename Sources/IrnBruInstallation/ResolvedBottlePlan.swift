@@ -161,10 +161,15 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         review.resolved = true
         return review
     }
-    public func validate(_ plan: BottlePlan, selectedHooks: Set<String> = []) throws {
-        guard plan.generations.count == packages.count else { throw BottlePlan.invalid() }
+    public func validate(_ plan: BottlePlan, selectedHooks: Set<String> = [], skipped: Set<String> = []) throws {
+        // BottlePlan enforces an exact dependency closure. Only remove unreachable
+        // packages when the migration worker explicitly reported failed roots.
         let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
-        for package in packages {
+        guard skipped.isDisjoint(with: prepared.keys), skipped.isSubset(of: packageNames),
+              !plan.upgrading || skipped.isEmpty else { throw BottlePlan.invalid() }
+        let expected = skipped.isEmpty ? packages : packages.filter { prepared[$0.name] != nil }
+        guard prepared.count == expected.count else { throw BottlePlan.invalid() }
+        for package in expected {
             if SandboxedFormula(package.name) != nil {
                 guard (prepared[package.name]?.formula_review?.ran_post_install ?? false) == selectedHooks.contains(package.name),
                       let source = prepared[package.name]?.formula_review?.source,

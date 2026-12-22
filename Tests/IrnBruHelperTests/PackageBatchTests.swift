@@ -72,4 +72,50 @@ import IrnBruInstallation
     #expect(try !original.coversPublication(review([name, "tree"], files: paths + ["bin/other"])))
     #expect(try !original.coversPublication(review([name, "tree"], files: paths, id: UUID())))
     #expect(try !original.coversPublication(review([name], files: paths)))
+    var partial = try review([name], files: paths)
+    partial.migrationFailures = ["tree": "Failed"]
+    #expect(original.coversPublication(partial))
+    partial.migrationFailures = ["unapproved": "Failed"]
+    #expect(!original.coversPublication(partial))
+    var changed = try review([name], files: paths + ["bin/new"])
+    changed.migrationFailures = ["tree": "Failed"]
+    #expect(!original.coversPublication(changed))
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["IRNBRU_MIGRATION_REPLAY"] != nil))
+func migrationReplayNeedsOnlyInitialApproval() throws {
+    let root = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["IRNBRU_MIGRATION_REPLAY"]))
+    let output = root.appendingPathComponent("out")
+    let marker = try JSONSerialization.jsonObject(with: Data(contentsOf: output.appendingPathComponent("plan.json"))) as! [String: Any]
+    let names = try #require(marker["requested"] as? [String])
+    let generations = try #require(marker["generations"] as? [String: String])
+    #expect((marker["skipped"] as? [String: String])?.isEmpty == true)
+    #expect(!FileManager.default.fileExists(atPath: output.appendingPathComponent("download-review-0.json").path))
+    let resolution = try ResolvedBottlePlan(data: Data(contentsOf: root.appendingPathComponent("resolved.json")))
+    let job = UUID()
+    let request = names.joined(separator: "\n")
+    let review = try resolution.review(requested: request, upgrading: false, job: job, inventory: Data(#"{"packages":[]}"#.utf8))
+    let plan = try BottlePlan(requested: request, manifests: generations.map {
+        try Data(contentsOf: output.appendingPathComponent("pkg/\($0.key)/\($0.value).json"))
+    })
+    try resolution.validate(plan)
+    let proposal = MigrationApproval(review, links: [
+        "cig": ["bin/cig"], "swift-sh": ["bin/swift-sh", "bin/swift-sh-edit"],
+        "git-cryobank": ["bin/cryobank", "bin/git-freeze", "bin/git-thaw"],
+        "dotenvx": ["bin/dotenvx", "bin/git-dotenvx"]
+    ])
+    #expect(proposal.commands.count == 4)
+    let final = try plan.review(job: job, state: "prepared")
+    #expect(proposal.coversPublication(final))
+}
+
+@Test @MainActor func migrationNeverBisectsUnattributedFailures() async {
+    var attempts = 0
+    await #expect(throws: PackageRequestFailure.self) {
+        try await runPackageBatch(["a", "b"], isolateFailures: true, migration: true) { _ in
+            attempts += 1
+            throw PackageRequestFailure(message: "Inventory changed")
+        }
+    }
+    #expect(attempts == 1)
 }

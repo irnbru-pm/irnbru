@@ -34,6 +34,10 @@ func runPackageBatch(_ names: [String], isolateFailures: Bool, migration: Bool =
                     continue
                 }
             }
+            // A migration already isolates individual build failures in its worker.
+            // An unattributed failure (e.g. inventory drift) must never trigger
+            // speculative subdivision and new approvals.
+            if migration { throw failure }
             if group.count == 1 {
                 failures.append("Skipped \(group[0]) — \(failure.message)")
             } else {

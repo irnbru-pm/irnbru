@@ -241,14 +241,16 @@ exec "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" "$@"
                 .env("SWIFTPM_MODULECACHE_OVERRIDE", work.join("swift-cache"))
                 .env("GIT_CONFIG_NOSYSTEM", "1")
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .env("GIT_ALLOW_PROTOCOL", "file")
-                .env("GIT_CONFIG_COUNT", (mirrors.len() + 1).to_string())
-                .env("GIT_CONFIG_KEY_0", "core.symlinks")
-                .env("GIT_CONFIG_VALUE_0", "false");
+                .env("GIT_ALLOW_PROTOCOL", "file");
+            let text_links = git_inputs.join("text-symlinks").is_file();
+            command.env("GIT_CONFIG_COUNT", (mirrors.len() + usize::from(text_links)).to_string());
+            if text_links {
+                command.env("GIT_CONFIG_KEY_0", "core.symlinks").env("GIT_CONFIG_VALUE_0", "false");
+            }
             for (index, url) in mirrors.iter().enumerate() {
                 let local = reqwest::Url::from_directory_path(git_inputs.join(index.to_string()))
                     .map_err(|_| "invalid SwiftPM mirror path")?;
-                let index = index + 1;
+                let index = index + usize::from(text_links);
                 command
                     .env(
                         format!("GIT_CONFIG_KEY_{index}"),

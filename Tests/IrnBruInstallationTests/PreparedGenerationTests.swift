@@ -169,7 +169,7 @@ func sealsRustPreparedBottleArtifacts() throws {
         let directories = try #require(metadata["generations"] as? [String: String])
         let manifests = directories.map { input.appendingPathComponent("pkg/\($0.key)/\($0.value).json") }
         #expect(!manifests.isEmpty)
-        let requested = try #require((metadata["requested"] as? [String])?.first)
+        let requested = try #require(metadata["requested"] as? [String]).joined(separator: "\n")
         let receipts = try manifests.map { url in
             let bytes = try Data(contentsOf: url)
             do { _ = try PreparedGeneration.decode(bytes) }

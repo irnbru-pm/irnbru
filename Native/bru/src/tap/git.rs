@@ -174,6 +174,7 @@ pub(super) async fn snapshot(
                         if database.is_some() && revision == "3bfd2737b700b9a36565a8c94f4ad2b050a5e574"
                             && path == "source/Tests/PathKitTests/Fixtures/symlinks/swift"
                             && target == "/usr/bin/swift" {
+                            fs::write(work.join("git-inputs/text-symlinks"), b"")?;
                             h.set_size(size as u64);
                             h.set_mode(0o644);
                             tar.append_data(&mut h, path, blob.data())?;
@@ -210,6 +211,19 @@ pub(super) async fn snapshot(
     }
     file.rewind()?;
     Ok((file, DownloadReview { urls, sha256: super::hex(&hash.finalize()) }))
+}
+
+// Package.resolved is normally unavailable until the approved source is
+// downloaded. For a known archive, include its exact lockfile pins in the
+// first review. The actual lockfile still goes through Gate::approve.
+pub(crate) fn planned_mirrors(name: &str, digest: &str) -> Result<Vec<Input>> {
+    if name != "formula.mxcl.made.swift-sh" ||
+        digest != "07f3c2d1215b82eb56ebfeb676b5e3860c23a828c14fd482c7c1935817f3220f" {
+        return Ok(Vec::new());
+    }
+    let pins: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("swift-sh-2.5.0.json"))?;
+    pins.into_iter().map(|(url, pin)| Ok(Input::new(&discovery_url(&url)?, &pin))).collect()
 }
 
 pub(super) async fn swift_mirrors(

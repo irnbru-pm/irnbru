@@ -281,6 +281,7 @@ pub struct Job {
 pub struct Jobs {
     pub replay_revision: Option<String>,
     pub review_downloads: bool,
+    pub migration: bool,
     download_review_index: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     pub review_inputs: bool,
     pub(crate) known: BTreeMap<String, Vec<Input>>,
@@ -402,7 +403,7 @@ impl Jobs {
             let parts: Vec<_> = name.split('/').collect();
             let repo = format!("{}/homebrew-{}", parts[0], parts[1]);
             let tap = name.rsplit_once('/').unwrap().0;
-            let (canonical, rev) = if self.replay_revision.is_some() {
+            let (canonical, rev) = if self.migration || self.replay_revision.is_some() {
                 (
                     repo,
                     self.replay_pins

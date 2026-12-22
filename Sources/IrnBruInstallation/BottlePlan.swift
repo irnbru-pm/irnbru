@@ -37,6 +37,7 @@ public struct BottleReview: Codable, Sendable {
         public var plannedInputs: [ReviewedInput]? = nil
         public var buildInputs: [ReviewedInput]? = nil
     }
+    public var migrationFailures: [String: String]? = nil
     public var downloadSize: DownloadSizeRequest? = nil
     public var running: [String]? = nil
     public var postInstallHooks: [String: String]? = nil
@@ -80,6 +81,16 @@ public struct BottlePlan: Sendable {
     let links: [String: String]
     let aliases: [String: String]
     let configuration: [String: BottleConfiguration]
+    package static func survivingRequest(_ original: String, skipped: [String: String], migration: Bool) throws -> String {
+        let roots = try requestedNames(original)
+        guard skipped.isEmpty || migration, Set(skipped.keys).isSubset(of: roots),
+              skipped.count < roots.count, skipped.values.allSatisfy({ message in
+                  !message.isEmpty && message.utf8.count <= 1200 &&
+                      message.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.union(.newlines).contains($0) }
+              }) else { throw invalid() }
+        return roots.filter { skipped[$0] == nil }.joined(separator: "\n")
+    }
+
     public static func managesVariantCommands(_ name: String) -> Bool { CommandFamily.allCases.contains { $0.variants.contains(name) } }
 
     public static func validName(_ name: String) -> Bool {

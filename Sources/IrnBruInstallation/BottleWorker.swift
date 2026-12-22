@@ -7,6 +7,8 @@ import CProcessInfo
 public final class BottleWorker {
     public let id = UUID()
     public let source: URL
+    public let migration: Bool
+    public private(set) var skipped: [String: String] = [:]
     private let workspace: URL
     private let account: uid_t
     private var nextResourceCheck = ContinuousClock.now
@@ -15,7 +17,8 @@ public final class BottleWorker {
     private var lock: Int32 = -1
     private var approval: Int32 = -1
     private let store: InstallationStore
-    public init(executable: URL, formula: String, inventory: Data, package: PreparedPackage? = nil) throws {
+    public init(executable: URL, formula: String, inventory: Data, package: PreparedPackage? = nil, migration: Bool = false) throws {
+        self.migration = migration
         _ = try BottlePlan.requestedNames(formula)
         guard geteuid() == 0 else { throw BottlePlan.invalid() }
         guard let user = getpwnam("_irnbru_prepare"), user.pointee.pw_uid > 0, user.pointee.pw_uid < 500,
@@ -198,8 +201,8 @@ public final class BottleWorker {
 
     public func beginPreparation(selectedHooks: Set<String>) throws {
         guard approval >= 0 else { throw BottlePlan.invalid() }
-        var message = Data([selectedHooks.isEmpty ? 1 : 2])
-        if !selectedHooks.isEmpty {
+        var message = Data([migration ? 3 : selectedHooks.isEmpty ? 1 : 2])
+        if migration || !selectedHooks.isEmpty {
             message.append(try JSONEncoder().encode(selectedHooks.sorted()))
             message.append(10)
         }
@@ -224,10 +227,12 @@ public final class BottleWorker {
         guard filesystem >= 0 else { throw InstallationStore.failure() }; defer { close(filesystem) }
         let root = try store.treeParent(Array(source.pathComponents.dropFirst()) + ["unused"], root: filesystem, create: false, protected: false)
         defer { close(root) }
-        struct Marker: Decodable { let format: Int; let requested: [String]; let generations: [String: String] }
-        let bytes = try store.treeRead("plan.json", parent: root, size: nil, mode: nil, limit: 65536)
+        struct Marker: Decodable { let format: Int; let requested: [String]; let generations: [String: String]; let skipped: [String: String]? }
+        let bytes = try store.treeRead("plan.json", parent: root, size: nil, mode: nil, limit: migration ? 4 << 20 : 65536)
         let marker = try JSONDecoder().decode(Marker.self, from: bytes)
         guard marker.format == 1, marker.requested == (try BottlePlan.requestedNames(requested)), !marker.generations.isEmpty, marker.generations.count <= BottlePlan.maximumResolvedPackages else { throw BottlePlan.invalid() }
+        skipped = marker.skipped ?? [:]
+        let survivors = try BottlePlan.survivingRequest(requested, skipped: skipped, migration: migration && !upgrading)
         var manifests: [Data] = []
         var remainingBytes = BottlePlan.maximumManifestBytes
         for (name, generation) in marker.generations.sorted(by: { $0.key < $1.key }) {
@@ -240,7 +245,7 @@ public final class BottleWorker {
                   try manifest.descriptor().name == name else { throw BottlePlan.invalid() }
             manifests.append(bytes)
         }
-        return try BottlePlan(requested: requested, manifests: manifests, upgrading: upgrading)
+        return try BottlePlan(requested: survivors, manifests: manifests, upgrading: upgrading)
     }
     private static func verifyRelocationTools() throws {
         let base = URL(fileURLWithPath: "/Library/Developer/CommandLineTools/usr")
