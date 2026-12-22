@@ -577,6 +577,21 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(progress.step == .finish)
 }
 
+@Test @MainActor func unsupportedCasksDoNotFlagSuccessfulMigration() {
+    _ = NSApplication.shared
+    let report = MigrationReportView(installed: ["go"], skipped: ["tree"], failures: [:],
+                                     manual: ["ollama-app — unsupported cask", "visual-studio-code — unsupported cask"],
+                                     cleanup: [], removed: [])
+    #expect(report.tabs.segmentCount == 2)
+    #expect(report.tabs.label(forSegment: 0) == "Installed (1)")
+    #expect(report.rows.map(\.name) == ["go"])
+    #expect(report.tabs.label(forSegment: 1) == "Skipped (3)")
+    report.tabs.selectedSegment = 1
+    report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
+    #expect(report.rows.map(\.name) == ["tree", "ollama-app", "visual-studio-code"])
+    #expect(report.rows.last?.detail == "Unsupported cask. Kept in Homebrew.")
+}
+
 @Test @MainActor func partialMigrationReportsSkippedFailedAndUnsupportedPackages() async throws {
     _ = NSApplication.shared
     let suite = "onboarding-partial-\(UUID())"
@@ -610,10 +625,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let document = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
     let stack = try #require(document.subviews.first as? NSStackView)
     let report = try #require(stack.arrangedSubviews.compactMap { $0 as? MigrationReportView }.first)
-    #expect(report.rows.map(\.name) == ["wget", "git-credential-manager"])
+    #expect(report.tabs.label(forSegment: 0) == "Needs attention (1)")
+    #expect(report.rows.map(\.name) == ["wget"])
     #expect(report.rows.first?.detail == "Download failed")
     #expect(report.tabs.segmentCount == 4)
-    for (index, names) in [(1, ["jq", "openai/tools/tart-guest-agent"]), (2, ["tree"]), (3, ["jq", "tart-guest-agent"])] {
+    for (index, names) in [(1, ["jq", "openai/tools/tart-guest-agent"]), (2, ["tree", "git-credential-manager"]), (3, ["jq", "tart-guest-agent"])] {
         report.tabs.selectedSegment = index
         report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
         #expect(report.rows.map(\.name) == names)
@@ -928,11 +944,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let document = try #require(scroll.documentView)
     let stack = try #require(document.subviews.first as? NSStackView)
     let report = try #require(stack.arrangedSubviews.compactMap { $0 as? MigrationReportView }.first)
-    #expect(report.rows.count == 4)
+    #expect(report.rows.map(\.name) == ["mxcl/made/cig", "mxcl/made/swift-sh"])
     #expect(report.rows.allSatisfy { !$0.detail.contains("SIGKILL") && !$0.detail.contains("/private/") })
     #expect(report.tabs.label(forSegment: 1) == "Installed (21)")
     #expect(report.table.rect(ofRow: 0).height >= 48)
-    #expect(report.table.rect(ofRow: 3).maxY <= report.table.visibleRect.height)
+    #expect(report.table.rect(ofRow: 1).maxY <= report.table.visibleRect.height)
     #expect(document.frame.width <= scroll.frame.width)
     if let path = ProcessInfo.processInfo.environment["IRNBRU_MIGRATION_PREVIEW"] {
         root.wantsLayer = true
@@ -947,6 +963,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(report.rows.first?.name == "gcloud-cli")
     #expect(report.rows.first?.detail == "Hardened tool · /opt/bru/bin/gcloud")
     report.tabs.selectedSegment = 2
+    report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
+    #expect(report.rows.map(\.name) == ["ollama-app", "visual-studio-code"])
+    report.tabs.selectedSegment = 3
     report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
     #expect(report.rows.contains { $0.name == "gcloud-cli" && $0.detail == "Removed from Homebrew" })
     #expect(report.rows.contains { $0.name == "python@3.14" && $0.detail == "Removed from Homebrew" })

@@ -27,10 +27,9 @@ import IrnBruInstallation
             let kind = parts.last == "unsupported .pkg cask" ? ".pkg cask" : "cask"
             return Row(name: cask ? parts[0] : note,
                        detail: cask ? "Unsupported \(kind). Kept in Homebrew." : "",
-                       symbol: "hand.raised", color: .secondaryLabelColor)
+                       symbol: "minus.circle", color: .secondaryLabelColor)
         }
-        let issues = failed + manualRows
-        if !issues.isEmpty { sections.append(("Needs attention (\(issues.count))", issues)) }
+        if !failed.isEmpty { sections.append(("Needs attention (\(failed.count))", failed)) }
         if !installed.isEmpty {
             var hardened: [Row] = [], standard: [Row] = []
             for name in installed.sorted() {
@@ -43,11 +42,10 @@ import IrnBruInstallation
             }
             sections.append(("Installed (\(installed.count))", hardened + standard))
         }
-        if !skipped.isEmpty {
-            sections.append(("Skipped (\(skipped.count))", skipped.sorted().map {
-                Row(name: $0, detail: "", symbol: "minus.circle", color: .secondaryLabelColor)
-            }))
-        }
+        let skippedRows = skipped.sorted().map {
+            Row(name: $0, detail: "", symbol: "minus.circle", color: .secondaryLabelColor)
+        } + manualRows
+        if !skippedRows.isEmpty { sections.append(("Skipped (\(skippedRows.count))", skippedRows)) }
         let notes = cleanup.map { Row(name: $0, detail: "", symbol: "info.circle", color: .secondaryLabelColor) }
         let uninstalled = removed.sorted().map {
             Row(name: $0, detail: "Removed from Homebrew", symbol: "checkmark.circle", color: .secondaryLabelColor)
