@@ -12,6 +12,14 @@ app = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path("/Applications/
 tap = ROOT / "Native/bru/src/tap"
 pin = json.loads((tap / "ruby-pin.json").read_bytes())
 installed = app / "Contents/Helpers/FormulaRuby.app"
+# The daemon runs a copy of bru-prepare as _irnbru_prepare.
+# Test the installed layout even when this probe runs as the bundle owner.
+for directory in (app, app / "Contents", installed.parent):
+    assert directory.stat().st_mode & 0o001, f"worker cannot traverse {directory}"
+for path in (installed, *installed.rglob("*")):
+    required = 0o005 if path.is_dir() or path.stat().st_mode & 0o100 else 0o004
+    assert path.stat().st_mode & required == required, f"worker cannot copy or execute {path}"
+
 library = installed / "Contents/Resources/stdlib"
 binary = installed / "Contents/MacOS/ruby"
 command = ["/usr/bin/sandbox-exec", "-D", f"RUBY={binary}", "-D", f"RUBY_STDLIB={library}",

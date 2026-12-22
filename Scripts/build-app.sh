@@ -130,5 +130,9 @@ plist="$app/Contents/Library/LaunchDaemons/dev.mxcl.irnbru.bru-installer.plist"
 /usr/bin/plutil -insert EnvironmentVariables -dictionary "$plist"
 /usr/bin/plutil -insert EnvironmentVariables.IRNBRU_INSTALLER_GENERATION -string "$generation" "$plist"
 codesign --force --sign "$identity" --options runtime --timestamp "$app"
+# The isolated _irnbru_prepare account snapshots Ruby from the installed
+# bundle. A private build umask or cached inputs can leave it owner-only.
+chmod go+x "$app" "$app/Contents" "$app/Contents/Helpers"
+chmod -R go+rX "$app/Contents/Helpers/FormulaRuby.app"
 codesign --verify --strict --deep "$app"
 printf '%s\n' "$app"
