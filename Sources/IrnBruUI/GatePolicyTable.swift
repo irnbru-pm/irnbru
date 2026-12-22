@@ -334,6 +334,10 @@ import IrnBruAuthorization
     return identifier ?? "Verified Launcher"
 }
 
+public func launcherTeamIdentifier(_ launcher: String) -> String? {
+    capture(#"subject\.OU\] = (?:"([^"]+)"|([^\s()]+))"#, in: launcher)
+}
+
 public func launcherBundleIdentifier(_ requirement: String) -> String? {
     capture(#"identifier (?:"([^"]+)"|([^\s()]+))"#, in: requirement)
 }
@@ -401,7 +405,7 @@ public let launcherIdentifiersPreference = "showLauncherIdentifiers"
     if let launcher {
         title.toolTip = launcher
         if let accessory { heading.addArrangedSubview(accessory) }
-        let team = capture(#"subject\.OU\] = (?:"([^"]+)"|([^\s()]+))"#, in: launcher)
+        let team = launcherTeamIdentifier(launcher)
         let details = [identifier == title.stringValue ? nil : identifier, team].compactMap { $0 }
         if !details.isEmpty {
             let subtitle = LauncherIdentifiersLabel(wrappingLabelWithString: details.joined(separator: " "))

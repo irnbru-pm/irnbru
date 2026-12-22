@@ -1,5 +1,6 @@
 import IrnBruAuthorization
 import IrnBruCore
+import IrnBruUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -15,9 +16,12 @@ struct ApprovalSettings: View {
     @State private var candidate: Candidate?
     @State private var failure: String?
 
+    let peer: () -> EngineService?
+
     init(focus: ApprovalWindowFocus = AppPreferences.approvalWindowFocus,
          associations: [FocusAssociation] = AppPreferences.focusAssociations,
-         expanded: Bool = false) {
+         expanded: Bool = false, peer: @escaping () -> EngineService? = { nil }) {
+        self.peer = peer
         _focus = State(initialValue: focus)
         _associations = State(initialValue: associations)
         _expanded = State(initialValue: expanded)
@@ -82,13 +86,13 @@ struct ApprovalSettings: View {
             get: { failure != nil }, set: { if !$0 { failure = nil } }
         )) { Button("OK") {} } message: { Text(failure ?? "") }
         .sheet(item: $candidate) { item in
-            FocusHelperPicker(scan: item.scan, associations: $associations)
+            FocusHelperPicker(scan: item.scan, associations: $associations, peer: peer)
         }
     }
 
     private var associationList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Associations affect focus only. Helpers don’t inherit app permissions.")
+            Text("Associations affect focus only. They grant no permissions.")
                 .font(.callout).foregroundStyle(.secondary)
             if !associations.isEmpty {
                 Grid(alignment: .leading, horizontalSpacing: 24) {
@@ -99,7 +103,10 @@ struct ApprovalSettings: View {
                     ForEach(associations, id: \.self) { pair in
                         GridRow {
                             Text(pair.appName).help(pair.appKey)
-                            Text(pair.helperName).help(pair.helperKey)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(pair.helperName).help(pair.source.key)
+                                TeamWarning(app: pair.appKey, source: pair.source.key)
+                            }
                             Button("Remove association for \(pair.helperName)", systemImage: "minus.circle") {
                                 associations.removeAll { $0 == pair }
                             }.labelStyle(.iconOnly).buttonStyle(.borderless)
@@ -118,32 +125,130 @@ struct ApprovalSettings: View {
 private struct FocusHelperPicker: View {
     let scan: LauncherScan
     @Binding var associations: [FocusAssociation]
+    let peer: () -> EngineService?
     @Environment(\.dismiss) private var dismiss
-    @State private var selection: String?
+    @State private var useLauncher = true
+    @State private var helperPath: String?
+    @State private var launcher: String?
+    private struct Launcher: Identifiable {
+        let id: String
+        let name: String
+    }
+
+    @State private var launchers: [Launcher] = []
+    @State private var status = "Loading Verified Launchers…"
+
+    private var candidate: FocusAssociation? {
+        let app = scan.preferences
+        if useLauncher {
+            guard let launcher, let name = launchers.first(where: { $0.id == launcher })?.name else { return nil }
+            return FocusAssociation(appName: app.name, appKey: scan.requirement,
+                                    helperName: name, source: .verifiedLauncher(launcher))
+        }
+        guard let helperPath, let key = app.helpers[helperPath] else { return nil }
+        return FocusAssociation(appName: app.name, appKey: scan.requirement,
+                                helperName: (helperPath as NSString).lastPathComponent, source: .bundledHelper(key))
+    }
 
     var body: some View {
         let app = scan.preferences
-        let added = Set(associations.filter { $0.appKey == scan.requirement }.map(\.helperKey))
-        let key = selection.flatMap { app.helpers[$0] }
+        let added = Set(associations.filter { $0.appKey == scan.requirement }.map(\.source))
         VStack(alignment: .leading, spacing: 12) {
             Text("Focus approvals when \(app.name) is active").font(.headline)
-            NestedHelperList(scan: app, selected: added, showRuntimeWarnings: false, selection: $selection)
-            Text("Copies with the same signing identity also match, even outside the app. This grants no permissions.")
+            Picker("Approval source", selection: $useLauncher) {
+                Text("Verified Launcher").tag(true)
+                Text("Bundled Helper").tag(false)
+            }.pickerStyle(.segmented)
+            if useLauncher {
+                List(selection: $launcher) {
+                    ForEach(launchers) { item in
+                        let key = item.id
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(item.name)
+                                if added.contains(.verifiedLauncher(key)) {
+                                    Label("Added", systemImage: "checkmark").font(.caption)
+                                }
+                            }
+                            Text(launcherBundleIdentifier(key) ?? key).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            TeamWarning(app: scan.requirement, source: key)
+                        }.help(key).tag(key)
+                    }
+                }.overlay { if launchers.isEmpty { Text(status).foregroundStyle(.secondary) } }
+            } else {
+                NestedHelperList(scan: app, selected: Set(added.compactMap {
+                    if case .bundledHelper(let key) = $0 { return key }
+                    return nil
+                }), showRuntimeWarnings: false, selection: $helperPath)
+            }
+            if let candidate {
+                TeamWarning(app: scan.requirement, source: candidate.source.key, detailed: true)
+            }
+            Text(useLauncher
+                 ? "Any session using this Verified Launcher can trigger focus. This grants no permissions."
+                 : "Copies with the same signing identity also match, even outside the app. This grants no permissions.")
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Add Association") {
-                    guard let key, let selection else { return }
-                    associations.append(FocusAssociation(appName: app.name, appKey: scan.requirement,
-                        helperName: (selection as NSString).lastPathComponent, helperKey: key))
+                    guard let candidate else { return }
+                    associations.append(candidate)
                     dismiss()
                 }
-                .disabled(key == nil || key.map(added.contains) == true)
+                .disabled(candidate.map { added.contains($0.source) } ?? true)
                 .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
-        .frame(width: 560, height: 400)
+        .frame(width: 560, height: 440)
+        .onAppear {
+            guard let peer = peer() else { status = "Connect to the menu helper to load launchers."; return }
+            peer.launcherSettings { data, error in
+                Task { @MainActor in
+                    guard let data, let snapshot = try? JSONDecoder().decode(LauncherSettingsSnapshot.self, from: data) else {
+                        status = error ?? "Launcher settings unavailable."
+                        return
+                    }
+                    launchers = snapshot.launcherNames.compactMap { key, name -> Launcher? in
+                        guard snapshot.isListed(key), key != scan.requirement else { return nil }
+                        return Launcher(id: key, name: launcherDisplayName(key, saved: name))
+                    }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+                    status = "Add a launcher in Verified Launchers first."
+                }
+            }
+        }
+    }
+}
+
+enum TeamComparison: Equatable {
+    case same, different, unavailable
+
+    static func compare(_ app: String, _ source: String) -> Self {
+        guard let active = launcherTeamIdentifier(app), let requester = launcherTeamIdentifier(source) else {
+            return .unavailable
+        }
+        return active == requester ? .same : .different
+    }
+}
+
+private struct TeamWarning: View {
+    let app: String
+    let source: String
+    var detailed = false
+
+    var body: some View {
+        let active = launcherTeamIdentifier(app)
+        let requester = launcherTeamIdentifier(source)
+        let comparison = TeamComparison.compare(app, source)
+        if comparison != .same {
+            let details = "Active app \(active ?? "unknown") · Approval source \(requester ?? "unknown")"
+            VStack(alignment: .leading, spacing: 2) {
+                Label(comparison == .unavailable ? "Team ID unavailable" : "Different Team ID",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).fontWeight(.medium)
+                if detailed { Text(details) }
+            }.font(.caption).help(details)
+        }
     }
 }

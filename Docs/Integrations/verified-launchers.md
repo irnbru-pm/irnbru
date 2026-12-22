@@ -62,15 +62,21 @@ Check the recorded caller in the tool’s Authorization History.
 
 In **General**, set **Approval window focus** to **Only if the approval came
 from the active app** to focus requests from the frontmost app and its
-descendants. If an app runs terminal sessions through an independent helper,
-expand **Additional app associations**, click **Add Association**, choose the
-app, and select its bundled helper. For example, choose Stargate and select
-`portal-sessiond`.
+descendants. For requests that come through a separate launcher, expand
+**Additional app associations**, click **Add Association**, and choose the
+app that will be frontmost.
 
-IrnBru also recognizes copies of that helper with the same signing identity.
-Any session under the helper can trigger focus while the app is frontmost,
-including background sessions. The association grants no permissions and
-requires no launcher enrollment. Remove it with the minus button.
+- Under **Verified Launcher**, choose the launcher shown on the approval.
+  For example, choose Portal and select Rex, then repeat for Stargate.
+  If Rex is missing, add it in **Verified Launchers** first.
+- Under **Bundled Helper**, select a helper inside the app. Copies with
+  the same signing identity also match, even outside the app bundle.
+
+**Different Team ID** means the two apps have different signing teams.
+Check both IDs and confirm you expect the apps to work together. Any session
+using the selected launcher or helper, including a background session, can
+trigger focus while the associated app is frontmost. The association grants
+no permissions. Remove it with the minus button.
 
 **Keyboard shortcut to approve** defaults to **Enter**. Choose **⌘ Enter**
 to prevent a stray Return from approving a request, or **No keyboard shortcut**

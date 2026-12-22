@@ -61,7 +61,7 @@ import ServiceManagement
         login.isEnabled = false
         flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
         flash.target = self; flash.action = #selector(changeFlash)
-        let approvalSettings = NSHostingView(rootView: ApprovalSettings())
+        let approvalSettings = NSHostingView(rootView: ApprovalSettings(peer: { [weak self] in self?.managementPeer() }))
         deferMajors.state = MajorUpgradePolicy.enabled ? .on : .off
         deferMajors.target = self
         deferMajors.action = #selector(changeMajorUpgradePreference)
