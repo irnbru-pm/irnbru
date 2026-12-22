@@ -956,6 +956,21 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(packages.displayedRows.map(\.formulaName) == expected.reversed().map { $0.1 })
 }
 
+@Test @MainActor func installedSourceUsesReceiptDistribution() {
+    _ = NSApplication.shared
+    let packages = makePackagesView()
+    var snapshot = PackageSnapshot()
+    snapshot.inventory = Data("""
+        {"packages":[
+            {"name":"mise","version":"1","source":"homebrew/core","distribution":"vendor"},
+            {"name":"uv","version":"1","source":"homebrew/core"}
+        ]}
+        """.utf8)
+    packages.apply(snapshot)
+    #expect(packages.rows.first { $0.name == "mise" }?.source == "Vendor")
+    #expect(packages.rows.first { $0.name == "uv" }?.source == "Homebrew core")
+}
+
 @Test @MainActor func customizationFootnoteMarksOnlyThePackageDisplayName() throws {
     _ = NSApplication.shared
     let packages = makePackagesView()

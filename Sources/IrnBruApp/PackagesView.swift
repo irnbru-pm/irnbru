@@ -9,6 +9,7 @@ import SwiftUI
     typealias Upgrade = PackageUpgrade
     struct Row: Equatable {
         static let homebrewCoreSource = "Homebrew core"
+        static let vendorSource = "Vendor"
         let name: String
         let version: String
         let source: String
@@ -58,6 +59,7 @@ import SwiftUI
             let tapHomepage: String?
             let tapDescription: String?
             let customization: String?
+            let distribution: String?
 
             var presentation: (source: String, prefix: String, shortName: String?) {
                 switch source {
@@ -66,7 +68,8 @@ import SwiftUI
                 case "npm":
                     let package = try? NpmPackage.fromStoreName(name)
                     return ("npm registry", "npm/", package?.name)
-                case "homebrew/core", nil: return (Row.homebrewCoreSource, "", nil)
+                case "homebrew/core", nil:
+                    return (distribution == "vendor" ? Row.vendorSource : Row.homebrewCoreSource, "", nil)
                 case "homebrew/cask": return ("Homebrew cask", "", nil)
                 case "rustup":
                     let channel = name.trimmingPrefix("rustup.")

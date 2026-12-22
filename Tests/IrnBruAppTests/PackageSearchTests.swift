@@ -209,6 +209,20 @@ import Testing
     #expect(picker.packageToInstall == python.name)
 }
 
+@Test @MainActor func vendorSearchShowsPlannedOrInstalledDistribution() throws {
+    _ = NSApplication.shared
+    for name in ["mise", "uv"] {
+        for installed in [nil, "Homebrew core", "Vendor"] {
+            let picker = PackageSearchView(installedSources: installed.map { [name: $0] } ?? [:])
+            picker.search.stringValue = name
+            picker.show(packages: [.init(name: name, desc: nil, homepage: nil)])
+            let cell = try #require(picker.tableView(picker.table, viewFor: nil, row: 0) as? NSTableCellView)
+            let expected = installed.map { $0 + " · Installed" } ?? "Vendor"
+            #expect(cell.textField?.stringValue == name + "  " + expected)
+        }
+    }
+}
+
 @Test @MainActor func rustSearchResultUsesInstallRouteOrExistingSource() throws {
     _ = NSApplication.shared
     for (installed, expected) in [

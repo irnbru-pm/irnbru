@@ -118,6 +118,10 @@ extension InstallationStore {
                 package["serviceGeneration"] = manifest.generation
             }
             if let conflicts = identity.tap_conflicts, !conflicts.isEmpty { package["tapConflicts"] = conflicts.joined(separator: " ") }
+            // Keep the core resolver route separate from the distribution shown in the UI.
+            if identity.bottle_tag == MiseRelease.tag || identity.bottle_tag == UVRelease.tag {
+                package["distribution"] = "vendor"
+            }
             if identity.bottle_tag == MiseRelease.tag {
                 package["customization"] = "Signed jdx/mise distribution. Tools installed through mise are outside IrnBru approval."
             } else if identity.bottle_tag == UVRelease.tag {

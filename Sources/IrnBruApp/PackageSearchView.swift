@@ -172,6 +172,14 @@ import IrnBruUI
             status.stringValue = results.isEmpty ? "No matching packages." : (results.count == 1 ? "1 matching package" : "\(results.count) matching packages")
         }
     }
+    private func catalogSource(_ name: String) -> String {
+        if packages[name]?.isCask == true { return "Homebrew cask" }
+        switch name {
+        case "mise", "uv": return PackagesView.Row.vendorSource
+        default: return PackagesView.Row.homebrewCoreSource
+        }
+    }
+
     func numberOfRows(in tableView: NSTableView) -> Int { results.count }
     func tableViewSelectionDidChange(_ notification: Notification) { selectionChanged(packageToInstall) }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -179,8 +187,7 @@ import IrnBruUI
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? PackageSearchCell ?? PackageSearchCell()
         cell.identifier = identifier
         let name = results[row]
-        let source = installedSources[name] ?? ManagedPackage(installName: name)?.source
-            ?? (packages[name]?.isCask == true ? "Homebrew cask" : "Homebrew core")
+        let source = installedSources[name] ?? ManagedPackage(installName: name)?.source ?? catalogSource(name)
         let suffix = packages[name]?.displayVersionSuffix
         let displayName = suffix.map { name.hasSuffix($0) ? name : name + $0 } ?? name
         let title = NSMutableAttributedString(string: displayName, attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold)])
