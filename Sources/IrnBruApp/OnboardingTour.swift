@@ -239,8 +239,8 @@ enum ApprovalExample: String, CaseIterable {
     var title: String {
         switch self {
         case .packages: "Can ChatGPT install a package?"
-        case .issue: "Can ChatGPT open a GitHub issue?"
-        case .bucket: "Can ChatGPT delete an S3 bucket?"
+        case .issue: "Can Claude open a GitHub issue?"
+        case .bucket: "Can Grok Bot delete an S3 bucket?"
         }
     }
 
