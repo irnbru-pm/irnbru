@@ -35,3 +35,26 @@ func runPackageBatch(_ names: [String], batch: Bool,
     } while !remaining.isEmpty
     return failures
 }
+
+/// Counts requested packages only. Dependencies and retry attempts are not results.
+struct PackageBatchResult {
+    let summary: String
+    let details: String
+
+    init(upgrading: Bool, completed: Set<String>, unchanged: Set<String>, failures: [String]) {
+        let changed = completed.subtracting(unchanged).sorted()
+        let current = completed.intersection(unchanged).sorted()
+        let action = upgrading ? "upgraded" : "installed"
+        let kept = upgrading ? "already current" : "already installed"
+        var counts = ["\(changed.count) \(action)"]
+        var lines = failures
+        if !changed.isEmpty { lines.append(action.capitalized + " " + changed.joined(separator: ", ")) }
+        if !current.isEmpty {
+            counts.append("\(current.count) \(kept)")
+            lines.append((upgrading ? "Already current" : "Already installed") + " — " + current.joined(separator: ", "))
+        }
+        if !failures.isEmpty { counts.append("\(failures.count) skipped") }
+        summary = counts.joined(separator: ", ")
+        details = lines.joined(separator: "\n")
+    }
+}

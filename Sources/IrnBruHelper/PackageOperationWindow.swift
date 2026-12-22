@@ -319,7 +319,13 @@ import IrnBruUI
         guard !approved || finished else { return }
         window.close()
     }
+    func showResult(_ report: PackageBatchResult) {
+        finish(report.details, summary: report.summary)
+    }
     func fail(_ message: String) {
+        finish(String(message.prefix(2048)), summary: nil)
+    }
+    private func finish(_ message: String, summary: String?) {
         guard !canceled, !finished else { return }
         touchID.end()
         finished = true
@@ -327,7 +333,11 @@ import IrnBruUI
         if approvalOnly { window.close(); return }
         Self.failures[ObjectIdentifier(self)] = self
         releaseReview()
-        status.stringValue = String(message.prefix(2048))
+        if let summary {
+            window.title = summary
+            title.stringValue = summary
+        }
+        status.stringValue = message
         spinner.stopAnimation(nil); spinner.isHidden = true
         disclosure.isHidden = true
         more.isHidden = true
@@ -335,7 +345,10 @@ import IrnBruUI
         details.isHidden = true; timedButton.isHidden = true; confirmButton.isHidden = true
         cancelButton.title = "Close"; cancelButton.isEnabled = true
         window.level = .normal
-        fitApprovalPanel(height: 260)
+        fitApprovalPanel()
+        if let screen = window.screen?.visibleFrame, window.frame.minY < screen.minY {
+            window.setFrameOrigin(NSPoint(x: window.frame.minX, y: screen.minY))
+        }
     }
     func complete() { finished = true; window.close() }
     func windowShouldClose(_ sender: NSWindow) -> Bool {

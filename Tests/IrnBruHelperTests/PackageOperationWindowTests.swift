@@ -592,6 +592,21 @@ extension PackageReviewDetailsTests {
         #expect(operation.status.stringValue == "Approval settings changed")
         #expect(operation.window.isVisible)
     }
+    @Test func batchResultsReplaceRetryTitleAndKeepAllDetails() throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "81 packages", action: "Upgrade", cancel: {})
+        defer { operation.complete() }
+        operation.retryPackages(["last"], upgrading: true)
+        let failures = (1...80).map { "Skipped package-\($0) — download failed" }
+        let report = PackageBatchResult(upgrading: true, completed: ["last"], unchanged: [], failures: failures)
+        operation.showResult(report)
+        #expect(operation.window.title == "1 upgraded, 80 skipped")
+        #expect(operation.status.stringValue == report.details)
+        #expect(operation.cancelButton.isEnabled && operation.cancelButton.title == "Close")
+        let scroll = try #require(operation.status.enclosingScrollView)
+        #expect(try #require(scroll.documentView).frame.height > scroll.contentView.bounds.height)
+        #expect(operation.window.frame.height <= (operation.window.screen?.visibleFrame.height ?? 0))
+    }
     @Test func batchUpgradeContinuesInSameWindow() async throws {
         _ = NSApplication.shared
         let screen = try #require(NSScreen.main?.visibleFrame)

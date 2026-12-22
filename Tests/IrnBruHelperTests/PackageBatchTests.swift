@@ -139,3 +139,13 @@ func migrationReplayNeedsOnlyInitialApproval() throws {
     #expect(approvals == [["core"]])
     #expect(failures == ["Skipped tap — tap: unavailable", "Skipped tool — tool: conflict"])
 }
+
+@Test func batchSummaryCountsOutcomesOnce() {
+    let report = PackageBatchResult(upgrading: true, completed: ["a", "b", "c"], unchanged: ["c", "unconfirmed"],
+                                    failures: ["Skipped d — download failed\nmore details"])
+    #expect(report.summary == "2 upgraded, 1 already current, 1 skipped")
+    #expect(report.details.contains("Upgraded a, b"))
+    #expect(!report.details.contains("unconfirmed"))
+    #expect(PackageBatchResult(upgrading: false, completed: [], unchanged: [], failures: ["Skipped a"]).summary == "0 installed, 1 skipped")
+    #expect(PackageBatchResult(upgrading: true, completed: ["a"], unchanged: [], failures: []).summary == "1 upgraded")
+}

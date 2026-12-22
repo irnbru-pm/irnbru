@@ -822,8 +822,19 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         failures.append("Skipped \(package.name) — \(error.localizedDescription)")
                     }
                 }
-                if !failures.isEmpty { throw InstallError.message(failures.joined(separator: "\n")) }
-                let result = results.joined(separator: "\n")
+                let report = PackageBatchResult(upgrading: upgrading, completed: completed, unchanged: unchanged, failures: failures)
+                if !failures.isEmpty {
+                    operation.showResult(report)
+                    if migration {
+                        let installed = items.filter { completed.contains(ManagedPackage(installName: $0)?.packageName ?? $0) }
+                        reply(installed.isEmpty ? nil : installed.joined(separator: "\n"), failures.joined(separator: "\n"))
+                    } else {
+                        // The Packages toast only needs the totals. CLI callers need the full report.
+                        reply(nil, showProgressWindow ? report.summary : report.summary + "\n" + report.details)
+                    }
+                    return
+                }
+                let result = batch && showProgressWindow ? report.summary : results.joined(separator: "\n")
                 operation.complete()
                 if let matchedWindow { approvals.renewReview(matchedWindow) }
                 else if operation.rememberApproval { approvals.openReview(ticket) }
