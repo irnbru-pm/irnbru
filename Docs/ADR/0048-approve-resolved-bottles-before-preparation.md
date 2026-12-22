@@ -123,3 +123,32 @@ status 9 before the deadline. The blocked-pipe test above exercised the
 deadline instead. Final consecutive inventory responses were byte-identical,
 with no pending activation journal or preparation jobs. The production
 deadlines and signing requirements are unchanged.
+
+## Homebrew migration approval, 21 December 2026
+
+For migration, the helper can satisfy both reviews with one user decision.
+The first panel lists the source and command paths for each matched Homebrew
+tap. The installer still consumes a separate, one-use approval for the exact
+prepared plan. The helper supplies it only after comparing the staged files
+and public commands to the prediction for the same job. Changed commands,
+additional downloads, hooks and running replacements still require review.
+
+Tap redirect probes run before the larger set of optional core size probes.
+For swift-sh 2.5.0 the signed worker includes the nine SwiftPM repository
+and commit pairs from the archive’s Package.resolved. It offers them only for
+the matching formula and archive digest. After download the worker checks
+the actual lockfile against the approved inputs as usual.
+
+A migration worker may report failures and continue preparing independent
+packages. The daemon derives the surviving request by subtracting only
+declared failures from the original ordered roots. It requires the complete
+runtime dependency closure of that request and compares every generation to
+the original resolution. Private build tools and dependencies used only by
+failed packages stay out of the published plan. Unattributed errors stop the
+migration. Ordinary installs and upgrades retain their existing behavior.
+
+Run `Scripts/check-migration /path/to/bru-prepare` on a development Mac
+with Xcode and a signed app bundle. The replay checks for additional download
+requests, validates the helper’s consent decision against real receipts, and
+publishes the mixed batch into a temporary test store. It does not drive the
+GUI, the privileged service, or Homebrew cleanup.
