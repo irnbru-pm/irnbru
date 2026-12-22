@@ -30,6 +30,14 @@ struct OnboardingProgress {
         }
         nonmutating set { defaults.set(newValue.rawValue, forKey: "onboardingStep") }
     }
+    var choices: SetupChoices {
+        get {
+            guard let data = defaults.data(forKey: "onboardingChoices"),
+                  let value = try? JSONDecoder().decode(SetupChoices.self, from: data) else { return SetupChoices(.sensible) }
+            return value
+        }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "onboardingChoices") }
+    }
     func dismiss() { defaults.set(true, forKey: "onboardingDismissed") }
     static func steps(hasTools: Bool) -> [Step] { Step.allCases.filter { hasTools || $0 != .tools } }
 }
@@ -233,7 +241,7 @@ struct OnboardingDiscovery {
 }
 
 @MainActor final class Onboarding: NSObject {
-    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 524), styleMask: [.titled], backing: .buffered, defer: false)
     private let progress: OnboardingProgress
     private let discovery: OnboardingDiscovery
     private let peer: () -> EngineService?
@@ -277,11 +285,10 @@ struct OnboardingDiscovery {
     private var migrationFailures: [String: String] = [:]
     private var removedPackages = Set<String>()
     private var cleanupNotes: [String] = []
-    private var chosePackages = false
     private var migratedPackages = Set<String>()
     private var cleanupApproved = Set<String>()
     private var homebrewTrashed = false
-    private var trashRequested = true
+    private var trashRequested = false
     private weak var trashCheckbox: NSButton?
     private var migrating = false
     private var migrationID = UUID()
@@ -300,13 +307,9 @@ struct OnboardingDiscovery {
         window.title = "IrnBru Onboarding"; window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
         window.appearance = NSAppearance(named: .darkAqua)
-        window.setContentSize(NSSize(width: 820, height: 524))
         let root = NSView(); window.contentView = root
-        if let data = defaults.data(forKey: "onboardingChoices"),
-           let choices = try? JSONDecoder().decode(SetupChoices.self, from: data) {
-            model.choices = choices
-            trashRequested = choices.preset == .paranoid
-        }
+        model.choices = progress.choices
+        trashRequested = model.choices.preset == .paranoid
         model.touchIDAvailable = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         scroll.verticalScrollElasticity = .none
         scroll.horizontalScrollElasticity = .none
@@ -324,6 +327,7 @@ struct OnboardingDiscovery {
         next.imagePosition = .imageTrailing
         for button in [back, next, configure] {
             button.controlSize = .large
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
             button.font = .systemFont(ofSize: 14, weight: .semibold)
         }
         closeButton.isBordered = false
@@ -336,7 +340,7 @@ struct OnboardingDiscovery {
         selectPackages.target = self; selectPackages.action = #selector(togglePackageSelection)
         packageCheckboxes = discovery.formulae.map { name in
             let checkbox = NSButton(checkboxWithTitle: name, target: self, action: #selector(updateMigrationControls))
-            checkbox.state = defaults.data(forKey: "onboardingChoices") == nil || model.choices.preset.recommends(name) ? .on : .off
+            checkbox.state = model.choices.preset.recommends(name) ? .on : .off
             return checkbox
         }
         packageInfo.isBordered = false; packageInfo.controlSize = .small
@@ -412,6 +416,7 @@ struct OnboardingDiscovery {
     }
     func updateHelperStatus(_ message: String) {
         updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
+        if helperBusy && !message.isEmpty { model.helperMessage = message }
     }
     func setHelperChecking(_ checking: Bool) {
         helperChecking = checking
@@ -443,7 +448,7 @@ struct OnboardingDiscovery {
         }
         let step = progress.step
         model.step = step
-        let showReport = chosePackages || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty)
+        let showReport = !migratedPackages.isEmpty || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty)
         model.showingDetails = migrating || step == .tools || (step == .finish && showReport)
         heading.isHidden = !model.showingDetails
         scroll.isHidden = !model.showingDetails
@@ -452,6 +457,7 @@ struct OnboardingDiscovery {
         back.isHidden = step == .welcome
         heading.stringValue = migrating ? "Migrating Packages" : step.title
         updateMigrationControls()
+        var primary = next
         switch step {
         case .welcome, .paranoia, .install, .keychain: break
         case .homebrew:
@@ -462,12 +468,19 @@ struct OnboardingDiscovery {
             model.tools = remainingPackages
             model.excluded.formIntersection(remainingPackages)
             model.packageCount = packageCheckboxes.count
+            model.selectedPackages = packageCheckboxes.filter { $0.state == .on }.count
             let tools = NSButton(title: "Choose Tools…", target: self, action: #selector(chooseCredentialTools))
             let all = NSButton(title: "Choose Packages…", target: self, action: #selector(choosePackages))
             tools.isEnabled = !remainingPackages.isEmpty
             all.isEnabled = !packageCheckboxes.isEmpty || tools.isEnabled
             let recommended = model.choices.preset == .yolo && tools.isEnabled ? tools : all
-            recommended.bezelColor = .systemOrange
+            tools.isHidden = !tools.isEnabled
+            all.isHidden = packageCheckboxes.isEmpty
+            if recommended.isEnabled {
+                primary = all.isHidden ? tools : recommended
+                primary.contentTintColor = .systemOrange
+                primary.font = .boldSystemFont(ofSize: 14)
+            }
             for button in [all, tools] {
                 button.controlSize = .large
                 migrationActions.addArrangedSubview(button)
@@ -493,7 +506,7 @@ struct OnboardingDiscovery {
                     add(NSButton(title: "Review Remaining Packages…", target: self, action: #selector(reviewRemaining)))
                 }
             } else { break }
-            note("Run /opt/bru/bin/bru doctor in a new Terminal window to check your setup.")
+            add(NSHostingView(rootView: DoctorCommand().frame(maxWidth: .infinity, alignment: .leading)))
             let commands = installedDuringSetup.sorted().compactMap { ManagedPackage(rawValue: $0)?.command }
             if homebrewTrashed {
                 note("Homebrew is in your Trash. You can find its configuration and data in the homebrew folder there.")
@@ -506,12 +519,15 @@ struct OnboardingDiscovery {
         window.contentView?.layoutSubtreeIfNeeded()
         scroll.contentView.scroll(to: .zero)
         window.recalculateKeyViewLoop()
-        if !next.isHidden { window.makeFirstResponder(next) }
+        next.keyEquivalent = primary === next ? "\r" : ""
+        next.imagePosition = primary === next ? .imageTrailing : .noImage
+        primary.keyEquivalent = "\r"
+        window.makeFirstResponder(primary)
     }
     @objc private func skipMigration() {
-        uninstallRequested = false
         confirmSelection([]) { [weak self] names in
             guard let self else { return }
+            self.uninstallRequested = false
             if names.isEmpty { self.advance() }
             else { self.reviewSignOut(names, hardenedToolsOnly: true, moveToTrash: false) }
         }
@@ -582,7 +598,9 @@ struct OnboardingDiscovery {
             self.uninstallRequested = uninstall.state == .on
             let names = boxes.filter { $0.state == .on }.map(\.title)
             self.confirmSelection(names) { [weak self] selected in
-                self?.reviewSignOut(selected, hardenedToolsOnly: credentialToolsOnly, moveToTrash: moveToTrash)
+                guard let self else { return }
+                self.model.excluded = Set(self.remainingPackages).subtracting(selected)
+                self.reviewSignOut(selected, hardenedToolsOnly: credentialToolsOnly, moveToTrash: moveToTrash)
             }
         }
     }
@@ -661,7 +679,7 @@ struct OnboardingDiscovery {
     }
     @objc private func goNext() {
         guard !migrating, !settingsBusy, progress.step != .install || (!helperBusy && !helperChecking) else { return }
-        progress.defaults.set(try? JSONEncoder().encode(model.choices), forKey: "onboardingChoices")
+        progress.choices = model.choices
         if progress.step == .paranoia {
             let preset = model.choices.preset
             for box in packageCheckboxes { box.state = preset.recommends(box.title) ? .on : .off }
@@ -791,7 +809,7 @@ struct OnboardingDiscovery {
                 if let error { self.settingsFailed(error); return }
                 self.model.choices.settings = settings
                 self.model.choices.touchID = requireTouchID
-                self.progress.defaults.set(try? JSONEncoder().encode(self.model.choices), forKey: "onboardingChoices")
+                self.progress.choices = self.model.choices
                 AppPreferences.flashAutomaticApprovals = flash
                 MajorUpgradePolicy.enabled = deferMajorUpgrades
                 self.settingsBusy = false
@@ -856,12 +874,9 @@ struct OnboardingDiscovery {
                     else { self.migrationFailed(failure ?? "Installation did not complete.") }
                     return
                 }
-                if !hardenedToolsOnly || self.uninstallRequested || failure != nil {
-                    self.chosePackages = true
-                    self.migrationFailures.removeAll()
-                    for name in names where !installed.contains(name) {
-                        self.migrationFailures[name] = failures?[name] ?? MigrationCheck.reason(for: name, failure: failure)
-                    }
+                for name in names {
+                    self.migrationFailures[name] = installed.contains(name) ? nil :
+                        failures?[name] ?? MigrationCheck.reason(for: name, failure: failure)
                 }
                 await self.finishMigration(installed, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash,
                                            failed: failure != nil || installed.count != names.count)
@@ -935,7 +950,8 @@ struct OnboardingDiscovery {
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertSecondButtonReturn, let self else { return }
             for box in self.packageCheckboxes where failures[box.title] != nil { box.state = .off }
-            self.updateMigrationControls()
+            self.model.excluded.formUnion(self.remainingPackages.filter { failures[$0] != nil })
+            self.render()
         }
     }
 }

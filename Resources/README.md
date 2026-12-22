@@ -20,13 +20,6 @@ transparent background enabled. Final prompt:
 
 > Use case: style-transfer. Asset type: macOS menu bar template icon for IrnBru, legible at 18x18 points. Reference image: supplied metal latch box app icon. Derive a radically simplified flat monochrome symbol from the distinctive layered cube emblem on the lower half of the box: diamond top and two stacked chevrons forming left and right cube faces. Isolate just that emblem, discard the box enclosure and latch entirely. Solid pure black bold geometric shapes with generously wide transparent gaps, rounded tips very subtly. Balanced square silhouette occupying 90 percent of canvas. Actual transparent background and transparent negative space, no white fill. No metal, shading, gradients, texture, outlines, text, shadow, border or extra details. It must stay recognizable as a layered package/cube at tiny menu bar size.
 
-## Onboarding illustration
-
-- Tool: `built-in image_gen (transparent_background: true)`
-- Asset: [Onboarding.png](../Sources/IrnBruApp/Resources/Onboarding.png)
-
-> Use case: illustration-story. Asset type: compact macOS developer-tool onboarding illustration. Draw an exquisite, friendly editorial line drawing of an open cardboard parcel with a little leafy sprig growing out of it, suggesting tools finding a new home. Thin confident flowing ink contours, gently irregular hand-drawn curves, elegant botanical leaves and believable folded box flaps. A few delicate short hatch marks for craft, no dense shading. Single muted medium blue ink, readable on both white and dark app backgrounds. Landscape composition, subject centered and closely framed, about 2:1 width to height. Transparent background, transparent interiors between strokes. No text, no lettering, no gradients, no filled backdrop, no border, no watermark, no extra objects. Sophisticated and warm, not a geometric wireframe or clip-art icon.
-
 ## Onboarding
 
 [Tour](../Sources/IrnBruApp/Resources/Tour) contains 2× ScreenCaptureKit captures of the helper’s own windows in light mode. Use the package review and approval card test fixtures with ChatGPT as the sample launcher, its installed app icon, a generic computer name and TestSensor for the Touch ID prompt. TestSensor leaves the fingerprint blank. For captures only, center the 24 pt regular `touchid` SF Symbol in system red inside the LAAuthenticationView bounds. Capture the window without its shadow. The welcome view adds the shadow and background separately.
@@ -40,9 +33,7 @@ transparent background enabled. Final prompt:
 - Packages.png shows PackageOperationWindow reviewing jq and oniguruma.
 - Credentials.png shows ApprovalCard for GitHub token disclosure.
 - Agents.png shows ApprovalCard for ChatGPT requesting AWS access for `aws s3 rm`.
-- Backdrop.jpg uses built-in imagegen with this prompt
-
-> Use case: stylized-concept. Landscape 3:2 wallpaper only for a macOS onboarding feature explorer. Full bleed luminous apricot and coral flowing folded translucent glass ribbons, broad diagonal overlapping arcs with a rich vermilion and raspberry lower left sweeping toward a soft peach upper right. Quiet center behind future screenshots. Minimal elegant Mac desktop wallpaper. No text, UI, objects, icons, borders or shadows.
+- The welcome screen uses the Docker, Git, Go, Kubernetes, Node.js, npm, Python, Ruby and Rust SVGs from [Simple Icons v14](https://github.com/simple-icons/simple-icons/tree/14.15.0/icons), alongside the existing sidebar marks and SF Symbols.
 
 ## Disk image
 

@@ -17,10 +17,12 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     let progress = OnboardingProgress(defaults: defaults)
     #expect(progress.shouldPresent)
     #expect(progress.step == .welcome)
+    progress.choices = SetupChoices(.paranoid)
     progress.step = .homebrew
     let reopened = OnboardingProgress(defaults: defaults)
     #expect(reopened.shouldPresent)
     #expect(reopened.step == .homebrew)
+    #expect(reopened.choices.preset == .paranoid)
     reopened.dismiss()
     #expect(!OnboardingProgress(defaults: defaults).shouldPresent)
     #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .paranoia, .install, .keychain, .homebrew, .finish])
@@ -255,6 +257,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
+    progress.choices = SetupChoices(.paranoid)
     progress.step = .homebrew
     let names = (0..<count).map { "package-\($0)" }
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
@@ -326,6 +329,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
+    progress.choices = SetupChoices(.paranoid)
     progress.step = .homebrew
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: ["gh"], formulae: ["poppler", "ripgrep"], notes: [], credentialPackages: ["gh", "gcloud"]), finished: {})
@@ -535,6 +539,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
+    progress.choices = SetupChoices(.paranoid)
     progress.step = .homebrew
     var respond: Onboarding.InstallReply?
     var moves: [UInt64] = []
@@ -579,6 +584,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
+    progress.choices = SetupChoices(.paranoid)
     progress.step = .homebrew
     var cleaned: [String] = []
     let discovery = OnboardingDiscovery(tools: [], formulae: ["jq", "openai/tools/tart-guest-agent", "tree", "wget"],
@@ -630,6 +636,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
+    progress.choices = SetupChoices(.paranoid)
     progress.step = .homebrew
     var removed = Set<String>()
     let wizard = Onboarding(peer: { nil }, install: { names, reply in reply(names, nil) }, enableHelper: {},
@@ -656,6 +663,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
+    progress.choices = SetupChoices(.paranoid)
     progress.step = .homebrew
     let names = ["a/tools/widget", "b/tools/widget", "c/utilities/tool"]
     var requests: [String] = []
@@ -888,6 +896,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let progress = OnboardingProgress(defaults: defaults)
+    progress.choices = SetupChoices(.paranoid)
     progress.step = .homebrew
     let installed = ["ack", "actionlint", "caddy", "direnv", "dotenvx/brew/dotenvx", "findutils", "fswatch",
                      "imagemagick", "libtiff", "mxcl/made/git-cryobank", "node", "pandoc", "pnpm", "ripgrep",
@@ -942,4 +951,57 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
     #expect(report.rows.contains { $0.name == "gcloud-cli" && $0.detail == "Removed from Homebrew" })
     #expect(report.rows.contains { $0.name == "python@3.14" && $0.detail == "Removed from Homebrew" })
+}
+
+@Test @MainActor func onboardingDialResetsOverridesOnlyWhenChangingPreset() {
+    let model = SetupModel()
+    #expect(model.choices.preset == .sensible)
+    #expect(model.choices.touchID && model.choices.settings.approvalDuration == .five)
+    #expect(Paranoia.sensible.recommends("python@3.13"))
+    #expect(!Paranoia.sensible.recommends("tree"))
+    model.choices.settings.syncEnabled = false
+    model.select(.sensible)
+    #expect(!model.choices.settings.syncEnabled)
+    model.select(.paranoid)
+    #expect(model.choices.touchID && !model.choices.settings.rememberApprovals)
+    #expect(!model.choices.settings.accessibleAfterFirstUnlock && !model.choices.settings.syncEnabled)
+    #expect(Paranoia.paranoid.recommends("tree"))
+    model.select(.yolo)
+    #expect(model.choices.settings.rememberApprovals && model.choices.settings.approvalDuration == .ten)
+    #expect(!Paranoia.yolo.recommends("python"))
+}
+
+@Test @MainActor func onboardingYOLOOffersOnlyHardenedToolsAndCleansUpSuccessfulInstalls() async throws {
+    _ = NSApplication.shared
+    let suite = "onboarding-yolo-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.choices = SetupChoices(.yolo)
+    progress.step = .homebrew
+    var cleaned = Set<String>()
+    let wizard = Onboarding(peer: { nil }, install: { names, reply in
+        #expect(Set(names.split(separator: "\n")) == ["gh", "awscli"])
+        reply("gh", "Skipped awscli — Download failed")
+    }, enableHelper: {}, defaults: defaults,
+        discovery: .init(tools: [], formulae: ["git"], notes: [], credentialPackages: ["gh", "awscli"], homebrewInode: 42),
+        hasLogin: { _ in false }, uninstallHomebrew: { _, installed in
+            cleaned = installed
+            return .init(removed: installed)
+        }, trashHomebrew: { _, _ in Issue.record("YOLO should keep Homebrew"); return false }, finished: {})
+    let root = try #require(wizard.window.contentView)
+    let primary = try #require(migrationButtons(root).first { $0.title == "Choose Tools…" })
+    #expect(primary.keyEquivalent == "\r")
+    primary.clickForTest()
+    let picker = try #require(wizard.window.attachedSheet)
+    let controls = migrationButtons(picker.contentView!)
+    #expect(controls.contains { $0.title.contains("brew rm") && $0.state == .on })
+    #expect(!controls.contains { $0.title == "git" || $0.title.contains("Trash") })
+    wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
+    for _ in 0..<100 where progress.step != .tools { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(progress.step == .tools)
+    try #require(migrationButtons(root).first { $0.title == "Skip" }).clickForTest()
+    for _ in 0..<100 where progress.step != .finish { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(progress.step == .finish)
+    #expect(cleaned == ["gh"])
 }

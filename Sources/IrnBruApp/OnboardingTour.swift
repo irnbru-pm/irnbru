@@ -47,7 +47,7 @@ struct SetupChoices: Codable {
 
     init(_ preset: Paranoia) {
         self.preset = preset
-        touchID = preset != .yolo
+        touchID = true
         settings = KeychainDefaults(syncEnabled: preset != .paranoid,
                                     accessibleAfterFirstUnlock: preset == .yolo,
                                     rememberApprovals: preset != .paranoid,
@@ -65,7 +65,7 @@ struct SetupChoices: Codable {
     var tools: [String] = []
     var excluded = Set<String>()
     var packageCount = 0
-    var installed = 0
+    var selectedPackages = 0
 
     func select(_ preset: Paranoia) {
         guard preset != choices.preset else { return }
@@ -84,7 +84,8 @@ private func artwork(_ name: String) -> Image {
 private struct ToolMark: View {
     let name: String
     var body: some View {
-        if let url = Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: "SidebarMarks"),
+        if let url = Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: "SidebarMarks")
+            ?? Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: "Tour"),
            let icon = NSImage(contentsOf: url) {
             Image(nsImage: icon).renderingMode(.template).resizable().scaledToFit()
         } else {
@@ -101,21 +102,21 @@ private struct Marquee: View {
 
     var body: some View {
         let width = CGFloat(names.count) * 64
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             ForEach(0..<(names.count * 3), id: \.self) { index in
                 ToolMark(name: names[index % names.count])
-                    .frame(width: 29, height: 29)
+                    .frame(width: 32, height: 32)
                     .foregroundStyle(amber)
-                    .frame(width: 52, height: 48)
+                    .frame(width: 54, height: 52)
                     .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.09)))
             }
         }
         .fixedSize()
-        .offset(x: (moving ? -0.5 : 0.5) * width * (reverse ? -1 : 1))
+        .offset(x: (reverse ? -96 : -192) + (moving ? -0.5 : 0.5) * width * (reverse ? -1 : 1))
         .animation(reduceMotion ? nil : .linear(duration: 48).repeatForever(autoreverses: false), value: moving)
         .onAppear { moving = true }
-        .frame(width: 680)
+        .frame(width: reverse ? 680 : 560)
         .mask(LinearGradient(colors: [.clear, .white, .white, .white, .clear], startPoint: .leading, endPoint: .trailing))
         .accessibilityHidden(true)
     }
@@ -180,25 +181,42 @@ private struct ParanoiaDial: View {
             .accessibilityValue(preset.rawValue)
             .accessibilityAdjustableAction { move($0 == .increment ? 1 : -1) }
         }
-        .frame(width: 480, height: 224)
-        .padding(.top, 56)
+        .frame(width: 480, height: 336)
+        .padding(.bottom, -56)
+    }
+}
+
+struct DoctorCommand: View {
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            copied = NSPasteboard.general.setString("bru doctor", forType: .string)
+        } label: {
+            HStack(spacing: 22) {
+                Text("$").foregroundStyle(amber)
+                Text("bru doctor")
+                Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(.secondary)
+            }.font(.system(size: 21, weight: .medium, design: .monospaced)).padding(20)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+        }.buttonStyle(.plain).help("Copy bru doctor")
+            .accessibilityLabel(copied ? "Copied bru doctor" : "Copy bru doctor")
     }
 }
 
 struct OnboardingTour: View {
     @Bindable var model: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var copied = false
     @State private var scripts = false
+    @State private var disclosure = false
     private var preset: Paranoia { model.choices.preset }
 
     var body: some View {
         VStack(spacing: 0) {
-            Group {
-                if !model.showingDetails { page }
+            ZStack {
+                if !model.showingDetails { page.id(model.step).transition(.opacity) }
             }
-            .id(model.step)
-            .transition(.opacity)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.step)
             Divider()
@@ -216,14 +234,14 @@ struct OnboardingTour: View {
             .accessibilityLabel("Step \((pages.firstIndex(of: current) ?? 0) + 1) of \(pages.count)")
         }
         .background {
-            Color(red: 0.048, green: 0.048, blue: 0.065)
-            EllipticalGradient(colors: [Color(red: 0.65, green: 0.25, blue: 0.03), .clear],
-                               center: .top, startRadiusFraction: 0, endRadiusFraction: 0.7)
+            Color(white: model.step == .welcome ? 0.04 : 0.095)
+            EllipticalGradient(colors: [Color(red: 0.78, green: 0.31, blue: 0.04), Color(red: 0.24, green: 0.13, blue: 0.09), .clear],
+                               center: .top, startRadiusFraction: 0, endRadiusFraction: 0.52)
                 .opacity(model.step == .welcome ? 0.93 : 0.7 + preset.angle / 400)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: preset)
         }
         .foregroundStyle(.white)
-        .tint(amber)
+        .tint(.orange)
         .multilineTextAlignment(.center)
         .disabled(model.busy)
     }
@@ -232,16 +250,17 @@ struct OnboardingTour: View {
         switch model.step {
         case .welcome:
             VStack(spacing: 0) {
-                artwork("Icon").frame(width: 154, height: 154)
+                artwork("Icon").frame(width: 158, height: 158)
                     .clipShape(RoundedRectangle(cornerRadius: 34))
-                    .overlay(RoundedRectangle(cornerRadius: 34).stroke(LinearGradient(colors: [amber, .clear, .white.opacity(0.2)], startPoint: .top, endPoint: .bottom)))
+                    .overlay(RoundedRectangle(cornerRadius: 34).stroke(LinearGradient(colors: [amber, .clear, .white.opacity(0.2)], startPoint: .top, endPoint: .bottom), lineWidth: 2))
+                    .shadow(color: amber.opacity(0.55), radius: 6, y: -3)
                     .shadow(color: .black.opacity(0.7), radius: 16, y: 10)
                     .padding(.bottom, 15)
                 Text("Welcome to IrnBru").font(.system(size: 50, weight: .bold))
                 Text("Homebrew, rebuilt for agents.").font(.system(size: 23)).foregroundStyle(.secondary)
                     .padding(.bottom, 24)
-                Marquee(names: ["gcloud", "key.fill", "gh", "swift", "shippingbox.fill", "aws", "terminal.fill", "vercel", "railway", "cloud.fill", "az", "lock.fill"], reverse: false)
-                Marquee(names: ["bolt.fill", "firebase", "curlybraces", "cf", "point.3.connected.trianglepath.dotted", "supabase", "hammer.fill", "doctl", "apple.terminal", "fly", "gearshape.fill", "hog"], reverse: true)
+                Marquee(names: ["gh", "python", "docker", "nodedotjs", "rust", "npm", "railway", "az", "gcloud", "firebase", "supabase", "fly"], reverse: false)
+                Marquee(names: ["aws", "git", "go", "cf", "vercel", "swift", "ruby", "kubernetes", "apple.terminal", "doctl", "hog", "terminal.fill"], reverse: true)
                     .padding(.top, 12)
             }
         case .paranoia:
@@ -265,7 +284,7 @@ struct OnboardingTour: View {
                     Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
                         .toggleStyle(.switch).fixedSize().font(.headline)
                 }
-                Text(model.helperMessage).foregroundStyle(.secondary)
+                Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(.secondary)
             }
         case .keychain: approvals
         case .homebrew: migration
@@ -275,17 +294,7 @@ struct OnboardingTour: View {
                 artwork("Icon").frame(width: 90, height: 90).clipShape(RoundedRectangle(cornerRadius: 20))
                 Text("Ready when you are").font(.system(size: 36, weight: .bold))
                 Text("Open a new Terminal window and check your setup.").font(.title3).foregroundStyle(.secondary)
-                Button {
-                    NSPasteboard.general.clearContents()
-                    copied = NSPasteboard.general.setString("bru doctor", forType: .string)
-                } label: {
-                    HStack(spacing: 22) {
-                        Text("$").foregroundStyle(amber)
-                        Text("bru doctor")
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(.secondary)
-                    }.font(.system(size: 21, weight: .medium, design: .monospaced)).padding(20)
-                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
-                }.buttonStyle(.plain).help("Copy bru doctor")
+                DoctorCommand()
                 Text("Put /opt/bru/bin before Homebrew in your PATH.").foregroundStyle(.secondary)
             }
         }
@@ -299,32 +308,44 @@ struct OnboardingTour: View {
                 HStack {
                     Label("Remember matching approvals", systemImage: "clock")
                     Spacer()
-                    Picker("Remember matching approvals", selection: $model.choices.settings.rememberApprovals) {
-                        Text("Never").tag(false)
-                        Text("For a limited time").tag(true)
+                    Picker("Remember matching approvals", selection: Binding<ApprovalDuration?>(
+                        get: { model.choices.settings.rememberApprovals ? model.choices.settings.approvalDuration : nil },
+                        set: { duration in
+                            model.choices.settings.rememberApprovals = duration != nil
+                            if let duration { model.choices.settings.approvalDuration = duration }
+                        })) {
+                        Text("Never").tag(nil as ApprovalDuration?)
+                        ForEach(ApprovalDuration.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
                     }.labelsHidden().fixedSize()
-                    if model.choices.settings.rememberApprovals {
-                        Picker("Duration", selection: $model.choices.settings.approvalDuration) {
-                            ForEach(ApprovalDuration.allCases, id: \.self) { Text($0.label).tag($0) }
-                        }.labelsHidden().fixedSize()
-                    }
                 }
                 Divider()
-                Toggle("Sync new credentials with iCloud Keychain", isOn: $model.choices.settings.syncEnabled)
-                Toggle("Allow approved tools to use new credentials while locked", isOn: $model.choices.settings.accessibleAfterFirstUnlock)
+                LabeledContent("Sync new credentials with iCloud Keychain") {
+                    Toggle("Sync credentials", isOn: $model.choices.settings.syncEnabled).labelsHidden()
+                }
+                LabeledContent("Let approved tools use new credentials while locked") {
+                    Toggle("Access while locked", isOn: $model.choices.settings.accessibleAfterFirstUnlock).labelsHidden()
+                }
             }
             .toggleStyle(.switch).font(.system(size: 15, weight: .medium))
             .padding(22).frame(width: 570).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20))
-            Text("Matching requests from the same launcher restart the timer.\nLocked access begins after the first unlock.").foregroundStyle(.secondary)
-            Button("How Blessed Scripts work") { scripts.toggle() }
-                .popover(isPresented: $scripts) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Blessed Scripts").font(.title2.bold())
-                        Text("Let an agent list S3 files but ask before deleting them. You can preapprove a reviewed cleanup script for that agent.")
-                        Text("bru bless ./cleanup.sh").font(.body.monospaced()).textSelection(.enabled)
-                        Text("Edits require a new review. Manage exceptions in Blessed Scripts.")
-                    }.multilineTextAlignment(.leading).padding(20).frame(width: 350)
-                }
+            Text(model.choices.settings.rememberApprovals ? "Matching requests from the same launcher restart the timer.\nLocked access begins after the first unlock." : "Each request that needs approval will ask again.\nLocked access begins after the first unlock.").foregroundStyle(.secondary)
+            HStack(spacing: 16) {
+                Button("See a token request") { disclosure.toggle() }
+                    .popover(isPresented: $disclosure) {
+                        artwork("Credentials").scaledToFit().frame(width: 390).padding()
+                            .accessibilityLabel("A request to reveal a GitHub token requires approval")
+                    }
+                Button("How Blessed Scripts work") { scripts.toggle() }
+                    .popover(isPresented: $scripts) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Blessed Scripts").font(.title2.bold())
+                            artwork("Agents").scaledToFit().frame(maxHeight: 195).accessibilityLabel("ChatGPT asks to delete an S3 object")
+                            Text("Let an agent list S3 files but ask before deleting them. You can preapprove a reviewed cleanup script for that agent.")
+                            Text("bru bless ./cleanup.sh").font(.body.monospaced()).textSelection(.enabled)
+                            Text("Edits require a new review. Manage exceptions in Blessed Scripts.")
+                        }.multilineTextAlignment(.leading).padding(20).frame(width: 400)
+                    }
+            }
         }
     }
 
@@ -336,7 +357,7 @@ struct OnboardingTour: View {
             Text(model.tools.isEmpty && model.packageCount == 0 ? "You can add packages from the sidebar later." : preset.recommendation)
                 .font(.title3).foregroundStyle(.secondary)
             if !model.tools.isEmpty {
-                HStack(spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(41)), count: min(12, model.tools.count)), spacing: 10) {
                     ForEach(model.tools, id: \.self) { name in
                         let selected = !model.excluded.contains(name)
                         Button {
@@ -355,8 +376,11 @@ struct OnboardingTour: View {
                     }
                 }.padding(.vertical, 8)
             }
-            Text("\(model.tools.count - model.excluded.count) hardened tools selected · \(model.packageCount) other packages available")
-                .foregroundStyle(.secondary)
+            if !model.tools.isEmpty || model.packageCount > 0 {
+                let count = model.tools.count - model.excluded.count
+                Text("\(count) of \(model.tools.count) hardened tools · \(model.selectedPackages) of \(model.packageCount) other packages selected")
+                    .foregroundStyle(.secondary)
+            }
         }.padding(.bottom, 56)
     }
 }
