@@ -76,6 +76,12 @@ struct SetupChoices: Codable {
 
 private let amber = Color(red: 1, green: 0.51, blue: 0.04)
 
+private extension ColorScheme {
+    var accentInk: Color { self == .dark ? amber : Color(red: 0.75, green: 0.29, blue: 0.01) }
+    var supportingInk: Color { self == .dark ? .secondary : Color(white: 0.39) }
+    var tile: Color { self == .dark ? .white.opacity(0.065) : amber.opacity(0.13) }
+}
+
 private func artwork(_ name: String) -> Image {
     Image(nsImage: NSImage(contentsOf: Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Tour")!)!)
         .resizable()
@@ -95,6 +101,7 @@ private struct ToolMark: View {
 }
 
 private struct Marquee: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let names: [String]
     let reverse: Bool
@@ -106,10 +113,10 @@ private struct Marquee: View {
             ForEach(0..<(names.count * 3), id: \.self) { index in
                 ToolMark(name: names[index % names.count])
                     .frame(width: 32, height: 32)
-                    .foregroundStyle(amber)
+                    .foregroundStyle(scheme.accentInk)
                     .frame(width: 54, height: 52)
-                    .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.09)))
+                    .background(scheme.tile, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(scheme == .dark ? .white.opacity(0.09) : amber.opacity(0.16)))
             }
         }
         .fixedSize()
@@ -123,6 +130,7 @@ private struct Marquee: View {
 }
 
 private struct ParanoiaDial: View {
+    @Environment(\.colorScheme) private var scheme
     let model: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var preset: Paranoia { model.choices.preset }
@@ -143,7 +151,7 @@ private struct ParanoiaDial: View {
         ZStack {
             ForEach(-10...10, id: \.self) { tick in
                 let major = tick.isMultiple(of: 10)
-                Rectangle().fill(.white.opacity(major ? 0.95 : 0.6))
+                Rectangle().fill(.primary.opacity(major ? 0.95 : 0.6))
                     .frame(width: major ? 2 : 1, height: major ? 16 : 7)
                     .offset(y: -127).rotationEffect(.degrees(Double(tick) * 6))
             }
@@ -151,7 +159,7 @@ private struct ParanoiaDial: View {
                 Button(option.rawValue) { turn(option) }
                     .font(.system(size: 18, weight: .bold))
                     .buttonStyle(.plain)
-                    .foregroundStyle(preset == option ? amber : .white)
+                    .foregroundStyle(preset == option ? scheme.accentInk : .primary)
                     .accessibilityAddTraits(preset == option ? .isSelected : [])
                     .offset(x: option.angle * 2.92, y: option == .sensible ? -150 : -75)
             }
@@ -162,7 +170,7 @@ private struct ParanoiaDial: View {
                 artwork("Dial").mask(Circle().scale(0.53))
             }
             .frame(width: 224, height: 224)
-            .shadow(color: .black.opacity(0.9), radius: 14, y: 13)
+            .shadow(color: .black.opacity(scheme == .dark ? 0.9 : 0.24), radius: 14, y: 13)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
                 let dx = drag.location.x - 112
@@ -198,6 +206,7 @@ struct MigrationActivityBar: View {
 }
 
 struct DoctorCommand: View {
+    @Environment(\.colorScheme) private var scheme
     @State private var copied = false
 
     var body: some View {
@@ -206,17 +215,18 @@ struct DoctorCommand: View {
             copied = NSPasteboard.general.setString("bru doctor", forType: .string)
         } label: {
             HStack(spacing: 22) {
-                Text("$").foregroundStyle(amber)
+                Text("$").foregroundStyle(scheme.accentInk)
                 Text("bru doctor")
-                Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(.secondary)
+                Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(scheme.supportingInk)
             }.font(.system(size: 21, weight: .medium, design: .monospaced)).padding(20)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+            .background(scheme.tile, in: RoundedRectangle(cornerRadius: 16))
         }.buttonStyle(.plain).help("Copy bru doctor")
             .accessibilityLabel(copied ? "Copied bru doctor" : "Copy bru doctor")
     }
 }
 
 struct OnboardingTour: View {
+    @Environment(\.colorScheme) private var scheme
     @Bindable var model: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scripts = false
@@ -235,7 +245,7 @@ struct OnboardingTour: View {
             let current = model.step == .tools ? OnboardingProgress.Step.homebrew : model.step
             HStack(spacing: 11) {
                 ForEach(pages, id: \.self) { step in
-                    Capsule().fill(current == step ? amber : Color.white.opacity(0.25))
+                    Capsule().fill(current == step ? amber : Color.primary.opacity(0.22))
                         .frame(width: current == step ? 22 : 6, height: 6)
                         .shadow(color: current == step ? amber.opacity(0.6) : .clear, radius: 5)
                 }
@@ -245,13 +255,16 @@ struct OnboardingTour: View {
             .accessibilityLabel("Step \((pages.firstIndex(of: current) ?? 0) + 1) of \(pages.count)")
         }
         .background {
-            Color(white: model.step == .welcome ? 0.04 : 0.095)
-            EllipticalGradient(colors: [Color(red: 0.78, green: 0.31, blue: 0.04), Color(red: 0.24, green: 0.13, blue: 0.09), .clear],
-                               center: .top, startRadiusFraction: 0, endRadiusFraction: 0.52)
+            let dark = scheme == .dark
+            let glow = dark
+                ? [Color(red: 0.78, green: 0.31, blue: 0.04), Color(red: 0.24, green: 0.13, blue: 0.09), .clear]
+                : [amber.opacity(0.35), amber.opacity(0.09), .clear]
+            Color(white: dark ? (model.step == .welcome ? 0.04 : 0.095) : 1)
+            EllipticalGradient(colors: glow, center: .top, startRadiusFraction: 0, endRadiusFraction: 0.52)
                 .opacity(model.step == .welcome ? 0.93 : 0.7 + preset.angle / 400)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: preset)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(scheme == .dark ? Color.white : Color(white: 0.13))
         .tint(.orange)
         .multilineTextAlignment(.center)
         .disabled(model.busy)
@@ -264,11 +277,11 @@ struct OnboardingTour: View {
                 artwork("Icon").frame(width: 158, height: 158)
                     .clipShape(RoundedRectangle(cornerRadius: 34))
                     .overlay(RoundedRectangle(cornerRadius: 34).stroke(LinearGradient(colors: [amber, .clear, .white.opacity(0.2)], startPoint: .top, endPoint: .bottom), lineWidth: 2))
-                    .shadow(color: amber.opacity(0.55), radius: 6, y: -3)
-                    .shadow(color: .black.opacity(0.7), radius: 16, y: 10)
+                    .shadow(color: amber.opacity(scheme == .dark ? 0.55 : 0.32), radius: scheme == .dark ? 6 : 24, y: -3)
+                    .shadow(color: .black.opacity(scheme == .dark ? 0.7 : 0.18), radius: 16, y: 10)
                     .padding(.bottom, 15)
                 Text("Welcome to IrnBru").font(.system(size: 50, weight: .bold))
-                Text("Homebrew, rebuilt for agents.").font(.system(size: 23)).foregroundStyle(.secondary)
+                Text("Homebrew, rebuilt for agents.").font(.system(size: 23)).foregroundStyle(scheme.supportingInk)
                     .padding(.bottom, 24)
                 Marquee(names: ["gh", "python", "docker", "nodedotjs", "rust", "npm", "railway", "az", "gcloud", "firebase", "supabase", "fly"], reverse: false)
                 Marquee(names: ["aws", "git", "go", "cf", "vercel", "swift", "ruby", "kubernetes", "apple.terminal", "doctl", "hog", "terminal.fill"], reverse: true)
@@ -280,22 +293,22 @@ struct OnboardingTour: View {
                 ParanoiaDial(model: model)
                 VStack(spacing: 6) {
                     Text(preset.summary).font(.system(size: 19, weight: .bold))
-                    Text(preset.recommendation).font(.system(size: 16)).foregroundStyle(.secondary)
+                    Text(preset.recommendation).font(.system(size: 16)).foregroundStyle(scheme.supportingInk)
                 }
             }
         case .install:
             VStack(spacing: 13) {
                 Text("Who can approve an install?").font(.system(size: 32, weight: .bold))
                 Text(model.touchIDAvailable ? "An agent can click Install. Only you can provide your fingerprint." : "Review the packages and dependencies an agent wants to install.")
-                    .font(.title3).foregroundStyle(.secondary)
+                    .font(.title3).foregroundStyle(scheme.supportingInk)
                 artwork(model.touchIDAvailable && model.choices.touchID ? "Packages" : "ClickPackages")
-                    .scaledToFit().frame(height: 235).shadow(radius: 12, y: 8)
+                    .scaledToFit().frame(height: 235).shadow(color: .black.opacity(scheme == .dark ? 0.33 : 0.15), radius: 12, y: 8)
                     .accessibilityLabel("ChatGPT requests jq and its dependency oniguruma")
                 if model.touchIDAvailable {
                     Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
                         .toggleStyle(.switch).fixedSize().font(.headline)
                 }
-                Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(.secondary)
+                Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(scheme.supportingInk)
             }
         case .keychain: approvals
         case .homebrew: migration
@@ -304,9 +317,9 @@ struct OnboardingTour: View {
             VStack(spacing: 18) {
                 artwork("Icon").frame(width: 90, height: 90).clipShape(RoundedRectangle(cornerRadius: 20))
                 Text("Ready when you are").font(.system(size: 36, weight: .bold))
-                Text("Open a new Terminal window and check your setup.").font(.title3).foregroundStyle(.secondary)
+                Text("Open a new Terminal window and check your setup.").font(.title3).foregroundStyle(scheme.supportingInk)
                 DoctorCommand()
-                Text("Put /opt/bru/bin before Homebrew in your PATH.").foregroundStyle(.secondary)
+                Text("Put /opt/bru/bin before Homebrew in your PATH.").foregroundStyle(scheme.supportingInk)
             }
         }
     }
@@ -314,7 +327,7 @@ struct OnboardingTour: View {
     private var approvals: some View {
         VStack(spacing: 16) {
             Text("Give your agents boundaries").font(.system(size: 32, weight: .bold))
-            Text("An agent can use GitHub without seeing your token. IrnBru checks requests\nto reveal it against the rules you set for each tool.").font(.title3).foregroundStyle(.secondary)
+            Text("An agent can use GitHub without seeing your token. IrnBru checks requests\nto reveal it against the rules you set for each tool.").font(.title3).foregroundStyle(scheme.supportingInk)
             VStack(spacing: 12) {
                 HStack {
                     Label("Remember matching approvals", systemImage: "clock")
@@ -338,8 +351,8 @@ struct OnboardingTour: View {
                 }
             }
             .toggleStyle(.switch).font(.system(size: 15, weight: .medium))
-            .padding(22).frame(width: 570).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20))
-            Text(model.choices.settings.rememberApprovals ? "Matching requests from the same launcher restart the timer.\nLocked access begins after the first unlock." : "Each request that needs approval will ask again.\nLocked access begins after the first unlock.").foregroundStyle(.secondary)
+            .padding(22).frame(width: 570).background(Color.primary.opacity(scheme == .dark ? 0.07 : 0.045), in: RoundedRectangle(cornerRadius: 20))
+            Text(model.choices.settings.rememberApprovals ? "Matching requests from the same launcher restart the timer.\nLocked access begins after the first unlock." : "Each request that needs approval will ask again.\nLocked access begins after the first unlock.").foregroundStyle(scheme.supportingInk)
             HStack(spacing: 16) {
                 Button("See a token request") { disclosure.toggle() }
                     .popover(isPresented: $disclosure) {
@@ -362,11 +375,11 @@ struct OnboardingTour: View {
 
     private var migration: some View {
         VStack(spacing: 12) {
-            artwork(preset.rawValue).scaledToFit().frame(height: 140).shadow(radius: 12, y: 6)
+            artwork(preset.rawValue).scaledToFit().frame(height: 140).shadow(color: .black.opacity(scheme == .dark ? 0.33 : 0.16), radius: 12, y: 6)
             Text(model.tools.isEmpty && model.packageCount == 0 ? "Nothing to migrate" : "Bring your tools along")
                 .font(.system(size: 32, weight: .bold))
             Text(model.tools.isEmpty && model.packageCount == 0 ? "You can add packages from the sidebar later." : preset.recommendation)
-                .font(.title3).foregroundStyle(.secondary)
+                .font(.title3).foregroundStyle(scheme.supportingInk)
             if !model.tools.isEmpty {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(41)), count: min(12, model.tools.count)), spacing: 10) {
                     ForEach(model.tools, id: \.self) { name in
@@ -377,10 +390,10 @@ struct OnboardingTour: View {
                             let tool = ManagedPackage(installName: name)
                             ToolMark(name: tool == .keyring ? "key.fill" : tool?.rawValue ?? "shippingbox")
                                 .frame(width: 23, height: 23).padding(9)
-                                .foregroundStyle(selected ? amber : .secondary)
-                                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                                .foregroundStyle(selected ? scheme.accentInk : .secondary)
+                                .background(scheme.tile, in: RoundedRectangle(cornerRadius: 10))
                                 .overlay(alignment: .topTrailing) {
-                                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(.black, amber).offset(x: 4, y: -4) }
+                                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(scheme == .dark ? Color.black : Color.white, scheme.accentInk).offset(x: 4, y: -4) }
                                 }
                         }.buttonStyle(.plain).help(name).accessibilityLabel(name)
                             .accessibilityAddTraits(selected ? .isSelected : [])
@@ -390,7 +403,7 @@ struct OnboardingTour: View {
             if !model.tools.isEmpty || model.packageCount > 0 {
                 let count = model.tools.count - model.excluded.count
                 Text("\(count) of \(model.tools.count) hardened tools · \(model.selectedPackages) of \(model.packageCount) other packages selected")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(scheme.supportingInk)
             }
         }.padding(.bottom, 56)
     }

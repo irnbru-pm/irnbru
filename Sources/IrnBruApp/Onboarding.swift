@@ -306,7 +306,6 @@ struct OnboardingDiscovery {
         super.init()
         window.title = "IrnBru Onboarding"; window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
-        window.appearance = NSAppearance(named: .darkAqua)
         let root = NSView(); window.contentView = root
         model.choices = progress.choices
         trashRequested = model.choices.preset == .paranoid
@@ -478,7 +477,6 @@ struct OnboardingDiscovery {
             all.isHidden = packageCheckboxes.isEmpty
             if recommended.isEnabled {
                 primary = all.isHidden ? tools : recommended
-                primary.contentTintColor = .systemOrange
                 primary.font = .boldSystemFont(ofSize: 14)
             }
             for button in [all, tools] {
@@ -521,6 +519,10 @@ struct OnboardingDiscovery {
         window.recalculateKeyViewLoop()
         next.keyEquivalent = primary === next ? "\r" : ""
         next.imagePosition = primary === next ? .imageTrailing : .noImage
+        next.bezelColor = nil
+        next.tintProminence = .automatic
+        primary.bezelColor = .systemOrange
+        primary.tintProminence = .primary
         primary.keyEquivalent = "\r"
         window.makeFirstResponder(primary)
     }

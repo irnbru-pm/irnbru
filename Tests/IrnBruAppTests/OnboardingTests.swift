@@ -140,6 +140,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
         let root = wizard.window.contentView!
         let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
         let tour = try #require(root.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
+        #expect(wizard.window.appearance == nil)
         #expect(!tour.isHidden)
         #expect(scroll.isHidden)
         #expect(tour.frame == root.bounds)
