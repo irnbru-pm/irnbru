@@ -8,7 +8,7 @@ import LocalAuthentication
 
 struct OnboardingProgress {
     enum Step: String, CaseIterable {
-        case welcome, paranoia, install, keychain, homebrew, tools, finish
+        case welcome, install, paranoia, keychain, homebrew, tools, finish
         var title: String {
             switch self {
             case .welcome: "Welcome to IrnBru"

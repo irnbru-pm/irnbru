@@ -15,9 +15,17 @@ enum Paranoia: String, CaseIterable, Codable {
 
     var summary: String {
         switch self {
-        case .yolo: "Remember matching approvals for 10 minutes."
-        case .sensible: "Remember matching approvals for 5 minutes."
-        case .paranoid: "Never reuse an approval."
+        case .yolo: "Let your agent keep working while you’re away."
+        case .sensible: "Approve once without stopping for every retry."
+        case .paranoid: "Make every approval single-use."
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .yolo: "Approved tools can use new credentials even when your Mac is locked."
+        case .sensible: "Only matching requests from the same agent qualify. After 5 idle minutes, IrnBru asks again."
+        case .paranoid: "Your agent must ask again, even for a retry. New credentials stay on this Mac."
         }
     }
 
@@ -45,9 +53,9 @@ struct SetupChoices: Codable {
     var touchID: Bool
     var settings: KeychainDefaults
 
-    init(_ preset: Paranoia) {
+    init(_ preset: Paranoia, touchID: Bool = true) {
         self.preset = preset
-        touchID = true
+        self.touchID = touchID
         settings = KeychainDefaults(syncEnabled: preset != .paranoid,
                                     accessibleAfterFirstUnlock: preset == .yolo,
                                     rememberApprovals: preset != .paranoid,
@@ -69,7 +77,7 @@ struct SetupChoices: Codable {
 
     func select(_ preset: Paranoia) {
         guard preset != choices.preset else { return }
-        choices = SetupChoices(preset)
+        choices = SetupChoices(preset, touchID: choices.touchID)
         excluded.removeAll()
     }
 }
@@ -287,19 +295,10 @@ struct OnboardingTour: View {
                 Marquee(names: ["aws", "git", "go", "cf", "vercel", "swift", "ruby", "kubernetes", "apple.terminal", "doctl", "hog", "terminal.fill"], reverse: true)
                     .padding(.top, 12)
             }
-        case .paranoia:
-            VStack(spacing: 16) {
-                Text("Configure your Paranoia").font(.system(size: 36, weight: .bold))
-                ParanoiaDial(model: model)
-                VStack(spacing: 6) {
-                    Text(preset.summary).font(.system(size: 19, weight: .bold))
-                    Text(preset.recommendation).font(.system(size: 16)).foregroundStyle(scheme.supportingInk)
-                }
-            }
         case .install:
             VStack(spacing: 13) {
                 Text("Who can approve an install?").font(.system(size: 32, weight: .bold))
-                Text(model.touchIDAvailable ? "An agent can click Install. Only you can provide your fingerprint." : "Review the packages and dependencies an agent wants to install.")
+                Text(model.touchIDAvailable ? "An agent with screen access can click Install. Only you can use Touch ID." : "An agent can request more software than you expected. Review everything it wants to install.")
                     .font(.title3).foregroundStyle(scheme.supportingInk)
                 artwork(model.touchIDAvailable && model.choices.touchID ? "Packages" : "ClickPackages")
                     .scaledToFit().frame(height: 235).shadow(color: .black.opacity(scheme == .dark ? 0.33 : 0.15), radius: 12, y: 8)
@@ -309,6 +308,15 @@ struct OnboardingTour: View {
                         .toggleStyle(.switch).fixedSize().font(.headline)
                 }
                 Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(scheme.supportingInk)
+            }
+        case .paranoia:
+            VStack(spacing: 16) {
+                Text("Configure your Paranoia").font(.system(size: 36, weight: .bold))
+                ParanoiaDial(model: model)
+                VStack(spacing: 6) {
+                    Text(preset.summary).font(.system(size: 19, weight: .bold))
+                    Text(preset.detail).font(.system(size: 16)).foregroundStyle(scheme.supportingInk)
+                }
             }
         case .keychain: approvals
         case .homebrew: migration

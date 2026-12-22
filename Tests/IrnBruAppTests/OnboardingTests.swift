@@ -25,7 +25,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(reopened.choices.preset == .paranoid)
     reopened.dismiss()
     #expect(!OnboardingProgress(defaults: defaults).shouldPresent)
-    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .paranoia, .install, .keychain, .homebrew, .finish])
+    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .install, .paranoia, .keychain, .homebrew, .finish])
     #expect(OnboardingProgress.steps(hasTools: true) == OnboardingProgress.Step.allCases)
 }
 
@@ -172,11 +172,11 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(wizard.window.firstResponder !== next)
     #expect(next.keyEquivalent == "\r")
     next.clickForTest()
-    #expect(progress.step == .paranoia)
+    #expect(progress.step == .install)
     #expect(wizard.window.firstResponder !== next)
     #expect(next.keyEquivalent == "\r")
     next.clickForTest()
-    #expect(progress.step == .install)
+    #expect(progress.step == .paranoia)
     next.clickForTest()
     #expect(progress.step == .keychain)
     back.clickForTest()
@@ -250,7 +250,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     wizard.setHelperChecking(false)
     #expect(next.title == "Continue" && next.isEnabled)
     next.clickForTest()
-    #expect(progress.step == .keychain)
+    #expect(progress.step == .paranoia)
     #expect(wizard.window.attachedSheet == nil)
     #expect(enabled == 1)
 }
@@ -989,7 +989,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(model.choices.touchID && !model.choices.settings.rememberApprovals)
     #expect(!model.choices.settings.accessibleAfterFirstUnlock && !model.choices.settings.syncEnabled)
     #expect(Paranoia.paranoid.recommends("tree"))
+    model.choices.touchID = false
     model.select(.yolo)
+    #expect(!model.choices.touchID)
     #expect(model.choices.settings.rememberApprovals && model.choices.settings.approvalDuration == .ten)
     #expect(!Paranoia.yolo.recommends("python"))
 }
