@@ -41,7 +41,16 @@ struct OnboardingTour: View {
         }
     }
 
-    @State private var selected = Feature.packages
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var page: Feature? = .packages
+    private var selected: Feature { page ?? .packages }
+
+    private func select(_ feature: Feature) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
+            page = feature
+        }
+    }
+
     private let backdrop = NSImage(contentsOf: Bundle.module.url(forResource: "Backdrop", withExtension: "jpg", subdirectory: "Tour")!)!
 
     var body: some View {
@@ -53,7 +62,7 @@ struct OnboardingTour: View {
                     .padding(.bottom, 24)
                 ForEach(Feature.allCases, id: \.self) { feature in
                     Button {
-                        selected = feature
+                        select(feature)
                     } label: {
                         Label(feature.label, systemImage: feature.symbol)
                             .font(.system(size: 15, weight: .medium))
@@ -73,22 +82,65 @@ struct OnboardingTour: View {
             .frame(maxHeight: .infinity, alignment: .top)
 
             VStack(alignment: .leading, spacing: 0) {
-                Image(nsImage: selected.screenshot)
-                    .resizable().scaledToFit()
-                    .shadow(color: .black.opacity(0.28), radius: 16, y: 8)
-                    .padding(32)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background { Image(nsImage: backdrop).resizable().scaledToFill() }
-                    .clipped()
-                    .accessibilityHidden(true)
+                GeometryReader { bounds in
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 0) {
+                            ForEach(Feature.allCases, id: \.self) { feature in
+                                Image(nsImage: feature.screenshot)
+                                    .resizable().scaledToFit()
+                                    .shadow(color: .black.opacity(0.28), radius: 16, y: 8)
+                                    .padding(28)
+                                    .frame(width: bounds.size.width, height: bounds.size.height)
+                            }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: $page)
+                }
+                .background { Image(nsImage: backdrop).resizable().scaledToFill() }
+                .clipped()
+                .accessibilityHidden(true)
+
+                HStack(spacing: 0) {
+                    ForEach(Feature.allCases, id: \.self) { feature in
+                        Button { select(feature) } label: {
+                            Circle()
+                                .fill(feature == selected ? Color.accentColor : Color.secondary.opacity(0.45))
+                                .frame(width: 9, height: 9)
+                                .frame(width: 24, height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(shortcut(for: feature))
+                        .help(feature.label)
+                        .accessibilityLabel(feature.label)
+                        .accessibilityAddTraits(feature == selected ? .isSelected : [])
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 6)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(selected.title).font(.system(size: 24, weight: .bold))
                     Text(selected.detail).font(.system(size: 15)).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 124)
+                .frame(height: 108, alignment: .topLeading)
+                .padding(.top, 6)
             }
+        }
+    }
+
+    private func shortcut(for feature: Feature) -> KeyboardShortcut? {
+        let features = Feature.allCases
+        guard let current = features.firstIndex(of: selected),
+              let target = features.firstIndex(of: feature) else { return nil }
+        switch target - current {
+        case -1: return KeyboardShortcut(.leftArrow, modifiers: [])
+        case 1: return KeyboardShortcut(.rightArrow, modifiers: [])
+        default: return nil
         }
     }
 }
