@@ -269,11 +269,10 @@ private struct ApprovalExamples: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var example = ApprovalExample.packages
-    @State private var paused = false
+    @State private var manuallySelected = false
 
     var body: some View {
-        let automatic = !reduceMotion && !voiceOver
-        let playing = automatic && !paused && !model.busy
+        let playing = !reduceMotion && !voiceOver && !manuallySelected && !model.busy
         VStack(spacing: 14) {
             VStack(spacing: 10) {
                 Text(example.title).font(.system(size: 32, weight: .bold))
@@ -288,7 +287,7 @@ private struct ApprovalExamples: View {
             HStack(spacing: 6) {
                 ForEach(ApprovalExample.allCases, id: \.self) { item in
                     Button {
-                        paused = true
+                        manuallySelected = true
                         example = item
                     } label: {
                         Text(item.rawValue).font(.headline)
@@ -298,14 +297,6 @@ private struct ApprovalExamples: View {
                             .contentShape(Capsule())
                     }
                     .accessibilityAddTraits(item == example ? .isSelected : [])
-                }
-                if automatic {
-                    Button { paused.toggle() } label: {
-                        Image(systemName: paused ? "play.fill" : "pause.fill")
-                            .frame(width: 26, height: 26).contentShape(Circle())
-                    }
-                    .foregroundStyle(scheme.supportingInk)
-                    .accessibilityLabel(paused ? "Play examples" : "Pause examples")
                 }
             }
             .buttonStyle(.plain)
