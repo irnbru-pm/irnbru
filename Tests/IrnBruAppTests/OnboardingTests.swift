@@ -169,8 +169,12 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
     let next = try #require(buttons.first { $0.title == "Next" })
     let back = try #require(buttons.first { $0.accessibilityLabel() == "Back" })
+    #expect(wizard.window.firstResponder !== next)
+    #expect(next.keyEquivalent == "\r")
     next.clickForTest()
     #expect(progress.step == .paranoia)
+    #expect(wizard.window.firstResponder !== next)
+    #expect(next.keyEquivalent == "\r")
     next.clickForTest()
     #expect(progress.step == .install)
     next.clickForTest()

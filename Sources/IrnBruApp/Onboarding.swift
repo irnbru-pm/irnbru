@@ -523,8 +523,8 @@ struct OnboardingDiscovery {
         next.tintProminence = .automatic
         primary.bezelColor = .systemOrange
         primary.tintProminence = .primary
+        // Return activates the primary action without moving keyboard focus to it.
         primary.keyEquivalent = "\r"
-        window.makeFirstResponder(primary)
     }
     @objc private func skipMigration() {
         confirmSelection([]) { [weak self] names in
