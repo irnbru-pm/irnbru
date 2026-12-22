@@ -537,11 +537,17 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         }
     }
     *current = None;
+    write_plan(output, names, &state.identities, &failures, commands.migration)
+}
+
+fn write_plan(output: &Path, names: &[String], identities: &BTreeMap<String, Identity>,
+              failures: &BTreeMap<String, String>, migration: bool) -> Result<()> {
     // Only publish the runtime closure of complete roots. A failed root
     // cannot strand its private tools or otherwise unused dependencies.
     let mut live = std::collections::BTreeSet::new();
     let mut skipped = BTreeMap::new();
     for root in names {
+        crate::cancel::check()?;
         let mut closure = std::collections::BTreeSet::new();
         let mut pending = vec![root];
         while let Some(name) = pending.pop() {
@@ -550,16 +556,22 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 break;
             }
             if closure.insert(name) {
-                let identity = state.identities.get(name).ok_or_else(|| format!("missing dependency {name} in prepared graph for {root}"))?;
+                let Some(identity) = identities.get(name) else {
+                    let message = format!("Package {name} is missing from the prepared graph for {root}");
+                    if !migration { return Err(message.into()); }
+                    skipped.insert(root, message);
+                    break;
+                };
                 pending.extend(identity.dependencies.iter().map(|d| &d.name));
             }
         }
         if !skipped.contains_key(root) { live.extend(closure); }
     }
     if live.is_empty() {
-        return Err(format!("Affected packages: {}\n{}", names.join(", "), skipped.values().next().unwrap()).into());
+        let reason = skipped.values().next().ok_or("No packages requested")?;
+        return Err(format!("Affected packages: {}\n{reason}", names.join(", ")).into());
     }
-    let generations = live.into_iter().map(|name| (name, &state.identities[name].version)).collect::<BTreeMap<_, _>>();
+    let generations = live.into_iter().map(|name| (name, &identities[name].version)).collect::<BTreeMap<_, _>>();
     fs::write(output.join("plan.json"), serde_json::to_vec(&serde_json::json!({
         "format": 1, "requested": names, "generations": generations, "skipped": skipped,
     }))?)?;
@@ -1181,6 +1193,40 @@ mod tests {
             let receipt = serde_json::json!({"identity": id.to_string()});
             fs::write(dir.join(".irnbru-receipt.json"), receipt.to_string()).unwrap();
             assert_eq!(installed_dependency(store.path(), &[], &versions, &package).unwrap().is_some(), accepted);
+        }
+    }
+
+    #[test]
+    fn missing_graph_entries_only_exclude_affected_migration_roots() {
+        use serde_json::json;
+        let mut identities = BTreeMap::new();
+        for (name, dependencies) in [
+            ("healthy", vec!["common"]), ("common", vec![]), ("orphan", vec![]),
+            ("first", vec!["shared", "orphan"]), ("second", vec!["shared", "common"]),
+        ] {
+            let identity: Identity = serde_json::from_value(json!({
+                "recipe":"full-bottle-v7", "name":name, "version":"1", "bottle_url":"https://example.org",
+                "bottle_digest":"a".repeat(64), "bottle_tag":"all", "metadata_digest":"b".repeat(64),
+                "dependencies":dependencies.iter().map(|d| json!({"name":d})).collect::<Vec<_>>(),
+                "preparation_digest":"c".repeat(64), "keg_only":false
+            })).unwrap();
+            identities.insert(name.to_owned(), identity);
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let plan = tmp.path().join("plan.json");
+        let roots = ["first", "absent", "second", "healthy"].map(String::from);
+        let failures = BTreeMap::new();
+        assert!(write_plan(tmp.path(), &roots, &identities, &failures, false).is_err());
+        assert!(write_plan(tmp.path(), &roots[..3], &identities, &failures, true).is_err());
+        assert!(!plan.exists());
+        write_plan(tmp.path(), &roots, &identities, &failures, true).unwrap();
+        let result: serde_json::Value = serde_json::from_slice(&fs::read(plan).unwrap()).unwrap();
+        assert_eq!(result["requested"], json!(roots));
+        assert_eq!(result["generations"], json!({"healthy":"1", "common":"1"}));
+        let skipped = result["skipped"].as_object().unwrap();
+        assert_eq!(skipped.len(), 3);
+        for (root, missing) in [("first", "shared"), ("second", "shared"), ("absent", "absent")] {
+            assert!(skipped[root].as_str().unwrap().contains(missing));
         }
     }
 
