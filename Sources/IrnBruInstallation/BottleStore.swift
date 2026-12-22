@@ -30,7 +30,7 @@ extension InstallationStore {
                             throw InstallError.conflict(["rustup"], "Rustup needs /opt/bru/bin/\(command), which is already installed.")
                         }
                     }
-                    guard !requireInstalled.contains(name) else { throw InstallError.message("\(name) is not installed; use bru install.") }
+                    guard !requireInstalled.contains(name) else { throw InstallError.conflict([name], "\(name) is not installed; use bru install.") }
                     continue
                 }
                 let parts = link.components(separatedBy: "/")
@@ -304,7 +304,7 @@ extension InstallationStore {
         }
         return names.sorted()
     }
-    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, runtimeOwner: uid_t = getuid(), allowedRunning: Set<String> = [], batchInstall: Bool = false, connected: () -> Bool) throws -> String {
+    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, runtimeOwner: uid_t = getuid(), allowedRunning: Set<String> = [], batch: Bool = false, connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
         try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? Set(plan.requestedNames) : [])
         // No links change during sealing. Retained generations are safe if later
@@ -325,7 +325,7 @@ extension InstallationStore {
             do {
                 sealed[name] = try sealPreparedGeneration(source: directory, manifest: item.data).receipt
             } catch {
-                guard batchInstall || plan.requestedNames.count > 1 else { throw error }
+                guard batch || plan.requestedNames.count > 1 else { throw error }
                 blocked[name] = "\(name) — \(error.localizedDescription)"
             }
         }

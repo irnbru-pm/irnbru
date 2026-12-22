@@ -14,6 +14,7 @@ public struct PartialInstallation: Codable, LocalizedError {
 
 public enum BottleApprovalResult: Codable, Sendable {
     case completed(String)
+    case current(skipped: [String: String])
     case partial(PartialInstallation)
     case reviewDownload(BottleReview)
     case reviewCommands(BottleReview)
@@ -83,9 +84,9 @@ public struct BottlePlan: Sendable {
     let linkOwners: [String: String]
     let aliases: [String: String]
     let configuration: [String: BottleConfiguration]
-    package static func survivingRequest(_ original: String, skipped: [String: String], batchInstall: Bool) throws -> String {
+    package static func survivingRequest(_ original: String, skipped: [String: String], batch: Bool) throws -> String {
         let roots = try requestedNames(original)
-        guard skipped.isEmpty || batchInstall, Set(skipped.keys).isSubset(of: roots),
+        guard skipped.isEmpty || batch, Set(skipped.keys).isSubset(of: roots),
               skipped.count < roots.count, skipped.values.allSatisfy({ message in
                   !message.isEmpty && message.utf8.count <= 1200 &&
                       message.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.union(.newlines).contains($0) }

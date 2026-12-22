@@ -15,12 +15,12 @@ extension ResolvedBottlePlan {
         return roots.filter(blocked.contains)
     }
 
-    package func initialReview(requested: String, upgrading: Bool, batchInstall: Bool, job: UUID,
+    package func initialReview(requested: String, upgrading: Bool, batch: Bool, job: UUID,
                                inventory: Data, preflight: () throws -> Void) throws -> BottleReview {
         do {
             try preflight()
             return try review(requested: requested, upgrading: upgrading, job: job, inventory: inventory)
-        } catch InstallError.conflict(let names, let reason) where batchInstall && !upgrading {
+        } catch InstallError.conflict(let names, let reason) where batch {
             let roots = affected(try BottlePlan.requestedNames(requested), by: names)
             guard !roots.isEmpty else { throw BottlePlan.invalid() }
             throw InstallError.message("Affected packages: " + roots.joined(separator: ", ") + "\n" + reason)
@@ -29,15 +29,14 @@ extension ResolvedBottlePlan {
 
     // Work exclusively from this job's receipts. A local conflict never causes a
     // second download, resolution or publication of an unreviewed dependency.
-    package func preparedReview(requested: String, upgrading: Bool, batchInstall: Bool,
+    package func preparedReview(requested: String, upgrading: Bool, batch: Bool,
                                 manifests: [String: Data], skipped: [String: String], hooks: Set<String>,
                                 review: (BottlePlan) throws -> BottleReview) throws -> (BottlePlan, BottleReview) {
-        let batch = batchInstall && !upgrading
         let initialFailures = skipped.count
         var skipped = skipped
         let dependencies = Dictionary(uniqueKeysWithValues: packages.map { ($0.name, $0.dependencies) })
         while true {
-            let request = try BottlePlan.survivingRequest(requested, skipped: skipped, batchInstall: batch)
+            let request = try BottlePlan.survivingRequest(requested, skipped: skipped, batch: batch)
             let roots = try BottlePlan.requestedNames(request)
             var pending = roots, needed = Set<String>()
             while let name = pending.popLast() {
@@ -65,7 +64,7 @@ extension ResolvedBottlePlan {
                 for root in blocked { skipped[root] = message }
                 if blocked.count == roots.count {
                     let original = try BottlePlan.requestedNames(requested)
-                    throw PartialInstallation(succeeded: [], failures: original.map { "Skipped \($0) — \(skipped[$0]!)" }, upgrading: false)
+                    throw PartialInstallation(succeeded: [], failures: original.map { "Skipped \($0) — \(skipped[$0]!)" }, upgrading: upgrading)
                 }
             }
         }

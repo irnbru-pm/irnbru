@@ -295,29 +295,44 @@ func reviewsPinnedDownloadSizeRequest() throws {
     #expect(throws: (any Error).self) { try resolve("claude-code", conflicts: [], source: "bin/claude") }
 }
 
-@Test func migrationPublishesOnlyApprovedSurvivors() throws {
+@Test func batchesPublishOnlyApprovedSurvivors() throws {
     var second = resolvedFixture()
     second["name"] = "second"
     let resolution = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [resolvedFixture(), second]))
     let original = "fixture\nsecond"
     let plan = try preparedResolvedFixture(resolvedFixture(), upgrading: false)
     let skipped = ["second": "Build failed"]
-    #expect(try BottlePlan.survivingRequest(original, skipped: skipped, batchInstall: true) == "fixture")
-    #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: skipped, batchInstall: false) }
+    #expect(try BottlePlan.survivingRequest(original, skipped: skipped, batch: true) == "fixture")
+    #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: skipped, batch: false) }
     for invalid in [["foreign": "bad"], ["second": "line\nSkipped fixture"], ["fixture": "bad", "second": "bad"]] {
-        #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: invalid, batchInstall: true) }
+        #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: invalid, batch: true) }
     }
     try resolution.validate(plan, skipped: ["second"])
     #expect(throws: (any Error).self) { try resolution.validate(plan) }
     #expect(throws: (any Error).self) { try resolution.validate(plan, skipped: ["fixture"]) }
     #expect(throws: (any Error).self) { try resolution.validate(plan, skipped: ["unknown"]) }
-    #expect(throws: (any Error).self) { try resolution.validate(preparedResolvedFixture(resolvedFixture()), skipped: ["second"]) }
+    let upgrade = try preparedResolvedFixture(resolvedFixture())
+    let receipts = ["fixture": upgrade.generations[0].data]
+    let (survivor, review) = try resolution.preparedReview(requested: original, upgrading: true, batch: true,
+        manifests: receipts, skipped: skipped, hooks: []) { plan in
+        try plan.review(job: UUID(), state: "state")
+    }
+    #expect(survivor.upgrading && review.upgrading)
+    #expect(review.requested == "fixture")
+    #expect(review.skippedPackages == skipped)
+    #expect(throws: InstallError.self) {
+        try resolution.preparedReview(requested: original, upgrading: true, batch: false,
+            manifests: receipts, skipped: skipped, hooks: []) { _ in
+                Issue.record("Single request accepted a partial plan")
+                throw InstallError.canceled
+            }
+    }
     var changed = resolvedFixture()
     changed["metadata_digest"] = String(repeating: "c", count: 64)
     #expect(throws: (any Error).self) { try resolution.validate(preparedResolvedFixture(changed, upgrading: false), skipped: ["second"]) }
 }
 
-@Test func batchPreflightAttributesConflictsToAllRequestingRootsOnly() throws {
+@Test(arguments: [false, true]) func batchPreflightAttributesConflictsToAllRequestingRootsOnly(upgrading: Bool) throws {
     func input(_ name: String, dependencies: [String] = []) -> [String: Any] {
         var result = resolvedFixture()
         result["name"] = name
@@ -328,7 +343,7 @@ func reviewsPinnedDownloadSizeRequest() throws {
     let resolution = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: inputs))
     let request = "one\nindependent\ntwo"
     do {
-        _ = try resolution.initialReview(requested: request, upgrading: false, batchInstall: true, job: UUID(),
+        _ = try resolution.initialReview(requested: request, upgrading: upgrading, batch: true, job: UUID(),
                                         inventory: Data(#"{"packages":[]}"#.utf8)) {
             throw InstallError.conflict(["shared"], "Path occupied")
         }
@@ -337,7 +352,7 @@ func reviewsPinnedDownloadSizeRequest() throws {
         #expect(error.localizedDescription == "Affected packages: one, two\nPath occupied")
     }
     #expect(throws: InstallError.self) {
-        try resolution.initialReview(requested: request, upgrading: false, batchInstall: true, job: UUID(), inventory: Data()) {
+        try resolution.initialReview(requested: request, upgrading: upgrading, batch: true, job: UUID(), inventory: Data()) {
             throw InstallError.canceled
         }
     }
@@ -350,7 +365,7 @@ func reviewsPinnedDownloadSizeRequest() throws {
     var reviewed = false
     for manifests in [["fixture": receipt, "extra": receipt], ["fixture": receipt]] {
         #expect(throws: InstallError.self) {
-            try resolution.preparedReview(requested: "fixture", upgrading: false, batchInstall: true,
+            try resolution.preparedReview(requested: "fixture", upgrading: false, batch: true,
                                           manifests: manifests, skipped: [:], hooks: []) { _ in
                 reviewed = true
                 throw InstallError.message("Inventory changed")

@@ -31,7 +31,7 @@ struct BatchApproval {
     // of the very same plan, including pins, download inputs, hooks and inventory.
     func coversRetry(_ next: BatchApproval) -> Bool {
         let other = next.review
-        guard review.resolved == true, other.resolved == true, review.state == other.state,
+        guard !review.upgrading, review.resolved == true, other.resolved == true, review.state == other.state,
               !other.upgrading, other.removing != true, other.downloadSize == nil,
               other.running == nil, other.removedDestinations.isEmpty,
               Set(other.destinations).isSubset(of: review.destinations),
@@ -48,7 +48,7 @@ struct BatchApproval {
         let skipped = prepared.skippedPackages ?? [:]
         let surviving = commands.filter { skipped[$0.key] == nil }
         guard review.resolved == true, !review.upgrading, review.job == prepared.job,
-              let request = try? BottlePlan.survivingRequest(review.requested, skipped: skipped, batchInstall: true),
+              let request = try? BottlePlan.survivingRequest(review.requested, skipped: skipped, batch: true),
               request == prepared.requested,
               review.postInstallHooks == nil, prepared.running == nil, prepared.removedDestinations.isEmpty,
               !prepared.upgrading, prepared.removing != true, prepared.resolved != true,

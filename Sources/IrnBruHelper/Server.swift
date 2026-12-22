@@ -614,7 +614,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
             } catch { reply(nil, error.localizedDescription); client.close(); return }
             var results: [String] = [], failures: [String] = []
-            var completed = Set<String>()
+            var completed = Set<String>(), unchanged = Set<String>()
             let caller = callerReview()
             defer { caller.finish() }
             var approvalRevision: UUID?
@@ -637,7 +637,6 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     packageProgress(message)
                 }
                 let batch = !removing && packageRequest == nil && requestedBottles.count + managed.count > 1
-                let batchInstall = installing && batch && !cleaning
                 var candidates: [ManagedPackage] = []
                 var catalogs: [ManagedPackage: Catalog] = [:]
                 if conflictingPair {
@@ -652,7 +651,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             guard state.candidate.digest == upgrade.candidate, state.installed?.digest == upgrade.replacing, state.updateAvailable else { throw InstallError.message("\(package.name) changed. Refresh before upgrading.") }
                             candidates.append(package)
                         } else if state.installed == nil { candidates.append(package) }
-                        else { completed.insert(package.packageName) }
+                        else { completed.insert(package.packageName); unchanged.insert(package.packageName) }
                     } catch InstallError.canceled { throw InstallError.canceled }
                     catch is CancellationError { throw CancellationError() }
                     catch where batch {
@@ -666,7 +665,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 var matchedWindow: UUID?
                 var batchApproval: BatchApproval?
                 var commandLinks: [String: Set<String>] = [:]
-                if batchInstall, bottles.contains(where: { SandboxedFormula.qualifiedName(for: $0) != nil }) {
+                if installing && batch, bottles.contains(where: { SandboxedFormula.qualifiedName(for: $0) != nil }) {
                     for prefix in ["/opt/homebrew", "/usr/local"] {
                         commandLinks.merge(HomebrewMigration.linkedCommands(in: prefix)) { $0.union($1) }
                     }
@@ -679,7 +678,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     let subjects = bottles + pendingTools.map(\.name)
                     if retrying { operation.retryPackages(subjects, upgrading: upgrading) }
                     retrying = true
-                    let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning, batchInstall: batchInstall)
+                    let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning, batch: batch)
                     if !reviewed, review?.packages.contains(where: { $0.name == "cf" }) == true,
                        let index = candidates.firstIndex(where: { $0.packageName == "cloudflare-cli" }) {
                         candidates.remove(at: index)
@@ -690,7 +689,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     guard !operation.canceled else { throw InstallError.canceled }
                     if review?.current != false && pendingTools.isEmpty {
                         completed.formUnion(bottles)
-                        if batchInstall { return }
+                        if batch { unchanged.formUnion(bottles); return }
                         let subject = bottles.isEmpty ? name : bottles.joined(separator: ", ")
                         if cleaning { results.append("No inactive versions are eligible for cleanup.") }
                         else if removing { results.append("Already uninstalled.") }
@@ -705,13 +704,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     }
                     try checkRunning(review)
                     let pending = review?.current == false ? review : nil
+                    if batch {
+                        let requested = Set(pending?.requested.components(separatedBy: "\n") ?? [])
+                        unchanged.formUnion(bottles.filter { !requested.contains($0) })
+                    }
                     if removing, !cleaning, !names.contains(where: { $0.hasPrefix("npm.") || $0.hasPrefix("go.") || $0.hasPrefix("cargo.") || $0.hasPrefix("rustup.") }), let requester, let pending, pending.removing == true, let digest = pending.removalPlanDigest {
                         try await requester.revalidate()
                         ticket = try approvals.reviewWindow(evidence: requester.evidence, action: "Uninstall", subject: pending.requested,
                             revision: nil, binding: [digest])
                     }
                     matchedWindow = approvals.matchingReview(ticket)
-                    let proposal = batchInstall ? pending.map { BatchApproval($0, links: commandLinks) } : nil
+                    let proposal = installing && batch ? pending.map { BatchApproval($0, links: commandLinks) } : nil
                     let retryApproved = proposal.map { batchApproval?.coversRetry($0) == true } == true
                     if matchedWindow != nil || retryApproved {
                         operation.beginApprovedOperation()
@@ -758,11 +761,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         switch next {
                         case .reviewDownload: throw InstallError.message("Unexpected download approval.")
                         case .partial(let outcome): recordPartial(outcome); return
+                        case .current(let failures):
+                            skipped = failures
+                            let request = try BottlePlan.survivingRequest(pending.requested, skipped: skipped, batch: batch)
+                            let current = request.components(separatedBy: "\n")
+                            unchanged.formUnion(current)
+                            results.append(current.joined(separator: ", ") + " and its dependencies are already current.")
                         case .completed(let result): results.append(result)
                         case .reviewCommands(let prepared):
                             skipped = prepared.skippedPackages ?? [:]
-                            let survivors = try BottlePlan.survivingRequest(pending.requested, skipped: skipped, batchInstall: batchInstall)
-                            guard pending.resolved == true, prepared.job == pending.job, prepared.requested == survivors,
+                            let survivors = try BottlePlan.survivingRequest(pending.requested, skipped: skipped, batch: batch)
+                            guard pending.resolved == true, prepared.upgrading == pending.upgrading, prepared.job == pending.job, prepared.requested == survivors,
                                   prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
                             try checkRunning(prepared)
                             if additionalDownload || proposal?.coversPublication(prepared) != true {
@@ -785,7 +794,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     failures += skipped.keys.sorted().map { "Skipped \($0) — \(skipped[$0]!)" }
                 }
                 if !bottles.isEmpty || !candidates.isEmpty || failures.isEmpty {
-                    let batchFailures = try await runPackageBatch(bottles, isolateFailures: batch, batchInstall: batchInstall, attempt: attempt)
+                    let batchFailures = try await runPackageBatch(bottles, batch: batch, attempt: attempt)
                     failures += batchFailures
                 }
                 // Resolution may have failed for every bottle before the combined review.

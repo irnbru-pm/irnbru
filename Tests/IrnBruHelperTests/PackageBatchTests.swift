@@ -3,15 +3,15 @@ import Testing
 import IrnBruInstallation
 @testable import IrnBruHelper
 
-@Test @MainActor func failedPackageRequestRetriesOnlyFailedGroups() async throws {
+@Test @MainActor func batchKeepsIndependentPackagesTogether() async throws {
     var attempts: [[String]] = [], completed: [String] = []
     let names = ["a", "b", "bad", "d"]
-    let failures = try await runPackageBatch(names, isolateFailures: true) { group in
+    let failures = try await runPackageBatch(names, batch: true) { group in
         attempts.append(group)
-        if group.contains("bad") { throw PackageRequestFailure(message: "download failed") }
+        if group.contains("bad") { throw PackageRequestFailure(message: "Affected packages: bad\ndownload failed") }
         completed += group
     }
-    #expect(attempts == [names, ["a", "b"], ["bad", "d"], ["bad"], ["d"]])
+    #expect(attempts == [names, ["a", "b", "d"]])
     #expect(completed == ["a", "b", "d"])
     #expect(failures == ["Skipped bad — download failed"])
 }
@@ -19,7 +19,7 @@ import IrnBruInstallation
 @Test @MainActor func canceledPackageBatchDoesNotRetry() async throws {
     var attempts = 0
     await #expect(throws: InstallError.self) {
-        try await runPackageBatch(["a", "b"], isolateFailures: true) { _ in
+        try await runPackageBatch(["a", "b"], batch: true) { _ in
             attempts += 1
             throw InstallError.canceled
         }
@@ -30,7 +30,7 @@ import IrnBruInstallation
 @Test @MainActor func migrationRetriesOnlySurvivingRootsTogether() async throws {
     let names = ["python@3.14", "formula.mxcl.made.cig", "formula.mxcl.made.git-cryobank", "formula.dotenvx.brew.dotenvx"]
     var attempts: [[String]] = []
-    let failures = try await runPackageBatch(names, isolateFailures: true, batchInstall: true) { group in
+    let failures = try await runPackageBatch(names, batch: true) { group in
         attempts.append(group)
         if group.contains(names[1]) {
             throw PackageRequestFailure(message: "Affected packages: \(names[1])\n\(names[1]): build stopped\ntrace")
@@ -46,9 +46,9 @@ import IrnBruInstallation
     let paths = ["bin/cryobank", "bin/git-freeze", "bin/git-thaw"]
     let links = ["git-cryobank": Set(paths)]
     func review(_ names: [String], pin: String = "pin", state: String = "inventory",
-                files: [String]? = nil, id: UUID = job) throws -> BottleReview {
+                files: [String]? = nil, id: UUID = job, upgrading: Bool = false) throws -> BottleReview {
         var json: [String: Any] = [
-            "current": false, "upgrading": false, "previous": [], "job": id.uuidString,
+            "current": false, "upgrading": upgrading, "previous": [], "job": id.uuidString,
             "requested": names.joined(separator: "\n"), "state": state, "digest": "job digest",
             "packages": names.map { ["name": $0, "version": "1", "generation": "", "bottleDigest": "archive", "resolutionDigest": pin] },
             "removedDestinations": [], "destinations": (files ?? []).map { "/opt/bru/" + $0 }, "resolved": files == nil
@@ -62,6 +62,10 @@ import IrnBruInstallation
         return try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: json))
     }
     let original = BatchApproval(try review([name, "tree"]), links: links)
+    let upgrade = BatchApproval(try review([name, "tree"], upgrading: true), links: links)
+    #expect(!original.coversRetry(upgrade))
+    #expect(!upgrade.coversRetry(upgrade))
+    #expect(try !upgrade.coversPublication(review([name, "tree"], files: paths, upgrading: true)))
     let fresh = BatchApproval(try review([name, "tree"]), links: [:])
     #expect(fresh.commands[name] == ["bin/git-cryobank"])
     #expect(try fresh.coversPublication(review([name, "tree"], files: ["bin/git-cryobank"])))
@@ -102,7 +106,7 @@ func migrationReplayNeedsOnlyInitialApproval() throws {
     let manifests = try Dictionary(uniqueKeysWithValues: generations.map {
         ($0.key, try Data(contentsOf: output.appendingPathComponent("pkg/\($0.key)/\($0.value).json")))
     })
-    let (_, final) = try resolution.preparedReview(requested: request, upgrading: false, batchInstall: true,
+    let (_, final) = try resolution.preparedReview(requested: request, upgrading: false, batch: true,
         manifests: manifests, skipped: [:], hooks: []) { try $0.review(job: job, state: "prepared") }
     let proposal = BatchApproval(review, links: [
         "cig": ["bin/cig"], "swift-sh": ["bin/swift-sh", "bin/swift-sh-edit"],
@@ -116,7 +120,7 @@ func migrationReplayNeedsOnlyInitialApproval() throws {
 @Test @MainActor func migrationNeverBisectsUnattributedFailures() async {
     var attempts = 0
     await #expect(throws: PackageRequestFailure.self) {
-        try await runPackageBatch(["a", "b"], isolateFailures: true, batchInstall: true) { _ in
+        try await runPackageBatch(["a", "b"], batch: true) { _ in
             attempts += 1
             throw PackageRequestFailure(message: "Inventory changed")
         }
@@ -126,7 +130,7 @@ func migrationReplayNeedsOnlyInitialApproval() throws {
 
 @Test @MainActor func batchDropsRejectedRootsBeforeOneReview() async throws {
     var approvals = [[String]]()
-    let failures = try await runPackageBatch(["tap", "core", "tool"], isolateFailures: true, batchInstall: true) { group in
+    let failures = try await runPackageBatch(["tap", "core", "tool"], batch: true) { group in
         if group.contains("tap") {
             throw PackageRequestFailure(message: "Affected packages: tap, tool\ntap: unavailable\ntool: conflict")
         }

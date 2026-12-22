@@ -1988,10 +1988,10 @@ func oversizedUpgradeJournalIsRejectedBeforeActivation() throws {
         try Data("original".utf8).write(to: bin.appendingPathComponent("occupied"))
         let review = try resolution.review(requested: names, upgrading: false, job: job, inventory: store.bottleInventory(forApproval: true))
         #expect(throws: InstallError.self) {
-            try resolution.preparedReview(requested: names, upgrading: false, batchInstall: false,
+            try resolution.preparedReview(requested: names, upgrading: false, batch: false,
                 manifests: manifests, skipped: [:], hooks: []) { try store.bottleReview($0, job: job) }
         }
-        let (plan, final) = try resolution.preparedReview(requested: names, upgrading: false, batchInstall: true,
+        let (plan, final) = try resolution.preparedReview(requested: names, upgrading: false, batch: true,
             manifests: manifests, skipped: [:], hooks: []) { try store.bottleReview($0, job: job) }
         #expect(final.job == review.job)
         #expect(final.requested == "healthy")

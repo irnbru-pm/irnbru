@@ -27,12 +27,12 @@ import Synchronization
         return String(decoding: data, as: UTF8.self)
     }
     func inventory() async throws -> Data { try await request { $0.bottleInventory(reply: $1) } }
-    func prepare(_ name: String, upgrading: Bool = false, removing: Bool = false, cleaning: Bool = false, batchInstall: Bool = false) async throws -> BottleReview {
+    func prepare(_ name: String, upgrading: Bool = false, removing: Bool = false, cleaning: Bool = false, batch: Bool = false) async throws -> BottleReview {
         let data = try await request { peer, reply in
             if cleaning { peer.prepareCleanup(name, reply: reply) }
             else if removing { peer.prepareUninstall(name, reply: reply) }
+            else if batch { peer.prepareBatch(name, upgrading: upgrading, reply: reply) }
             else if upgrading { peer.prepareBottleUpgrade(name, reply: reply) }
-            else if batchInstall { peer.prepareBatchInstall(name, reply: reply) }
             else { peer.prepareBottle(name, reply: reply) }
         }
         guard data.count <= 128 * 1024 * 1024 else { throw InstallError.message("Oversized installation review.") }

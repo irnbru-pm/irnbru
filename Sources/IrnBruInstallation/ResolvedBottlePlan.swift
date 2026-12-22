@@ -163,10 +163,9 @@ public struct ResolvedBottlePlan: Codable, Sendable {
     }
     public func validate(_ plan: BottlePlan, selectedHooks: Set<String> = [], skipped: Set<String> = []) throws {
         // BottlePlan enforces an exact dependency closure. Only remove unreachable
-        // packages for the explicitly reported failures of a batch install.
+        // packages for the explicitly reported failures of a batch.
         let prepared = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.identity) })
-        guard skipped.isDisjoint(with: prepared.keys), skipped.isSubset(of: packageNames),
-              !plan.upgrading || skipped.isEmpty else { throw BottlePlan.invalid() }
+        guard skipped.isDisjoint(with: prepared.keys), skipped.isSubset(of: packageNames) else { throw BottlePlan.invalid() }
         let expected = skipped.isEmpty ? packages : packages.filter { prepared[$0.name] != nil }
         guard prepared.count == expected.count else { throw BottlePlan.invalid() }
         for package in expected {
