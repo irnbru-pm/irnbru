@@ -18,7 +18,6 @@ struct Probe {
     registered: bool,
     enabled: bool,
     responding: bool,
-    path: String,
     files: FileChecks,
 }
 
@@ -36,7 +35,7 @@ async fn output(command: &mut Command) -> Result<std::process::Output> {
         .map_err(|_| "check timed out")??)
 }
 
-async fn probe(app: &Path) -> Result<(Probe, Option<String>)> {
+async fn probe(app: &Path) -> Result<Probe> {
     let plist = app.join("Contents/Info.plist");
     let capability = output(
         Command::new("/usr/bin/plutil")
@@ -49,45 +48,12 @@ async fn probe(app: &Path) -> Result<(Probe, Option<String>)> {
             "install the matching IrnBru app to check its helper and GUI environment".into(),
         );
     }
-    match gui_probe(app).await {
-        Ok(probe) => Ok((probe, None)),
-        Err(error) => {
-            // A user connected over SSH may have no GUI session. The bundle can
-            // still inspect ServiceManagement and the installed files directly.
-            let report =
-                output(Command::new(app.join("Contents/MacOS/IrnBru")).arg("--doctor-probe"))
-                    .await?;
-            if !report.status.success() {
-                return Err("app setup probe failed".into());
-            }
-            Ok((
-                serde_json::from_slice(&report.stdout)?,
-                Some(error.to_string()),
-            ))
-        }
+    let report =
+        output(Command::new(app.join("Contents/MacOS/IrnBru")).arg("--doctor-probe")).await?;
+    if !report.status.success() {
+        return Err("app setup probe failed".into());
     }
-}
-
-async fn gui_probe(app: &Path) -> Result<Probe> {
-    let report = tempfile::NamedTempFile::new()?;
-    let launched = output(
-        Command::new("/usr/bin/open")
-            // open forwards its environment. Let Launch Services supply the GUI defaults.
-            .env_clear()
-            .args(["-n", "-g", "-W", "--stdout"])
-            .arg(report.path())
-            .arg("-a")
-            .arg(app)
-            .args(["--args", "--doctor-probe"]),
-    )
-    .await?;
-    if !launched.status.success() {
-        return Err(String::from_utf8_lossy(&launched.stderr)
-            .trim()
-            .to_owned()
-            .into());
-    }
-    Ok(serde_json::from_reader(report.as_file())?)
+    Ok(serde_json::from_slice(&report.stdout)?)
 }
 
 fn executable(path: &Path) -> bool {
@@ -136,51 +102,26 @@ fn ordered(path: &str) -> bool {
     false
 }
 
-fn resolve(path: &str, name: &str) -> Option<PathBuf> {
-    env::split_paths(path)
-        .map(|d| d.join(name))
-        .find(|p| executable(p))
-}
-
-#[derive(Clone, Copy)]
-enum Issue {
-    Warn,
-    Fail,
-}
-
-impl Issue {
-    // Return whether this result permits a successful doctor exit.
-    fn check(
-        self,
-        out: &mut impl Write,
-        label: impl std::fmt::Display,
-        healthy: bool,
-    ) -> io::Result<bool> {
-        let status = match (healthy, self) {
-            (true, _) => console::style("ok  ").green(),
-            (false, Self::Warn) => console::style("warn").yellow().bold(),
-            (false, Self::Fail) => console::style("fail").red().bold(),
-        };
-        writeln!(out, "  {status}  {label}")?;
-        Ok(healthy || matches!(self, Self::Warn))
-    }
+fn check(out: &mut impl Write, label: impl std::fmt::Display, healthy: bool) -> io::Result<bool> {
+    let status = if healthy {
+        console::style("ok  ").green()
+    } else {
+        console::style("fail").red().bold()
+    };
+    writeln!(out, "  {status}  {label}")?;
+    Ok(healthy)
 }
 
 fn paths(
     out: &mut impl Write,
-    issue: Issue,
     path: &str,
     names: &[String],
     resolved: &[String],
 ) -> io::Result<bool> {
-    let label = match issue {
-        Issue::Warn => "Freshly launched IrnBru app",
-        Issue::Fail => "Fresh login shell",
-    };
-    writeln!(out, "\n{label}")?;
-    let mut ok = issue.check(out, format_args!("PATH = {path}"), ordered(path))?;
+    writeln!(out, "\nFresh login shell")?;
+    let mut ok = check(out, format_args!("PATH = {path}"), ordered(path))?;
     for (name, found) in names.iter().zip(resolved) {
-        ok &= issue.check(
+        ok &= check(
             out,
             format_args!("{name} → {found}"),
             Path::new(found) == Path::new(BIN).join(name),
@@ -322,7 +263,7 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
         })
         .unwrap_or(Path::new(APP));
     match probe(app).await {
-        Ok((p, gui_error)) => {
+        Ok(p) => {
             for (label, healthy) in [
                 ("Helper registered", p.registered),
                 ("Helper enabled", p.enabled),
@@ -334,7 +275,7 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
                 ),
                 ("Installed bru matches the signed bundled CLI", p.files.cli),
             ] {
-                ok &= Issue::Fail.check(out, label, healthy)?;
+                ok &= check(out, label, healthy)?;
             }
             if !ok {
                 writeln!(
@@ -342,38 +283,18 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
                     "  Open IrnBru to enable or repair the privileged helper."
                 )?;
             }
-            if let Some(error) = gui_error {
-                Issue::Warn.check(
-                    out,
-                    format_args!("Could not verify paths for a newly launched app: {error}"),
-                    false,
-                )?;
-            } else {
-                let resolved = names
-                    .iter()
-                    .map(|name| {
-                        resolve(&p.path, name)
-                            .map_or_else(|| "missing".into(), |v| v.display().to_string())
-                    })
-                    .collect::<Vec<_>>();
-                ok &= paths(out, Issue::Warn, &p.path, &names, &resolved)?;
-            }
         }
         Err(e) => {
-            ok = Issue::Fail.check(
+            ok = check(
                 out,
-                format_args!("Could not verify helper setup or GUI paths: {e}"),
+                format_args!("Could not verify helper setup: {e}"),
                 false,
             )?;
         }
     }
-    writeln!(
-        out,
-        "  Other apps can set their own PATH or use absolute paths."
-    )?;
     match login(&names).await {
         Ok((path, resolved)) => {
-            if !paths(out, Issue::Fail, &path, &names, &resolved)? {
+            if !paths(out, &path, &names, &resolved)? {
                 ok = false;
                 writeln!(
                     out,
@@ -382,7 +303,7 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
             }
         }
         Err(e) => {
-            ok &= Issue::Fail.check(
+            ok &= check(
                 out,
                 format_args!("Fresh login shell could not be verified: {e}"),
                 false,
@@ -394,8 +315,7 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
         Ok(Some(config)) => print_signing_settings(out, &config)?,
         Ok(None) => writeln!(out, "  Git uses its default signing configuration.")?,
         Err(e) => {
-            ok &=
-                Issue::Fail.check(out, format_args!("Could not read Git settings: {e}"), false)?;
+            ok &= check(out, format_args!("Could not read Git settings: {e}"), false)?;
         }
     }
     writeln!(
@@ -410,50 +330,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_gui_commands_warn_but_missing_shell_commands_fail() {
-        for (issue, status, success) in [(Issue::Warn, "warn", true), (Issue::Fail, "fail", false)]
-        {
+    fn login_shell_must_resolve_installed_commands_from_bru() {
+        let names = ["bru".into()];
+        for (path, found, expected) in [
+            (BIN, "/opt/bru/bin/bru", true),
+            ("/usr/bin:/bin", "missing", false),
+            (BIN, "/usr/local/bin/bru", false),
+            ("/opt/homebrew/bin:/opt/bru/bin", "/opt/bru/bin/bru", false),
+        ] {
             let mut out = Vec::new();
             assert_eq!(
-                paths(
-                    &mut out,
-                    issue,
-                    "/usr/bin:/bin",
-                    &["bru".into()],
-                    &["missing".into()]
-                )
-                .unwrap(),
-                success
+                paths(&mut out, path, &names, &[found.into()]).unwrap(),
+                expected
             );
             let report = String::from_utf8(out).unwrap();
             let plain = console::strip_ansi_codes(&report);
-            assert!(plain.contains(&format!("  {status}  PATH = /usr/bin:/bin")));
-            assert!(plain.contains(&format!("  {status}  bru → missing")));
+            assert!(plain.contains("Fresh login shell"));
+            assert_eq!(plain.contains("  fail  "), !expected);
         }
-    }
-
-    #[test]
-    fn healthy_shell_passes_after_gui_warnings() {
-        let mut out = Vec::new();
-        let names = ["bru".into()];
-        let mut ok = paths(
-            &mut out,
-            Issue::Warn,
-            "/usr/bin",
-            &names,
-            &["missing".into()],
-        )
-        .unwrap();
-        ok &= paths(
-            &mut out,
-            Issue::Fail,
-            BIN,
-            &names,
-            &["/opt/bru/bin/bru".into()],
-        )
-        .unwrap();
-        assert!(ok);
-        let report = String::from_utf8(out).unwrap();
-        assert!(console::strip_ansi_codes(&report).contains("  ok    bru → /opt/bru/bin/bru"));
     }
 }

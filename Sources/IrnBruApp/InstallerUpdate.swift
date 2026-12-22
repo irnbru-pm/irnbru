@@ -234,7 +234,6 @@ private struct LifecycleError: LocalizedError {
             "registered": status == .enabled || status == .requiresApproval,
             "enabled": status == .enabled,
             "responding": live?.isEmpty == false,
-            "path": ProcessInfo.processInfo.environment["PATH"] ?? "",
             "files": InstallationStore.cliSetupChecks()
         ]
         if let data = try? JSONSerialization.data(withJSONObject: result) {
