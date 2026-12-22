@@ -15,6 +15,8 @@
   "hashicorp/tap/terraform": "2ff7b5689710d69253c25f3a8d81abf68e37ec7f",
   "hashicorp/tap/terraform-ls": "2ff7b5689710d69253c25f3a8d81abf68e37ec7f",
   "mongodb/brew/mongodb-database-tools": "4e444dc0996df74808e8e4b61c475c25bb673a24",
+  "mxcl/made/cig": "56c4f795a8b2a1695fc104d62c4912c6f6391788",
+  "mxcl/made/swift-sh": "56c4f795a8b2a1695fc104d62c4912c6f6391788",
   "openai/tools/orchard": "759ebc58d02ea86a07763335ff1a800ebf4411f6",
   "openai/tools/softnet": "759ebc58d02ea86a07763335ff1a800ebf4411f6",
   "openai/tools/tart": "759ebc58d02ea86a07763335ff1a800ebf4411f6",

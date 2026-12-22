@@ -81,13 +81,14 @@ impl Interpreter {
         // SIGKILL rules exclude the permitted destinations explicitly. A later
         // allow alone does not cancel the signal on all Seatbelt versions.
         let outside = if phase == "install" {
-            r#"(require-not (require-any (subpath (param "KEG")) (subpath (param "ARCHIVE")) (subpath (param "REQUESTS")) (subpath (param "NPM_RESULT"))))"#
+            r#"(require-not (require-any (subpath (param "KEG")) (subpath (param "GOPATH")) (subpath (param "ARCHIVE")) (subpath (param "REQUESTS")) (subpath (param "NPM_RESULT"))))"#
         } else {
             ""
         };
         profile.push_str(&format!("\n(deny file-write-create file-write-unlink {outside} (with send-signal SIGKILL))\n(deny file-write* (require-all (vnode-type REGULAR-FILE) {outside}) (with send-signal SIGKILL))\n(deny network-outbound (remote ip) (with send-signal SIGKILL))"));
         profile.push_str("\n(allow file-read-data (subpath (param \"RES\")))\n(allow file-read* file-map-executable (literal (param \"FIDDLE\")))");
         if phase == "install" {
+            profile.push_str(r#"(allow file-read-data file-write* (subpath (param "GOPATH")))"#);
             profile.push_str(r#"(allow file-read* (subpath (param "BUILD_TREE")) (subpath (param "BUILD_PREFIX")))"#);
             profile.push_str(r#"(allow file-read* file-write* (subpath (param "NPM_RESULT")))"#);
             profile.push_str(r#"(allow file-read-data (subpath (param "TOOL_OUTPUT"))) (allow file-write-data (subpath (param "REQUESTS")))"#);
@@ -105,6 +106,7 @@ impl Interpreter {
             ("RES", resources.to_owned()),
             ("FIDDLE", extension),
             ("ARCHIVE", job.join("archive")),
+            ("GOPATH", job.join("gopath")),
             ("KEG", job.join("keg")),
             ("ANSWERS", job.join("answers")),
             ("TOOL_OUTPUT", job.join("tool-output")),
@@ -496,7 +498,7 @@ impl Jobs {
             vec![DownloadReview { urls, sha256: archive.sha256.clone() }]
         };
         if package.metadata["xcode_build"] == true {
-            let mirrors = if package.metadata["git_revision"].is_string() {
+            let mirrors = if package.metadata["git_revision"].is_string() || archive.url.ends_with(".tar.gz") {
                 super::git::swift_mirrors(&mut download, path, &mut downloads, gate).await?
             } else { Vec::new() };
             fs::write(path.join("git-inputs/xcode.json"), serde_json::to_vec(&mirrors)?)?;

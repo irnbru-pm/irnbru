@@ -167,6 +167,18 @@ pub(super) async fn snapshot(
                         if target.is_empty() || target.len() > 1024 || target.bytes().any(|b| b < 32 || b == 127) {
                             return Err("invalid Git symlink".into());
                         }
+                        // PathKit's pinned test fixture links to /usr/bin/swift. In an
+                        // offline SwiftPM mirror only, validate it as the inert text
+                        // that Git checks out with core.symlinks=false. Never extract
+                        // an absolute link into a source tree.
+                        if database.is_some() && revision == "3bfd2737b700b9a36565a8c94f4ad2b050a5e574"
+                            && path == "source/Tests/PathKitTests/Fixtures/symlinks/swift"
+                            && target == "/usr/bin/swift" {
+                            h.set_size(size as u64);
+                            h.set_mode(0o644);
+                            tar.append_data(&mut h, path, blob.data())?;
+                            continue;
+                        }
                         h.set_size(0);
                         h.set_entry_type(tar::EntryType::Symlink);
                         tar.append_link(&mut h, path, target)?;

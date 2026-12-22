@@ -89,6 +89,7 @@ pub fn child(args: &[String]) -> Result<()> {
     ));
     for (operations, dir) in [
         ("file-read*", &source),
+        ("file-read*", &job.join("gopath")),
         ("file-read*", &keg),
         ("file-read*", &proxy),
         (
@@ -241,10 +242,13 @@ exec "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" "$@"
                 .env("GIT_CONFIG_NOSYSTEM", "1")
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .env("GIT_ALLOW_PROTOCOL", "file")
-                .env("GIT_CONFIG_COUNT", mirrors.len().to_string());
+                .env("GIT_CONFIG_COUNT", (mirrors.len() + 1).to_string())
+                .env("GIT_CONFIG_KEY_0", "core.symlinks")
+                .env("GIT_CONFIG_VALUE_0", "false");
             for (index, url) in mirrors.iter().enumerate() {
                 let local = reqwest::Url::from_directory_path(git_inputs.join(index.to_string()))
                     .map_err(|_| "invalid SwiftPM mirror path")?;
+                let index = index + 1;
                 command
                     .env(
                         format!("GIT_CONFIG_KEY_{index}"),
@@ -283,7 +287,24 @@ exec "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift" "$@"
                 continue; // An unset formula preference uses the worker's offline proxy.
             }
             if key == "GOPATH" {
-                if !Path::new(val).starts_with(job) {
+                // Legacy Go formulae link their source into a private GOPATH.
+                // Reconstruct the link in scratch; never follow Ruby's path into the host.
+                let legacy = std::env::join_paths([job.join("gopath"), source.join("Godeps/_workspace")])?;
+                if legacy == val.as_str() && tool == "go" && args.first().is_some_and(|arg| arg == "build")
+                    && deps.0.contains_key("go") {
+                    let import = args.last().filter(|arg| crate::preparation::safe_path(arg)
+                        && arg.bytes().all(|b| b.is_ascii_alphanumeric() || b"./_-".contains(&b)))
+                        .ok_or("invalid GOPATH import")?;
+                    if job.join("gopath/src").join(import).canonicalize()? != source {
+                        return Err("unexpected GOPATH source".into());
+                    }
+                    let scratch = tempfile::tempdir_in(&work)?.keep();
+                    let link = scratch.join("src").join(import);
+                    fs::create_dir_all(link.parent().unwrap())?;
+                    std::os::unix::fs::symlink(&tree, link)?;
+                    command.env("GO111MODULE", "off").env("GOFLAGS", "-buildvcs=false")
+                        .env("GOPATH", std::env::join_paths([scratch, tree.join("Godeps/_workspace")])?);
+                } else if !Path::new(val).starts_with(job) {
                     return Err("GOPATH outside the build job".into());
                 }
                 continue;

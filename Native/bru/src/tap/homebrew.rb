@@ -80,6 +80,8 @@ install_deps = formula.deps.reject(&:optional?).select do |dep|
   raise "unsupported dependency tags" unless dep.instance_of?(Dependency) && (dep.tags - [:build, :test, :recommended]).empty?
   dep.build? || !dep.test?
 end
+# Some macOS formulae use the system Swift compiler without an XcodeRequirement.
+swift_build = request.fetch("source").match?(/^\s*system\s+["']swift["']\s*,\s*["']build["']/)
 if phase == "resolve"
   raise "#{formula.full_name} #{DeprecateDisable.message(formula)}" if formula.disabled?
   bottle = if formula.bottle_defined? && formula.pour_bottle? && formula.bottle_specification.compatible_locations?
@@ -115,7 +117,7 @@ if phase == "resolve"
                url: artifact.url, sha256: artifact.checksum.to_s, dependencies: dependencies,
                conflicts: formula.conflicts.map(&:name), service: formula.class.service? }
   metadata[:git_revision] = artifact.specs[:revision] if !bottle && artifact.url.end_with?(".git") && artifact.specs[:revision] && artifact.checksum.to_s.empty?
-  metadata[:xcode_build] = true if !bottle && requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }
+  metadata[:xcode_build] = true if !bottle && (swift_build || requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] })
   metadata[:post_install] = hook_source if hook_source
   metadata[:build_dependencies] = build_deps.map(&:name) unless bottle || build_deps.empty?
   if python_venv && !bottle && !formula.resources.empty?
@@ -209,7 +211,7 @@ else
     executable = Pathname(command.to_s)
     declared_tool = install_deps.any? { |dep| executable.dirname == Pathname("/opt/bru/opt")/build_aliases.fetch(dep.name, dep.name)/"bin" }
     staged_tool = executable.absolute? && executable.to_s.start_with?(keg.to_s + "/")
-    if declared_tool || (staged_tool && build_count.positive?) || ((install_deps.any?(&:build?) || formula.requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }) && !executable.absolute?)
+    if (swift_build && command == "swift" && args.first == "build") || declared_tool || (staged_tool && build_count.positive?) || ((install_deps.any?(&:build?) || formula.requirements.any? { |r| r.instance_of?(XcodeRequirement) && r.tags == [:build] }) && !executable.absolute?)
       requests = Pathname(work)/"requests"
       cwd = Pathname.pwd.relative_path_from(archive).to_s
       name = "build-#{build_count}"
