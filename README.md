@@ -293,6 +293,8 @@ We all use multiple package managers nowadays so install go, npm, etc. with
 Small stubs route supported global installs through IrnBru. Like
 `bru install`, they install approved packages as root without `sudo`.
 
+- [mise](Docs/Packages/mise.md) \
+  Update the signed manager with `bru upgrade mise`. Tools installed through mise stay user-managed.
 - [uv and Python](Docs/Integrations/uv.md) \
   Use `uv python install 3.13` for a protected Python. Automatic downloads by `uv run` stay user-managed.
 - [Rust toolchains](Docs/Integrations/rust.md) \
