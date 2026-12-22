@@ -423,6 +423,29 @@ import Testing
         }
     }
 
+    @Test func focusFollowsTheVerifiedLauncherAcrossSigningTeams() throws {
+        let target = try ProcessExecution.capture(getpid())
+        let parent = try ProcessExecution.capture(getppid())
+        let evidence = ExecutionEvidence(kind: .github, target: target, targetCodeHash: Data(),
+            ancestors: [parent], launchers: [], arguments: [], workingDirectory: "/")
+        let pairs = ["Portal", "Stargate"].map {
+            FocusAssociation(appName: $0, appKey: $0, helperName: "Rex", source: .verifiedLauncher("rex"))
+        }
+        let saved = try JSONDecoder().decode([FocusAssociation].self, from: JSONEncoder().encode(pairs))
+        func matches(_ app: String?, launcher: String?) -> Bool {
+            ApprovalCard.matchesAssociation(frontmost: target, evidence: evidence,
+                                             launcherKey: launcher, associations: saved) {
+                $0 == parent ? "rex" : app
+            }
+        }
+        #expect(matches("Portal", launcher: "rex"))
+        #expect(matches("Stargate", launcher: "rex"))
+        #expect(!matches("Other", launcher: "rex"))
+        #expect(!matches(nil, launcher: "rex"))
+        #expect(!matches("Portal", launcher: nil))
+        #expect(!matches("Portal", launcher: "other"))
+    }
+
     @Test func approvalKeyboardFocusRespectsPreference() throws {
         _ = NSApplication.shared
         let target = try ProcessExecution.capture(getpid())
@@ -432,7 +455,7 @@ import Testing
         let summary = ApprovalSummary(id: UUID(), title: "Use credential?", credential: "work",
             launcher: "Caller", classification: "Read Only", details: "",
             remembersApproval: false, canDenyTwoMinutes: false)
-        let pair = FocusAssociation(appName: "App", appKey: "app", helperName: "Helper", helperKey: "helper")
+        let pair = FocusAssociation(appName: "App", appKey: "app", helperName: "Helper", source: .bundledHelper("helper"))
         let frontmost = target
         func matches(_ app: String, _ helper: String?) -> Bool {
             ApprovalCard.matchesAssociation(frontmost: frontmost, evidence: evidence, associations: [pair]) {

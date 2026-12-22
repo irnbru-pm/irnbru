@@ -1434,11 +1434,21 @@ struct GateHistory {
 
     private var shortcut = ApprovalShortcut.none
 
+    private let launcherKey: String?
+
     static func matchesAssociation(frontmost: ProcessExecution, evidence: ExecutionEvidence,
-                                   associations: [FocusAssociation],
+                                   launcherKey: String? = nil, associations: [FocusAssociation],
                                    identity: (ProcessExecution) -> String? = { $0.focusIdentity() }) -> Bool {
         guard !associations.isEmpty, let app = identity(frontmost) else { return false }
-        let helpers = Set(associations.filter { $0.appKey == app }.map(\.helperKey))
+        var helpers = Set<String>()
+        for pair in associations where pair.appKey == app {
+            switch pair.source {
+            case .verifiedLauncher(let key):
+                if key == launcherKey { return true }
+            case .bundledHelper(let key):
+                helpers.insert(key)
+            }
+        }
         guard !helpers.isEmpty else { return false }
         return ([evidence.target] + evidence.ancestors).contains { process in
             identity(process).map(helpers.contains) == true
@@ -1448,7 +1458,8 @@ struct GateHistory {
     private func matchesRequester(_ pid: pid_t?) -> Bool {
         guard let pid, let frontmost = try? ProcessExecution.capture(pid) else { return false }
         return evidence.target == frontmost || evidence.ancestors.contains(frontmost)
-            || Self.matchesAssociation(frontmost: frontmost, evidence: evidence, associations: AppPreferences.focusAssociations)
+            || Self.matchesAssociation(frontmost: frontmost, evidence: evidence, launcherKey: launcherKey,
+                                       associations: AppPreferences.focusAssociations)
     }
 
     func present(frontmostPID: pid_t? = NSWorkspace.shared.frontmostApplication?.processIdentifier,
@@ -1511,6 +1522,7 @@ struct GateHistory {
          canConfigure: Bool = false, showsDetails: Bool = true, isBlessing: Bool = false,
          details: @escaping () -> Void, decide: @escaping (String) -> Void) {
         self.evidence = evidence
+        launcherKey = verifiedLauncher?.requirement
         primaryButton = NSButton(title: allowTitle ?? summary.primaryAllowTitle, target: nil, action: nil)
         self.slot = slot
         onDetails = details

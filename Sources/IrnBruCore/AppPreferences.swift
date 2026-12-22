@@ -12,13 +12,32 @@ package struct FocusAssociation: Codable, Hashable, Sendable {
     package let appName: String
     package let appKey: String
     package let helperName: String
-    package let helperKey: String
+    package enum Source: Hashable, Sendable {
+        case bundledHelper(String)
+        case verifiedLauncher(String)
 
-    package init(appName: String, appKey: String, helperName: String, helperKey: String) {
+        package var key: String {
+            switch self {
+            case .bundledHelper(let key), .verifiedLauncher(let key): key
+            }
+        }
+    }
+    private let helperKey: String
+    private let requiresVerifiedLauncher: Bool?
+
+    package var source: Source {
+        requiresVerifiedLauncher == true ? .verifiedLauncher(helperKey) : .bundledHelper(helperKey)
+    }
+
+    package init(appName: String, appKey: String, helperName: String, source: Source) {
         self.appName = appName
         self.appKey = appKey
         self.helperName = helperName
-        self.helperKey = helperKey
+        helperKey = source.key
+        switch source {
+        case .bundledHelper: requiresVerifiedLauncher = nil
+        case .verifiedLauncher: requiresVerifiedLauncher = true
+        }
     }
 }
 
