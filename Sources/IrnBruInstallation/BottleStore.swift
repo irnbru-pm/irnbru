@@ -118,7 +118,9 @@ extension InstallationStore {
                 package["serviceGeneration"] = manifest.generation
             }
             if let conflicts = identity.tap_conflicts, !conflicts.isEmpty { package["tapConflicts"] = conflicts.joined(separator: " ") }
-            if identity.bottle_tag == UVRelease.tag {
+            if identity.bottle_tag == MiseRelease.tag {
+                package["customization"] = "Signed jdx/mise distribution. Tools installed through mise are outside IrnBru approval."
+            } else if identity.bottle_tag == UVRelease.tag {
                 package["customization"] = "Signed Astral distribution. Bru reviews explicit Python installs. Automatic downloads remain user-managed."
             } else if name == "go", (try? publicLink("bin/go")) == "bru" {
                 package["customization"] = "IrnBru provides a Go launcher that reviews versioned tool installs."

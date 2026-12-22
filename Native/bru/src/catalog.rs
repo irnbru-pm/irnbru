@@ -32,6 +32,8 @@ impl Package {
             PackageSource::Formula(archive) => Ok(archive.clone()),
             PackageSource::Cask(cask) => Ok(cask.archive.clone()),
             #[cfg(feature = "integrated")]
+            PackageSource::Homebrew if self.formula.name == "mise" => Ok(crate::mise::archive()),
+            #[cfg(feature = "integrated")]
             PackageSource::Homebrew if self.formula.name == "uv" => Ok(crate::uv::archive()),
             _ => policy::core_bottle(&self.formula),
         }
@@ -111,6 +113,8 @@ impl Catalog {
     // disabled releases or new hooks without making them eligible for installation.
     pub async fn fetch_for_update(&self, name: &str) -> Result<Package, String> {
         policy::core_name(name)?;
+        #[cfg(feature = "integrated")]
+        if name == "mise" { return crate::mise::package(); }
         if let Some(package) = core_pins::find(name)? {
             return Ok(package);
         }
@@ -200,6 +204,8 @@ impl Catalog {
         if let Some(package) = self.dynamic.get(name) {return Ok(Some(package.clone()))}
         if crate::tap::homebrew::qualified(name).is_some() {return Err("qualified formula requires its isolated runner".into())}
         policy::core_name(name)?;
+        #[cfg(feature = "integrated")]
+        if name == "mise" { return crate::mise::package().map(Some); }
         if cfg!(feature = "integrated") && name == "gh" {
             return gh_isotope().map(Some);
         }
@@ -421,7 +427,7 @@ impl Catalog {
     fn order(names: &[String], packages: &BTreeMap<String, Package>) -> Result<Vec<String>, String> {
         for package in packages.values() {
             if package.source == PackageSource::Homebrew {
-                policy::core_bottle(&package.formula)?;
+                package.archive()?;
             }
             for dep in package.formula.runtime_dependencies() {
                 let source = packages.get(&dep).map(|p| &p.source);

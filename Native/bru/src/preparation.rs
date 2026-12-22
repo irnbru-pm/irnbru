@@ -143,6 +143,10 @@ pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<
     if package.source != PackageSource::Homebrew {
         return Err("Isotopes use their reviewed source; bottle preparation cannot replace gh".into());
     }
+    if package.formula.name == "mise" {
+        *package = crate::mise::package()?;
+        return Ok(());
+    }
     if package.formula.name == "uv" {
         package.metadata = serde_json::json!({"name":"uv", "versions":{"stable":crate::uv::VERSION},
             "dependencies":[], "bottle":{"stable":{"files":{}}}});
@@ -180,6 +184,7 @@ fn declarations(package: &crate::catalog::Package) -> Result<(Option<BTreeMap<St
             Ok((None,notices))
         }
         PackageSource::Cask(cask) => Ok((Some(cask.binaries.clone()), cask.notices.clone())),
+        PackageSource::Homebrew if package.formula.name == "mise" => Ok((None, vec![crate::mise::NOTICE.into()])),
         PackageSource::Homebrew if package.formula.name == "uv" => Ok((None, vec![
             "Install signed uv and uvx from Astral. Bru reviews explicit Python installs. Automatic downloads remain user-managed.".into()
         ])),
@@ -617,7 +622,7 @@ fn failure_reason_text(error: &str) -> String {
 
 async fn extract_bottle(package: &crate::catalog::Package, output: &Path, registry: &StreamingDownloader) -> Result<tempfile::TempDir> {
     let bottle = package.archive()?;
-    let mut downloader = if matches!(package.source, PackageSource::Cask(_)) || bottle.tag == crate::uv::TAG {
+    let mut downloader = if matches!(package.source, PackageSource::Cask(_)) || matches!(bottle.tag.as_str(), crate::uv::TAG | crate::mise::TAG) {
         StreamingDownloader::public_archive().with_bottle_limits()
     } else {
         registry.clone()
@@ -723,7 +728,9 @@ impl Staging {
                 Some(dir) => dir,
                 None => extract_bottle(package, output, &StreamingDownloader::default().with_bottle_limits()).await?,
             };
-            if identity.bottle_tag == crate::uv::TAG {
+            if identity.bottle_tag == crate::mise::TAG {
+                crate::mise::stage(extracted.path(), &staged)?;
+            } else if identity.bottle_tag == crate::uv::TAG {
                 let bin = staged.join("bin");
                 fs::create_dir_all(&bin)?;
                 for tool in ["uv", "uvx"] {
@@ -853,7 +860,7 @@ impl Staging {
         let destination = output.join("pkg").join(name).join(version);
         fs::create_dir_all(destination.parent().unwrap())?;
         fs::rename(output.join(format!("prepare-{name}")), &destination)?;
-        if identity.cask_binaries.is_none() && identity.recipe != "homebrew-formula-v1" && identity.bottle_tag != crate::uv::TAG {
+        if identity.cask_binaries.is_none() && identity.recipe != "homebrew-formula-v1" && !matches!(identity.bottle_tag.as_str(), crate::uv::TAG | crate::mise::TAG) {
             let mut mappings = vec![
                 (
                     output

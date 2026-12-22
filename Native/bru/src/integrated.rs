@@ -211,6 +211,7 @@ pub fn run() -> Result<()> {
                     PackageSource::Formula(_) => (package.formula.effective_version(), "third-party formula"),
                     PackageSource::Isotope => ("version selected by IrnBru".to_owned(), "IrnBru Isotope"),
                     PackageSource::Cask(_) => (package.formula.effective_version(), "homebrew/cask"),
+                    PackageSource::Homebrew if package.formula.name == "mise" => (crate::mise::VERSION.to_owned(), "jdx/mise"),
                     PackageSource::Homebrew => (package.formula.effective_version(), "homebrew/core"),
                 };
                 let name = package.formula.name;
