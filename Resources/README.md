@@ -27,10 +27,16 @@ transparent background enabled. Final prompt:
 
 > Use case: illustration-story. Asset type: compact macOS developer-tool onboarding illustration. Draw an exquisite, friendly editorial line drawing of an open cardboard parcel with a little leafy sprig growing out of it, suggesting tools finding a new home. Thin confident flowing ink contours, gently irregular hand-drawn curves, elegant botanical leaves and believable folded box flaps. A few delicate short hatch marks for craft, no dense shading. Single muted medium blue ink, readable on both white and dark app backgrounds. Landscape composition, subject centered and closely framed, about 2:1 width to height. Transparent background, transparent interiors between strokes. No text, no lettering, no gradients, no filled backdrop, no border, no watermark, no extra objects. Sophisticated and warm, not a geometric wireframe or clip-art icon.
 
-## Onboarding feature explorer
+## Onboarding
 
 [Tour](../Sources/IrnBruApp/Resources/Tour) contains 2× ScreenCaptureKit captures of the helper’s own windows in light mode. Use the package review and approval card test fixtures with ChatGPT as the sample launcher, its installed app icon, a generic computer name and TestSensor for the Touch ID prompt. TestSensor leaves the fingerprint blank. For captures only, center the 24 pt regular `touchid` SF Symbol in system red inside the LAAuthenticationView bounds. Capture the window without its shadow. The welcome view adds the shadow and background separately.
 
+- Icon.png is a 400 px copy of Resources/AppIcon.png.
+- Dial.png is the 640 px transparent dial extracted from the approved rotary selector concept with built-in imagegen.
+
+> Use case: background-extraction. Image 1 is the edit target. Extract ONLY the physical circular knob from the center, preserving the precise reference brushed steel radially polished ring, orange glowing indicator at twelve o’clock, dark knurled outer edge and graphite black center with upright silver geometric IrnBru package symbol exactly. Perfectly centered front view, circular, extremely tight square crop, fills 98% of image width. Transparent background. Remove all text, UI, surrounding tick marks, cast shadow, backdrop and everything outside the metal knob. High resolution production asset.
+
+- ClickPackages.png is the same review as Packages.png with Touch ID off.
 - Packages.png shows PackageOperationWindow reviewing jq and oniguruma.
 - Credentials.png shows ApprovalCard for GitHub token disclosure.
 - Agents.png shows ApprovalCard for ChatGPT requesting AWS access for `aws s3 rm`.
