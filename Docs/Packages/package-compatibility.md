@@ -246,6 +246,9 @@ Installation leaves `/etc` alone. Use the templates in **`/opt/bru/etc`** to
 set up any system configuration you need. For example, compare
 `/opt/bru/etc/my.cnf` with `/etc/my.cnf` before adopting MySQL defaults.
 
+OpenSSL 3 and 4 use their configuration directories under `/opt/bru/etc` so
+their default `cert.pem` links resolve to Bru’s managed CA bundle.
+
 Templates persist across package versions. On upgrade,
 IrnBru replaces an untouched default. If you edited the file, IrnBru preserves your
 copy and writes the incoming version next to it with the suffix `.default`.

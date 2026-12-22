@@ -871,7 +871,7 @@ impl Staging {
                 ),
                 (
                     destination.join("etc").to_string_lossy().into_owned(),
-                    "/etc".into(),
+                    zb_io::extraction::patch::macos::runtime_etc(name).into(),
                 ),
                 (
                     destination.join("var").to_string_lossy().into_owned(),

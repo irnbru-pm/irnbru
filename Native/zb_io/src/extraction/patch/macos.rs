@@ -75,6 +75,14 @@ struct VersionFix {
     replacement: String,
 }
 
+/// OpenSSL needs the managed cert.pem link even on a clean system with no /etc templates.
+pub fn runtime_etc(pkg_name: &str) -> &'static str {
+    match pkg_name {
+        "openssl@3" | "openssl@4" => "/opt/bru/etc",
+        _ => "/etc",
+    }
+}
+
 impl Relocation {
     pub(crate) fn new(
         cellar_dir: &Path,
@@ -100,14 +108,18 @@ impl Relocation {
         let mut pinned_paths = Vec::new();
         let mut system_paths = Vec::new();
         if cfg!(feature = "system-config") {
+            let etc = runtime_etc(pkg_name);
             // Rewrite existing prefix references before inserting explicit destinations
             // such as the D-Bus machine ID under /opt/bru/etc.
             if prefix != build_prefix {
-                pinned_paths.push((format!("{prefix}/etc"), "/etc".into()));
+                let prefix_etc = format!("{prefix}/etc");
+                if prefix_etc != etc {
+                    pinned_paths.push((prefix_etc, etc.into()));
+                }
                 pinned_paths.push((format!("{prefix}/var"), "/var".into()));
             }
             for base in ["@@HOMEBREW_PREFIX@@", build_prefix] {
-                system_paths.push((format!("{base}/etc"), "/etc"));
+                system_paths.push((format!("{base}/etc"), etc));
                 system_paths.push((format!("{base}/var"), "/var"));
             }
         }
@@ -1403,6 +1415,30 @@ echo "Hello from $PREFIX"
 #[cfg(all(test, feature = "system-config"))]
 mod system_config_tests {
     use super::*;
+
+    #[test]
+    fn openssl_finds_the_published_ca_bundle() {
+        for name in ["openssl@3", "openssl@4"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let lib = tmp.path().join("libcrypto.dylib");
+            let config = tmp.path().join("openssl.cnf");
+            let original = format!("/opt/homebrew/etc/{name}\0/opt/homebrew/etc/{name}/cert.pem\0");
+            fs::write(&lib, &original).unwrap();
+            fs::write(&config, format!("@@HOMEBREW_PREFIX@@/etc/{name}/certs\n/opt/bru/etc/{name}")).unwrap();
+            relocate_prepared_keg(tmp.path(), name, "1", "/opt/homebrew", vec![]).unwrap();
+
+            let bytes = fs::read_to_string(lib).unwrap();
+            assert_eq!(bytes.len(), original.len());
+            let paths: Vec<_> = bytes.split_terminator('\0').map(Path::new).collect();
+            let dir = Path::new("/opt/bru/etc").join(name);
+            assert_eq!(paths, [dir.clone(), dir.join("cert.pem")]);
+            assert_eq!(
+                fs::read_to_string(config).unwrap(),
+                format!("/opt/bru/etc/{name}/certs\n/opt/bru/etc/{name}")
+            );
+        }
+    }
+
     #[test]
     fn prepared_bottle_preserves_public_opt_and_versioned_keg_paths() {
         let relocation = Relocation::new(Path::new("/opt/bru/pkg"), "herdr", "0.9.5", "/opt/homebrew");
