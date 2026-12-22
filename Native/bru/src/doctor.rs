@@ -142,24 +142,47 @@ fn resolve(path: &str, name: &str) -> Option<PathBuf> {
         .find(|p| executable(p))
 }
 
-fn check(out: &mut impl Write, label: &str, ok: bool) -> io::Result<bool> {
-    writeln!(out, "  {}  {label}", if ok { "ok   " } else { "check" })?;
-    Ok(ok)
+#[derive(Clone, Copy)]
+enum Issue {
+    Warn,
+    Fail,
+}
+
+impl Issue {
+    // Return whether this result permits a successful doctor exit.
+    fn check(
+        self,
+        out: &mut impl Write,
+        label: impl std::fmt::Display,
+        healthy: bool,
+    ) -> io::Result<bool> {
+        let status = match (healthy, self) {
+            (true, _) => console::style("ok  ").green(),
+            (false, Self::Warn) => console::style("warn").yellow().bold(),
+            (false, Self::Fail) => console::style("fail").red().bold(),
+        };
+        writeln!(out, "  {status}  {label}")?;
+        Ok(healthy || matches!(self, Self::Warn))
+    }
 }
 
 fn paths(
     out: &mut impl Write,
-    label: &str,
+    issue: Issue,
     path: &str,
     names: &[String],
     resolved: &[String],
 ) -> io::Result<bool> {
+    let label = match issue {
+        Issue::Warn => "Freshly launched IrnBru app",
+        Issue::Fail => "Fresh login shell",
+    };
     writeln!(out, "\n{label}")?;
-    let mut ok = check(out, &format!("PATH = {path}"), ordered(path))?;
+    let mut ok = issue.check(out, format_args!("PATH = {path}"), ordered(path))?;
     for (name, found) in names.iter().zip(resolved) {
-        ok &= check(
+        ok &= issue.check(
             out,
-            &format!("{name} → {found}"),
+            format_args!("{name} → {found}"),
             Path::new(found) == Path::new(BIN).join(name),
         )?;
     }
@@ -272,13 +295,14 @@ fn print_signing_settings(out: &mut impl Write, config: &str) -> io::Result<()> 
 }
 
 pub fn run() -> Result<()> {
+    crate::progress::configure();
     let report = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
         .block_on(diagnose(&mut io::stdout()));
     match report {
         Ok(true) => Ok(()),
-        Ok(false) => Err("some checks need attention".into()),
+        Ok(false) => Err("some checks failed".into()),
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
         Err(e) => Err(e.into()),
     }
@@ -287,7 +311,6 @@ pub fn run() -> Result<()> {
 async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
     let names = sample();
     let mut ok = true;
-    let mut path_issue = false;
     writeln!(out, "Helper setup")?;
     // Also allow a developer to run the CLI inside a freshly built signed bundle.
     let executable = env::current_exe()?;
@@ -311,7 +334,7 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
                 ),
                 ("Installed bru matches the signed bundled CLI", p.files.cli),
             ] {
-                ok &= check(out, label, healthy)?;
+                ok &= Issue::Fail.check(out, label, healthy)?;
             }
             if !ok {
                 writeln!(
@@ -320,11 +343,11 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
                 )?;
             }
             if let Some(error) = gui_error {
-                writeln!(
+                Issue::Warn.check(
                     out,
-                    "  Could not verify paths for a newly launched app: {error}"
+                    format_args!("Could not verify paths for a newly launched app: {error}"),
+                    false,
                 )?;
-                ok = false;
             } else {
                 let resolved = names
                     .iter()
@@ -333,18 +356,15 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
                             .map_or_else(|| "missing".into(), |v| v.display().to_string())
                     })
                     .collect::<Vec<_>>();
-                path_issue |= !paths(
-                    out,
-                    "Freshly launched IrnBru app",
-                    &p.path,
-                    &names,
-                    &resolved,
-                )?;
+                ok &= paths(out, Issue::Warn, &p.path, &names, &resolved)?;
             }
         }
         Err(e) => {
-            ok = false;
-            writeln!(out, "  Could not verify helper setup or GUI paths: {e}")?;
+            ok = Issue::Fail.check(
+                out,
+                format_args!("Could not verify helper setup or GUI paths: {e}"),
+                false,
+            )?;
         }
     }
     writeln!(
@@ -353,27 +373,29 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
     )?;
     match login(&names).await {
         Ok((path, resolved)) => {
-            path_issue |= !paths(out, "Fresh login shell", &path, &names, &resolved)?
+            if !paths(out, Issue::Fail, &path, &names, &resolved)? {
+                ok = false;
+                writeln!(
+                    out,
+                    "  Put /opt/bru/bin before Homebrew in your shell startup and open a new Terminal session."
+                )?;
+            }
         }
         Err(e) => {
-            ok = false;
-            writeln!(out, "Fresh login shell could not be verified: {e}")?;
+            ok &= Issue::Fail.check(
+                out,
+                format_args!("Fresh login shell could not be verified: {e}"),
+                false,
+            )?;
         }
-    }
-    if path_issue {
-        ok = false;
-        writeln!(
-            out,
-            "For PATH issues, put /opt/bru/bin before Homebrew in your shell startup or app configuration. Open a new Terminal session and restart affected apps."
-        )?;
     }
     writeln!(out, "\nGit signing (current directory)")?;
     match git_signing().await {
         Ok(Some(config)) => print_signing_settings(out, &config)?,
         Ok(None) => writeln!(out, "  Git uses its default signing configuration.")?,
         Err(e) => {
-            ok = false;
-            writeln!(out, "  Could not read Git settings: {e}")?;
+            ok &=
+                Issue::Fail.check(out, format_args!("Could not read Git settings: {e}"), false)?;
         }
     }
     writeln!(
@@ -381,4 +403,57 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
         "After verifying your migrated commands, review remaining Homebrew packages, casks and custom taps before optionally uninstalling Homebrew."
     )?;
     Ok(ok)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_gui_commands_warn_but_missing_shell_commands_fail() {
+        for (issue, status, success) in [(Issue::Warn, "warn", true), (Issue::Fail, "fail", false)]
+        {
+            let mut out = Vec::new();
+            assert_eq!(
+                paths(
+                    &mut out,
+                    issue,
+                    "/usr/bin:/bin",
+                    &["bru".into()],
+                    &["missing".into()]
+                )
+                .unwrap(),
+                success
+            );
+            let report = String::from_utf8(out).unwrap();
+            let plain = console::strip_ansi_codes(&report);
+            assert!(plain.contains(&format!("  {status}  PATH = /usr/bin:/bin")));
+            assert!(plain.contains(&format!("  {status}  bru → missing")));
+        }
+    }
+
+    #[test]
+    fn healthy_shell_passes_after_gui_warnings() {
+        let mut out = Vec::new();
+        let names = ["bru".into()];
+        let mut ok = paths(
+            &mut out,
+            Issue::Warn,
+            "/usr/bin",
+            &names,
+            &["missing".into()],
+        )
+        .unwrap();
+        ok &= paths(
+            &mut out,
+            Issue::Fail,
+            BIN,
+            &names,
+            &["/opt/bru/bin/bru".into()],
+        )
+        .unwrap();
+        assert!(ok);
+        let report = String::from_utf8(out).unwrap();
+        assert!(console::strip_ansi_codes(&report).contains("  ok    bru → /opt/bru/bin/bru"));
+    }
 }
