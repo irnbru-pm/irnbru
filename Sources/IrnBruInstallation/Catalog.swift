@@ -48,10 +48,14 @@ public struct Catalog: Codable, Equatable, Sendable {
 
 public enum InstallError: Error, LocalizedError {
     case message(String)
+    case conflict(Set<String>, String)
+    case occupiedPath(String)
     case canceled
     public var errorDescription: String? {
         switch self {
         case .message(let text): return text
+        case .conflict(_, let reason): return reason
+        case .occupiedPath(let path): return "Existing unmanaged path: /opt/bru/\(path)"
         case .canceled: return "Installation canceled."
         }
     }

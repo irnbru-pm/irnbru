@@ -1,19 +1,21 @@
 import Foundation
 import CryptoKit
 
-public struct PartialUpgrade: Codable, LocalizedError {
+public struct PartialInstallation: Codable, LocalizedError {
     public let succeeded: [String]
     public let failures: [String]
 
+    public let upgrading: Bool
+
     public var errorDescription: String? {
-        let summary = succeeded.isEmpty ? [] : ["Upgraded " + succeeded.joined(separator: ", ") + "."]
+        let summary = succeeded.isEmpty ? [] : [(upgrading ? "Upgraded " : "Installed ") + succeeded.joined(separator: ", ") + "."]
         return (failures + summary).joined(separator: "\n")
     }
 }
 
 public enum BottleApprovalResult: Codable, Sendable {
     case completed(String)
-    case partial(PartialUpgrade)
+    case partial(PartialInstallation)
     case reviewDownload(BottleReview)
     case reviewCommands(BottleReview)
 }
@@ -37,7 +39,7 @@ public struct BottleReview: Codable, Sendable {
         public var plannedInputs: [ReviewedInput]? = nil
         public var buildInputs: [ReviewedInput]? = nil
     }
-    public var migrationFailures: [String: String]? = nil
+    public var skippedPackages: [String: String]? = nil
     public var downloadSize: DownloadSizeRequest? = nil
     public var running: [String]? = nil
     public var postInstallHooks: [String: String]? = nil
@@ -79,11 +81,12 @@ public struct BottlePlan: Sendable {
         }
     }
     let links: [String: String]
+    let linkOwners: [String: String]
     let aliases: [String: String]
     let configuration: [String: BottleConfiguration]
-    package static func survivingRequest(_ original: String, skipped: [String: String], migration: Bool) throws -> String {
+    package static func survivingRequest(_ original: String, skipped: [String: String], batchInstall: Bool) throws -> String {
         let roots = try requestedNames(original)
-        guard skipped.isEmpty || migration, Set(skipped.keys).isSubset(of: roots),
+        guard skipped.isEmpty || batchInstall, Set(skipped.keys).isSubset(of: roots),
               skipped.count < roots.count, skipped.values.allSatisfy({ message in
                   !message.isEmpty && message.utf8.count <= 1200 &&
                       message.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.union(.newlines).contains($0) }
@@ -136,19 +139,19 @@ public struct BottlePlan: Sendable {
         for name in requestedNames { try visit(name) }
         guard visited.count == values.count else { throw Self.invalid() }
         // Resolve each referenced command against the provider's sealed receipt once.
-        var requiredCommands: [String: Set<String>] = [:]
+        var requiredCommands: [String: [String: Set<String>]] = [:]
         for item in ordered where item.identity.recipe == "full-bottle-v7" {
             for command in item.manifest.entries.compactMap(\.dependencyCommand) {
-                requiredCommands[command.name, default: []].insert(command.path)
+                requiredCommands[command.name, default: [:]][command.path, default: []].insert(item.identity.name)
             }
         }
         for (name, commands) in requiredCommands {
             guard let provider = values[name], provider.identity.recipe == "full-bottle-v7" else { throw Self.invalid() }
             let entries = Dictionary(uniqueKeysWithValues: provider.manifest.entries.map { ($0.path, $0) })
-            for command in commands {
-                let path = try provider.manifest.resolve(command, paths: entries, name: name)
-                guard let executable = entries[path], executable.kind == "file", executable.executable == true else {
-                    throw InstallError.message("Missing dependency executable at /opt/bru/opt/" + name + "/" + command)
+            for (command, consumers) in commands {
+                guard let path = try? provider.manifest.resolve(command, paths: entries, name: name),
+                      let executable = entries[path], executable.kind == "file", executable.executable == true else {
+                    throw InstallError.conflict(consumers, "Missing dependency executable at /opt/bru/opt/" + name + "/" + command)
                 }
             }
         }
@@ -158,8 +161,9 @@ public struct BottlePlan: Sendable {
                 guard let provider = values[name], provider.identity.recipe == "full-bottle-v7" else { throw Self.invalid() }
                 let entries = Dictionary(uniqueKeysWithValues: provider.manifest.entries.map { ($0.path, $0) })
                 for member in members {
-                    let path = try provider.manifest.resolve(member.path, paths: entries, name: name)
-                    guard entries[path] != nil else { throw Self.invalid() }
+                    guard let path = try? provider.manifest.resolve(member.path, paths: entries, name: name), entries[path] != nil else {
+                        throw InstallError.conflict(["qt"], "Missing Qt dependency file in " + name + ".")
+                    }
                 }
             }
         }
@@ -170,11 +174,13 @@ public struct BottlePlan: Sendable {
                   notifier.manifest.entries.contains(where: { $0.path == app && $0.kind == "directory" }),
                   notifier.manifest.entries.contains(where: {
                       $0.path == app + "/Contents/MacOS/terminal-notifier" && $0.kind == "file" && $0.executable == true
-                  }) else { throw Self.invalid() }
+                  }) else { throw InstallError.conflict(["fastlane"], "Missing terminal-notifier executable.") }
         }
         generations = ordered
         configuration = try Self.configuration(for: ordered)
-        self.links = try Self.publicLinks(ordered).mapValues(Self.publishedTarget)
+        var owners: [String: String] = [:]
+        self.links = try Self.publicLinks(ordered, owners: &owners).mapValues(Self.publishedTarget)
+        self.linkOwners = owners
         var aliases: [String: String] = [:]
         for item in ordered {
             if item.identity.formula_review?.uses_keg_alias == true {
@@ -222,23 +228,37 @@ public struct BottlePlan: Sendable {
     static let publicRoots: Set<String> = ["bin", "sbin", "lib", "libexec", "include", "share"]
 
     static func publicLinks(_ ordered: [Generation], removing: Bool = false) throws -> [String: String] {
-        var links: [String: String] = [:], normalized = Set<String>()
+        var owners: [String: String] = [:]
+        return try publicLinks(ordered, removing: removing, owners: &owners)
+    }
+    private static func publicLinks(_ ordered: [Generation], removing: Bool = false, owners: inout [String: String]) throws -> [String: String] {
+        var links: [String: String] = [:]
+        func reserve(_ path: String, for name: String) throws {
+            let key = path.precomposedStringWithCanonicalMapping.lowercased()
+            if let previous = owners[key] {
+                throw InstallError.conflict([previous, name], "Both packages provide /opt/bru/\(path).")
+            }
+            owners[key] = name
+        }
         // Live configuration is published separately from ordinary public links.
         let roots = Self.publicRoots
         for item in ordered {
             try CommandFamily.allCases.first { $0.variants.contains(item.identity.name) }?.validate(item.manifest)
             let prefix = "pkg/\(item.identity.name)/\(try item.manifest.directory)"
+            try reserve("opt/\(item.identity.name)", for: item.identity.name)
             links["opt/\(item.identity.name)"] = "../" + prefix
             if item.identity.bottle_tag == UVRelease.tag {
                 for path in UVRelease.binaries.keys {
-                    guard links.updateValue("bru", forKey: path) == nil else { throw Self.invalid() }
+                    try reserve(path, for: item.identity.name)
+                    links[path] = "bru"
                 }
                 continue
             }
             if item.identity.name == "rustup", item.identity.recipe == "full-bottle-v7" {
                 guard item.manifest.entries.contains(where: { $0.path == "libexec/bin/rustup" && $0.kind == "file" && $0.executable == true }) else { throw Self.invalid() }
                 for command in RustToolchain.proxies {
-                    guard links.updateValue("bru", forKey: "bin/" + command) == nil else { throw Self.invalid() }
+                    try reserve("bin/" + command, for: item.identity.name)
+                    links["bin/" + command] = "bru"
                 }
             }
             let exports: [(String, String)]
@@ -274,7 +294,9 @@ public struct BottlePlan: Sendable {
                 let path = destination.lowercased()
                 let command = parts[0] == "bin" || (item.identity.recipe == "homebrew-formula-v1" && parts[0] == "sbin")
                 if command, let family = CommandFamily.ownersByPath["bin/" + parts[1].lowercased()] {
-                    guard family.paths.contains(destination), family.variants.contains(item.identity.name) else { throw Self.invalid() }
+                    guard family.paths.contains(destination), family.variants.contains(item.identity.name) else {
+                        throw InstallError.conflict([item.identity.name], "Reserved command /opt/bru/\(destination).")
+                    }
                 }
                 guard path != PixbufCache.path, !PixbufCache.path.hasPrefix(path + "/"), !path.hasPrefix(PixbufCache.path + "/"),
                       !SharedIndex.allCases.contains(where: { $0.path == path || $0.path.hasPrefix(path + "/") || path.hasPrefix($0.path + "/") }),
@@ -282,18 +304,20 @@ public struct BottlePlan: Sendable {
                       !(parts[0] == "libexec" && parts[1] == "irnbru"),
                       !(command && ["bru", "bru-gpg", "cloudflare", "gcloud", "gh", "aws", "av", "av-gpg"].contains(parts[1].lowercased())),
                       (!command || parts[1].lowercased() != "cf" || item.identity.name == "cf"),
-                      (removing || !command || !["fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "hog", "supabase", "railway", "keyring"].contains(parts[1].lowercased())),
-                      links[destination] == nil,
-                      normalized.insert(destination.precomposedStringWithCanonicalMapping.lowercased()).inserted else { throw Self.invalid() }
+                      (removing || !command || !["fly", "flyctl", "az", "azure-cli", "doctl", "vercel", "vc", "vercel-cli", "firebase-cli", "firebase-tools", "firebase", "hog", "supabase", "railway", "keyring"].contains(parts[1].lowercased())) else {
+                    throw InstallError.conflict([item.identity.name], "Reserved destination /opt/bru/\(destination).")
+                }
+                try reserve(destination, for: item.identity.name)
                 links[destination] = String(repeating: "../", count: parts.count - 1) + prefix + "/" + source
             }
         }
         // A leaf link cannot also be another package's parent directory.
-        let canonicalPaths = Set(links.keys.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
-        for path in links.keys {
+        for (path, owner) in owners {
             var parent = (path as NSString).deletingLastPathComponent
             while !parent.isEmpty {
-                guard !canonicalPaths.contains(parent.precomposedStringWithCanonicalMapping.lowercased()) else { throw Self.invalid() }
+                if let other = owners[parent] {
+                    throw InstallError.conflict([owner, other], "A link conflicts with directory /opt/bru/\(parent).")
+                }
                 parent = (parent as NSString).deletingLastPathComponent
             }
         }

@@ -53,9 +53,12 @@ extension BottlePlan {
                 let canonical = path.precomposedStringWithCanonicalMapping.lowercased()
                 let reserved = [dbusMachineID, SharedIndex.docbook.path]
                 guard !reserved.contains(where: { canonical == $0 || canonical.hasPrefix($0 + "/") }) else {
-                    throw InstallError.message("Reserved configuration path /opt/bru/\(path).")
+                    throw InstallError.conflict([name], "Reserved configuration path /opt/bru/\(path).")
                 }
-                if let prior = spellings.updateValue(path, forKey: canonical), prior != path { throw invalid() }
+                if let prior = spellings.updateValue(path, forKey: canonical), prior != path {
+                    guard let existing = files[prior] else { throw invalid() }
+                    throw InstallError.conflict([existing.owner, name], "Conflicting configuration paths at /opt/bru/\(path).")
+                }
                 var target: String?
                 if let resolved {
                     if resolved.hasPrefix("/opt/bru/etc/") { target = resolved }
@@ -67,13 +70,13 @@ extension BottlePlan {
                 // Older receipts can include a staged copy of a dependency's configuration.
                 if let existing = files[path] {
                     guard existing.matches(file) || (available.contains(path) && file.kind == "file" && existing.kind == "file") else {
-                        throw InstallError.message("Conflicting supplied configuration at /opt/bru/\(path).")
+                        throw InstallError.conflict([existing.owner, name], "Conflicting supplied configuration at /opt/bru/\(path).")
                     }
                 } else { files[path] = file }
                 available.insert(path)
             }
             if validateReferences, let missing = references.subtracting(available).sorted().first {
-                throw InstallError.message("\(name) references missing dependency configuration /opt/bru/\(missing).")
+                throw InstallError.conflict([name], "\(name) references missing dependency configuration /opt/bru/\(missing).")
             }
             provided[name] = available
         }

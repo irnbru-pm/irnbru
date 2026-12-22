@@ -578,9 +578,6 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         let managed = installing ? names.compactMap(ManagedPackage.init(installName:)).filter { $0.candidate != nil } : ManagedPackage.allCases.filter { toolUpgrades[$0] != nil }
         let managedNames = Set(managed.map(\.packageName))
         let bottles = installing ? names.filter { !managedNames.contains($0) } : names
-        if managedNames.contains("cloudflare-cli"), bottles.contains("cf") {
-            reply(nil, "cloudflare-cli conflicts with cf. Install only one."); return
-        }
         guard !removing || items.count <= 32,
               (removing || upgrading || reviewPackageInstall || name == "jq"),
               names.allSatisfy(BottlePlan.validName), (removing || !bottles.contains("gh")),
@@ -638,6 +635,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     packageProgress(message)
                 }
                 let batch = !removing && packageRequest == nil && bottles.count + managed.count > 1
+                let batchInstall = installing && batch && !cleaning
                 var candidates: [ManagedPackage] = []
                 var catalogs: [ManagedPackage: Catalog] = [:]
                 for package in managed {
@@ -660,30 +658,35 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 var reviewed = false
                 var ticket: ToolApprovals.ReviewWindow?
                 var matchedWindow: UUID?
-                var migrationApproval: MigrationApproval?
-                var migrationLinks: [String: Set<String>] = [:]
-                if migration, bottles.contains(where: { SandboxedFormula.qualifiedName(for: $0) != nil }) {
+                var batchApproval: BatchApproval?
+                var commandLinks: [String: Set<String>] = [:]
+                if batchInstall, bottles.contains(where: { SandboxedFormula.qualifiedName(for: $0) != nil }) {
                     for prefix in ["/opt/homebrew", "/usr/local"] {
-                        migrationLinks.merge(HomebrewMigration.linkedCommands(in: prefix)) { $0.union($1) }
+                        commandLinks.merge(HomebrewMigration.linkedCommands(in: prefix)) { $0.union($1) }
                     }
                 }
                 var retrying = false
                 @MainActor func attempt(_ bottles: [String]) async throws {
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision,
                           !operation.canceled else { throw InstallError.canceled }
-                    let pendingTools = reviewed ? [] : candidates
+                    var pendingTools = reviewed ? [] : candidates
                     let subjects = bottles + pendingTools.map(\.name)
                     if retrying { operation.retryPackages(subjects, upgrading: upgrading) }
                     retrying = true
-                    let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning, migration: migration)
+                    let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning, batchInstall: batchInstall)
                     if managedNames.contains("cloudflare-cli"), review?.packages.contains(where: { $0.name == "cf" }) == true {
-                        throw InstallError.message("cloudflare-cli conflicts with cf. Install only one.")
+                        guard !reviewed, let index = candidates.firstIndex(where: { $0.packageName == "cloudflare-cli" }) else {
+                            throw InstallError.message("cloudflare-cli conflicts with cf. Install only one.")
+                        }
+                        candidates.remove(at: index)
+                        pendingTools = candidates
+                        failures.append("Skipped cloudflare-cli — conflicts with cf.")
                     }
                     guard connected.withLock({ $0 }) else { throw InstallError.message("Installation requester disconnected.") }
                     guard !operation.canceled else { throw InstallError.canceled }
                     if review?.current != false && pendingTools.isEmpty {
                         completed.formUnion(bottles)
-                        if migration { return }
+                        if batchInstall { return }
                         let subject = bottles.isEmpty ? name : bottles.joined(separator: ", ")
                         if cleaning { results.append("No inactive versions are eligible for cleanup.") }
                         else if removing { results.append("Already uninstalled.") }
@@ -704,17 +707,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             revision: nil, binding: [digest])
                     }
                     matchedWindow = approvals.matchingReview(ticket)
-                    let proposal = migration ? pending.map { MigrationApproval($0, links: migrationLinks) } : nil
-                    let retryApproved = proposal.map { migrationApproval?.coversRetry($0) == true } == true
+                    let proposal = batchInstall ? pending.map { BatchApproval($0, links: commandLinks) } : nil
+                    let retryApproved = proposal.map { batchApproval?.coversRetry($0) == true } == true
                     if matchedWindow != nil || retryApproved {
                         operation.beginApprovedOperation()
                     } else {
                         caller.begin(operation.window.title)
-                        let requested = Set(bottles + (reviewed ? [] : managed.map(\.packageName)))
+                        let requested = Set(bottles + pendingTools.map(\.packageName))
                         try await operation.review(pending, managed: pendingTools, catalogs: catalogs, requested: requested,
-                                                   windowSummary: ticket?.summary, migrationCommands: proposal?.commands ?? [:],
+                                                   windowSummary: ticket?.summary, proposedCommands: proposal?.commands ?? [:],
                                                    authentication: approvals, willPresent: packageApprovalNotice)
-                        migrationApproval = operation.selectedHooks.isEmpty ? proposal : nil
+                        batchApproval = operation.selectedHooks.isEmpty ? proposal : nil
                     }
                     if ticket != nil { try await requester?.revalidate() }
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
@@ -723,6 +726,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     try caller.accept()
                     reviewed = true
                     var skipped: [String: String] = [:]
+                    func recordPartial(_ outcome: PartialInstallation) {
+                        completed.formUnion(outcome.succeeded)
+                        if !outcome.succeeded.isEmpty {
+                            results.append((outcome.upgrading ? "Upgraded " : "Installed ") + outcome.succeeded.joined(separator: ", ") + ".")
+                        }
+                        failures += outcome.failures
+                        failures += skipped.keys.sorted().map { "Skipped \($0) — \(skipped[$0]!)" }
+                    }
                     if let pending {
                         if pending.resolved == true { packagePreparationNotice() }
                         var next = try await client.approve(pending, hooks: operation.selectedHooks)
@@ -742,11 +753,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         }
                         switch next {
                         case .reviewDownload: throw InstallError.message("Unexpected download approval.")
-                        case .partial(let outcome): throw outcome
+                        case .partial(let outcome): recordPartial(outcome); return
                         case .completed(let result): results.append(result)
                         case .reviewCommands(let prepared):
-                            skipped = prepared.migrationFailures ?? [:]
-                            let survivors = try BottlePlan.survivingRequest(pending.requested, skipped: skipped, migration: migration)
+                            skipped = prepared.skippedPackages ?? [:]
+                            let survivors = try BottlePlan.survivingRequest(pending.requested, skipped: skipped, batchInstall: batchInstall)
                             guard pending.resolved == true, prepared.job == pending.job, prepared.requested == survivors,
                                   prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
                             try checkRunning(prepared)
@@ -759,7 +770,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             }
                             try caller.accept()
                             let final = try await client.approve(prepared)
-                            if case .partial(let outcome) = final { throw outcome }
+                            if case .partial(let outcome) = final { recordPartial(outcome); return }
                             guard case .completed(let result) = final else {
                                 throw InstallError.message("Unexpected additional review of prepared packages.")
                             }
@@ -770,7 +781,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     failures += skipped.keys.sorted().map { "Skipped \($0) — \(skipped[$0]!)" }
                 }
                 if !bottles.isEmpty || !candidates.isEmpty || failures.isEmpty {
-                    let batchFailures = try await runPackageBatch(bottles, isolateFailures: batch, migration: migration, attempt: attempt)
+                    let batchFailures = try await runPackageBatch(bottles, isolateFailures: batch, batchInstall: batchInstall, attempt: attempt)
                     failures += batchFailures
                 }
                 // Resolution may have failed for every bottle before the combined review.

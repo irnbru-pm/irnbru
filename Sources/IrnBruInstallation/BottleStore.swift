@@ -16,12 +16,18 @@ extension InstallationStore {
             _ = try explicitPackages()
             for name in names {
                 if name == "cf", try activeBundle(.cf) != nil {
-                    throw InstallError.message("cf conflicts with cloudflare-cli. Uninstall cloudflare-cli first.")
+                    throw InstallError.conflict(["cf"], "cf conflicts with cloudflare-cli. Uninstall cloudflare-cli first.")
                 }
-                guard let link = try publicLink("opt/" + name) else {
+                func checkedLink(_ path: String) throws -> String? {
+                    do { return try publicLink(path) }
+                    catch InstallError.occupiedPath(let path) {
+                        throw InstallError.conflict([name], "Existing unmanaged path: /opt/bru/\(path)")
+                    }
+                }
+                guard let link = try checkedLink("opt/" + name) else {
                     if name == "rustup" {
-                        for command in RustToolchain.proxies where try publicLink("bin/" + command) != nil {
-                            throw InstallError.message("Rustup needs /opt/bru/bin/\(command), which is already installed.")
+                        for command in RustToolchain.proxies where try checkedLink("bin/" + command) != nil {
+                            throw InstallError.conflict(["rustup"], "Rustup needs /opt/bru/bin/\(command), which is already installed.")
                         }
                     }
                     guard !requireInstalled.contains(name) else { throw InstallError.message("\(name) is not installed; use bru install.") }
@@ -237,7 +243,7 @@ extension InstallationStore {
         }
         let adding = Set(plan.generations.map(\.identity.name))
         if adding.contains("cf"), try activeBundle(.cf) != nil {
-            throw InstallError.message("cf conflicts with cloudflare-cli. Uninstall cloudflare-cli first.")
+            throw InstallError.conflict(["cf"], "cf conflicts with cloudflare-cli. Uninstall cloudflare-cli first.")
         }
         let selections = try commandSelections(adding: adding, requesting: plan.upgrading ? [] : Set(plan.requestedNames))
         var oldLinks = try BottlePlan.publicLinks(previous)
@@ -247,13 +253,20 @@ extension InstallationStore {
         }
         for path in Set(plan.links.keys).union(oldLinks.keys) {
             if selections.contains(where: { $0.family.paths.contains(path) }) { continue }
-            let existing = try publicLink(path)
+            let owner = plan.linkOwners[path.precomposedStringWithCanonicalMapping.lowercased()]
+            let existing: String?
+            do { existing = try publicLink(path) }
+            catch InstallError.occupiedPath(let conflict) where oldLinks[path] == nil {
+                guard let owner else { throw InstallError.occupiedPath(conflict) }
+                throw InstallError.conflict([owner], "Existing unmanaged path: /opt/bru/\(conflict)")
+            }
             if let old = oldLinks[path] {
                 guard existing == old || existing == BottlePlan.publishedTarget(old) else { throw InstallError.message("Managed link changed: /opt/bru/\(path).") }
                 oldLinks[path] = existing
             } else {
                 guard existing == nil || (!plan.upgrading && existing == plan.links[path]) else {
-                    throw InstallError.message("Installation conflicts with /opt/bru/\(path). Use bru upgrade for installed packages.")
+                    guard let owner else { throw BottlePlan.invalid() }
+                    throw InstallError.conflict([owner], "Installation conflicts with /opt/bru/\(path). Use bru upgrade for installed packages.")
                 }
             }
             snapshot[path] = existing ?? "absent"
@@ -291,7 +304,7 @@ extension InstallationStore {
         }
         return names.sorted()
     }
-    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, runtimeOwner: uid_t = getuid(), allowedRunning: Set<String> = [], connected: () -> Bool) throws -> String {
+    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, runtimeOwner: uid_t = getuid(), allowedRunning: Set<String> = [], batchInstall: Bool = false, connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
         try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? Set(plan.requestedNames) : [])
         // No links change during sealing. Retained generations are safe if later
@@ -312,14 +325,14 @@ extension InstallationStore {
             do {
                 sealed[name] = try sealPreparedGeneration(source: directory, manifest: item.data).receipt
             } catch {
-                guard plan.upgrading, plan.requestedNames.count > 1 else { throw error }
+                guard batchInstall || plan.requestedNames.count > 1 else { throw error }
                 blocked[name] = "\(name) — \(error.localizedDescription)"
             }
         }
         let roots = plan.requestedNames.filter { blocked[$0] == nil }
-        let outcome = PartialUpgrade(succeeded: roots, failures: plan.requestedNames.compactMap { name in
+        let outcome = PartialInstallation(succeeded: roots, failures: plan.requestedNames.compactMap { name in
             blocked[name].map { "Skipped \(name) — " + $0 }
-        })
+        }, upgrading: plan.upgrading)
         guard !roots.isEmpty else { throw outcome }
         var needed = Set(roots)
         for item in plan.generations.reversed() where needed.contains(item.identity.name) {
@@ -336,10 +349,12 @@ extension InstallationStore {
             let transition = blocked.isEmpty ? approved : try bottleTransition(installed)
             // Dropping a root must never select a different command provider or
             // remove a public link that the original plan intended to keep.
-            guard transition.selections.allSatisfy(approved.selections.contains),
+            guard installed.links.allSatisfy({ plan.links[$0.key] == $0.value }),
+                  installed.aliases.allSatisfy({ plan.aliases[$0.key] == $0.value }),
+                  transition.selections.allSatisfy(approved.selections.contains),
                   transition.pythonAlias == nil || transition.pythonAlias == approved.pythonAlias,
                   transition.oldLinks.keys.allSatisfy({ installed.links[$0] != nil || plan.links[$0] == nil })
-            else { throw InstallError.message("Package selection changed. Review the remaining upgrades separately.") }
+            else { throw InstallError.message("Package selection changed. Review the remaining packages separately.") }
             try verifyBottleGenerations(installed)
             let unapproved = try runningReplacements(installed, transition).filter { !allowedRunning.contains($0) }
             guard unapproved.isEmpty else {
@@ -481,7 +496,7 @@ extension InstallationStore {
         if fstatat(parent, parts.last!, &info, AT_SYMLINK_NOFOLLOW) != 0 {
             guard errno == ENOENT else { throw Self.failure() }; return nil
         }
-        guard info.st_uid == owner, info.st_mode & S_IFMT == S_IFLNK else { throw InstallError.message("Existing unmanaged path: /opt/bru/\(path)") }
+        guard info.st_uid == owner, info.st_mode & S_IFMT == S_IFLNK else { throw InstallError.occupiedPath(path) }
         var buffer = [UInt8](repeating: 0, count: 4096)
         let count = readlinkat(parent, parts.last!, &buffer, buffer.count)
         guard count > 0, count < buffer.count, let target = String(bytes: buffer.prefix(count), encoding: .utf8) else { throw Self.failure() }

@@ -18,7 +18,7 @@ import IrnBruUI
     private let sections: [[String]]
     private var rows: [String] { sections[tabs.selectedSegment] }
 
-    init(review: BottleReview?, managed: [ManagedPackage] = [], catalogs: [ManagedPackage: Catalog] = [:], installing: Bool = false, migrationCommands: [String: Set<String>] = [:]) {
+    init(review: BottleReview?, managed: [ManagedPackage] = [], catalogs: [ManagedPackage: Catalog] = [:], installing: Bool = false, proposedCommands: [String: Set<String>] = [:]) {
         let rustChannel = review?.rustChannel
         let bottles = review?.packages ?? []
         let requested = Set(review?.requested.components(separatedBy: "\n") ?? [])
@@ -100,7 +100,7 @@ import IrnBruUI
             summaryHigh = false
         }
         highlightedRows = highRows
-        let commandPaths = migrationCommands.sorted { $0.key < $1.key }.flatMap { name, commands in
+        let commandPaths = proposedCommands.sorted { $0.key < $1.key }.flatMap { name, commands in
             commands.sorted().map { "/opt/bru/" + $0 + " · " + (SandboxedFormula.qualifiedName(for: name) ?? name) }
         }
         let paths = commandPaths + managed.map(\.command) + (review?.destinations ?? []) + (review?.removedDestinations ?? []).map { (review?.cleaning == true ? "Delete directory: " : "Remove link: ") + $0 }
@@ -135,7 +135,7 @@ import IrnBruUI
             }])
         tabs = NSSegmentedControl(labels: ["Packages", "Paths (\(paths.count))", "Verification"] + (formulae.isEmpty ? (preview.isEmpty ? [] : ["Formula source"]) : ["Formula source", "Staged files"]), trackingMode: .selectOne, target: nil, action: nil)
         var notices = (review?.preparationNotices ?? []).map { notice in
-            guard migrationCommands.keys.contains(where: { notice.hasPrefix($0 + ": ") }) else { return notice }
+            guard proposedCommands.keys.contains(where: { notice.hasPrefix($0 + ": ") }) else { return notice }
             return notice.replacingOccurrences(of: "Review the staged files and public destinations before publication.",
                                                with: "Any difference from the listed command files requires another review.")
         }

@@ -302,10 +302,10 @@ func reviewsPinnedDownloadSizeRequest() throws {
     let original = "fixture\nsecond"
     let plan = try preparedResolvedFixture(resolvedFixture(), upgrading: false)
     let skipped = ["second": "Build failed"]
-    #expect(try BottlePlan.survivingRequest(original, skipped: skipped, migration: true) == "fixture")
-    #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: skipped, migration: false) }
+    #expect(try BottlePlan.survivingRequest(original, skipped: skipped, batchInstall: true) == "fixture")
+    #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: skipped, batchInstall: false) }
     for invalid in [["foreign": "bad"], ["second": "line\nSkipped fixture"], ["fixture": "bad", "second": "bad"]] {
-        #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: invalid, migration: true) }
+        #expect(throws: (any Error).self) { try BottlePlan.survivingRequest(original, skipped: invalid, batchInstall: true) }
     }
     try resolution.validate(plan, skipped: ["second"])
     #expect(throws: (any Error).self) { try resolution.validate(plan) }

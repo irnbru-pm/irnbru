@@ -100,7 +100,7 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         let allNames = Set(installed.map(\.name)).union(names.keys)
         for store in allNames {
             if let live = SandboxedFormula(store), allNames.contains(live.name), names[store] != nil || names[live.name] != nil {
-                throw InstallError.message("\(live.source)/\(live.name) conflicts with core \(live.name).")
+                throw InstallError.conflict([store, live.name], "\(live.source)/\(live.name) conflicts with core \(live.name).")
             }
         }
         let retainedConflicts = Dictionary(uniqueKeysWithValues: installed.compactMap { item -> (String, [String])? in
@@ -110,14 +110,14 @@ public struct ResolvedBottlePlan: Codable, Sendable {
             let conflicts = names[store].map { $0.tap_conflicts ?? [] } ?? retainedConflicts[store] ?? []
             guard let live = SandboxedFormula(store) else {
                 for other in conflicts where allNames.contains(other) && (names[store] != nil || names[other] != nil) {
-                    throw InstallError.message("\(store) conflicts with \(other).")
+                    throw InstallError.conflict([store, other], "\(store) conflicts with \(other).")
                 }
                 continue
             }
             for other in conflicts {
                 let ids = [other, "formula.\(live.owner).\(live.tap).\(other)"]
                 for id in ids where id != store && allNames.contains(id) && (names[store] != nil || names[id] != nil) {
-                    throw InstallError.message("\(live.source)/\(live.name) conflicts with \(id).")
+                    throw InstallError.conflict([store, id], "\(live.source)/\(live.name) conflicts with \(id).")
                 }
             }
         }

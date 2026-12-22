@@ -1603,7 +1603,7 @@ func variantCommandsSelectFullAndFallBack(regular: String, fullFirst: Bool) thro
         do {
             _ = try store.publishBottle(upgrade, source: source, expectedState: review.state) { true }
             Issue.record("Expected a partial upgrade")
-        } catch let outcome as PartialUpgrade {
+        } catch let outcome as PartialInstallation {
             #expect(outcome.succeeded == ["first", "last"])
             #expect(outcome.failures.count == 1)
             #expect(outcome.failures[0].contains("blocked") && outcome.failures[0].contains("missing"))
@@ -1928,5 +1928,85 @@ func oversizedUpgradeJournalIsRejectedBeforeActivation() throws {
         _ = try store.publishBottle(batch, source: source, expectedState: store.bottleState(for: batch)) { true }
         for (path, target) in batch.links { #expect(try store.publicLink(path) == target) }
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+    }
+}
+
+@Test func batchInstallSealsOnlyCompleteRootsAndChecksOriginalState() throws {
+    try fixture { root, store, source, _ in
+        let bin = source.appendingPathComponent("pkg/healthy/1.0/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: bin.appendingPathComponent("healthy"))
+        let plan = try BottlePlan(requested: "broken\nhealthy", manifests: [versionedBottle("broken"), versionedBottle("healthy")])
+        let approved = try store.bottleReview(plan, job: UUID())
+        #expect(throws: InstallError.self) {
+            try store.publishBottle(plan, source: source, expectedState: "changed") { true }
+        }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/healthy").path))
+        do {
+            _ = try store.publishBottle(plan, source: source, expectedState: approved.state) { true }
+            Issue.record("Expected a partial install")
+        } catch let result as PartialInstallation {
+            #expect(result.succeeded == ["healthy"])
+            #expect(result.failures.count == 1 && result.failures[0].contains("broken"))
+        }
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/healthy")) == Data("hello".utf8))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/opt/broken").path))
+    }
+}
+
+@Test func batchInstallIsolatesLinkConflictsAndMissingDependencyCommands() throws {
+    try fixture { root, store, source, _ in
+        var inputs: [[String: Any]] = []
+        var manifests: [String: Data] = [:]
+        func add(_ name: String, command: String? = nil, dependency: String? = nil, missingCommand: Bool = false) throws {
+            var object = try #require(JSONSerialization.jsonObject(with: versionedBottle(name, command: command)) as? [String: Any])
+            var identity = try #require(JSONSerialization.jsonObject(with: Data((object["identity"] as! String).utf8)) as? [String: Any])
+            let dependencies = [dependency].compactMap { $0 }
+            identity["dependencies"] = dependencies.map { ["name": $0] }
+            object["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)
+            if missingCommand {
+                object["entries"] = [["path": "libexec", "kind": "directory"],
+                                     ["path": "libexec/tool", "kind": "symlink", "target": "/opt/bru/opt/runtime/bin/missing"]]
+            }
+            manifests[name] = try JSONSerialization.data(withJSONObject: object)
+            identity["dependencies"] = dependencies
+            identity["notices"] = [String]()
+            inputs.append(identity)
+        }
+        try add("runtime")
+        try add("consumer", dependency: "runtime", missingCommand: true)
+        try add("occupied")
+        try add("parent", dependency: "occupied")
+        try add("one", command: "common")
+        try add("two", command: "common")
+        try add("healthy", dependency: "runtime")
+        let resolution = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: inputs))
+        let names = "consumer\noccupied\nparent\none\ntwo\nhealthy"
+        let job = UUID()
+        let bin = root.appendingPathComponent("store/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("original".utf8).write(to: bin.appendingPathComponent("occupied"))
+        let review = try resolution.review(requested: names, upgrading: false, job: job, inventory: store.bottleInventory(forApproval: true))
+        #expect(throws: InstallError.self) {
+            try resolution.preparedReview(requested: names, upgrading: false, batchInstall: false,
+                manifests: manifests, skipped: [:], hooks: []) { try store.bottleReview($0, job: job) }
+        }
+        let (plan, final) = try resolution.preparedReview(requested: names, upgrading: false, batchInstall: true,
+            manifests: manifests, skipped: [:], hooks: []) { try store.bottleReview($0, job: job) }
+        #expect(final.job == review.job)
+        #expect(final.requested == "healthy")
+        #expect(final.skippedPackages?.count == 5)
+        #expect(final.skippedPackages?["consumer"]?.contains("missing") == true)
+        #expect(final.skippedPackages?["parent"]?.contains("occupied") == true)
+        #expect(plan.generations.map(\.identity.name) == ["runtime", "healthy"])
+        for name in ["healthy", "runtime"] {
+            let folder = source.appendingPathComponent("pkg/\(name)/1.0/bin")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("hello".utf8).write(to: folder.appendingPathComponent(name))
+        }
+        _ = try store.publishBottle(plan, source: source, expectedState: final.state) { true }
+        #expect(try Data(contentsOf: bin.appendingPathComponent("occupied")) == Data("original".utf8))
+        #expect(try Data(contentsOf: bin.appendingPathComponent("healthy")) == Data("hello".utf8))
+        #expect(!FileManager.default.fileExists(atPath: bin.appendingPathComponent("common").path))
     }
 }

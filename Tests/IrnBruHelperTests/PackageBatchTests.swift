@@ -30,7 +30,7 @@ import IrnBruInstallation
 @Test @MainActor func migrationRetriesOnlySurvivingRootsTogether() async throws {
     let names = ["python@3.14", "formula.mxcl.made.cig", "formula.mxcl.made.git-cryobank", "formula.dotenvx.brew.dotenvx"]
     var attempts: [[String]] = []
-    let failures = try await runPackageBatch(names, isolateFailures: true, migration: true) { group in
+    let failures = try await runPackageBatch(names, isolateFailures: true, batchInstall: true) { group in
         attempts.append(group)
         if group.contains(names[1]) {
             throw PackageRequestFailure(message: "Affected packages: \(names[1])\n\(names[1]): build stopped\ntrace")
@@ -61,24 +61,24 @@ import IrnBruInstallation
         }
         return try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: json))
     }
-    let original = MigrationApproval(try review([name, "tree"]), links: links)
-    let retry = MigrationApproval(try review([name], id: UUID()), links: links)
+    let original = BatchApproval(try review([name, "tree"]), links: links)
+    let retry = BatchApproval(try review([name], id: UUID()), links: links)
     #expect(original.coversRetry(retry))
-    #expect(try !original.coversRetry(MigrationApproval(review([name], pin: "changed"), links: links)))
-    #expect(try !original.coversRetry(MigrationApproval(review([name], state: "changed"), links: links)))
-    #expect(try !original.coversRetry(MigrationApproval(review([name, "extra"]), links: links)))
-    #expect(try !original.coversRetry(MigrationApproval(review([name]), links: ["git-cryobank": ["bin/other"]])))
+    #expect(try !original.coversRetry(BatchApproval(review([name], pin: "changed"), links: links)))
+    #expect(try !original.coversRetry(BatchApproval(review([name], state: "changed"), links: links)))
+    #expect(try !original.coversRetry(BatchApproval(review([name, "extra"]), links: links)))
+    #expect(try !original.coversRetry(BatchApproval(review([name]), links: ["git-cryobank": ["bin/other"]])))
     #expect(try original.coversPublication(review([name, "tree"], files: paths)))
     #expect(try !original.coversPublication(review([name, "tree"], files: paths + ["bin/other"])))
     #expect(try !original.coversPublication(review([name, "tree"], files: paths, id: UUID())))
     #expect(try !original.coversPublication(review([name], files: paths)))
     var partial = try review([name], files: paths)
-    partial.migrationFailures = ["tree": "Failed"]
+    partial.skippedPackages = ["tree": "Failed"]
     #expect(original.coversPublication(partial))
-    partial.migrationFailures = ["unapproved": "Failed"]
+    partial.skippedPackages = ["unapproved": "Failed"]
     #expect(!original.coversPublication(partial))
     var changed = try review([name], files: paths + ["bin/new"])
-    changed.migrationFailures = ["tree": "Failed"]
+    changed.skippedPackages = ["tree": "Failed"]
     #expect(!original.coversPublication(changed))
 }
 
@@ -99,7 +99,7 @@ func migrationReplayNeedsOnlyInitialApproval() throws {
         try Data(contentsOf: output.appendingPathComponent("pkg/\($0.key)/\($0.value).json"))
     })
     try resolution.validate(plan)
-    let proposal = MigrationApproval(review, links: [
+    let proposal = BatchApproval(review, links: [
         "cig": ["bin/cig"], "swift-sh": ["bin/swift-sh", "bin/swift-sh-edit"],
         "git-cryobank": ["bin/cryobank", "bin/git-freeze", "bin/git-thaw"],
         "dotenvx": ["bin/dotenvx", "bin/git-dotenvx"]
@@ -112,7 +112,7 @@ func migrationReplayNeedsOnlyInitialApproval() throws {
 @Test @MainActor func migrationNeverBisectsUnattributedFailures() async {
     var attempts = 0
     await #expect(throws: PackageRequestFailure.self) {
-        try await runPackageBatch(["a", "b"], isolateFailures: true, migration: true) { _ in
+        try await runPackageBatch(["a", "b"], isolateFailures: true, batchInstall: true) { _ in
             attempts += 1
             throw PackageRequestFailure(message: "Inventory changed")
         }

@@ -61,12 +61,12 @@ actor Installer {
     }
 
     func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id); preparedJobs.removeValue(forKey: connection.id) }
-    func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false, migration: Bool = false) async throws -> Data {
+    func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false, batchInstall: Bool = false) async throws -> Data {
         guard !preparing, pending.isEmpty, removals.isEmpty, preparedJobs.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
         try setupStore()
-        if !migration, !upgrading, let package = try PreparedPackage(wire: name) {
+        if !batchInstall, !upgrading, let package = try PreparedPackage(wire: name) {
             return try await preparePackage(package, connection: connection)
         }
         let requested = try BottlePlan.requestedNames(name)
@@ -80,13 +80,13 @@ actor Installer {
         }
         let name = missing.joined(separator: "\n")
         connection.progress("Checking installed packages…")
-        try store!.preflightBottles(missing, requireInstalled: upgrading ? Set(requested) : [])
+        if !batchInstall { try store!.preflightBottles(missing, requireInstalled: upgrading ? Set(requested) : []) }
         preparing = true; defer { preparing = false }
         let workerURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         connection.progress("Resolving packages and checking installation requirements…")
         try store!.ensurePreparationAccount()
         let inventory = try store!.bottleInventory(forApproval: true)
-        let worker = try BottleWorker(executable: workerURL, formula: name, inventory: inventory, migration: migration)
+        let worker = try BottleWorker(executable: workerURL, formula: name, inventory: inventory, batchInstall: batchInstall)
         var retained = false
         defer { if !retained { worker.stop() } }
         let started = ContinuousClock.now
@@ -101,11 +101,13 @@ actor Installer {
         }
         let plan = resolution!
         connection.progress("Checking installed dependencies…")
-        try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? Set(requested) : [])
         guard try store!.bottleInventory(forApproval: true) == inventory else {
             throw InstallError.message("Installed packages changed during resolution. Retry the command.")
         }
-        let review = try plan.review(requested: name, upgrading: upgrading, job: worker.id, inventory: inventory)
+        let review = try plan.initialReview(requested: name, upgrading: upgrading, batchInstall: batchInstall,
+                                            job: worker.id, inventory: inventory) {
+            try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? Set(requested) : [])
+        }
         let value = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
         pending[connection.id] = value
@@ -165,7 +167,7 @@ actor Installer {
             try jobState.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
             guard try store.bottleInventory(forApproval: true) == jobState.inventory else { throw InstallError.message("Installed packages changed since approval. Retry the command.") }
-            let result = try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state, runtimeOwner: connection.uid, allowedRunning: Set(jobState.review.running ?? [])) { connection.connected }
+            let result = try store.publishBottle(jobState.plan, source: jobState.worker.source, expectedState: jobState.review.state, runtimeOwner: connection.uid, allowedRunning: Set(jobState.review.running ?? []), batchInstall: jobState.worker.batchInstall) { connection.connected }
             return try finish(result, keeping: jobState.alreadyInstalled, store: store)
         }
         if var removal = removals.removeValue(forKey: connection.id) {
@@ -197,7 +199,7 @@ actor Installer {
             return .reviewDownload(review)
         }
         if finalReview.current { return .completed("\(value.review.requested) and its dependencies are already current.") }
-        if finalReview.migrationFailures != nil || finalReview.formulaReviews != nil || value.review.downloadSize != nil || finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
+        if finalReview.skippedPackages != nil || finalReview.formulaReviews != nil || value.review.downloadSize != nil || finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
             let inventory = try store.bottleInventory(forApproval: true)
             guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
             preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,
@@ -205,7 +207,7 @@ actor Installer {
             return .reviewCommands(finalReview)
         }
         connection.progress("Installing packages under /opt/bru…")
-        let result = try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state, runtimeOwner: connection.uid) { connection.connected }
+        let result = try store.publishBottle(prepared, source: value.worker.source, expectedState: finalReview.state, runtimeOwner: connection.uid, batchInstall: value.worker.batchInstall) { connection.connected }
         return try finish(result, keeping: value.alreadyInstalled, store: store)
     }
 
@@ -232,11 +234,11 @@ actor Installer {
         }
         guard connection.connected, TreeManifest.hash(try store.bottleInventory(forApproval: true)) == value.review.state else { throw InstallError.message("Installed packages changed or requester disconnected.") }
         connection.progress("Verifying prepared packages against the pinned resolution…")
-        let prepared = try value.worker.plan(requested: value.review.requested, upgrading: value.review.upgrading)
-        try value.plan.validate(prepared, selectedHooks: selectedHooks, skipped: Set(value.worker.skipped.keys))
-        var finalReview = try store.bottleReview(prepared, job: value.worker.id)
-        if !value.worker.skipped.isEmpty { finalReview.migrationFailures = value.worker.skipped }
-        return (prepared, finalReview)
+        let receipts = try value.worker.manifests(requested: value.review.requested, upgrading: value.review.upgrading)
+        return try value.plan.preparedReview(requested: value.review.requested, upgrading: value.review.upgrading,
+            batchInstall: value.worker.batchInstall, manifests: receipts, skipped: value.worker.skipped, hooks: selectedHooks) {
+            try store.bottleReview($0, job: value.worker.id)
+        }
     }
 
     private func finish(_ result: String, keeping alreadyInstalled: [String], store: InstallationStore) throws -> BottleApprovalResult {
@@ -400,8 +402,8 @@ final class Session: NSObject, InstallationService, Sendable {
         Task { do { reply(try await installer.prepareBottle(name, connection: connection), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
-    func prepareMigration(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try await installer.prepareBottle(name, connection: connection, migration: true), nil) }
+    func prepareBatchInstall(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareBottle(name, connection: connection, batchInstall: true), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
     func prepareBottleUpgrade(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
@@ -410,7 +412,7 @@ final class Session: NSObject, InstallationService, Sendable {
     }
     func approveBottleStep(_ job: String, digest: String, hooks: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try JSONEncoder().encode(await installer.approveBottle(job, digest: digest, hooks: hooks, connection: connection)), nil) }
-            catch let outcome as PartialUpgrade {
+            catch let outcome as PartialInstallation {
                 reply(try? JSONEncoder().encode(BottleApprovalResult.partial(outcome)), nil)
             } catch { reply(nil, error.localizedDescription) } }
     }
