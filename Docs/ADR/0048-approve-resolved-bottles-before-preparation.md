@@ -36,11 +36,11 @@ post-install hook. When preparation discovers an input or redirect destination
 outside that approval, the worker pauses for review. Ruby and build subprocesses
 stay offline. Downloads go through the worker’s broker.
 
-Before installing a changed tap formula, IrnBru requires a second review of
+Before installing a changed tap formula, IrnBru requires a final review of
 the staged commands and their destinations. The installer binds that approval
 to the prepared plan, job and connection, then rechecks installed state before
-installing. The initial review authorizes preparation. The final review
-authorizes the resulting files.
+installing. For a batch, the helper can complete that review under the initial
+approval when the prepared commands match the paths shown to the user.
 [Tap compatibility](../Packages/package-compatibility.md#third-party-formulae)
 
 ## Preflight and operation presentation (2026-11-17)
@@ -124,11 +124,12 @@ deadline instead. Final consecutive inventory responses were byte-identical,
 with no pending activation journal or preparation jobs. The production
 deadlines and signing requirements are unchanged.
 
-## Homebrew migration approval, 21 December 2026
+## Batch installation approval, 22 December 2026
 
-For migration, the helper can satisfy both reviews with one user decision.
-The first panel lists the source and command paths for each matched Homebrew
-tap. The installer still consumes a separate, one-use approval for the exact
+Ordinary installs of multiple packages and Homebrew migration use the same
+batch path. The first panel lists each requested tap formula’s source and
+proposed command paths. The helper proposes the existing Homebrew links
+when available and otherwise proposes the command named after the formula. The installer still consumes a separate, one-use approval for the exact
 prepared plan. The helper supplies it only after comparing the staged files
 and public commands to the prediction for the same job. Changed commands,
 additional downloads, hooks and running replacements still require review.
@@ -139,13 +140,21 @@ and commit pairs from the archive’s Package.resolved. It offers them only for
 the matching formula and archive digest. After download the worker checks
 the actual lockfile against the approved inputs as usual.
 
-A migration worker may report failures and continue preparing independent
-packages. The daemon derives the surviving request by subtracting only
-declared failures from the original ordered roots. It requires the complete
-runtime dependency closure of that request and compares every generation to
-the original resolution. Private build tools and dependencies used only by
-failed packages stay out of the published plan. Unattributed errors stop the
-migration. Ordinary installs and upgrades retain their existing behavior.
+Before approval, the helper can remove explicitly rejected roots and resolve
+the rest together. After approval, the worker can report failed roots while
+preparing independent packages. The installer checks the exact dependency
+closure against the original resolution and attributes conflicting paths
+to their providers. It rebuilds a narrower plan from the same job’s receipts
+and checks it again. A missing executable blocks consumers that require it.
+
+A failed seal blocks that generation and its consumers. Before activation
+the installer still checks the full approved state and verifies that dropping
+roots did not change public targets or command selections. It journals only
+the surviving packages. The helper reports individual outcomes and continues
+with independently approved managed tools. Onboarding uses those results to
+limit Homebrew cleanup to confirmed successes and unused dependencies.
+Cancellation, changed approval state, invalid evidence, and unattributed
+failures stop the operation.
 
 Run `Scripts/check-migration /path/to/bru-prepare` on a development Mac
 with Xcode and a signed app bundle. The replay checks for additional download

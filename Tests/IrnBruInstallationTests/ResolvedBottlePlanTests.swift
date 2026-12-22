@@ -316,3 +316,46 @@ func reviewsPinnedDownloadSizeRequest() throws {
     changed["metadata_digest"] = String(repeating: "c", count: 64)
     #expect(throws: (any Error).self) { try resolution.validate(preparedResolvedFixture(changed, upgrading: false), skipped: ["second"]) }
 }
+
+@Test func batchPreflightAttributesConflictsToAllRequestingRootsOnly() throws {
+    func input(_ name: String, dependencies: [String] = []) -> [String: Any] {
+        var result = resolvedFixture()
+        result["name"] = name
+        result["dependencies"] = dependencies
+        return result
+    }
+    let inputs = [input("shared"), input("one", dependencies: ["shared"]), input("two", dependencies: ["one"]), input("independent")]
+    let resolution = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: inputs))
+    let request = "one\nindependent\ntwo"
+    do {
+        _ = try resolution.initialReview(requested: request, upgrading: false, batchInstall: true, job: UUID(),
+                                        inventory: Data(#"{"packages":[]}"#.utf8)) {
+            throw InstallError.conflict(["shared"], "Path occupied")
+        }
+        Issue.record("Unexpected approval")
+    } catch {
+        #expect(error.localizedDescription == "Affected packages: one, two\nPath occupied")
+    }
+    #expect(throws: InstallError.self) {
+        try resolution.initialReview(requested: request, upgrading: false, batchInstall: true, job: UUID(), inventory: Data()) {
+            throw InstallError.canceled
+        }
+    }
+}
+
+@Test func batchPreparedReviewRejectsExtraReceiptsAndInventoryErrors() throws {
+    let item = resolvedFixture()
+    let resolution = try resolvedPlan(item)
+    let receipt = try preparedResolvedFixture(item, upgrading: false).generations[0].data
+    var reviewed = false
+    for manifests in [["fixture": receipt, "extra": receipt], ["fixture": receipt]] {
+        #expect(throws: InstallError.self) {
+            try resolution.preparedReview(requested: "fixture", upgrading: false, batchInstall: true,
+                                          manifests: manifests, skipped: [:], hooks: []) { _ in
+                reviewed = true
+                throw InstallError.message("Inventory changed")
+            }
+        }
+        #expect(reviewed == (manifests.count == 1))
+    }
+}

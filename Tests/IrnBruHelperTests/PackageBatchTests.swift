@@ -62,6 +62,10 @@ import IrnBruInstallation
         return try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: json))
     }
     let original = BatchApproval(try review([name, "tree"]), links: links)
+    let fresh = BatchApproval(try review([name, "tree"]), links: [:])
+    #expect(fresh.commands[name] == ["bin/git-cryobank"])
+    #expect(try fresh.coversPublication(review([name, "tree"], files: ["bin/git-cryobank"])))
+    #expect(try !fresh.coversPublication(review([name, "tree"], files: paths)))
     let retry = BatchApproval(try review([name], id: UUID()), links: links)
     #expect(original.coversRetry(retry))
     #expect(try !original.coversRetry(BatchApproval(review([name], pin: "changed"), links: links)))
@@ -95,17 +99,17 @@ func migrationReplayNeedsOnlyInitialApproval() throws {
     let job = UUID()
     let request = names.joined(separator: "\n")
     let review = try resolution.review(requested: request, upgrading: false, job: job, inventory: Data(#"{"packages":[]}"#.utf8))
-    let plan = try BottlePlan(requested: request, manifests: generations.map {
-        try Data(contentsOf: output.appendingPathComponent("pkg/\($0.key)/\($0.value).json"))
+    let manifests = try Dictionary(uniqueKeysWithValues: generations.map {
+        ($0.key, try Data(contentsOf: output.appendingPathComponent("pkg/\($0.key)/\($0.value).json")))
     })
-    try resolution.validate(plan)
+    let (_, final) = try resolution.preparedReview(requested: request, upgrading: false, batchInstall: true,
+        manifests: manifests, skipped: [:], hooks: []) { try $0.review(job: job, state: "prepared") }
     let proposal = BatchApproval(review, links: [
         "cig": ["bin/cig"], "swift-sh": ["bin/swift-sh", "bin/swift-sh-edit"],
         "git-cryobank": ["bin/cryobank", "bin/git-freeze", "bin/git-thaw"],
         "dotenvx": ["bin/dotenvx", "bin/git-dotenvx"]
     ])
     #expect(proposal.commands.count == 4)
-    let final = try plan.review(job: job, state: "prepared")
     #expect(proposal.coversPublication(final))
 }
 
@@ -118,4 +122,16 @@ func migrationReplayNeedsOnlyInitialApproval() throws {
         }
     }
     #expect(attempts == 1)
+}
+
+@Test @MainActor func batchDropsRejectedRootsBeforeOneReview() async throws {
+    var approvals = [[String]]()
+    let failures = try await runPackageBatch(["tap", "core", "tool"], isolateFailures: true, batchInstall: true) { group in
+        if group.contains("tap") {
+            throw PackageRequestFailure(message: "Affected packages: tap, tool\ntap: unavailable\ntool: conflict")
+        }
+        approvals.append(group)
+    }
+    #expect(approvals == [["core"]])
+    #expect(failures == ["Skipped tap — tap: unavailable", "Skipped tool — tool: conflict"])
 }

@@ -21,8 +21,15 @@ bru upgrade  # all installed packages eligible for bulk upgrade
 
 Installation and upgrade resolve a fresh concrete candidate
 and its dependencies and request approval in IrnBru. Only after approval does
-the isolated job download, extract and prepare the reviewed bottles for installation. An unsupported bottle or dependency can make the whole
-candidate fail; being listed by Homebrew does not guarantee compatibility.
+the isolated job download, extract and prepare the reviewed bottles for installation.
+
+A single `bru install` can include core packages, hardened tools and tap
+formulae. IrnBru reviews them together. If a package fails, IrnBru skips
+packages that need it and continues with independent packages. If two packages
+claim the same command, the review can exclude both. Existing files stay in
+place. New downloads or commands outside the initial approval require review.
+A canceled request or a change to the approved installation state stops the
+operation.
 Installing a new package can also update installed dependencies. Those old/new
 generations and link changes appear in the same review; old payloads are retained.
 
@@ -368,8 +375,8 @@ taps together. For taps, the review lists the command paths IrnBru expects
 from the existing Homebrew links. The helper checks the prepared files against
 those paths and the pinned formula source. Additional downloads, unexpected
 files, hooks or changes to running packages can require another review.
-When a build fails, IrnBru can retry the remaining packages under the same
-approval only while their resolved inputs and installed inventory still match.
+The installer checks the remaining packages against the same approval and
+installed inventory when a build fails.
 
 If you select **Uninstall migrated packages with brew rm**, cleanup removes
 successfully migrated formulae and the official Google Cloud CLI cask
