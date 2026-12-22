@@ -508,10 +508,13 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             Err(error) => Err(error),
             Ok(dir) => state.stage(package, output, private, installed, retained, commands, dir, &position).await,
         };
-        if let Err(error) = result {
-            crate::cancel::check()?;
-            if !commands.migration { return Err(error); }
-            failures.insert(name.clone(), failure_reason(error.as_ref()));
+        match result {
+            Ok(identity) => { state.identities.insert(name.clone(), identity); }
+            Err(error) => {
+                crate::cancel::check()?;
+                if !commands.migration { return Err(error); }
+                failures.insert(name.clone(), failure_reason(error.as_ref()));
+            }
         }
     }
     for name in private {
@@ -547,7 +550,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
                 break;
             }
             if closure.insert(name) {
-                let identity = state.identities.get(name).ok_or("missing dependency in prepared graph")?;
+                let identity = state.identities.get(name).ok_or_else(|| format!("missing dependency {name} in prepared graph for {root}"))?;
                 pending.extend(identity.dependencies.iter().map(|d| &d.name));
             }
         }
@@ -591,7 +594,7 @@ impl Staging {
     async fn stage(&mut self, package: &crate::catalog::Package, output: &Path,
                    private: &std::collections::BTreeSet<String>, installed: Option<&Path>,
                    retained: &BTreeMap<String, Identity>, commands: &mut crate::tap::homebrew::Jobs,
-                   archive: Option<tempfile::TempDir>, position: &str) -> Result<()> {
+                   archive: Option<tempfile::TempDir>, position: &str) -> Result<Identity> {
         let Self { identities, reused, writable_paths, serialized } = self;
         if let Some(selected) = retained.get(&package.formula.name) {
             let dir = installed.ok_or("missing installed store")?.join(&selected.name).join(&selected.version);
@@ -601,8 +604,7 @@ impl Staging {
             fs::write(rack.join(format!("{}.json", selected.version)), receipt)?;
             progress(output, &format!("Using installed {} {} ({position})", selected.name, selected.version));
             reused.insert(selected.name.clone(), dir);
-            identities.insert(selected.name.clone(), selected.clone());
-            return Ok(());
+            return Ok(selected.clone());
         }
         let bottle = package.archive()?;
         let dependencies = package
@@ -650,8 +652,7 @@ impl Staging {
                 fs::write(rack.join(format!("{}.json", identity.version)), bytes)?;
                 progress(output, &format!("Using installed {} {} ({position})", identity.name, identity.version));
                 reused.insert(identity.name.clone(), installed);
-                identities.insert(identity.name.clone(), identity);
-                return Ok(());
+                return Ok(identity);
             }
         }
         let staged = output.join(format!("prepare-{}", package.formula.name));
@@ -766,7 +767,7 @@ impl Staging {
         let mut selected = std::collections::HashSet::new();
         if !writable.is_empty() {
             for entry in &mut prepared.entries {
-                if entry.kind != "file" { return Ok(()); }
+                if entry.kind != "file" { continue; }
                 let info = fs::symlink_metadata(staged.join(&entry.path))?;
                 if writable.contains(&(info.dev(), info.ino())) {
                     entry.owner_writable = Some(true);
@@ -783,8 +784,7 @@ impl Staging {
         }
         serialized.insert(identity.name.clone(), bytes);
         if !crate::preparation_sandbox::active() { println!("Staged {} {}", identity.name, identity.version); }
-        identities.insert(identity.name.clone(), identity);
-        Ok(())
+        Ok(identity)
     }
 
     fn finalize(&self, package: &crate::catalog::Package, output: &Path, installed: Option<&Path>, position: &str) -> Result<()> {
