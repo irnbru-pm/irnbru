@@ -289,7 +289,7 @@ impl Catalog {
     }
 
     pub async fn fetch_all(&self, names: &[String]) -> Result<BTreeMap<String, Package>, String> {
-        self.collect(names, false, 2048, &BTreeMap::new()).await
+        self.collect(names, false, 2048, &BTreeMap::new(), None).await
     }
 
     async fn collect(
@@ -298,6 +298,7 @@ impl Catalog {
         dependencies: bool,
         limit: usize,
         installed: &BTreeMap<String, String>,
+        mut failures: Option<&mut BTreeMap<String, String>>,
     ) -> Result<BTreeMap<String, Package>, String> {
         let mut pending: VecDeque<_> = names.iter().cloned().collect();
         let mut scheduled = BTreeSet::new();
@@ -315,26 +316,42 @@ impl Catalog {
                     return Err(format!("Package resolution exceeds the limit of {limit} packages including dependencies."));
                 }
                 running.push(async move {
-                    let root = names.contains(&name);
-                    let package = match installed.get(&name).map(String::as_str) {
-                        Some("homebrew/cask") if root => self.find_cask(&name).await?.ok_or("installed cask is unavailable")?,
-                        Some("homebrew/cask") => return Err(format!("{name}: formula dependency requires a formula")),
-                        None if root && dependencies => match self.find(&name).await? {
-                            Some(p) => p,
-                            None => match self.find_cask(&name).await? {
+                    let result: Result<Package, String> = async {
+                        let root = names.contains(&name);
+                        Ok(match installed.get(&name).map(String::as_str) {
+                            Some("homebrew/cask") if root => self.find_cask(&name).await?.ok_or("installed cask is unavailable")?,
+                            Some("homebrew/cask") => return Err(format!("{name}: formula dependency requires a formula")),
+                            None if root && dependencies => match self.find(&name).await? {
                                 Some(p) => p,
-                                None => return Err(self.missing_formula(&name).await),
+                                None => match self.find_cask(&name).await? {
+                                    Some(p) => p,
+                                    None => return Err(self.missing_formula(&name).await),
+                                },
                             },
-                        },
-                        _ => self.fetch(&name).await?,
-                    };
-                    Ok::<_, String>((name, package))
+                            _ => self.fetch(&name).await?,
+                        })
+                    }.await;
+                    (name, result)
                 });
             }
             let Some(result) = running.next().await else {
                 break;
             };
-            let (name, package) = result?;
+            let (name, result) = result;
+            let package = match result {
+                Ok(package) => package,
+                Err(error) => {
+                    let Some(report) = failures.as_deref_mut() else { return Err(error); };
+                    report.insert(name, error);
+                    continue;
+                }
+            };
+            if let Some(report) = failures.as_deref_mut()
+                && package.formula.name != name
+            {
+                report.insert(name, format!("formula is published as {}", package.formula.name));
+                continue;
+            }
             if dependencies {
                 pending.extend(package.formula.runtime_dependencies());
             }
@@ -349,8 +366,63 @@ impl Catalog {
 
     pub async fn resolve_installed(&self, names: &[String], installed: &BTreeMap<String,String>) -> Result<Vec<Package>, String> {
         // Keep the privileged installer's BottlePlan.maximumResolvedPackages in sync.
-        let mut packages = self.collect(names, true, 2048, installed).await?;
+        let packages = self.collect(names, true, 2048, installed, None).await?;
+        let order = Self::order(names, &packages)?;
+        Self::ordered_packages(order, packages)
+    }
+
+    /// Attribute missing metadata and rejected nodes using the same graph that
+    /// will be reviewed. Never look a pinned tap up again as a core formula.
+    #[cfg(feature = "integrated")]
+    pub(crate) async fn batch_inputs(
+        &self, names: &[String], installed: &BTreeMap<String, String>, tools: bool,
+    ) -> Result<(Vec<Package>, BTreeMap<String, String>), String> {
+        let mut failures = BTreeMap::new();
+        let packages = self.collect(names, true, 2048, installed, Some(&mut failures)).await?;
+        if failures.is_empty() {
+            // A cycle or an invalid dependency source can involve several roots.
+            match Self::order(names, &packages) {
+                Ok(order) => {
+                    let mut ordered = Self::ordered_packages(order, packages)?;
+                    for package in &mut ordered {
+                        let result = if tools && package.source != PackageSource::Homebrew {
+                            Err("build tools require verified core bottles".into())
+                        } else {
+                            crate::preparation::validate_package(package)
+                        };
+                        if let Err(error) = result {
+                            failures.insert(package.formula.name.clone(), error.to_string());
+                        }
+                    }
+                    return Ok((ordered, failures));
+                }
+                Err(error) => {
+                    for root in names {
+                        let mut subset = BTreeMap::new();
+                        let mut pending = vec![root.clone()];
+                        while let Some(name) = pending.pop() {
+                            if subset.contains_key(&name) { continue; }
+                            if let Some(package) = packages.get(&name) {
+                                pending.extend(package.formula.runtime_dependencies());
+                                subset.insert(name, package.clone());
+                            }
+                        }
+                        if let Err(reason) = Self::order(std::slice::from_ref(root), &subset) {
+                            failures.insert(root.clone(), reason);
+                        }
+                    }
+                    if failures.is_empty() { return Err(error); }
+                }
+            }
+        }
+        Ok((packages.into_values().collect(), failures))
+    }
+
+    fn order(names: &[String], packages: &BTreeMap<String, Package>) -> Result<Vec<String>, String> {
         for package in packages.values() {
+            if package.source == PackageSource::Homebrew {
+                policy::core_bottle(&package.formula)?;
+            }
             for dep in package.formula.runtime_dependencies() {
                 let source = packages.get(&dep).map(|p| &p.source);
                 if matches!(package.source, PackageSource::Formula(_)) && !matches!(source, Some(PackageSource::Homebrew | PackageSource::Formula(_))) {
@@ -365,16 +437,16 @@ impl Catalog {
             .iter()
             .map(|(n, p)| (n.clone(), p.formula.clone()))
             .collect();
-        let order = zb_core::resolve_closure(names, &formulas).map_err(|e| e.to_string())?;
+        zb_core::resolve_closure(names, &formulas).map_err(|e| e.to_string())
+    }
+
+    fn ordered_packages(order: Vec<String>, mut packages: BTreeMap<String, Package>) -> Result<Vec<Package>, String> {
         let mut result = Vec::new();
         let mut seen = BTreeSet::new();
         for name in order {
             let package = packages
                 .remove(&name)
                 .ok_or("incomplete dependency graph")?;
-            if package.source == PackageSource::Homebrew {
-                policy::core_bottle(&package.formula)?;
-            }
             if seen.insert(package.formula.name.clone()) {
                 result.push(package);
             }
@@ -492,6 +564,52 @@ mod tests {
             freshness_base_url: format!("{}/brew", server.uri()),
             base_url: server.uri(),
         }
+    }
+
+    #[cfg(feature = "integrated")]
+    #[tokio::test]
+    async fn batch_resolution_attributes_failures_without_fetching_taps_as_core() {
+        let server = MockServer::start().await;
+        let mut catalog = local(&server);
+        let tap = "formula.user.tools.tool";
+        let mut tool = parse_metadata(formula(tap, &["shared"])).unwrap();
+        tool.source = PackageSource::Formula(tool.archive().unwrap());
+        catalog.dynamic.insert(tap.into(), tool);
+        for (name, deps) in [("consumer", vec!["shared"]), ("independent", vec![])] {
+            Mock::given(path(format!("/{name}.json")))
+                .respond_with(ResponseTemplate::new(200).set_body_json(formula(name, &deps)))
+                .expect(1).mount(&server).await;
+        }
+        Mock::given(path("/shared.json")).respond_with(ResponseTemplate::new(404)).expect(1).mount(&server).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let roots = [tap, "consumer", "independent"].map(String::from);
+        let error = crate::preparation::prepare_using(&catalog, &roots, &BTreeMap::new(),
+            &BTreeMap::new(), &tmp.path().join("out"), &mut Default::default()).await.unwrap_err();
+        assert_eq!(error.to_string().lines().next().unwrap(), format!("Affected packages: {tap}, consumer"));
+    }
+
+    #[cfg(feature = "integrated")]
+    #[tokio::test]
+    async fn unavailable_build_tool_blocks_only_its_tap_consumers() {
+        let server = MockServer::start().await;
+        let mut catalog = local(&server);
+        let tap = "formula.user.tools.tool";
+        let mut tool = parse_metadata(formula(tap, &[])).unwrap();
+        tool.source = PackageSource::Formula(tool.archive().unwrap());
+        tool.metadata["build_dependencies"] = json!(["compiler"]);
+        catalog.dynamic.insert(tap.into(), tool);
+        for (name, deps) in [("compiler", vec!["broken"]), ("independent", vec![])] {
+            Mock::given(path(format!("/{name}.json")))
+                .respond_with(ResponseTemplate::new(200).set_body_json(formula(name, &deps)))
+                .expect(1).mount(&server).await;
+        }
+        Mock::given(path("/broken.json")).respond_with(ResponseTemplate::new(503)).mount(&server).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let roots = [tap, "independent"].map(String::from);
+        let error = crate::preparation::prepare_using(&catalog, &roots, &BTreeMap::new(),
+            &BTreeMap::new(), &tmp.path().join("out"), &mut Default::default()).await.unwrap_err();
+        assert_eq!(error.to_string().lines().next().unwrap(), format!("Affected packages: {tap}"));
+        assert!(error.to_string().contains("compiler: broken"));
     }
 
     #[cfg(feature = "integrated")]

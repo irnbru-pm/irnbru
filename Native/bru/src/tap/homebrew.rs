@@ -281,7 +281,8 @@ pub struct Job {
 pub struct Jobs {
     pub replay_revision: Option<String>,
     pub review_downloads: bool,
-    pub migration: bool,
+    pub batch: bool,
+    pub(crate) resolving: Option<String>,
     download_review_index: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     pub review_inputs: bool,
     pub(crate) known: BTreeMap<String, Vec<Input>>,
@@ -398,12 +399,13 @@ impl Jobs {
                 .insert(root.rsplit_once('/').unwrap().0.into(), rev);
         }
         while let Some(store) = pending.pop() {
+            self.resolving = Some(store.clone());
             let job = self.jobs.get_mut(&store).unwrap();
             let name = qualified(&store).ok_or("invalid formula identity")?;
             let parts: Vec<_> = name.split('/').collect();
             let repo = format!("{}/homebrew-{}", parts[0], parts[1]);
             let tap = name.rsplit_once('/').unwrap().0;
-            let (canonical, rev) = if self.migration || self.replay_revision.is_some() {
+            let (canonical, rev) = if self.batch || self.replay_revision.is_some() {
                 (
                     repo,
                     self.replay_pins
@@ -459,6 +461,7 @@ impl Jobs {
                 }
             }
             catalog.dynamic.insert(store, package);
+            self.resolving = None;
         }
         Ok(())
     }

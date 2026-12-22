@@ -210,7 +210,13 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
         }
     }
     let mut catalog = Catalog::new()?;
-    commands.resolve(&mut catalog).await?;
+    if let Err(error) = commands.resolve(&mut catalog).await {
+        if let Some(name) = commands.resolving.take() {
+            let packages = catalog.dynamic.into_values().collect::<Vec<_>>();
+            check_inputs(names, &packages, &BTreeMap::from([(name, error.to_string())]))?;
+        }
+        return Err(error);
+    }
     let mut sources = BTreeMap::new();
     let mut core_versions = BTreeMap::new();
     if crate::preparation_sandbox::active() {
@@ -229,30 +235,35 @@ pub async fn prepare(names: &[String], output: &Path, commands: &mut crate::tap:
     prepare_using(&catalog, names, &sources, &core_versions, output, commands).await
 }
 
+fn check_inputs(names: &[String], packages: &[crate::catalog::Package], failures: &BTreeMap<String, String>) -> Result<()> {
+    if failures.is_empty() { return Ok(()); }
+    crate::cancel::check()?;
+    let mut blocked = failures.clone();
+    loop {
+        let count = blocked.len();
+        for package in packages {
+            let name = &package.formula.name;
+            if blocked.contains_key(name) { continue; }
+            for dep in package.formula.runtime_dependencies() {
+                if let Some(reason) = blocked.get(&dep) {
+                    blocked.insert(name.clone(), format!("{dep}: {reason}"));
+                    break;
+                }
+            }
+        }
+        if blocked.len() == count { break; }
+    }
+    let roots: Vec<_> = names.iter().filter(|name| blocked.contains_key(*name)).cloned().collect();
+    if roots.is_empty() { return Err("unattributed resolution failure".into()); }
+    let details = roots.iter().map(|name| format!("{name}: {}", failure_reason_text(&blocked[name])))
+        .collect::<Vec<_>>().join("\n");
+    Err(format!("Affected packages: {}\n{details}", roots.join(", ")).into())
+}
+
 pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: &BTreeMap<String, String>,
                                   core_versions: &BTreeMap<String, String>, output: &Path, commands: &mut crate::tap::homebrew::Jobs) -> Result<()> {
-    let packages = match catalog.resolve_installed(names, sources).await.and_then(|mut packages| {
-        for package in &mut packages {
-            validate_package(package).map_err(|error| error.to_string())?;
-        }
-        Ok(packages)
-    }) {
-        Ok(packages) => packages,
-        Err(error) => {
-            // Diagnose rejected roots only on a failed bulk resolution. All clients
-            // get the same report, and successful installs resolve exactly once.
-            if names.len() > 1
-                && let Ok(failures) = catalog.resolution_failures(names, sources).await
-                && !failures.is_empty()
-            {
-                let roots = failures.keys().cloned().collect::<Vec<_>>().join(", ");
-                let details = failures.iter().map(|(name, reason)| format!("{name}: {reason}"))
-                    .collect::<Vec<_>>().join("\n");
-                return Err(format!("Affected packages: {roots}\n{details}").into());
-            }
-            return Err(error.into());
-        }
-    };
+    let (packages, failures) = catalog.batch_inputs(names, sources, false).await?;
+    check_inputs(names, &packages, &failures)?;
     let installed = crate::preparation_sandbox::active().then_some(Path::new("/opt/bru/pkg"));
     let mut retained = BTreeMap::new();
     if let Some(store) = installed {
@@ -270,9 +281,19 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
     let published: std::collections::BTreeSet<_> = packages.iter().map(|p| p.formula.name.clone()).collect();
     let mut ordered = Vec::new();
     if !roots.is_empty() {
-        for mut tool in catalog.resolve(&roots.into_iter().collect::<Vec<_>>()).await? {
-            if tool.source != PackageSource::Homebrew { return Err("build tools require verified core bottles".into()); }
-            validate_package(&mut tool)?;
+        let (tools, failures) = catalog.batch_inputs(&roots.into_iter().collect::<Vec<_>>(), &BTreeMap::new(), true).await?;
+        if !failures.is_empty() {
+            let mut graph = packages.clone();
+            for package in &mut graph {
+                if matches!(package.source, PackageSource::Formula(_)) {
+                    package.formula.dependencies.extend(crate::tap::build_dependencies::roots(package)?);
+                }
+            }
+            graph.extend(tools);
+            check_inputs(names, &graph, &failures)?;
+            return Err("unattributed build tool failure".into());
+        }
+        for tool in tools {
             if let Some(shared) = packages.iter().find(|p| p.formula.name == tool.formula.name)
                 && (shared.source != tool.source || shared.archive()?.sha256 != tool.archive()?.sha256) {
                 return Err(format!("inconsistent build and runtime selection for {}", tool.formula.name).into());
@@ -373,7 +394,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
     }
     if crate::preparation_sandbox::active() {
         // Only the privileged parent holds the other end; no worker-writable approval file.
-        (commands.migration, commands.selected_hooks) = await_approval(std::io::stdin())?;
+        (commands.batch, commands.selected_hooks) = await_approval(std::io::stdin())?;
         for name in &commands.selected_hooks {
             if !packages.iter().any(|p| p.formula.name == *name && p.metadata["post_install"].is_string()) {
                 return Err("unknown post_install selection".into());
@@ -390,6 +411,7 @@ pub(crate) async fn prepare_using(catalog: &Catalog, names: &[String], sources: 
             if path.exists() { fs::remove_dir_all(path)?; }
         }
     }
+    if commands.batch { return result; }
     result.map_err(|error| {
         let Some(failed) = current else { return error };
         // Catalog resolution orders dependencies before their dependants.
@@ -512,7 +534,7 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
             Ok(identity) => { state.identities.insert(name.clone(), identity); }
             Err(error) => {
                 crate::cancel::check()?;
-                if !commands.migration { return Err(error); }
+                if !commands.batch { return Err(error); }
                 failures.insert(name.clone(), failure_reason(error.as_ref()));
             }
         }
@@ -532,16 +554,16 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         progress(output, &format!("Finalizing {name} ({position})…"));
         if let Err(error) = state.finalize(package, output, installed, &position) {
             crate::cancel::check()?;
-            if !commands.migration { return Err(error); }
+            if !commands.batch { return Err(error); }
             failures.insert(name.clone(), failure_reason(error.as_ref()));
         }
     }
     *current = None;
-    write_plan(output, names, &state.identities, &failures, commands.migration)
+    write_plan(output, names, &state.identities, &failures, commands.batch)
 }
 
 fn write_plan(output: &Path, names: &[String], identities: &BTreeMap<String, Identity>,
-              failures: &BTreeMap<String, String>, migration: bool) -> Result<()> {
+              failures: &BTreeMap<String, String>, batch: bool) -> Result<()> {
     // Only publish the runtime closure of complete roots. A failed root
     // cannot strand its private tools or otherwise unused dependencies.
     let mut live = std::collections::BTreeSet::new();
@@ -558,7 +580,7 @@ fn write_plan(output: &Path, names: &[String], identities: &BTreeMap<String, Ide
             if closure.insert(name) {
                 let Some(identity) = identities.get(name) else {
                     let message = format!("Package {name} is missing from the prepared graph for {root}");
-                    if !migration { return Err(message.into()); }
+                    if !batch { return Err(message.into()); }
                     skipped.insert(root, message);
                     break;
                 };
@@ -579,7 +601,11 @@ fn write_plan(output: &Path, names: &[String], identities: &BTreeMap<String, Ide
 }
 
 fn failure_reason(error: &dyn std::error::Error) -> String {
-    error.to_string().lines().next().unwrap_or("Preparation failed")
+    failure_reason_text(&error.to_string())
+}
+
+fn failure_reason_text(error: &str) -> String {
+    error.lines().next().unwrap_or("Preparation failed")
         .chars().filter(|c| !c.is_control()).take(240).collect()
 }
 
@@ -1197,7 +1223,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_graph_entries_only_exclude_affected_migration_roots() {
+    fn missing_graph_entries_only_exclude_affected_batch_roots() {
         use serde_json::json;
         let mut identities = BTreeMap::new();
         for (name, dependencies) in [
@@ -1307,7 +1333,7 @@ mod tests {
         let selected = installed_dependency(&store, &roots, &versions, &packages[0]).unwrap().unwrap();
         let retained = BTreeMap::from([(selected.name.clone(), selected), ("orphan".into(), orphan_id)]);
         let mut commands = crate::tap::homebrew::Jobs::default();
-        commands.migration = true;
+        commands.batch = true;
         let partial = tmp.path().join("partial");
         let requested = ["broken".to_owned(), "app".to_owned(), "other".to_owned()];
         prepare_packages(&requested, &partial, &group, &Default::default(), Some(&store),

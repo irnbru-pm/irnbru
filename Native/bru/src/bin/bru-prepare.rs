@@ -118,7 +118,7 @@ fn run() -> bru::Result<()> {
         println!("{}", serde_json::to_string(&target)?);
         return Ok(());
     }
-    commands.migration = migration;
+    commands.batch = migration;
     commands.review_downloads = migration || review_downloads;
     commands.review_inputs = migration || review_inputs;
     commands.replay_revision = replay_revision;
@@ -128,7 +128,7 @@ fn run() -> bru::Result<()> {
             if unsafe { libc::getuid() == 0 || libc::getuid() != libc::geteuid() } {
                 return Err("formula preparation requires unprivileged identity".into());
             }
-            commands.start(&stage_root, name)?;
+            commands.start(&stage_root, name).map_err(|e| format!("Affected packages: {name}\n{e}"))?;
         }
     }
     commands.reserve_dependencies(&stage_root)?;
