@@ -66,12 +66,14 @@ import Testing
         #expect(!summary.defaultsToTrust)
     }
 
-    @Test func intermediaryCardSeparatesPermanentConsentFromOrdinaryApproval() throws {
+    @Test(arguments: [ManagedTarget.gpg, .blessedScriptRun])
+    func intermediaryCardSeparatesPermanentConsentFromOrdinaryApproval(kind: ManagedTarget) throws {
         _ = NSApplication.shared
         let target = try ProcessExecution.capture(getpid())
-        let evidence = ExecutionEvidence(kind: .gpg, target: target, targetCodeHash: Data(),
+        let evidence = ExecutionEvidence(kind: kind, target: target, targetCodeHash: Data(),
                                          ancestors: [], launchers: [], arguments: [], workingDirectory: "/")
-        var summary = ApprovalSummary(id: UUID(), title: "Allow GPG signing?", credential: "work",
+        var summary = ApprovalSummary(id: UUID(), title: kind == .gpg ? "Allow GPG signing?" : "Run Blessed Script?",
+            credential: kind == .gpg ? "work" : "/tmp/script.sh",
             launcher: "Example", classification: "Local Write", details: "", remembersApproval: false, canDenyTwoMinutes: false)
         summary.hasUnendorsedIntermediary = true
         summary.intermediaryPath = "/bin/zsh"

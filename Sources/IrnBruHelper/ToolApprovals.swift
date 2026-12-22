@@ -41,10 +41,7 @@ struct GateHistory {
     struct Pending {
         var enrollment: IntermediaryEnrollment?
         var offer: LauncherIntermediary? {
-            let evidence = request.evidence
-            guard launchers.isEmpty, !evidence.exceedsIntermediaryLimit, evidence.launcherVerificationFailure == nil,
-                  let route = evidence.intermediary, evidence.launcherBehindIntermediary == route.launcher else { return nil }
-            return route
+            launchers.isEmpty ? request.evidence.intermediaryOffer : nil
         }
 
         var disclosesGitHubToken: Bool {
@@ -1587,7 +1584,7 @@ struct GateHistory {
         } else if let key = summary.signingKeyName {
             overview.append(attribute("key", "Signing key", key))
         } else if !summary.credential.isEmpty {
-            let script = evidence.kind == .scriptRunner || evidence.kind == .managementApp
+            let script = evidence.kind == .scriptRunner || evidence.kind == .blessedScriptRun || evidence.kind == .managementApp
             let label = evidence.kind == .aws ? "Profile" : (script ? "Script" : "Credential")
             if !isBlessing && summary.disclosesGitHubToken == true {
                 let key = NSTextField(wrappingLabelWithString: summary.credential)

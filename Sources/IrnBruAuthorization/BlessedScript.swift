@@ -234,6 +234,18 @@ public struct ScriptBlessing: Codable, Equatable, Sendable {
         return try Self(path: path, contents: contents, endorsedLaunchers: launchers)
     }
 
+    // A standing endorsement covers the reviewed script across argument changes.
+    // Only admitted launchers count, never the identity shown for a trust offer.
+    package func requiresRunApproval(_ evidence: ExecutionEvidence) -> Bool {
+        guard declaration.inherit || !declaration.capabilities.isEmpty else { return false }
+        guard evidence.kind == .blessedScriptRun, evidence.launcherVerificationFailure == nil,
+              !evidence.exceedsIntermediaryLimit else { return true }
+        return !evidence.launchers.contains { launcher in
+            (evidence.intermediary == nil || evidence.admitsLauncher(launcher))
+                && endorses(requirement: launcher.requirement, runtime: launcher.runtime)
+        }
+    }
+
     public func endorses(requirement: String, runtime: LauncherRuntimeProtection) -> Bool {
         guard let expected = endorsedLaunchers[requirement] else { return false }
         return expected == runtime.secretGateAdmissionRequirement

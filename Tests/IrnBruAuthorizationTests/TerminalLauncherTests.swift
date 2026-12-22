@@ -248,7 +248,8 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
     #expect(try identity(copy.path) == nil)
 }
 
-@Test func nestedIntermediaryBlocksEvenIndependentlyEnrolledPython() throws {
+@Test(arguments: [ManagedTarget.github, .blessedScriptRun])
+func nestedIntermediaryBlocksEvenIndependentlyEnrolledPython(kind: ManagedTarget) throws {
     let shell = Process(), input = Pipe(), output = Pipe()
     shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
     shell.arguments = ["-f", "-c", """
@@ -267,23 +268,65 @@ func localNpmLifecycleDoesNotInheritThroughAnUnendorsedShell() async throws {
     var settings = LauncherSettings()
     settings.launchers[ToolLauncher.python.key] = LauncherPreferences(name: "Python", path: "")
     var block: ExecutionEvidence.InheritanceBlock?
-    let (chain, launchers, display) = try ExecutionEvidence.ancestry(of: child, settings: settings,
+    let (chain, launchers, display) = try ExecutionEvidence.ancestry(of: child, kind: kind, settings: settings,
         onIntermediary: { _ in Issue.record("Offered permanent permission for a nested interpreter") },
         onBlock: { block = $0 })
     #expect(launchers.isEmpty)
     let python = try #require(display)
     #expect(python.requirement == ToolLauncher.python.key)
     #expect(block == .multipleIntermediaries(outer: "zsh", inner: URL(fileURLWithPath: python.execution.path).lastPathComponent))
-    var evidence = ExecutionEvidence(kind: .github, target: child, targetCodeHash: Data(), ancestors: chain,
+    var evidence = ExecutionEvidence(kind: kind, target: child, targetCodeHash: Data(), ancestors: chain,
         launchers: launchers, arguments: ["pr", "list"], workingDirectory: "/")
     evidence.inheritanceBlock = block
     evidence.launcherBehindIntermediary = python
     evidence.settings = settings
     #expect(!evidence.admitsApprovalWindow(python, legacyRule: nil))
     #expect(!evidence.admitsLauncher(python))
+    #expect(evidence.intermediaryOffer == nil)
+    if kind == .blessedScriptRun {
+        #expect(try scriptFixture(endorsing: python.requirement).requiresRunApproval(evidence))
+        return
+    }
     let request = try CredentialRequest(operation: .use, key: "GH_TOKEN_TEST", credentialRevision: UUID(), evidence: evidence)
     var policy = GateConfiguration(defaultAccess: .fullIncludingSecretDumps)
     #expect(policy.decision(for: request) == .approvalRequired)
     policy.launchers[python.requirement] = LauncherRule(access: .noAccess, denial: .readOnly, runtime: .hardened)
     #expect(policy.decision(for: request, launchers: [python]) == .deny)
+}
+
+private func scriptFixture(endorsing requirement: String? = nil) throws -> ScriptBlessing {
+    let contents = Data("#!/bin/bash\n# --- irnbru\n# policies:\n#   gh: write\n# ---\ntrue\n".utf8)
+    return try ScriptBlessing(path: "/tmp/script.sh", contents: contents,
+                              endorsedLaunchers: requirement.map { [$0: .hardened] } ?? [:])
+}
+
+@Test(arguments: ["first", "second"])
+func blessedRunNeedsBothTrustAndEndorsement(argument: String) throws {
+    let parent = try ProcessExecution.capture(getppid())
+    let target = try ProcessExecution.capture(getpid())
+    let owner = VerifiedLauncher(execution: parent, identifier: "app", requirement: "app", runtime: .hardened, name: "Agent")
+    let helper = VerifiedLauncher(execution: parent, identifier: "child", requirement: "child", runtime: .hardened, name: "Agent")
+    let route = LauncherIntermediary(path: "/bin/zsh", identity: .signed(requirement: "zsh", identifier: "com.apple.zsh", runtime: .hardened),
+                                     launcher: owner, additionalIdentities: [helper])
+    func run(_ launchers: [VerifiedLauncher]) -> ExecutionEvidence {
+        ExecutionEvidence(kind: .blessedScriptRun, target: target, targetCodeHash: Data(), ancestors: [parent],
+                          launchers: launchers, arguments: ["run", "/tmp/script.sh", argument], workingDirectory: "/")
+    }
+    let endorsed = try scriptFixture(endorsing: owner.requirement)
+    let unendorsed = try scriptFixture()
+    #expect(!endorsed.requiresRunApproval(run([owner])))
+    #expect(unendorsed.requiresRunApproval(run([owner])))
+    var blocked = run([])
+    blocked.intermediary = route
+    blocked.launcherBehindIntermediary = owner
+    blocked.inheritanceBlock = .unapproved("Untrusted shell")
+    #expect(blocked.intermediaryOffer == route)
+    #expect(endorsed.requiresRunApproval(blocked))
+    var trusted = try #require(blocked.expectedAfterTrust(route.adding(to: blocked.settings)))
+    #expect(trusted.intermediaryOffer == nil)
+    #expect(!endorsed.requiresRunApproval(trusted))
+    #expect(unendorsed.requiresRunApproval(trusted))
+    #expect(try scriptFixture(endorsing: helper.requirement).requiresRunApproval(trusted))
+    trusted.settings = blocked.settings
+    #expect(endorsed.requiresRunApproval(trusted))
 }

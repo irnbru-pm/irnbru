@@ -32,6 +32,14 @@ script and use **+** under **Verified Launchers** to endorse a launcher. Select 
 endorsed launcher and use **−** to remove its endorsement. To revoke the entire
 blessing, choose **Revoke Blessing** in the toolbar.
 
+An endorsement applies to the reviewed script even when its arguments change.
+For example, if ChatGPT runs `bru run` through zsh, the endorsement applies
+only if you also trust that zsh for ChatGPT. Otherwise, you can allow this run
+once or confirm **Always Trust** for the shell. That trust applies across
+projects and tools. It does not grant a script endorsement. Two live
+[intermediaries](intermediaries.md) before `bru run` always require a fresh
+decision for scripts that grant permissions.
+
 ## Optional re-exec with bru run
 
 An ordinary Bash script can use IrnBru when it is available on PATH.

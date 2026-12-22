@@ -72,10 +72,10 @@ public struct VerifiedLauncher: Equatable, Sendable {
 }
 
 public enum ManagedTarget: String, Sendable {
-    case keyring, github, az, doctl, fly, cf, gcloud, aws, awsLauncher, sshClient, gpg, scriptRunner, managementApp, vercel, firebase, hog, supabase, railway
+    case keyring, github, az, doctl, fly, cf, gcloud, aws, awsLauncher, sshClient, gpg, scriptRunner, blessedScriptRun, managementApp, vercel, firebase, hog, supabase, railway
     var requirement: String {
         switch self {
-        case .scriptRunner: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.bru\""
+        case .scriptRunner, .blessedScriptRun: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.bru\""
         case .managementApp: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru\""
         case .gpg: "anchor apple generic and certificate leaf[subject.OU] = \"ZU76A67LGU\" and identifier \"dev.mxcl.irnbru.gpg\""
         case .sshClient: "anchor apple or anchor apple generic"
@@ -129,6 +129,12 @@ public struct ExecutionEvidence: Equatable, Sendable {
     }
     package internal(set) var intermediary: LauncherIntermediary?
     package internal(set) var launcherBehindIntermediary: VerifiedLauncher?
+
+    package var intermediaryOffer: LauncherIntermediary? {
+        guard launchers.isEmpty, !exceedsIntermediaryLimit, launcherVerificationFailure == nil,
+              let intermediary, launcherBehindIntermediary == intermediary.launcher else { return nil }
+        return intermediary
+    }
 
     // Cache key only. The next request must independently capture this exact
     // route, including the settings revision written by this approval.

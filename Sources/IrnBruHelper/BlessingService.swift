@@ -30,6 +30,7 @@ private final class ScriptPeer: @unchecked Sendable {
     private var reviews: [UUID: () -> Void] = [:]
     private enum ReviewDecision {
         case denied, allowed
+        case trust(LauncherIntermediary)
         case automatic(window: UUID?)
         case timed(ToolApprovals.ReviewWindow)
 
@@ -274,7 +275,9 @@ private final class ScriptPeer: @unchecked Sendable {
             Task { @MainActor in
                 defer { peer.busy = false }
                 do {
-                    let verified = try await ExecutionEvidence.inspect(peer.execution, requiredTarget: peer.execution.path, kind: .scriptRunner)
+                    let running = request.operation == "run" || request.operation == "register"
+                    let verified = try await ExecutionEvidence.inspect(peer.execution, requiredTarget: peer.execution.path,
+                                                                       kind: running ? .blessedScriptRun : .scriptRunner)
                     try verified.validateCurrent(verified.evidence)
                     finish(.success(try await perform(request, peer: peer, verification: verified)))
                 }
@@ -322,7 +325,7 @@ private final class ScriptPeer: @unchecked Sendable {
             }
             guard try processArguments(pid) == blessing.declaration.interpreterArguments(arguments, scriptPath: blessing.path) else { throw AuthorizationFailure("Interpreter identity or invocation changed.") }
             try child.validate(); try peer.cancellation.validate()
-            executions[peer.execution] = Execution(blessing: blessing, evidence: controller, interpreter: child, cancellation: peer.cancellation)
+            executions[peer.execution] = Execution(blessing: blessing, evidence: evidence, interpreter: child, cancellation: peer.cancellation)
             peer.registered = true; peer.prepared = nil
             return Data()
         }
@@ -369,11 +372,11 @@ private final class ScriptPeer: @unchecked Sendable {
         }
         guard let old else { throw AuthorizationFailure("Script has not been blessed. Run bru bless PATH first.") }
         guard old.contents == contents else { throw AuthorizationFailure("Blessed Script changed. Run bru bless PATH to review the update.") }
-        let grantsAuthority = old.declaration.inherit || !old.declaration.capabilities.isEmpty
-        let needsApproval = grantsAuthority && (evidence.launcherVerificationFailure != nil || !evidence.launchers.contains(where: { old.endorses(requirement: $0.requirement, runtime: $0.runtime) }))
         var decision = ReviewDecision.automatic(window: nil)
-        if needsApproval {
-            let details = evidence.launcherVerificationFailure ?? "This script is blessed. No endorsed Verified Launcher is in the current process chain. Allow this invocation with the script’s declared permissions."
+        if old.requiresRunApproval(evidence) {
+            let reason = evidence.intermediaryOffer == nil ? evidence.launcherInheritanceBlocked
+                : "Trusting this intermediary lets it use the launcher’s permissions. It does not endorse the launcher for this script."
+            let details = evidence.launcherVerificationFailure ?? reason ?? "This script is blessed. No endorsed Verified Launcher is in the current process chain. Allow this invocation with the script’s declared permissions."
             let invocation = "bru run \(request.path)\nArguments: \(request.arguments.count)"
             decision = try await review(title: "Run Blessed Script?", details: details, blessing: old, evidence: evidence,
                                         confirm: "Run Blessed Script", revision: old.revision, invocation: invocation, arguments: request.arguments, caller: caller, validate: check)
@@ -388,7 +391,17 @@ private final class ScriptPeer: @unchecked Sendable {
         } else {
             reviewed = old
         }
-        peer.prepared = (reviewed, request.arguments, evidence, revision)
+        // Register independently captures and validates the exact post-save route
+        // before accepting the interpreter. Saving trust never edits the blessing.
+        var expected = evidence
+        if case let .trust(route) = decision {
+            guard evidence.intermediaryOffer == route,
+                  let updated = evidence.expectedAfterTrust(try route.save(in: evidence.settings)) else {
+                throw AuthorizationFailure("Intermediary changed during review.")
+            }
+            expected = updated
+        }
+        peer.prepared = (reviewed, request.arguments, expected, revision)
         decision.record(using: authentication)
         return contents
     }
@@ -425,13 +438,17 @@ private final class ScriptPeer: @unchecked Sendable {
         try validate()
         guard let slot = ApprovalCard.availableSlot else { throw AuthorizationFailure("No approval window is available.") }
         let requester = evidence.launchers.first
+        let offer = invocation == nil ? nil : evidence.intermediaryOffer
         let warning = blessing.declaration.interpreterWarning
         let needsReview = invocation == nil || warning != nil
         var summary = ApprovalSummary(id: id, title: warning == nil ? title : "⚠︎ Interpreter warning · " + title, credential: blessing.path,
-            launcher: requester?.name ?? (evidence.kind == .managementApp ? "IrnBru settings" : "Unverified Launcher"),
+            launcher: requester?.name ?? offer?.launcher.name ?? (evidence.kind == .managementApp ? "IrnBru settings" : "Unverified Launcher"),
             classification: invocation == nil ? "Script Blessing" : "Script execution",
             details: details, remembersApproval: !needsReview && ticket != nil, canDenyTwoMinutes: false)
         summary.approvalDuration = ticket?.summary.approvalDuration ?? .standard
+        summary.appleSignedIntermediary = offer?.appleSigned
+        summary.intermediaryPath = offer?.path
+        summary.intermediaryIdentity = offer?.identity
         summary.describeLauncher(requester)
         summary.launcherRequirement = requester?.requirement
         summary.approvalReason = (warning.map { $0 + "\n\n" } ?? "") + "\(URL(fileURLWithPath: blessing.path).lastPathComponent)\n\(details)"
@@ -439,30 +456,36 @@ private final class ScriptPeer: @unchecked Sendable {
         weak var compactCard: ApprovalCard?
         let primaryAction = ticket?.summary.opensWindowByDefault == true ? summary.approvalDuration.allowTitle : confirm
         var approvedInReview = false
-        let showReview = {
+        let showReview: (LauncherIntermediary?) -> Void = { trust in
             guard finish != nil else { return }
             let caller = ApprovalCard.callerDetails(evidence, launcher: requester)
-            if window == nil {
+            if window == nil || offer != nil {
+                window?.touchID.cancelAuthentication()
+                window?.orderOut(nil)
                 window = ScriptReview(title: title, details: [details, ticket?.summary.windowNotice].compactMap { $0 }.joined(separator: "\n\n"),
                                       caller: caller, invocation: invocation, requesterName: summary.launcher, verifiedLauncher: requester,
-                                      blessing: blessing, previous: previous, confirm: confirm, offersWindowChoice: ticket?.summary.offersWindowChoice == true,
+                                      blessing: blessing, previous: previous, confirm: trust == nil ? confirm : "Run Once & Save Trust", offersWindowChoice: ticket?.summary.offersWindowChoice == true,
                                       approvalDuration: summary.approvalDuration, requiresTouchID: authentication.requiresTouchID) { timed in
                     guard finish != nil else { return }
                     approvedInReview = true
-                    if let ticket, timed || ticket.summary.opensWindowByDefault { resolve(.timed(ticket)) }
+                    if let trust { resolve(.trust(trust)) }
+                    else if let ticket, timed || ticket.summary.opensWindowByDefault { resolve(.timed(ticket)) }
                     else { resolve(.allowed) }
                 }
             }
             compactCard?.touchID.cancelAuthentication()
-            window?.present(using: authentication, action: primaryAction)
+            window?.present(using: authentication, action: trust == nil ? primaryAction : "Run Once & Save Trust")
         }
         let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot, launcher: requester,
                                 requiresTouchID: authentication.requiresTouchID, allowTitle: needsReview ? "Review…" : nil,
-                                canConfigure: true, showsDetails: !needsReview, isBlessing: invocation == nil, details: showReview) { action in
+                                canConfigure: true, showsDetails: !needsReview, isBlessing: invocation == nil, details: { showReview(nil) }) { action in
             switch action {
-            case "allow": if needsReview { showReview() } else { resolve(.allowed) }
+            case "allow", "allowOnce": if needsReview { showReview(nil) } else { resolve(.allowed) }
+            case "allowIntermediary":
+                guard let offer, let alert = ApprovalCard.trustConfirmation(summary, launcher: offer.launcher),
+                      alert.runModal() == .alertSecondButtonReturn, finish != nil else { return }
+                if needsReview { showReview(offer) } else { resolve(.trust(offer)) }
             case "allowTimed": if !needsReview, let ticket { resolve(.timed(ticket)) }
-            case "allowOnce": if !needsReview { resolve(.allowed) }
             case "deny": resolve(.denied)
             default: break
             }
@@ -517,6 +540,7 @@ private final class ScriptPeer: @unchecked Sendable {
             prompt = card.touchID
         }
         let action = switch decision {
+        case .trust: "Run Once & Save Trust"
         case .endorse: "Endorse and Run"
         case .timed(let ticket): ticket.summary.approvalDuration.allowTitle
         default: confirm
