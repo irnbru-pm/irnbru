@@ -240,7 +240,7 @@ struct OnboardingDiscovery {
     }
 }
 
-@MainActor final class Onboarding: NSObject {
+@MainActor final class Onboarding: NSObject, LAEnvironment.Observer {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 524), styleMask: [.titled], backing: .buffered, defer: false)
     private let progress: OnboardingProgress
     private let discovery: OnboardingDiscovery
@@ -309,7 +309,8 @@ struct OnboardingDiscovery {
         let root = NSView(); window.contentView = root
         model.choices = progress.choices
         trashRequested = model.choices.preset == .paranoid
-        model.touchIDAvailable = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        LAEnvironment.currentUser.addObserver(self)
+        refreshTouchID()
         scroll.verticalScrollElasticity = .none
         scroll.horizontalScrollElasticity = .none
         scroll.hasVerticalScroller = true; scroll.drawsBackground = false
@@ -413,6 +414,26 @@ struct OnboardingDiscovery {
         render()
         if message != InstallError.canceled.localizedDescription { Self.showError(message, in: window) }
     }
+    nonisolated func environment(_ environment: LAEnvironment, stateDidChangeFromOldState oldState: LAEnvironment.State) {
+        Task { @MainActor [weak self] in self?.refreshTouchID() }
+    }
+
+    func refreshTouchID() {
+        var error: NSError?
+        let available = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        model.touchIDUnavailableReason = available ? nil : Self.touchIDGuidance(error.flatMap { LAError.Code(rawValue: $0.code) })
+    }
+
+    static func touchIDGuidance(_ code: LAError.Code?) -> String {
+        switch code {
+        case .biometryDisconnected: "Reconnect your Touch ID keyboard to enable fingerprint approvals."
+        case .biometryNotPaired: "Pair a keyboard with Touch ID to enable fingerprint approvals."
+        case .biometryNotEnrolled: "Add a fingerprint in System Settings → Touch ID & Password."
+        case .biometryLockout: "Unlock your Mac with your password to use Touch ID again."
+        default: "Touch ID is currently unavailable on this Mac."
+        }
+    }
+
     func updateHelperStatus(_ message: String) {
         updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
         if helperBusy && !message.isEmpty { model.helperMessage = message }
@@ -779,7 +800,7 @@ struct OnboardingDiscovery {
                 if configuring {
                     self.settingsBusy = false; self.updateMigrationControls()
                     let choices = OnboardingSettingsView(current: draft,
-                        deferMajorUpgrades: MajorUpgradePolicy.enabled, touchIDAvailable: self.model.touchIDAvailable)
+                        deferMajorUpgrades: MajorUpgradePolicy.enabled, touchIDUnavailableReason: self.model.touchIDUnavailableReason)
                     choices.touchID.state = self.model.touchIDAvailable && self.model.choices.touchID ? .on : .off
                     let alert = NSAlert()
                     alert.messageText = "Customize IrnBru"
@@ -809,8 +830,7 @@ struct OnboardingDiscovery {
             Task { @MainActor in
                 guard let self, self.settingsRequest == id else { return }
                 if let error { self.settingsFailed(error); return }
-                self.model.choices.settings = settings
-                self.model.choices.touchID = requireTouchID
+                self.model.didSave(settings, touchID: approvalRevision == nil ? nil : requireTouchID)
                 self.progress.choices = self.model.choices
                 AppPreferences.flashAutomaticApprovals = flash
                 MajorUpgradePolicy.enabled = deferMajorUpgrades

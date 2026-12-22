@@ -66,7 +66,8 @@ struct SetupChoices: Codable {
 @MainActor @Observable final class SetupModel {
     var step = OnboardingProgress.Step.welcome
     var choices = SetupChoices(.sensible)
-    var touchIDAvailable = false
+    var touchIDUnavailableReason: String?
+    var touchIDAvailable: Bool { touchIDUnavailableReason == nil }
     var helperMessage = ""
     var busy = false
     var showingDetails = false
@@ -74,6 +75,12 @@ struct SetupChoices: Codable {
     var excluded = Set<String>()
     var packageCount = 0
     var selectedPackages = 0
+
+    func didSave(_ settings: KeychainDefaults, touchID: Bool?) {
+        choices.settings = settings
+        // An unavailable sensor leaves the helper’s authentication policy untouched.
+        if let touchID { choices.touchID = touchID }
+    }
 
     func select(_ preset: Paranoia) {
         guard preset != choices.preset else { return }
@@ -298,14 +305,18 @@ struct OnboardingTour: View {
         case .install:
             VStack(spacing: 13) {
                 Text("Who can approve an install?").font(.system(size: 32, weight: .bold))
-                Text(model.touchIDAvailable ? "An agent with screen access can click Install. Only you can use Touch ID." : "An agent can request more software than you expected. Review everything it wants to install.")
+                Text("An agent with screen access can click Install. Only you can use Touch ID.")
                     .font(.title3).foregroundStyle(scheme.supportingInk)
                 artwork(model.touchIDAvailable && model.choices.touchID ? "Packages" : "ClickPackages")
                     .scaledToFit().frame(height: 235).shadow(color: .black.opacity(scheme == .dark ? 0.33 : 0.15), radius: 12, y: 8)
                     .accessibilityLabel("ChatGPT requests jq and its dependency oniguruma")
-                if model.touchIDAvailable {
-                    Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
+                VStack(spacing: 4) {
+                    Toggle(OnboardingSettingsView.touchIDTitle, isOn: model.touchIDAvailable ? $model.choices.touchID : .constant(false))
                         .toggleStyle(.switch).fixedSize().font(.headline)
+                        .disabled(!model.touchIDAvailable)
+                    if let reason = model.touchIDUnavailableReason {
+                        Text(reason).foregroundStyle(scheme.supportingInk)
+                    }
                 }
                 Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(scheme.supportingInk)
             }
