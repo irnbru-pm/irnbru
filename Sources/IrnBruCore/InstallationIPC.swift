@@ -12,7 +12,7 @@ public enum InstallationIdentity {
     func prepareUninstall(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareCleanup(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void)
-    func prepareBatch(_ name: String, upgrading: Bool, reply: @escaping @Sendable (Data?, String?) -> Void)
+    func prepareBatch(_ name: String, upgrading: Bool, skipRunning: Bool, reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareBottleUpgrade(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func approveBottleStep(_ job: String, digest: String, hooks: String, reply: @escaping @Sendable (Data?, String?) -> Void)
 

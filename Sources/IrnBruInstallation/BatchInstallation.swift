@@ -30,7 +30,7 @@ extension ResolvedBottlePlan {
     // Work exclusively from this job's receipts. A local conflict never causes a
     // second download, resolution or publication of an unreviewed dependency.
     package func preparedReview(requested: String, upgrading: Bool, batch: Bool,
-                                manifests: [String: Data], skipped: [String: String], hooks: Set<String>,
+                                manifests: [String: Data], skipped: [String: String], hooks: Set<String>, skipRunning: Bool = false,
                                 review: (BottlePlan) throws -> BottleReview) throws -> (BottlePlan, BottleReview) {
         let initialFailures = skipped.count
         var skipped = skipped
@@ -54,6 +54,9 @@ extension ResolvedBottlePlan {
                 let plan = try BottlePlan(requested: request, manifests: receipts, upgrading: upgrading)
                 try validate(plan, selectedHooks: hooks, skipped: Set(skipped.keys))
                 var result = try review(plan)
+                if batch, upgrading, skipRunning, let running = result.running, !running.isEmpty {
+                    throw InstallError.conflict(Set(running), "Running packages: " + running.joined(separator: ", ") + ". Retry with bru upgrade --allow-running.")
+                }
                 if !skipped.isEmpty { result.skippedPackages = skipped }
                 return (plan, result)
             } catch InstallError.conflict(let names, let reason) where batch {

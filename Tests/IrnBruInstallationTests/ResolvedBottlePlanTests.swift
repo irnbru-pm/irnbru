@@ -17,7 +17,7 @@ private func preparedResolvedFixture(_ package: [String: Any], upgrading: Bool =
     identity["preparation_digest"] = String(repeating: "b", count: 64)
     let raw = String(decoding: try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys]), as: UTF8.self)
     let manifest = try JSONSerialization.data(withJSONObject: ["format": 1, "identity": raw, "entries": [["path": "bin", "kind": "directory"]]])
-    return try BottlePlan(requested: "fixture", manifests: [manifest], upgrading: upgrading)
+    return try BottlePlan(requested: package["name"] as! String, manifests: [manifest], upgrading: upgrading)
 }
 @Test func resolvedApprovalBindsInputsBeforePreparation() throws {
     let package = resolvedFixture(), plan = try resolvedPlan(package)
@@ -372,5 +372,29 @@ func reviewsPinnedDownloadSizeRequest() throws {
             }
         }
         #expect(reviewed == (manifests.count == 1))
+    }
+}
+
+@Test(arguments: [true, false]) func runningUpgradePolicyAppliesToPreparedBatch(skipRunning: Bool) throws {
+    let first = resolvedFixture()
+    var second = first
+    second["name"] = "second"
+    let resolution = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: [first, second]))
+    let manifests = try ["fixture": preparedResolvedFixture(first).generations[0].data,
+                         "second": preparedResolvedFixture(second).generations[0].data]
+    let job = UUID()
+    let (_, review) = try resolution.preparedReview(requested: "fixture\nsecond", upgrading: true, batch: true,
+        manifests: manifests, skipped: [:], hooks: [], skipRunning: skipRunning) { plan in
+        try plan.review(job: job, state: "inventory", running: plan.requestedNames.contains("fixture") ? ["fixture"] : [])
+    }
+    #expect(review.upgrading && review.job == job)
+    if skipRunning {
+        #expect(review.requested == "second")
+        #expect(review.skippedPackages?["fixture"]?.contains("--allow-running") == true)
+        #expect(review.running == nil)
+    } else {
+        #expect(review.requested == "fixture\nsecond")
+        #expect(review.skippedPackages == nil)
+        #expect(review.running == ["fixture"])
     }
 }

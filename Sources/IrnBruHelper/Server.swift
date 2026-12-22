@@ -696,7 +696,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     let subjects = bottles + pendingTools.map(\.name)
                     if retrying { operation.retryPackages(subjects, upgrading: upgrading) }
                     retrying = true
-                    let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning, batch: batch)
+                    let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning, batch: batch,
+                        skipRunning: upgrading && cliPackageRequest && !allowRunning)
                     if !reviewed, review?.packages.contains(where: { $0.name == "cf" }) == true,
                        let index = candidates.firstIndex(where: { $0.packageName == "cloudflare-cli" }) {
                         candidates.remove(at: index)

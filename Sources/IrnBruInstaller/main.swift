@@ -17,6 +17,7 @@ final class InstallerConnection: Sendable {
 actor Installer {
     private struct Pending {
         let alreadyInstalled: [String]
+        let skipRunning: Bool
         let worker: BottleWorker
         let plan: ResolvedBottlePlan
         let review: BottleReview
@@ -61,7 +62,7 @@ actor Installer {
     }
 
     func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id); preparedJobs.removeValue(forKey: connection.id) }
-    func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false, batch: Bool = false) async throws -> Data {
+    func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false, batch: Bool = false, skipRunning: Bool = false) async throws -> Data {
         guard !preparing, pending.isEmpty, removals.isEmpty, preparedJobs.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
@@ -108,7 +109,7 @@ actor Installer {
                                             job: worker.id, inventory: inventory) {
             try store!.preflightBottles(plan.packageNames, requireInstalled: upgrading ? Set(requested) : [])
         }
-        let value = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, worker: worker, plan: plan, review: review,
+        let value = Pending(alreadyInstalled: requested.filter { !missing.contains($0) }, skipRunning: skipRunning, worker: worker, plan: plan, review: review,
             approval: BottleApproval(review: review, connection: connection.id))
         pending[connection.id] = value
         retained = true
@@ -201,7 +202,7 @@ actor Installer {
         if finalReview.current {
             return .current(skipped: finalReview.skippedPackages ?? [:])
         }
-        if finalReview.skippedPackages != nil || finalReview.formulaReviews != nil || value.review.downloadSize != nil || finalReview.running != nil || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
+        if finalReview.skippedPackages != nil || finalReview.formulaReviews != nil || value.review.downloadSize != nil || finalReview.running != nil || !finalReview.removedDestinations.isEmpty || value.review.postInstallHooks != nil || !prepared.commandPublicationNotices.isEmpty {
             let inventory = try store.bottleInventory(forApproval: true)
             guard TreeManifest.hash(inventory) == value.review.state else { throw InstallError.message("Installed packages changed during preparation.") }
             preparedJobs[connection.id] = PreparedJob(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: prepared,
@@ -216,7 +217,7 @@ actor Installer {
     private func pause(_ value: Pending, for request: DownloadSizeRequest, selectedHooks: Set<String>, connection: InstallerConnection) throws -> BottleReview {
         guard connection.connected else { throw InstallError.message("Requester disconnected before download approval.") }
         let review = try request.review(for: value.review)
-        pending[connection.id] = Pending(alreadyInstalled: value.alreadyInstalled, worker: value.worker, plan: value.plan,
+        pending[connection.id] = Pending(alreadyInstalled: value.alreadyInstalled, skipRunning: value.skipRunning, worker: value.worker, plan: value.plan,
             review: review, approval: BottleApproval(review: review, connection: connection.id), selectedHooks: selectedHooks)
         return review
     }
@@ -238,7 +239,7 @@ actor Installer {
         connection.progress("Verifying prepared packages against the pinned resolution…")
         let receipts = try value.worker.manifests(requested: value.review.requested)
         return try value.plan.preparedReview(requested: value.review.requested, upgrading: value.review.upgrading,
-            batch: value.worker.batch, manifests: receipts, skipped: value.worker.skipped, hooks: selectedHooks) {
+            batch: value.worker.batch, manifests: receipts, skipped: value.worker.skipped, hooks: selectedHooks, skipRunning: value.skipRunning) {
             try store.bottleReview($0, job: value.worker.id)
         }
     }
@@ -419,8 +420,8 @@ final class Session: NSObject, InstallationService, Sendable {
         Task { do { reply(try await installer.prepareBottle(name, connection: connection), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
-    func prepareBatch(_ name: String, upgrading: Bool, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try await installer.prepareBottle(name, connection: connection, upgrading: upgrading, batch: true), nil) }
+    func prepareBatch(_ name: String, upgrading: Bool, skipRunning: Bool, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareBottle(name, connection: connection, upgrading: upgrading, batch: true, skipRunning: skipRunning), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
     func prepareBottleUpgrade(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {

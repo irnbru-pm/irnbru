@@ -27,11 +27,11 @@ import Synchronization
         return String(decoding: data, as: UTF8.self)
     }
     func inventory() async throws -> Data { try await request { $0.bottleInventory(reply: $1) } }
-    func prepare(_ name: String, upgrading: Bool = false, removing: Bool = false, cleaning: Bool = false, batch: Bool = false) async throws -> BottleReview {
+    func prepare(_ name: String, upgrading: Bool = false, removing: Bool = false, cleaning: Bool = false, batch: Bool = false, skipRunning: Bool = false) async throws -> BottleReview {
         let data = try await request { peer, reply in
             if cleaning { peer.prepareCleanup(name, reply: reply) }
             else if removing { peer.prepareUninstall(name, reply: reply) }
-            else if batch { peer.prepareBatch(name, upgrading: upgrading, reply: reply) }
+            else if batch { peer.prepareBatch(name, upgrading: upgrading, skipRunning: skipRunning, reply: reply) }
             else if upgrading { peer.prepareBottleUpgrade(name, reply: reply) }
             else { peer.prepareBottle(name, reply: reply) }
         }

@@ -52,8 +52,18 @@ using old versions first, since scripts and loaded libraries can escape detectio
 
 Bare `bru upgrade` checks installed packages, including dependencies and managed
 tools, before starting upgrades. If some checks fail, it processes eligible
-updates it found and reports the incomplete checks. It reviews upgrades in
-sequence and stops the sequence if an upgrade fails or is canceled.
+updates it found and reports the incomplete checks.
+
+The Packages window and `bru upgrade` review multiple targets together. If a
+package fails preparation, IrnBru skips it and the targets that depend on it.
+Independent upgrades can still finish. The results show how many packages
+changed and why others were skipped. The CLI returns a nonzero status for a
+partial result. Cancellation, lost contact with the installer or a changed
+inventory stops the request.
+
+Running replacements still require approval. By default, a CLI batch skips
+them and their dependents. Use `bru upgrade --allow-running` to include them.
+Restart those programs after the upgrade to use the new versions.
 
 GitHub CLI uses the patched IrnBru Isotope, not Homebrew's gh bottle.
 Manage gh and AWS CLI updates on their tool pages; their versions come from the
