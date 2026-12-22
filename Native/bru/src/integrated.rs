@@ -151,8 +151,8 @@ pub fn run() -> Result<()> {
     let upgrade = |operation: &str, name: &str| {
         if allow_running { request(&format!("{operation}-running"), name) } else { request(operation, name) }
     };
-    if matches!(args.first().map(String::as_str), Some("install" | "upgrade" | "uninstall" | "cleanup" | "list" | "--prefix" | "plan")) {
-        let installing = matches!(args[0].as_str(), "install" | "plan");
+    if matches!(args.first().map(String::as_str), Some("upgrade" | "uninstall" | "cleanup" | "list" | "--prefix" | "plan")) {
+        let installing = args[0] == "plan";
         let opt = Path::new(crate::PREFIX).join("opt");
         for name in args.iter_mut().skip(1) {
             if let Some(core) = name.strip_prefix("homebrew/core/") { *name = core.to_owned(); }
@@ -276,10 +276,8 @@ pub fn run() -> Result<()> {
             }
         }
         [command, names @ ..] if command == "install" && !names.is_empty() => {
-            let names = install_names::resolve(names)?;
-            eprintln!("irnbru: Preparing installation of {}…", names.join(", "));
-            install_groups(&names, |group| {
-                let reply = request("bottle-install", group)?;
+            install_batch(names, resolve_tap_redirect, |batch| {
+                let reply = request("bottle-install", batch)?;
                 outln!("{}", reply["result"].as_str().ok_or("invalid install response")?);
                 Ok(())
             })?;
@@ -345,22 +343,31 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
-// Keep core dependency resolution batched. A tap decision belongs to one root.
-fn install_groups(names: &[String], mut install: impl FnMut(&str) -> Result<()>) -> Result<()> {
-    let (taps, core): (Vec<_>, Vec<_>) = names.iter().map(String::as_str)
-        .partition(|name| crate::tap::homebrew::qualified(name).is_some());
+// Resolve CLI spellings before submitting one request. A failed redirect
+// cannot silently substitute a different tap or prevent unrelated installs.
+fn install_batch(names: &[String], redirect: impl Fn(&str) -> Result<String>, install: impl FnOnce(&str) -> Result<()>) -> Result<()> {
+    let opt = Path::new(crate::PREFIX).join("opt");
     let mut failures = Vec::new();
-    let batch = core.join("\n");
-    let single = taps.is_empty() || names.len() == 1;
-    let groups = (!batch.is_empty()).then_some(batch.as_str()).into_iter().chain(taps);
-    for group in groups {
-        if let Err(error) = install(group) {
-            let Some(reason) = error.downcast_ref::<PackageServiceFailure>() else { return Err(error) };
-            if single || helper_setup_needed(&reason.0, false) {
-                return Err(error);
-            }
-            let label = crate::tap::homebrew::qualified(group).unwrap_or_else(|| core.join(", "));
-            failures.push(format!("{label}: {error}"));
+    let mut candidates = Vec::new();
+    for requested in names {
+        let name = requested.strip_prefix("homebrew/core/").unwrap_or(requested);
+        let resolved = tap_argument(name, true, &opt, &redirect).and_then(|store| {
+            let name = store.unwrap_or_else(|| name.to_owned());
+            policy::core_name(&name)?;
+            Ok(name)
+        });
+        match resolved {
+            Ok(name) => candidates.push(name),
+            Err(error) if names.len() > 1 => failures.push(format!("Skipped {requested} — {error}")),
+            Err(error) => return Err(error),
+        }
+    }
+    if !candidates.is_empty() {
+        let names = install_names::resolve(&candidates)?;
+        eprintln!("irnbru: Preparing installation of {}…", names.join(", "));
+        if let Err(error) = install(&names.join("\n")) {
+            for failure in failures { eprintln!("{failure}"); }
+            return Err(error);
         }
     }
     if failures.is_empty() { Ok(()) } else { Err(failures.join("\n").into()) }
@@ -751,18 +758,21 @@ fn update_status(installed: &str, latest: &str, installed_scheme: Option<u64>, s
 #[cfg(test)]
 mod update_tests {
     #[test]
-    fn queued_tap_install_continues_after_cancellation() {
-        let names = ["jq", "formula.one.tools.widget", "tree", "formula.two.tools.widget"].map(String::from);
-        let mut requests = Vec::new();
-        let error = super::install_groups(&names, |group| {
-            requests.push(group.to_owned());
-            if group == names[1] {
-                return Err(Box::new(super::PackageServiceFailure("Installation canceled.".into())));
-            }
+    fn one_install_request_includes_core_and_surviving_taps() {
+        let names = ["jq", "one/tools/widget", "homebrew/core/tree", "two/tools/widget"].map(String::from);
+        let error = super::install_batch(&names, |name| {
+            if name.starts_with("one/") { return Err("unavailable".into()); }
+            Ok(name.into())
+        }, |batch| {
+            assert_eq!(batch, "jq\ntree\nformula.two.tools.widget");
             Ok(())
         }).unwrap_err();
-        assert_eq!(requests, ["jq\ntree", &names[1], &names[3]]);
-        assert_eq!(error.to_string(), "one/tools/widget: Installation canceled.");
+        assert_eq!(error.to_string(), "Skipped one/tools/widget — unavailable");
+        let error = super::install_batch(&names, |name| Ok(name.into()), |batch| {
+            assert_eq!(batch, "jq\nformula.one.tools.widget\ntree\nformula.two.tools.widget");
+            Err("Installation canceled.".into())
+        }).unwrap_err();
+        assert_eq!(error.to_string(), "Installation canceled.");
     }
 
     #[test]
