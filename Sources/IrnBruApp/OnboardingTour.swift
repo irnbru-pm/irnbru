@@ -1,146 +1,362 @@
 import SwiftUI
+import IrnBruAuthorization
+import IrnBruInstallation
 
-struct OnboardingTour: View {
-    enum Feature: String, CaseIterable {
-        case packages = "Packages", credentials = "Credentials", agents = "Agents"
+enum Paranoia: String, CaseIterable, Codable {
+    case yolo = "YOLO", sensible = "Sensible", paranoid = "Paranoid"
 
-        var label: String {
-            switch self {
-            case .packages: "Package installs"
-            case .credentials: "Credentials"
-            case .agents: "Agent approvals"
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .packages: "shippingbox"
-            case .credentials: "key"
-            case .agents: "checkmark.shield"
-            }
-        }
-
-        var title: String {
-            switch self {
-            case .packages: "A click can’t approve this install"
-            case .credentials: "Keep your token out of agent logs"
-            case .agents: "Allow reads. Review deletes."
-            }
-        }
-
-        var detail: LocalizedStringKey {
-            switch self {
-            case .packages: "An agent with Computer Use can click an Install button. With Touch ID enabled, ChatGPT needs your fingerprint to install `jq`."
-            case .credentials: "If an agent runs `gh auth token`, your token could end up in its logs. IrnBru asks before letting GitHub CLI print it."
-            case .agents: "Let ChatGPT list files in S3 but ask before deleting them. With **Blessed Scripts**, you can preapprove a cleanup script for that agent. If the script changes, you review it again."
-            }
-        }
-
-        var screenshot: NSImage {
-            NSImage(contentsOf: Bundle.module.url(forResource: rawValue, withExtension: "png", subdirectory: "Tour")!)!
+    var angle: Double {
+        switch self {
+        case .yolo: -60
+        case .sensible: 0
+        case .paranoid: 60
         }
     }
 
+    var summary: String {
+        switch self {
+        case .yolo: "Remember matching approvals for 10 minutes."
+        case .sensible: "Remember matching approvals for 5 minutes."
+        case .paranoid: "Never reuse an approval."
+        }
+    }
+
+    var recommendation: String {
+        switch self {
+        case .yolo: "Start with hardened tools. Keep Homebrew for the rest."
+        case .sensible: "Start with hardened tools and selected packages."
+        case .paranoid: "Review everything IrnBru can migrate from Homebrew."
+        }
+    }
+
+    func recommends(_ name: String) -> Bool {
+        switch self {
+        case .yolo: false
+        case .sensible:
+            ["git", "git-lfs", "node", "python", "go", "rust", "ruby", "jq", "npm", "pnpm", "yarn", "uv", "bun", "deno"]
+                .contains(String(name.prefix { $0 != "@" }))
+        case .paranoid: true
+        }
+    }
+}
+
+struct SetupChoices: Codable {
+    var preset: Paranoia
+    var touchID: Bool
+    var settings: KeychainDefaults
+
+    init(_ preset: Paranoia) {
+        self.preset = preset
+        touchID = preset != .yolo
+        settings = KeychainDefaults(syncEnabled: preset != .paranoid,
+                                    accessibleAfterFirstUnlock: preset == .yolo,
+                                    rememberApprovals: preset != .paranoid,
+                                    approvalDuration: preset == .yolo ? .ten : .five)
+    }
+}
+
+@MainActor @Observable final class SetupModel {
+    var step = OnboardingProgress.Step.welcome
+    var choices = SetupChoices(.sensible)
+    var touchIDAvailable = false
+    var helperMessage = ""
+    var busy = false
+    var showingDetails = false
+    var tools: [String] = []
+    var excluded = Set<String>()
+    var packageCount = 0
+    var installed = 0
+
+    func select(_ preset: Paranoia) {
+        guard preset != choices.preset else { return }
+        choices = SetupChoices(preset)
+        excluded.removeAll()
+    }
+}
+
+private let amber = Color(red: 1, green: 0.51, blue: 0.04)
+
+private func artwork(_ name: String) -> Image {
+    Image(nsImage: NSImage(contentsOf: Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Tour")!)!)
+        .resizable()
+}
+
+private struct ToolMark: View {
+    let name: String
+    var body: some View {
+        if let url = Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: "SidebarMarks"),
+           let icon = NSImage(contentsOf: url) {
+            Image(nsImage: icon).renderingMode(.template).resizable().scaledToFit()
+        } else {
+            Image(systemName: name).resizable().scaledToFit()
+        }
+    }
+}
+
+private struct Marquee: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var page: Feature? = .packages
-    private var selected: Feature { page ?? .packages }
-
-    private func select(_ feature: Feature) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
-            page = feature
-        }
-    }
-
-    private let backdrop = NSImage(contentsOf: Bundle.module.url(forResource: "Backdrop", withExtension: "jpg", subdirectory: "Tour")!)!
+    let names: [String]
+    let reverse: Bool
+    @State private var moving = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Meet IrnBru").font(.system(size: 28, weight: .bold))
-                Text("Homebrew, rebuilt for agents.").font(.title3).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 24)
-                ForEach(Feature.allCases, id: \.self) { feature in
-                    Button {
-                        select(feature)
-                    } label: {
-                        Label(feature.label, systemImage: feature.symbol)
-                            .font(.system(size: 15, weight: .medium))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .foregroundStyle(feature == selected ? Color.white : Color.primary)
-                            .background(feature == selected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 10))
-                            .contentShape(Rectangle())
-                    }
+        let width = CGFloat(names.count) * 64
+        HStack(spacing: 12) {
+            ForEach(0..<(names.count * 3), id: \.self) { index in
+                ToolMark(name: names[index % names.count])
+                    .frame(width: 29, height: 29)
+                    .foregroundStyle(amber)
+                    .frame(width: 52, height: 48)
+                    .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.09)))
+            }
+        }
+        .fixedSize()
+        .offset(x: (moving ? -0.5 : 0.5) * width * (reverse ? -1 : 1))
+        .animation(reduceMotion ? nil : .linear(duration: 48).repeatForever(autoreverses: false), value: moving)
+        .onAppear { moving = true }
+        .frame(width: 680)
+        .mask(LinearGradient(colors: [.clear, .white, .white, .white, .clear], startPoint: .leading, endPoint: .trailing))
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ParanoiaDial: View {
+    let model: SetupModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var preset: Paranoia { model.choices.preset }
+
+    private func turn(_ value: Paranoia) {
+        guard value != preset else { return }
+        model.select(value)
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+
+    private func move(_ delta: Int) {
+        let values = Paranoia.allCases
+        guard let index = values.firstIndex(of: preset), values.indices.contains(index + delta) else { return }
+        turn(values[index + delta])
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(-10...10, id: \.self) { tick in
+                let major = tick.isMultiple(of: 10)
+                Rectangle().fill(.white.opacity(major ? 0.95 : 0.6))
+                    .frame(width: major ? 2 : 1, height: major ? 16 : 7)
+                    .offset(y: -127).rotationEffect(.degrees(Double(tick) * 6))
+            }
+            ForEach(Paranoia.allCases, id: \.self) { option in
+                Button(option.rawValue) { turn(option) }
+                    .font(.system(size: 18, weight: .bold))
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(feature == selected ? .isSelected : [])
+                    .foregroundStyle(preset == option ? amber : .white)
+                    .accessibilityAddTraits(preset == option ? .isSelected : [])
+                    .offset(x: option.angle * 2.92, y: option == .sensible ? -150 : -75)
+            }
+            ZStack {
+                artwork("Dial").rotationEffect(.degrees(preset.angle))
+                    .animation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.14), value: preset)
+                // The center cap stays upright as the ring turns.
+                artwork("Dial").mask(Circle().scale(0.53))
+            }
+            .frame(width: 224, height: 224)
+            .shadow(color: .black.opacity(0.9), radius: 14, y: 13)
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                let dx = drag.location.x - 112
+                let dy = 112 - drag.location.y
+                guard hypot(dx, dy) > 24 else { return }
+                let angle = atan2(dx, max(0, dy)) * 180 / .pi
+                turn(angle < -30 ? .yolo : angle > 30 ? .paranoid : .sensible)
+            })
+            .focusable()
+            .onMoveCommand { direction in
+                if direction == .left { move(-1) }
+                if direction == .right { move(1) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Paranoia")
+            .accessibilityValue(preset.rawValue)
+            .accessibilityAdjustableAction { move($0 == .increment ? 1 : -1) }
+        }
+        .frame(width: 480, height: 224)
+        .padding(.top, 56)
+    }
+}
+
+struct OnboardingTour: View {
+    @Bindable var model: SetupModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var copied = false
+    @State private var scripts = false
+    private var preset: Paranoia { model.choices.preset }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Group {
+                if !model.showingDetails { page }
+            }
+            .id(model.step)
+            .transition(.opacity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.step)
+            Divider()
+            let pages = OnboardingProgress.steps(hasTools: false)
+            let current = model.step == .tools ? OnboardingProgress.Step.homebrew : model.step
+            HStack(spacing: 11) {
+                ForEach(pages, id: \.self) { step in
+                    Capsule().fill(current == step ? amber : Color.white.opacity(0.25))
+                        .frame(width: current == step ? 22 : 6, height: 6)
+                        .shadow(color: current == step ? amber.opacity(0.6) : .clear, radius: 5)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 54)
-            .frame(width: 236)
-            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(height: 70)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Step \((pages.firstIndex(of: current) ?? 0) + 1) of \(pages.count)")
+        }
+        .background {
+            Color(red: 0.048, green: 0.048, blue: 0.065)
+            EllipticalGradient(colors: [Color(red: 0.65, green: 0.25, blue: 0.03), .clear],
+                               center: .top, startRadiusFraction: 0, endRadiusFraction: 0.7)
+                .opacity(model.step == .welcome ? 0.93 : 0.7 + preset.angle / 400)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: preset)
+        }
+        .foregroundStyle(.white)
+        .tint(amber)
+        .multilineTextAlignment(.center)
+        .disabled(model.busy)
+    }
 
-            VStack(alignment: .leading, spacing: 0) {
-                GeometryReader { bounds in
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 0) {
-                            ForEach(Feature.allCases, id: \.self) { feature in
-                                Image(nsImage: feature.screenshot)
-                                    .resizable().scaledToFit()
-                                    .shadow(color: .black.opacity(0.28), radius: 16, y: 8)
-                                    .padding(28)
-                                    .frame(width: bounds.size.width, height: bounds.size.height)
-                            }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .scrollIndicators(.hidden)
-                    .scrollTargetBehavior(.paging)
-                    .scrollPosition(id: $page)
+    @ViewBuilder private var page: some View {
+        switch model.step {
+        case .welcome:
+            VStack(spacing: 0) {
+                artwork("Icon").frame(width: 154, height: 154)
+                    .clipShape(RoundedRectangle(cornerRadius: 34))
+                    .overlay(RoundedRectangle(cornerRadius: 34).stroke(LinearGradient(colors: [amber, .clear, .white.opacity(0.2)], startPoint: .top, endPoint: .bottom)))
+                    .shadow(color: .black.opacity(0.7), radius: 16, y: 10)
+                    .padding(.bottom, 15)
+                Text("Welcome to IrnBru").font(.system(size: 50, weight: .bold))
+                Text("Homebrew, rebuilt for agents.").font(.system(size: 23)).foregroundStyle(.secondary)
+                    .padding(.bottom, 24)
+                Marquee(names: ["gcloud", "key.fill", "gh", "swift", "shippingbox.fill", "aws", "terminal.fill", "vercel", "railway", "cloud.fill", "az", "lock.fill"], reverse: false)
+                Marquee(names: ["bolt.fill", "firebase", "curlybraces", "cf", "point.3.connected.trianglepath.dotted", "supabase", "hammer.fill", "doctl", "apple.terminal", "fly", "gearshape.fill", "hog"], reverse: true)
+                    .padding(.top, 12)
+            }
+        case .paranoia:
+            VStack(spacing: 16) {
+                Text("Configure your Paranoia").font(.system(size: 36, weight: .bold))
+                ParanoiaDial(model: model)
+                VStack(spacing: 6) {
+                    Text(preset.summary).font(.system(size: 19, weight: .bold))
+                    Text(preset.recommendation).font(.system(size: 16)).foregroundStyle(.secondary)
                 }
-                .background { Image(nsImage: backdrop).resizable().scaledToFill() }
-                .clipped()
-                .accessibilityHidden(true)
-
-                HStack(spacing: 0) {
-                    ForEach(Feature.allCases, id: \.self) { feature in
-                        Button { select(feature) } label: {
-                            Circle()
-                                .fill(feature == selected ? Color.accentColor : Color.secondary.opacity(0.45))
-                                .frame(width: 9, height: 9)
-                                .frame(width: 24, height: 28)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .keyboardShortcut(shortcut(for: feature))
-                        .help(feature.label)
-                        .accessibilityLabel(feature.label)
-                        .accessibilityAddTraits(feature == selected ? .isSelected : [])
-                    }
+            }
+        case .install:
+            VStack(spacing: 13) {
+                Text("Who can approve an install?").font(.system(size: 32, weight: .bold))
+                Text(model.touchIDAvailable ? "An agent can click Install. Only you can provide your fingerprint." : "Review the packages and dependencies an agent wants to install.")
+                    .font(.title3).foregroundStyle(.secondary)
+                artwork(model.touchIDAvailable && model.choices.touchID ? "Packages" : "ClickPackages")
+                    .scaledToFit().frame(height: 235).shadow(radius: 12, y: 8)
+                    .accessibilityLabel("ChatGPT requests jq and its dependency oniguruma")
+                if model.touchIDAvailable {
+                    Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
+                        .toggleStyle(.switch).fixedSize().font(.headline)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 6)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(selected.title).font(.system(size: 24, weight: .bold))
-                    Text(selected.detail).font(.system(size: 15)).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 28)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 108, alignment: .topLeading)
-                .padding(.top, 6)
+                Text(model.helperMessage).foregroundStyle(.secondary)
+            }
+        case .keychain: approvals
+        case .homebrew: migration
+        case .tools: EmptyView()
+        case .finish:
+            VStack(spacing: 18) {
+                artwork("Icon").frame(width: 90, height: 90).clipShape(RoundedRectangle(cornerRadius: 20))
+                Text("Ready when you are").font(.system(size: 36, weight: .bold))
+                Text("Open a new Terminal window and check your setup.").font(.title3).foregroundStyle(.secondary)
+                Button {
+                    NSPasteboard.general.clearContents()
+                    copied = NSPasteboard.general.setString("bru doctor", forType: .string)
+                } label: {
+                    HStack(spacing: 22) {
+                        Text("$").foregroundStyle(amber)
+                        Text("bru doctor")
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(.secondary)
+                    }.font(.system(size: 21, weight: .medium, design: .monospaced)).padding(20)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                }.buttonStyle(.plain).help("Copy bru doctor")
+                Text("Put /opt/bru/bin before Homebrew in your PATH.").foregroundStyle(.secondary)
             }
         }
     }
 
-    private func shortcut(for feature: Feature) -> KeyboardShortcut? {
-        let features = Feature.allCases
-        guard let current = features.firstIndex(of: selected),
-              let target = features.firstIndex(of: feature) else { return nil }
-        switch target - current {
-        case -1: return KeyboardShortcut(.leftArrow, modifiers: [])
-        case 1: return KeyboardShortcut(.rightArrow, modifiers: [])
-        default: return nil
+    private var approvals: some View {
+        VStack(spacing: 16) {
+            Text("Give your agents boundaries").font(.system(size: 32, weight: .bold))
+            Text("An agent can use GitHub without seeing your token. IrnBru checks requests\nto reveal it against the rules you set for each tool.").font(.title3).foregroundStyle(.secondary)
+            VStack(spacing: 12) {
+                HStack {
+                    Label("Remember matching approvals", systemImage: "clock")
+                    Spacer()
+                    Picker("Remember matching approvals", selection: $model.choices.settings.rememberApprovals) {
+                        Text("Never").tag(false)
+                        Text("For a limited time").tag(true)
+                    }.labelsHidden().fixedSize()
+                    if model.choices.settings.rememberApprovals {
+                        Picker("Duration", selection: $model.choices.settings.approvalDuration) {
+                            ForEach(ApprovalDuration.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }.labelsHidden().fixedSize()
+                    }
+                }
+                Divider()
+                Toggle("Sync new credentials with iCloud Keychain", isOn: $model.choices.settings.syncEnabled)
+                Toggle("Allow approved tools to use new credentials while locked", isOn: $model.choices.settings.accessibleAfterFirstUnlock)
+            }
+            .toggleStyle(.switch).font(.system(size: 15, weight: .medium))
+            .padding(22).frame(width: 570).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20))
+            Text("Matching requests from the same launcher restart the timer.\nLocked access begins after the first unlock.").foregroundStyle(.secondary)
+            Button("How Blessed Scripts work") { scripts.toggle() }
+                .popover(isPresented: $scripts) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Blessed Scripts").font(.title2.bold())
+                        Text("Let an agent list S3 files but ask before deleting them. You can preapprove a reviewed cleanup script for that agent.")
+                        Text("bru bless ./cleanup.sh").font(.body.monospaced()).textSelection(.enabled)
+                        Text("Edits require a new review. Manage exceptions in Blessed Scripts.")
+                    }.multilineTextAlignment(.leading).padding(20).frame(width: 350)
+                }
         }
+    }
+
+    private var migration: some View {
+        VStack(spacing: 12) {
+            artwork(preset.rawValue).scaledToFit().frame(height: 140).shadow(radius: 12, y: 6)
+            Text(model.tools.isEmpty && model.packageCount == 0 ? "Nothing to migrate" : "Bring your tools along")
+                .font(.system(size: 32, weight: .bold))
+            Text(model.tools.isEmpty && model.packageCount == 0 ? "You can add packages from the sidebar later." : preset.recommendation)
+                .font(.title3).foregroundStyle(.secondary)
+            if !model.tools.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(model.tools, id: \.self) { name in
+                        let selected = !model.excluded.contains(name)
+                        Button {
+                            if selected { model.excluded.insert(name) } else { model.excluded.remove(name) }
+                        } label: {
+                            let tool = ManagedPackage(installName: name)
+                            ToolMark(name: tool == .keyring ? "key.fill" : tool?.rawValue ?? "shippingbox")
+                                .frame(width: 23, height: 23).padding(9)
+                                .foregroundStyle(selected ? amber : .secondary)
+                                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                                .overlay(alignment: .topTrailing) {
+                                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(.black, amber).offset(x: 4, y: -4) }
+                                }
+                        }.buttonStyle(.plain).help(name).accessibilityLabel(name)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }.padding(.vertical, 8)
+            }
+            Text("\(model.tools.count - model.excluded.count) hardened tools selected · \(model.packageCount) other packages available")
+                .foregroundStyle(.secondary)
+        }.padding(.bottom, 56)
     }
 }

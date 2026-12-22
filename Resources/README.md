@@ -60,3 +60,13 @@ magick "$SOURCE_PNG" -fill none -strokewidth 12 \
   -stroke '#626569' -draw "path 'M 680,405 L 856,405 M 814,363 L 856,405 814,447'" \
   -strip -units PixelsPerInch -density 144 -quality 85 Resources/DMG.jpg
 ```
+
+## Migration artwork
+
+The Tour assets YOLO.png, Sensible.png and Paranoid.png are 384 px transparent illustrations extracted from the three-package concept with built-in imagegen.
+
+> Use case: background-extraction. Image 1 is the edit target. Extract ONLY the LEFT open case with glowing amber interior exactly as shown. One single 3D app illustration on transparent background, tight square crop with 5% padding. Preserve reference viewpoint, finish, materials, silver brand mark. No text, UI, tiles, shadows outside the object or other objects.
+
+> Use case: background-extraction. Image 1 is the edit target. Extract ONLY the MIDDLE closed graphite case with silver latch exactly as shown. One single 3D app illustration on transparent background, tight square crop with 5% padding. Preserve reference viewpoint, finish, materials, silver brand mark. No text, UI, tiles, shadows outside the object or other objects.
+
+> Use case: background-extraction. Image 1 is the edit target. Extract ONLY the RIGHT armored vault with wheel exactly as shown. One single 3D app illustration on transparent background, tight square crop with 5% padding. Preserve reference viewpoint, finish, materials, silver brand mark. No text, UI, tiles, shadows outside the object or other objects.

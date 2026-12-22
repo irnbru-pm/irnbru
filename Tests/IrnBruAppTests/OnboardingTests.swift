@@ -23,7 +23,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(reopened.step == .homebrew)
     reopened.dismiss()
     #expect(!OnboardingProgress(defaults: defaults).shouldPresent)
-    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .keychain, .homebrew, .finish])
+    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .paranoia, .install, .keychain, .homebrew, .finish])
     #expect(OnboardingProgress.steps(hasTools: true) == OnboardingProgress.Step.allCases)
 }
 
@@ -138,24 +138,11 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
         let root = wizard.window.contentView!
         let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
         let tour = try #require(root.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
-        #expect(tour.isHidden == (step != .welcome))
-        #expect(scroll.isHidden == (step == .welcome))
-        if step == .welcome {
-            #expect(root.bounds.contains(tour.frame))
-            #expect(tour.frame.width == root.frame.width)
-            #expect(root.frame.height <= 660)
-            for feature in OnboardingTour.Feature.allCases {
-                #expect(feature.screenshot.isValid)
-            }
-            continue
-        }
-        let document = try #require(scroll.documentView)
-        #expect(document.isFlipped)
-        #expect(abs(document.visibleRect.minY) < 1)
-        #expect(document.frame.width <= scroll.frame.width)
-        #expect(wizard.window.contentView!.frame.width == 540)
-        #expect(root.frame.height <= 660)
-        if step != .tools { #expect(scroll.frame.height - document.frame.height < 60) }
+        #expect(!tour.isHidden)
+        #expect(scroll.isHidden)
+        #expect(tour.frame == root.bounds)
+        #expect(root.frame.size == NSSize(width: 820, height: 524))
+        #expect(tour.rootView.model.step == step)
         #expect(progress.step == step)
     }
     progress.step = .tools
@@ -177,10 +164,16 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
-    let next = try #require(buttons.first { $0.title == "Continue" })
+    let next = try #require(buttons.first { $0.title == "Next" })
     let back = try #require(buttons.first { $0.accessibilityLabel() == "Back" })
     next.clickForTest()
+    #expect(progress.step == .paranoia)
+    next.clickForTest()
+    #expect(progress.step == .install)
+    next.clickForTest()
     #expect(progress.step == .keychain)
+    back.clickForTest()
+    back.clickForTest()
     back.clickForTest()
     #expect(progress.step == .welcome)
     progress.step = .homebrew
@@ -196,14 +189,14 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(!progress.shouldPresent)
 }
 
-@Test @MainActor func onboardingWelcomeConfirmsHelperAndSkipsSetupWhenEnabled() async throws {
+@Test @MainActor func onboardingInstallConfirmsHelperAndSkipsSetupWhenEnabled() async throws {
     _ = NSApplication.shared
     let suite = "onboarding-helper-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    defaults.set("helper", forKey: "onboardingStep")
+    defaults.set("install", forKey: "onboardingStep")
     let progress = OnboardingProgress(defaults: defaults)
-    #expect(progress.step == .welcome)
+    #expect(progress.step == .install)
     var enabled = 0
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: { enabled += 1 }, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
@@ -220,7 +213,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     wizard.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
     for _ in 0..<20 where wizard.window.attachedSheet != nil { await Task.yield() }
     #expect(enabled == 0)
-    #expect(progress.step == .welcome)
+    #expect(progress.step == .install)
     next.clickForTest()
     sheet = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
@@ -246,7 +239,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     wizard.updateHelperControls(status: .enabled, setupComplete: true)
     #expect(next.title == "Checking…" && !next.isEnabled)
     next.sendAction(next.action, to: next.target)
-    #expect(progress.step == .welcome)
+    #expect(progress.step == .install)
     wizard.setHelperChecking(false)
     #expect(next.title == "Continue" && next.isEnabled)
     next.clickForTest()
@@ -471,7 +464,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
     let configure = try #require(buttons.first { $0.title == "Configure…" })
     #expect(!configure.isHidden)
-    let next = try #require(buttons.first { $0.title == "Use IrnBru Defaults" })
+    let next = try #require(buttons.first { $0.title == "Save & Continue" })
     next.clickForTest()
     #expect(progress.step == .keychain)
     #expect(next.isEnabled)
