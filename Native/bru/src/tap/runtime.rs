@@ -32,15 +32,17 @@ impl Runtime {
             .permissions(std::fs::Permissions::from_mode(0o700))
             .tempdir_in(parent)?;
         let bundle = snapshot.path().canonicalize()?.join("FormulaRuby.app");
-        if !Command::new("/bin/cp")
+        // The installer recognizes affected packages only on the first log
+        // line. Return child diagnostics through the worker's attributed error.
+        let copy = Command::new("/bin/cp")
             .env_clear()
             .args(["-cR"])
             .arg(&source)
             .arg(&bundle)
-            .status()?
-            .success()
-        {
-            return Err("unable to copy the bundled formula Ruby runtime".into());
+            .output()?;
+        if !copy.status.success() {
+            let detail = String::from_utf8_lossy(&copy.stderr);
+            return Err(format!("unable to copy the bundled formula Ruby runtime: {}", detail.trim()).into());
         }
         for entry in walkdir::WalkDir::new(&bundle).follow_root_links(false) {
             let kind = entry?.file_type();
@@ -54,15 +56,15 @@ impl Runtime {
             .replace("{sha256}", pin["sha256"].as_str().unwrap());
         let requirement = format!("{requirement} and info[IrnBruHomebrewRevision] = \"{}\"", include_str!("brew-revision.txt").trim());
         let requirement = format!(r#"{requirement} and info[IrnBruPythonTools] = "{}""#, crate::preparation::hash(include_bytes!("python/tools.json")));
-        if !Command::new("/usr/bin/codesign")
+        let verification = Command::new("/usr/bin/codesign")
             .env_clear()
             .args(["--verify", "--strict", "--deep"])
             .arg(format!("-R={requirement}"))
             .arg(&bundle)
-            .status()?
-            .success()
-        {
-            return Err("formula Ruby runtime signature or release pin mismatch".into());
+            .output()?;
+        if !verification.status.success() {
+            let detail = String::from_utf8_lossy(&verification.stderr);
+            return Err(format!("formula Ruby runtime signature or release pin mismatch: {}", detail.trim()).into());
         }
         let library = bundle.join("Contents/Resources/stdlib");
         Ok(Self {

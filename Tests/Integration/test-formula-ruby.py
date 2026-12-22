@@ -64,11 +64,17 @@ abort if File.writable?(settings)
     shutil.copy2(installed.parents[1] / worker.relative_to(contents), worker)
     bundle = contents / "Helpers/FormulaRuby.app"
     bundle.parent.mkdir()
+    # Child diagnostics must not precede the worker's attribution header.
+    name = "formula.hashicorp.tap.terraform"
+    result = subprocess.run([worker, work / "missing", name], capture_output=True, text=True)
+    assert result.returncode and result.stderr.startswith(f"Affected packages: {name}\n"), result.stderr
+    assert "unable to copy" in result.stderr, result.stderr
     shutil.copytree(installed, bundle)
     with (bundle / "Contents/Resources/stdlib/json.rb").open("a") as stream:
         stream.write("\n# modified after signing\n")
-    result = subprocess.run([worker, work / "output", "formula.hashicorp.tap.terraform"],
+    result = subprocess.run([worker, work / "output", name],
                             capture_output=True, text=True)
-    assert result.returncode and "signature or release pin mismatch" in result.stderr, result.stderr
+    assert result.returncode and result.stderr.startswith(f"Affected packages: {name}\n"), result.stderr
+    assert "signature or release pin mismatch" in result.stderr, result.stderr
     assert not (work / "output/plan.json").exists()
 print("Bundled Ruby, sandbox denials and modified-library rejection verified.")
