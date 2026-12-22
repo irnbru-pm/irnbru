@@ -29,6 +29,7 @@ transparent background enabled. Final prompt:
 
 > Use case: background-extraction. Image 1 is the edit target. Extract ONLY the physical circular knob from the center, preserving the precise reference brushed steel radially polished ring, orange glowing indicator at twelve o’clock, dark knurled outer edge and graphite black center with upright silver geometric IrnBru package symbol exactly. Perfectly centered front view, circular, extremely tight square crop, fills 98% of image width. Transparent background. Remove all text, UI, surrounding tick marks, cast shadow, backdrop and everything outside the metal knob. High resolution production asset.
 
+- Issue.png and Bucket.png show ApprovalCard for `gh issue create` and `aws s3 rb s3://project-archive`. ClickIssue.png and ClickBucket.png show the same requests with Touch ID off. Hide the window controls before capturing.
 - ClickPackages.png is the same review as Packages.png with Touch ID off.
 - Packages.png shows PackageOperationWindow reviewing jq and oniguruma.
 - Credentials.png shows ApprovalCard for GitHub token disclosure.
