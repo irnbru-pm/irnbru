@@ -233,6 +233,104 @@ struct DoctorCommand: View {
     }
 }
 
+enum ApprovalExample: String, CaseIterable {
+    case packages = "Packages", issue = "GitHub", bucket = "AWS"
+
+    var title: String {
+        switch self {
+        case .packages: "Can ChatGPT install a package?"
+        case .issue: "Can ChatGPT open a GitHub issue?"
+        case .bucket: "Can ChatGPT delete an S3 bucket?"
+        }
+    }
+
+    func explanation(touchIDAvailable: Bool) -> String {
+        switch self {
+        case .packages where touchIDAvailable: "An agent with screen access can click Install. Only you can use Touch ID."
+        case .packages: "Review the package and its dependencies before your agent installs anything."
+        case .issue: "Let your agent read issues freely, but ask before it posts in your name."
+        case .bucket: "Let your agent list files, but ask before it deletes a bucket in production."
+        }
+    }
+
+    func imageName(touchID: Bool) -> String {
+        let name = switch self {
+        case .packages: "Packages"
+        case .issue: "Issue"
+        case .bucket: "Bucket"
+        }
+        return (touchID ? "" : "Click") + name
+    }
+}
+
+private struct ApprovalExamples: View {
+    @Bindable var model: SetupModel
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var example = ApprovalExample.packages
+    @State private var paused = false
+
+    var body: some View {
+        let automatic = !reduceMotion && !voiceOver
+        let playing = automatic && !paused && !model.busy
+        VStack(spacing: 14) {
+            VStack(spacing: 10) {
+                Text(example.title).font(.system(size: 32, weight: .bold))
+                Text(example.explanation(touchIDAvailable: model.touchIDAvailable)).font(.title3).foregroundStyle(scheme.supportingInk)
+                artwork(example.imageName(touchID: model.touchIDAvailable && model.choices.touchID))
+                    .scaledToFit().frame(height: 230)
+                    .shadow(color: .black.opacity(scheme == .dark ? 0.33 : 0.15), radius: 12, y: 8)
+                    .accessibilityHidden(true)
+            }
+            .id(example)
+            .transition(.opacity)
+            HStack(spacing: 6) {
+                ForEach(ApprovalExample.allCases, id: \.self) { item in
+                    Button {
+                        paused = true
+                        example = item
+                    } label: {
+                        Text(item.rawValue).font(.headline)
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                            .foregroundStyle(item == example ? scheme.accentInk : scheme.supportingInk)
+                            .background(item == example ? scheme.tile : .clear, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .accessibilityAddTraits(item == example ? .isSelected : [])
+                }
+                if automatic {
+                    Button { paused.toggle() } label: {
+                        Image(systemName: paused ? "play.fill" : "pause.fill")
+                            .frame(width: 26, height: 26).contentShape(Circle())
+                    }
+                    .foregroundStyle(scheme.supportingInk)
+                    .accessibilityLabel(paused ? "Play examples" : "Pause examples")
+                }
+            }
+            .buttonStyle(.plain)
+            if model.touchIDAvailable {
+                Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
+                    .toggleStyle(.switch).fixedSize().font(.headline)
+            }
+            if !model.helperMessage.isEmpty {
+                Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(scheme.supportingInk)
+            }
+        }
+        .task(id: playing) {
+            guard playing else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(6)) } catch { return }
+                let items = ApprovalExample.allCases
+                guard let index = items.firstIndex(of: example) else { return }
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    example = items[(index + 1) % items.count]
+                }
+            }
+        }
+    }
+}
+
 struct OnboardingTour: View {
     @Environment(\.colorScheme) private var scheme
     @Bindable var model: SetupModel
@@ -295,20 +393,7 @@ struct OnboardingTour: View {
                 Marquee(names: ["aws", "git", "go", "cf", "vercel", "swift", "ruby", "kubernetes", "apple.terminal", "doctl", "hog", "terminal.fill"], reverse: true)
                     .padding(.top, 12)
             }
-        case .install:
-            VStack(spacing: 13) {
-                Text("Who can approve an install?").font(.system(size: 32, weight: .bold))
-                Text(model.touchIDAvailable ? "An agent with screen access can click Install. Only you can use Touch ID." : "An agent can request more software than you expected. Review everything it wants to install.")
-                    .font(.title3).foregroundStyle(scheme.supportingInk)
-                artwork(model.touchIDAvailable && model.choices.touchID ? "Packages" : "ClickPackages")
-                    .scaledToFit().frame(height: 235).shadow(color: .black.opacity(scheme == .dark ? 0.33 : 0.15), radius: 12, y: 8)
-                    .accessibilityLabel("ChatGPT requests jq and its dependency oniguruma")
-                if model.touchIDAvailable {
-                    Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
-                        .toggleStyle(.switch).fixedSize().font(.headline)
-                }
-                Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(scheme.supportingInk)
-            }
+        case .install: ApprovalExamples(model: model)
         case .paranoia:
             VStack(spacing: 16) {
                 Text("Configure your Paranoia").font(.system(size: 36, weight: .bold))

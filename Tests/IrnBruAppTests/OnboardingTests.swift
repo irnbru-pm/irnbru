@@ -196,6 +196,13 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(!progress.shouldPresent)
 }
 
+@Test func onboardingExamplesHaveDistinctTouchIDAndClickCaptures() {
+    let examples = ApprovalExample.allCases
+    #expect(examples == [.packages, .issue, .bucket])
+    #expect(examples.map { $0.imageName(touchID: true) } == ["Packages", "Issue", "Bucket"])
+    #expect(examples.map { $0.imageName(touchID: false) } == ["ClickPackages", "ClickIssue", "ClickBucket"])
+}
+
 @Test @MainActor func onboardingInstallConfirmsHelperAndSkipsSetupWhenEnabled() async throws {
     _ = NSApplication.shared
     let suite = "onboarding-helper-\(UUID())"
@@ -211,6 +218,10 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let next = try #require(footer.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "Enable Helper" })
     #expect(wizard.window.contentView?.subviews.compactMap { $0 as? NSButton }.map { $0.accessibilityLabel() } == ["Close setup"])
+    let info = try #require(footer.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "About the helper" })
+    #expect(!info.isHidden)
+    let tour = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
+    #expect(tour.rootView.model.helperMessage.isEmpty)
     let confirmation = Onboarding.helperConfirmation()
     let link = try #require(confirmation.accessoryView as? NSTextField)
     #expect(link.attributedStringValue.attribute(.link, at: 0, effectiveRange: nil) as? URL == URL(string: "https://github.com/irnbru-pm/irnbru#readme"))
@@ -237,6 +248,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     wizard.updateHelperControls(status: .enabled, setupComplete: false)
     #expect(next.title == "Checking…" && !next.isEnabled)
     wizard.updateHelperControls(status: .requiresApproval)
+    #expect(tour.rootView.model.helperMessage.contains("System Settings"))
     #expect(next.title == "Checking…" && !next.isEnabled)
     wizard.setHelperChecking(false)
     #expect(next.title == "Enable Helper" && next.isEnabled)
@@ -249,6 +261,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(progress.step == .install)
     wizard.setHelperChecking(false)
     #expect(next.title == "Continue" && next.isEnabled)
+    #expect(info.isHidden && tour.rootView.model.helperMessage.isEmpty)
     next.clickForTest()
     #expect(progress.step == .paranoia)
     #expect(wizard.window.attachedSheet == nil)

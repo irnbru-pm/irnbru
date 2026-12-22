@@ -13,7 +13,7 @@ struct OnboardingProgress {
             switch self {
             case .welcome: "Welcome to IrnBru"
             case .paranoia: "Configure your Paranoia"
-            case .install: "Approve installations"
+            case .install: "Approve agent actions"
             case .keychain: "Customize IrnBru"
             case .homebrew: "Migrate from Homebrew"
             case .tools: "Sign Out Before Migrating"
@@ -267,6 +267,7 @@ struct OnboardingDiscovery {
     private let back = NSButton(image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back")!, target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
     private let closeButton = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close setup")!, target: nil, action: nil)
+    private let helperInfo = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About the helper")!, target: nil, action: nil)
     private var helperEnabled = false
     private var helperChecking = false
     private var helperBusy = false
@@ -276,7 +277,7 @@ struct OnboardingDiscovery {
     let migrationProgress = MigrationProgressView()
     private let selectPackages = NSButton(title: "", target: nil, action: nil)
     private let packageInfo = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Manual migration details")!, target: nil, action: nil)
-    private let packagePopover = NSPopover()
+    private let infoPopover = NSPopover()
     private var packageCheckboxes: [NSButton] = []
     private let uninstallHomebrew: (OnboardingDiscovery, Set<String>) async -> HomebrewCleanup.Report
     private var uninstallRequested = true
@@ -346,9 +347,15 @@ struct OnboardingDiscovery {
         packageInfo.toolTip = "Manual migration details"
         packageInfo.setAccessibilityLabel("Manual migration details")
         packageInfo.target = self; packageInfo.action = #selector(showManualMigrationDetails)
-        packagePopover.behavior = .transient
+        helperInfo.isBordered = false
+        helperInfo.contentTintColor = .secondaryLabelColor
+        helperInfo.toolTip = "About the helper"
+        helperInfo.setAccessibilityLabel("About the helper")
+        helperInfo.target = self
+        helperInfo.action = #selector(showHelperInfo)
+        infoPopover.behavior = .transient
         tour.sizingOptions = []
-        let footer = NSStackView(views: [back, NSView(), configure, next])
+        let footer = NSStackView(views: [back, NSView(), configure, helperInfo, next])
         footer.spacing = 12
         migrationActions.spacing = 14
         for view in [tour, closeButton, heading, scroll, footer, migrationActions] {
@@ -429,7 +436,7 @@ struct OnboardingDiscovery {
         helperEnabled = status == .enabled && setupComplete
         if status == .requiresApproval { model.helperMessage = "Approve the helper in System Settings, then return here." }
         else if helperBusy { model.helperMessage = "Enabling helper…" }
-        else { model.helperMessage = helperEnabled ? "The IrnBru helper is enabled." : "Enable the privileged helper to install packages and handle approvals." }
+        else { model.helperMessage = "" }
         updateMigrationControls()
     }
 
@@ -441,7 +448,7 @@ struct OnboardingDiscovery {
         add(GlossaryLabel(text, color: .secondaryLabelColor))
     }
     private func render() {
-        packagePopover.close()
+        infoPopover.close()
         for stack in [actions, content, migrationActions] {
             for view in stack.arrangedSubviews { stack.removeArrangedSubview(view); view.removeFromSuperview() }
         }
@@ -655,10 +662,21 @@ struct OnboardingDiscovery {
     }
 
     private var pickerBoxes: [NSButton] = []
+    private static let helperExplanation = "The helper runs in the background to handle credential approvals and install protected packages with administrator privileges. Setup also installs bru in /opt/bru/bin and adds that directory to PATH for new login shells. macOS may ask you to approve it in System Settings."
+
+    @objc private func showHelperInfo() {
+        if infoPopover.isShown { infoPopover.close(); return }
+        let controller = NSHostingController(rootView: Text(Self.helperExplanation)
+            .frame(width: 310, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding())
+        infoPopover.contentViewController = controller
+        infoPopover.contentSize = controller.view.fittingSize
+        infoPopover.show(relativeTo: helperInfo.bounds, of: helperInfo, preferredEdge: .maxY)
+    }
+
     static func helperConfirmation() -> NSAlert {
         let alert = NSAlert()
         alert.messageText = "Enable the IrnBru helper?"
-        alert.informativeText = "The helper runs in the background to handle credential approvals and install protected packages with administrator privileges. Setup also installs bru in /opt/bru/bin and adds that directory to PATH for new login shells. macOS may ask you to approve it in System Settings."
+        alert.informativeText = helperExplanation
         alert.addButton(withTitle: "Enable Helper")
         alert.addButton(withTitle: "Cancel")
         let link = NSTextField(labelWithString: "")
@@ -698,6 +716,7 @@ struct OnboardingDiscovery {
         if progress.step == .keychain { chooseSettings(configuring: false); return }
         if progress.step == .install && !helperEnabled {
             guard window.attachedSheet == nil else { return }
+            infoPopover.close()
             Self.helperConfirmation().beginSheetModal(for: window) { [weak self] response in
                 guard response == .alertFirstButtonReturn, let self, !self.helperBusy, !self.helperChecking else { return }
                 self.enableHelper()
@@ -753,6 +772,7 @@ struct OnboardingDiscovery {
         }
         if next.title != title { next.title = title }
         next.isEnabled = !migrating && !settingsBusy && !(progress.step == .install && (helperBusy || helperChecking))
+        helperInfo.isHidden = progress.step != .install || helperEnabled || helperChecking || helperBusy
         configure.isHidden = progress.step != .keychain
         configure.isEnabled = !settingsBusy
         if settingsBusy || signOut?.busy == true { back.isEnabled = false; closeButton.isEnabled = false; next.isEnabled = false }
@@ -820,7 +840,7 @@ struct OnboardingDiscovery {
         }
     }
     @objc private func showManualMigrationDetails() {
-        if packagePopover.isShown { packagePopover.close(); return }
+        if infoPopover.isShown { infoPopover.close(); return }
         let controller = NSViewController()
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 340, height: 320))
         scroll.hasVerticalScroller = true
@@ -837,8 +857,8 @@ struct OnboardingDiscovery {
         scroll.documentView = text
         text.sizeToFit()
         controller.view = scroll
-        packagePopover.contentViewController = controller
-        packagePopover.show(relativeTo: packageInfo.bounds, of: packageInfo, preferredEdge: .maxY)
+        infoPopover.contentViewController = controller
+        infoPopover.show(relativeTo: packageInfo.bounds, of: packageInfo, preferredEdge: .maxY)
     }
     func beginMigrationProgress(count: Int, credentialToolsOnly: Bool = false) {
         migrating = true; migrationID = UUID()
