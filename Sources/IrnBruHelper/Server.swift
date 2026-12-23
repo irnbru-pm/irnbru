@@ -291,9 +291,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 throw AuthorizationFailure("Approval settings changed. Try again.")
             }
             if approvalRevision != nil, requireTouchID != approvals.requiresTouchID {
-                try await approvals.setTouchID(requireTouchID, revision: authenticationRevision, beforeSave: validateSave)
+                let reason = requireTouchID
+                    ? "Save your IrnBru settings and require Touch ID for future approvals."
+                    : "Save your IrnBru settings and turn off Touch ID for future approvals."
+                try await approvals.setTouchID(requireTouchID, revision: authenticationRevision, reason: reason, beforeSave: validateSave)
             } else {
-                try await approvals.authenticate()
+                try await approvals.authenticate(reason: "Save your IrnBru approval and Keychain settings.")
                 try validateSave()
             }
             next.revision = UUID()
@@ -339,6 +342,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         Task { @MainActor in
             do { try await applyGateEdit(data, tool: "gh"); reply(nil) } catch { reply(error.localizedDescription) }
         }
+    }
+    func approvalRequiresTouchID(reply: @escaping @Sendable (Bool) -> Void) {
+        Task { @MainActor in reply(approvals.requiresTouchID) }
     }
     func setApprovalTouchID(_ enabled: Bool, revision: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in

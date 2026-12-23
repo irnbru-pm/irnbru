@@ -23,6 +23,26 @@ import IrnBruAuthorization
     let deferMajors = NSButton(checkboxWithTitle: OnboardingSettingsView.majorUpgradeTitle, target: nil, action: nil)
     let sync = NSButton(checkboxWithTitle: OnboardingSettingsView.syncTitle, target: nil, action: nil)
     let unlocked = NSButton(checkboxWithTitle: OnboardingSettingsView.unlockedTitle, target: nil, action: nil)
+    static let fingerprint = NSImage(systemSymbolName: "touchid", accessibilityDescription: "Touch ID")
+    private weak var saveButton: NSButton?
+    private var currentTouchID = false
+
+    func configureSaveButton(_ button: NSButton, currentTouchID: Bool) {
+        guard touchID.superview != nil else { return }
+        self.currentTouchID = currentTouchID
+        saveButton = button
+        touchID.target = self
+        touchID.action = #selector(updateSaveButton)
+        updateSaveButton()
+    }
+
+    @objc private func updateSaveButton() {
+        let required = currentTouchID || touchID.state == .on
+        saveButton?.image = required ? Self.fingerprint : nil
+        saveButton?.imagePosition = required ? .imageTrailing : .noImage
+        saveButton?.setAccessibilityHelp(required ? "Requires Touch ID" : nil)
+    }
+
     private let current: KeychainDefaults
 
     init(current: KeychainDefaults, deferMajorUpgrades: Bool, touchIDAvailable: Bool) {

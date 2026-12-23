@@ -65,6 +65,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func configureUpdates(_ data: Data, expected: String, reply: @escaping @Sendable (String?) -> Void)
     func updateGH(candidate: String, replacing: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func editGate(_ data: Data, reply: @escaping @Sendable (String?) -> Void)
+    func approvalRequiresTouchID(reply: @escaping @Sendable (Bool) -> Void)
     func setApprovalTouchID(_ enabled: Bool, revision: String, reply: @escaping @Sendable (String?) -> Void)
     func controlTemporary(_ id: String, action: String, reply: @escaping @Sendable (String?) -> Void)
     func approvalState(reply: @escaping @Sendable (Data?, String?) -> Void)

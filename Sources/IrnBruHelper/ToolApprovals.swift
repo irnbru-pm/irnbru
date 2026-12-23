@@ -1046,7 +1046,8 @@ struct GateHistory {
         catch { return false }
     }
 
-    func authenticate(in prompt: ApprovalTouchID? = nil, action: String = "Approve request") async throws {
+    func authenticate(in prompt: ApprovalTouchID? = nil, action: String = "Approve request",
+                      reason: String = "Approve this IrnBru request") async throws {
         if prompt?.consumeConfirmation(for: action) == true { return }
         if let machineAuthentication { try await machineAuthentication(prompt, action); return }
         if policy.requireTouchID {
@@ -1054,7 +1055,7 @@ struct GateHistory {
             var failure: NSError?
             if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &failure) {
                 try prompt?.begin(context, action: action)
-                guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Approve this IrnBru request") else { throw AuthorizationFailure("Authentication failed.") }
+                guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) else { throw AuthorizationFailure("Authentication failed.") }
             } else if context.biometryType != .none || failure?.code != LAError.biometryNotAvailable.rawValue {
                 throw AuthorizationFailure("Biometric authentication could not be completed.")
             }
@@ -1289,7 +1290,7 @@ struct GateHistory {
             }
         } else { try persist(replacement, for: gateID) }
     }
-    func setTouchID(_ enabled: Bool, revision: UUID, beforeSave: @MainActor () throws -> Void = {}) async throws {
+    func setTouchID(_ enabled: Bool, revision: UUID, reason: String? = nil, beforeSave: @MainActor () throws -> Void = {}) async throws {
         if let startupError { throw startupError }
         guard policy.revision == revision else { throw AuthorizationFailure("Settings changed.") }
         // Authenticate under the old policy before disabling it, and prove biometric
@@ -1297,8 +1298,8 @@ struct GateHistory {
         if enabled {
             let context = LAContext()
             guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil),
-                  try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Require Touch ID for IrnBru approvals") else { throw AuthorizationFailure("Biometric authentication is unavailable.") }
-        } else { try await authenticate() }
+                  try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason ?? "Require Touch ID for IrnBru approvals") else { throw AuthorizationFailure("Biometric authentication is unavailable.") }
+        } else { try await authenticate(reason: reason ?? "Turn off Touch ID for IrnBru approvals") }
         guard !stopped, policy.revision == revision else { throw AuthorizationFailure("Settings changed during authentication.") }
         try beforeSave()
         try persist(GateConfiguration(defaultAccess: policy.defaultAccess, defaultDenial: policy.defaultDenial,

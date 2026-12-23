@@ -997,6 +997,17 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     }
 }
 
+@Test(arguments: [true, false]) @MainActor func onboardingSaveShowsTouchIDForNewOrExistingPolicy(required: Bool) {
+    _ = NSApplication.shared
+    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false),
+                                      deferMajorUpgrades: false, touchIDAvailable: true)
+    let save = NSButton(title: "Save and Continue", target: nil, action: nil)
+    view.configureSaveButton(save, currentTouchID: required)
+    #expect(save.image != nil)
+    view.touchID.performClick(nil)
+    #expect((save.image != nil) == required)
+}
+
 @Test @MainActor func onboardingDialResetsOverridesOnlyWhenChangingPreset() {
     let model = SetupModel()
     #expect(model.choices.preset == .sensible)

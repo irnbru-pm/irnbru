@@ -272,6 +272,7 @@ struct OnboardingDiscovery {
     private var helperChecking = false
     private var helperBusy = false
     private let configure = NSButton(title: "Configure…", target: nil, action: nil)
+    private var currentTouchID = false
     private var settingsBusy = false
     private var settingsRequest = UUID()
     let migrationProgress = MigrationProgressView()
@@ -323,7 +324,6 @@ struct OnboardingDiscovery {
         heading.alignment = .center
         back.title = "Back"; back.imagePosition = .imageLeading
         back.toolTip = "Back"; back.setAccessibilityLabel("Back")
-        next.image = NSImage(systemSymbolName: "return", accessibilityDescription: nil)
         next.imagePosition = .imageTrailing
         for button in [back, next, configure] {
             button.controlSize = .large
@@ -445,6 +445,11 @@ struct OnboardingDiscovery {
     private func note(_ text: String) {
         add(GlossaryLabel(text, color: .secondaryLabelColor))
     }
+    private func updateNextSymbol() {
+        let fingerprint = progress.step == .keychain && model.touchIDAvailable && (currentTouchID || model.choices.touchID)
+        next.image = fingerprint ? OnboardingSettingsView.fingerprint : NSImage(systemSymbolName: "return", accessibilityDescription: nil)
+        next.setAccessibilityHelp(fingerprint ? "Requires Touch ID" : nil)
+    }
     private func render() {
         infoPopover.close()
         for stack in [actions, content, migrationActions] {
@@ -452,6 +457,16 @@ struct OnboardingDiscovery {
         }
         let step = progress.step
         model.step = step
+        updateNextSymbol()
+        if step == .keychain, model.touchIDAvailable {
+            peer()?.approvalRequiresTouchID { [weak self] required in
+                Task { @MainActor in
+                    guard let self, self.progress.step == .keychain else { return }
+                    self.currentTouchID = required
+                    self.updateNextSymbol()
+                }
+            }
+        }
         let showReport = !migratedPackages.isEmpty || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty)
         model.showingDetails = migrating || step == .tools || (step == .finish && showReport)
         heading.isHidden = !model.showingDetails
@@ -803,7 +818,9 @@ struct OnboardingDiscovery {
                     alert.messageText = "Customize IrnBru"
                     alert.informativeText = "Choose how IrnBru handles approvals, stores credentials and manages packages."
                     alert.accessoryView = choices
-                    alert.addButton(withTitle: "Save and Continue"); alert.addButton(withTitle: "Cancel")
+                    let save = alert.addButton(withTitle: "Save and Continue")
+                    choices.configureSaveButton(save, currentTouchID: self.currentTouchID)
+                    alert.addButton(withTitle: "Cancel")
                     alert.beginSheetModal(for: self.window) { [weak self] response in
                         guard let self, response == .alertFirstButtonReturn, self.settingsRequest == id else { return }
                         self.saveSettings(choices.configuration, requireTouchID: choices.touchID.state == .on, approvalRevision: approvalRevision,
@@ -828,6 +845,7 @@ struct OnboardingDiscovery {
                 guard let self, self.settingsRequest == id else { return }
                 if let error { self.settingsFailed(error); return }
                 self.model.choices.settings = settings
+                self.currentTouchID = requireTouchID
                 self.model.choices.touchID = requireTouchID
                 self.progress.choices = self.model.choices
                 AppPreferences.flashAutomaticApprovals = flash
