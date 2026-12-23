@@ -989,6 +989,14 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(report.rows.contains { $0.name == "python@3.14" && $0.detail == "Removed from Homebrew" })
 }
 
+@Test func onboardingDialGivesAgentsMoreFreedomClockwise() {
+    #expect(Paranoia.allCases == [.paranoid, .sensible, .yolo])
+    #expect(Paranoia.allCases.map(\.angle) == [-60, 0, 60])
+    for preset in Paranoia.allCases {
+        #expect(Paranoia.preset(at: preset.angle) == preset)
+    }
+}
+
 @Test @MainActor func onboardingDialResetsOverridesOnlyWhenChangingPreset() {
     let model = SetupModel()
     #expect(model.choices.preset == .sensible)

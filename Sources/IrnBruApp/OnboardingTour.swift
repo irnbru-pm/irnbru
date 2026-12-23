@@ -3,13 +3,17 @@ import IrnBruAuthorization
 import IrnBruInstallation
 
 enum Paranoia: String, CaseIterable, Codable {
-    case yolo = "YOLO", sensible = "Sensible", paranoid = "Paranoid"
+    case paranoid = "Paranoid", sensible = "Sensible", yolo = "YOLO"
+
+    static func preset(at angle: Double) -> Self {
+        angle < -30 ? .paranoid : angle > 30 ? .yolo : .sensible
+    }
 
     var angle: Double {
         switch self {
-        case .yolo: -60
+        case .paranoid: -60
         case .sensible: 0
-        case .paranoid: 60
+        case .yolo: 60
         }
     }
 
@@ -185,7 +189,7 @@ private struct ParanoiaDial: View {
                 let dy = 112 - drag.location.y
                 guard hypot(dx, dy) > 24 else { return }
                 let angle = atan2(dx, max(0, dy)) * 180 / .pi
-                turn(angle < -30 ? .yolo : angle > 30 ? .paranoid : .sensible)
+                turn(.preset(at: angle))
             })
             .focusable(interactions: .activate)
             .onMoveCommand { direction in
