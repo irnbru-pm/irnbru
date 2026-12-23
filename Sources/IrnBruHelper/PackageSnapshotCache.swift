@@ -4,20 +4,20 @@ import IrnBruCore
 @MainActor final class PackageSnapshotCache {
     static let shared = PackageSnapshotCache()
     private(set) var snapshot = PackageSnapshot()
-    private var loader: ((String) async throws -> Data)?
+    private var loader: ((String, Bool) async throws -> Data)?
     private var lastInventoryAttempt = Date.distantPast
     private var lastUpdateAttempt = Date.distantPast
     private var generation = UUID()
     private var refreshAgain = false
     private var timer: Timer?
 
-    func start(loader: @escaping (String) async throws -> Data) {
+    func start(loader: @escaping (String, Bool) async throws -> Data) {
         self.loader = loader
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
-        refresh(force: true)
+        refresh()
     }
     func changed() {
         generation = UUID()
@@ -39,7 +39,7 @@ import IrnBruCore
             for key in ["inventory", "gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"] + (checkUpdates ? ["updates"] : []) {
                 guard generation == id else { break }
                 do {
-                    let data = try await loader(key)
+                    let data = try await loader(key, !force)
                     guard generation == id else { break }
                     guard data.count <= 2 * 1024 * 1024 else { throw CocoaError(.fileReadTooLarge) }
                     switch key {

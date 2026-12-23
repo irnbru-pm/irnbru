@@ -6,17 +6,17 @@ import IrnBruCore
 // Only the helper supplies inventory, managed state and signed metadata. The
 // read-only worker gets no installation connection or caller-selected options.
 enum HomebrewUpdates {
-    static func check() async throws -> Data {
-        try await plan(["check"], updates: nil)
+    static func check(background: Bool = false) async throws -> Data {
+        try await plan(["check"], updates: nil, background: background)
     }
 
-    @MainActor static func plan(_ args: [String], updates: ToolUpdates?) async throws -> Data {
+    @MainActor static func plan(_ args: [String], updates: ToolUpdates?, background: Bool = false) async throws -> Data {
         let command = args.first
         let all = command == "check" || command == "outdated" ||
             (command == "upgrade" && args.dropFirst().allSatisfy { $0 == "--allow-running" })
         var frame = Data([0])
         if all || command == "upgrade" || command == "plan" {
-            let cms = try await ReviewedCatalogCache.shared.snapshot()
+            let cms = try await ReviewedCatalogCache.shared.snapshot(background: background)
             var length = UInt32(cms.count).bigEndian
             frame = Data([1]) + withUnsafeBytes(of: &length) { Data($0) } + cms
         }

@@ -44,6 +44,10 @@ private func fixture() throws -> (Data, Date) {
     #expect(await calls.count == 1)
     #expect(try await cache.snapshot(now: issued.addingTimeInterval(22000)) == cms)
     #expect(await calls.count == 2)
+    #expect(try await cache.snapshot(now: issued.addingTimeInterval(22001), background: true) == cms)
+    #expect(await calls.count == 2)
+    #expect(try await cache.snapshot(now: issued.addingTimeInterval(22002)) == cms)
+    #expect(await calls.count == 3)
     await #expect(throws: URLError.self) { try await cache.snapshot(now: issued.addingTimeInterval(32 * 86400)) }
 }
 
@@ -72,4 +76,28 @@ private func fixture() throws -> (Data, Date) {
     #expect(await publication.attempts == 1)
     #expect(try await cache.snapshot(now: now.addingTimeInterval(61)) == fixture().0)
     #expect(await publication.attempts == 2)
+}
+
+@Test func catalogRetriesEveryFailureOnDemand() async throws {
+    actor Server {
+        var attempts = 0
+        func fetch() throws -> ReviewedCatalogCache.Download {
+            attempts += 1
+            switch attempts {
+            case 1: throw URLError(.timedOut)
+            case 2: throw ReviewedCatalogCache.HTTPFailure(url: URL(string: "https://example.org/pins.cms")!, status: 503)
+            case 3: throw ReviewedCatalog.Failure.signature
+            default: return .init(catalog: try ReviewedCatalog(fixture().0), etag: nil)
+            }
+        }
+    }
+    let server = Server()
+    let cache = ReviewedCatalogCache { _ in try await server.fetch() }
+    let (cms, now) = try fixture()
+    await #expect(throws: URLError.self) { try await cache.snapshot(now: now) }
+    await #expect(throws: ReviewedCatalogCache.HTTPFailure.self) { try await cache.snapshot(now: now) }
+    await #expect(throws: ReviewedCatalog.Failure.signature) { try await cache.snapshot(now: now) }
+    #expect(try await cache.snapshot(now: now) == cms)
+    #expect(try await cache.snapshot(now: now) == cms)
+    #expect(await server.attempts == 4)
 }

@@ -182,7 +182,8 @@ code or allowed script contents still need an app release.
 The menu helper downloads [pins.cms](../../Native/bru/preparation/core-post-install/pins.cms)
 from GitHub on launch and about every six hours. It uses conditional requests
 and holds the verified catalog in memory only. Concurrent requests share the
-same refresh. A failed refresh retries after five minutes. The previous snapshot
+same refresh. After a failed refresh, automatic checks wait five minutes.
+A user request retries immediately, even if a valid snapshot remains. The previous snapshot
 remains usable until expiry. The helper rejects older revisions while running.
 After a restart, the signature and validity window are the only freshness checks.
 A cold start without a valid download blocks core resolution.

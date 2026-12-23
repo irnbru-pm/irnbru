@@ -16,7 +16,8 @@ private let inventoryKeys = ["inventory", "gh", "aws", "gcloud", "cf", "fly", "a
     let cache = PackageSnapshotCache()
     var calls = 0
     var fail = false
-    cache.start { key in
+    cache.start { key, background in
+        #expect(background == !fail)
         calls += 1
         if fail { throw CocoaError(.fileReadUnknown) }
         await Task.yield()
@@ -44,7 +45,7 @@ private let inventoryKeys = ["inventory", "gh", "aws", "gcloud", "cf", "fly", "a
     let cache = PackageSnapshotCache()
     var pending: CheckedContinuation<Data, Never>?
     var calls = 0
-    cache.start { key in
+    cache.start { key, _ in
         calls += 1
         if calls == 1 { return await withCheckedContinuation { pending = $0 } }
         return Data("new-\(key)".utf8)
@@ -61,7 +62,7 @@ private let inventoryKeys = ["inventory", "gh", "aws", "gcloud", "cf", "fly", "a
 @Test @MainActor func packageCacheChecksInventoryBeforeUpdateExpiry() async throws {
     let cache = PackageSnapshotCache()
     var keys: [String] = []
-    cache.start { key in keys.append(key); return Data(key.utf8) }
+    cache.start { key, _ in keys.append(key); return Data(key.utf8) }
     try await settle(cache)
     keys = []
     cache.refresh(now: Date().addingTimeInterval(61))

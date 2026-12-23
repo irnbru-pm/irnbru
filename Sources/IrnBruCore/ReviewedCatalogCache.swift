@@ -11,9 +11,9 @@ public actor ReviewedCatalogCache {
     typealias Fetch = @Sendable (Download?) async throws -> Download
     private let fetch: Fetch
     private var current: Download?
-    private var pending: Task<Download, Error>?
+    private var pending: Task<Void, Never>?
     private var nextCheck = Date.distantPast
-    private var lastError: Error?
+    private var backgroundError: Error?
 
     init(fetch: @escaping Fetch = download) { self.fetch = fetch }
 
@@ -25,50 +25,42 @@ public actor ReviewedCatalogCache {
         }
     }
 
-    public func snapshot() async throws -> Data {
-        try await snapshot(now: Date())
+    public func snapshot(background: Bool = false) async throws -> Data {
+        try await snapshot(now: Date(), background: background)
     }
 
     func snapshot(now: Date, background: Bool = false) async throws -> Data {
-        // A publication can land between commands. Only the maintenance loop
-        // should wait out a 404 when there is nothing usable to serve.
-        if !background, (lastError as? HTTPFailure)?.status == 404,
-           Double(current?.catalog.expires ?? 0) <= now.timeIntervalSince1970 {
-            nextCheck = .distantPast
-        }
-        if now >= nextCheck {
+        // Only automatic checks observe the failure backoff. A successful
+        // refresh is shared by all callers until the next scheduled check.
+        if now >= nextCheck || (!background && backgroundError != nil) {
             if pending == nil {
-                let old = current
-                pending = Task { [fetch] in
-                    let value = try await fetch(old)
-                    if let previous = old?.catalog,
-                       value.catalog.issued < previous.issued ||
-                       (value.catalog.issued == previous.issued && value.catalog.payload != previous.payload) {
-                        throw ReviewedCatalog.Failure.rollback
-                    }
-                    return value
-                }
+                pending = Task { await refresh(now: now) }
             }
-            let result = await pending!.result
-            // Only the first waiter commits a completed refresh.
-            if nextCheck <= now {
-                pending = nil
-                switch result {
-                case .success(let value):
-                    current = value
-                    lastError = nil
-                    nextCheck = min(now.addingTimeInterval(.random(in: 19800...21600)),
-                                    Date(timeIntervalSince1970: Double(value.catalog.expires)))
-                case .failure(let error):
-                    lastError = error
-                    nextCheck = now.addingTimeInterval(300)
-                }
-            }
+            await pending?.value
         }
         guard let current, Double(current.catalog.expires) > now.timeIntervalSince1970 else {
-            throw lastError ?? ReviewedCatalog.Failure.expired
+            throw backgroundError ?? ReviewedCatalog.Failure.expired
         }
         return current.catalog.cms
+    }
+
+    private func refresh(now: Date) async {
+        defer { pending = nil }
+        do {
+            let value = try await fetch(current)
+            if let previous = current?.catalog,
+               value.catalog.issued < previous.issued ||
+               (value.catalog.issued == previous.issued && value.catalog.payload != previous.payload) {
+                throw ReviewedCatalog.Failure.rollback
+            }
+            current = value
+            backgroundError = nil
+            nextCheck = min(now.addingTimeInterval(.random(in: 19800...21600)),
+                            Date(timeIntervalSince1970: Double(value.catalog.expires)))
+        } catch {
+            backgroundError = error
+            nextCheck = now.addingTimeInterval(300)
+        }
     }
 
     struct HTTPFailure: LocalizedError {

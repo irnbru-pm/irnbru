@@ -81,12 +81,12 @@ import Security
         packages = PackageServer(server: server)
         Task { await ReviewedCatalogCache.shared.maintain() }
         let updates = server.updates
-        PackageSnapshotCache.shared.start { key in
+        PackageSnapshotCache.shared.start { key, background in
             switch key {
             case "inventory":
                 let client = BottleInstallationClient(); defer { client.close() }
                 return try await client.inventory()
-            case "updates": return try await HomebrewUpdates.check()
+            case "updates": return try await HomebrewUpdates.check(background: background)
             default: return try await updates.snapshot(tool: key, installedOnly: true)
             }
         }
