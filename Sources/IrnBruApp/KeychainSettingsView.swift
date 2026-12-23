@@ -6,6 +6,8 @@ import IrnBruAuthorization
     let view = NSStackView()
     let remember = NSButton(checkboxWithTitle: OnboardingSettingsView.rememberTitle, target: nil, action: nil)
     let approvalSettings = NSStackView()
+    let gatePreset = NSPopUpButton()
+    private let gateNote = NSTextField(wrappingLabelWithString: "")
     let duration = NSPopUpButton()
     private let sync = NSButton(checkboxWithTitle: "Sync new credentials with iCloud Keychain", target: nil, action: nil)
     private let unlocked = NSButton(checkboxWithTitle: "Allow access while locked after the first unlock", target: nil, action: nil)
@@ -26,6 +28,17 @@ import IrnBruAuthorization
         note.font = .systemFont(ofSize: NSFont.smallSystemFontSize); note.textColor = .secondaryLabelColor
         note.preferredMaxLayoutWidth = 390
         approvalSettings.orientation = .vertical; approvalSettings.alignment = .leading; approvalSettings.spacing = 4
+        gatePreset.addItems(withTitles: Paranoia.allCases.map(\.rawValue))
+        gatePreset.item(withTitle: Paranoia.yolo.rawValue)?.toolTip = "Verified agents can install packages and delete data without asking."
+        gatePreset.selectItem(withTitle: Paranoia.sensible.rawValue)
+        gatePreset.setAccessibilityLabel("Default for new gates and package changes")
+        gatePreset.target = self; gatePreset.action = #selector(change); gatePreset.isEnabled = false
+        let defaults = NSStackView(views: [NSTextField(labelWithString: "New gates and package changes"), gatePreset])
+        defaults.alignment = .centerY
+        gateNote.font = note.font; gateNote.textColor = note.textColor; gateNote.preferredMaxLayoutWidth = 390
+        approvalSettings.addArrangedSubview(defaults)
+        approvalSettings.addArrangedSubview(gateNote)
+        approvalSettings.setCustomSpacing(12, after: gateNote)
         approvalSettings.addArrangedSubview(row); approvalSettings.addArrangedSubview(note)
         view.orientation = .vertical; view.alignment = .leading; view.spacing = 8
         for button in [remember, sync, unlocked] {
@@ -39,6 +52,7 @@ import IrnBruAuthorization
     }
     func invalidate() {
         request = UUID(); snapshot = nil; busy = false
+        gatePreset.isEnabled = false
         remember.isEnabled = false; duration.isEnabled = false; sync.isEnabled = false; unlocked.isEnabled = false
     }
     func refresh() {
@@ -56,6 +70,13 @@ import IrnBruAuthorization
     }
     func apply(_ snapshot: KeychainDefaults) {
         self.snapshot = snapshot
+        gatePreset.selectItem(withTitle: snapshot.gatePreset.rawValue)
+        gatePreset.isEnabled = true
+        switch snapshot.gatePreset {
+        case .paranoid: gateNote.stringValue = "Ask even for reads. Turn off approval reuse below to ask on every retry."
+        case .sensible: gateNote.stringValue = "Allow verified reads. Ask before installing packages or changing data."
+        case .yolo: gateNote.stringValue = "Allow verified requests, including installs and deletions. Ask for secrets and unknown commands."
+        }
         duration.selectItem(withTitle: snapshot.approvalDuration.label)
         duration.isEnabled = snapshot.rememberApprovals
         remember.isEnabled = true
@@ -67,6 +88,8 @@ import IrnBruAuthorization
 
     var configuration: KeychainDefaults? {
         guard var next = snapshot, ApprovalDuration.allCases.indices.contains(duration.indexOfSelectedItem) else { return nil }
+        guard let title = gatePreset.titleOfSelectedItem, let preset = Paranoia(rawValue: title) else { return nil }
+        next.gatePreset = preset
         next.approvalDuration = ApprovalDuration.allCases[duration.indexOfSelectedItem]
         next.rememberApprovals = remember.state == .on
         next.syncEnabled = sync.state == .on
@@ -78,6 +101,7 @@ import IrnBruAuthorization
         guard !busy, let next = configuration, let peer = peer() else { return }
         guard let data = try? JSONEncoder().encode(next) else { return }
         let id = UUID(); request = id; busy = true
+        gatePreset.isEnabled = false
         remember.isEnabled = false; duration.isEnabled = false; sync.isEnabled = false; unlocked.isEnabled = false; status.stringValue = "Saving…"
         peer.setKeychainDefaults(data, requireTouchID: false, approvalRevision: nil) { [weak self] error in
             Task { @MainActor in

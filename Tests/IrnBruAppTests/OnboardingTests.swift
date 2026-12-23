@@ -1062,3 +1062,17 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(progress.step == .finish)
     #expect(cleaned == ["gh"])
 }
+
+@Test(arguments: Paranoia.allCases) @MainActor func onboardingGatePresetMatchesGeneralSettings(_ preset: Paranoia) throws {
+    _ = NSApplication.shared
+    let choices = SetupChoices(preset)
+    let settings = KeychainSettingsView(peer: { nil })
+    settings.apply(try JSONDecoder().decode(KeychainDefaults.self, from: JSONEncoder().encode(choices.settings)))
+    #expect(settings.gatePreset.titleOfSelectedItem == preset.rawValue)
+    #expect(settings.configuration == choices.settings)
+    #expect(choices.settings.rememberApprovals == (preset != .paranoid))
+    settings.gatePreset.selectItem(withTitle: Paranoia.paranoid.rawValue)
+    var expected = choices.settings
+    expected.gatePreset = .paranoid
+    #expect(settings.configuration == expected)
+}

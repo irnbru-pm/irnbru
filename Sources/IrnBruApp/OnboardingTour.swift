@@ -2,9 +2,7 @@ import SwiftUI
 import IrnBruAuthorization
 import IrnBruInstallation
 
-enum Paranoia: String, CaseIterable, Codable {
-    case paranoid = "Paranoid", sensible = "Sensible", yolo = "YOLO"
-
+extension Paranoia {
     static func preset(at angle: Double) -> Self {
         angle < -30 ? .paranoid : angle > 30 ? .yolo : .sensible
     }
@@ -19,17 +17,17 @@ enum Paranoia: String, CaseIterable, Codable {
 
     var summary: String {
         switch self {
-        case .yolo: "Let your agent keep working while you’re away."
-        case .sensible: "Approve once without stopping for every retry."
-        case .paranoid: "Make every approval single-use."
+        case .yolo: "The closest IrnBru gets to the Homebrew experience."
+        case .sensible: "Let agents read. Ask before making changes."
+        case .paranoid: "Ask me every time, even for reads and retries."
         }
     }
 
     var detail: String {
         switch self {
-        case .yolo: "Approved tools can use new credentials even when your Mac is locked."
-        case .sensible: "Only matching requests from the same agent qualify. After 5 idle minutes, IrnBru asks again."
-        case .paranoid: "Your agent must ask again, even for a retry. New credentials stay on this Mac."
+        case .yolo: "Agents can list resources, install packages and delete data without asking.\nIrnBru still asks before revealing secrets or running unknown commands."
+        case .sensible: "Verified agents can list resources. Installing a package or deleting data needs approval.\nIrnBru remembers matching approvals for 5 minutes."
+        case .paranoid: "Listing resources, installing packages and deleting data all need approval.\nIrnBru starts with approval reuse off."
         }
     }
 
@@ -53,17 +51,16 @@ enum Paranoia: String, CaseIterable, Codable {
 }
 
 struct SetupChoices: Codable {
-    var preset: Paranoia
+    var preset: Paranoia { settings.gatePreset }
     var touchID: Bool
     var settings: KeychainDefaults
 
     init(_ preset: Paranoia, touchID: Bool = true) {
-        self.preset = preset
         self.touchID = touchID
         settings = KeychainDefaults(syncEnabled: preset != .paranoid,
                                     accessibleAfterFirstUnlock: preset == .yolo,
                                     rememberApprovals: preset != .paranoid,
-                                    approvalDuration: preset == .yolo ? .ten : .five)
+                                    approvalDuration: preset == .yolo ? .ten : .five, gatePreset: preset)
     }
 }
 
@@ -396,6 +393,7 @@ struct OnboardingTour: View {
                 VStack(spacing: 6) {
                     Text(preset.summary).font(.system(size: 19, weight: .bold))
                     Text(preset.detail).font(.system(size: 16)).foregroundStyle(scheme.supportingInk)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         case .keychain: approvals
