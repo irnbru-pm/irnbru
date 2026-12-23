@@ -22,7 +22,7 @@ signing or arbitrary developer teams. The IPC test temporarily signs a probe as
 the app role using that same private key, then removes it. Run it only with the
 menu bar helper running. The probe tests management connectivity.
 
-App builds compile reviewed release pins. The helper downloads each Isotope when a user installs or updates it. Run `Isotopes/gh/prepare.py` before the signed gh artifact test. [Isotope releases](../Isotopes/README.md)
+App builds compile reviewed Isotope release pins. [Homebrew core review pins](Packages/package-compatibility.md#reviewed-release-pins) update independently. The helper downloads each Isotope when a user installs or updates it. Run `Isotopes/gh/prepare.py` before the signed gh artifact test. [Isotope releases](../Isotopes/README.md)
 
 Open the app and choose Enable Privileged Helper. macOS requires administrator approval
 for its root LaunchDaemon. Approve it in System Settings, then Refresh and Install

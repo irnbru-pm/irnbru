@@ -106,7 +106,9 @@ cargo build --locked --bin bru-prepare
 Build/Cargo/debug/bru-prepare --check-core-post-install
 ```
 
-The optional argument is a saved Homebrew `formula.json` index. The checker uses
+Run the checker from the repository root. It reads the checkout’s
+`Native/bru/preparation/core-post-install/pins.json` so you can test a proposed
+change before merging. The optional argument is a saved Homebrew `formula.json` index. The checker uses
 live preflight rules against that index, and fetches a changed bottle when it needs
 to inspect a pinned script. The GitHub workflow runs daily, attaches the JSON
 report, and fails for a newly rejected recipe, a missing review pin or a
@@ -159,7 +161,19 @@ through a runtime dependency. The audit also found eight affected dependents:
 
 ### Reviewed release pins
 
-For packages with a committed [review pin](../../Native/bru/preparation/core-post-install/pins.json),
+Merging a reviewed change to [pins.json](../../Native/bru/preparation/core-post-install/pins.json)
+on `main` publishes it to existing clients once GitHub’s HTTP cache refreshes.
+A new bottle or version using existing preparation rules needs no app release.
+Changes to the preparation code or allowed script contents still require a
+release. [Isotope releases](../../Isotopes/README.md) are separate.
+
+Each catalog fetches the file once on its first core lookup over HTTPS from
+`raw.githubusercontent.com/irnbru-pm/irnbru/main`. All lookups in that catalog
+share the snapshot. This trusts the repository’s main branch and GitHub’s HTTPS
+delivery. If the download fails or the snapshot cannot be loaded, core lookup
+stops because the resolver cannot determine which names require review.
+
+For pinned packages,
 direct installation, upgrade discovery and dependency resolution use the
 reviewed formula snapshot and bottle digest. The snapshot records Homebrew's
 catalog revision, the formula's source checksum, the exact invocation recipe
