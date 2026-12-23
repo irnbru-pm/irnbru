@@ -19,7 +19,7 @@ public actor ReviewedCatalogCache {
 
     public func maintain() async {
         while !Task.isCancelled {
-            _ = try? await snapshot()
+            _ = try? await snapshot(now: Date(), background: true)
             do { try await Task.sleep(for: .seconds(max(1, nextCheck.timeIntervalSinceNow))) }
             catch { return }
         }
@@ -29,7 +29,13 @@ public actor ReviewedCatalogCache {
         try await snapshot(now: Date())
     }
 
-    func snapshot(now: Date) async throws -> Data {
+    func snapshot(now: Date, background: Bool = false) async throws -> Data {
+        // A publication can land between commands. Only the maintenance loop
+        // should wait out a 404 when there is nothing usable to serve.
+        if !background, (lastError as? HTTPFailure)?.status == 404,
+           Double(current?.catalog.expires ?? 0) <= now.timeIntervalSince1970 {
+            nextCheck = .distantPast
+        }
         if now >= nextCheck {
             if pending == nil {
                 let old = current

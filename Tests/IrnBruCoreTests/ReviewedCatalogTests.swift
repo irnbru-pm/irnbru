@@ -47,15 +47,21 @@ private func fixture() throws -> (Data, Date) {
     await #expect(throws: URLError.self) { try await cache.snapshot(now: issued.addingTimeInterval(32 * 86400)) }
 }
 
-@Test func catalogReportsMissingPublicationDuringRetryDelay() async throws {
-    let url = URL(string: "https://example.org/pins.cms")!
-    let cache = ReviewedCatalogCache { _ in
-        throw ReviewedCatalogCache.HTTPFailure(url: url, status: 404)
+@Test func catalogRetriesMissingPublicationOnDemand() async throws {
+    actor Publication {
+        var attempts = 0
+        func fetch() throws -> ReviewedCatalogCache.Download {
+            attempts += 1
+            guard attempts > 1 else { throw ReviewedCatalogCache.HTTPFailure(url: URL(string: "https://example.org/pins.cms")!, status: 404) }
+            return .init(catalog: try ReviewedCatalog(fixture().0), etag: nil)
+        }
     }
+    let publication = Publication()
+    let cache = ReviewedCatalogCache { _ in try await publication.fetch() }
     let now = Date()
     for time in [now, now.addingTimeInterval(60)] {
         do {
-            _ = try await cache.snapshot(now: time)
+            _ = try await cache.snapshot(now: time, background: true)
             Issue.record("Missing catalog was accepted")
         } catch {
             #expect(error.localizedDescription.contains("HTTP 404"))
@@ -63,4 +69,7 @@ private func fixture() throws -> (Data, Date) {
             #expect(error.localizedDescription.contains("retry automatically within 5 minutes"))
         }
     }
+    #expect(await publication.attempts == 1)
+    #expect(try await cache.snapshot(now: now.addingTimeInterval(61)) == fixture().0)
+    #expect(await publication.attempts == 2)
 }
