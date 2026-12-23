@@ -46,3 +46,20 @@ private func fixture() throws -> (Data, Date) {
     #expect(await calls.count == 2)
     await #expect(throws: URLError.self) { try await cache.snapshot(now: issued.addingTimeInterval(32 * 86400)) }
 }
+
+@Test func catalogReportsMissingPublicationDuringRetryDelay() async throws {
+    let url = URL(string: "https://example.org/pins.cms")!
+    let cache = ReviewedCatalogCache { _ in
+        throw ReviewedCatalogCache.HTTPFailure(url: url, status: 404)
+    }
+    let now = Date()
+    for time in [now, now.addingTimeInterval(60)] {
+        do {
+            _ = try await cache.snapshot(now: time)
+            Issue.record("Missing catalog was accepted")
+        } catch {
+            #expect(error.localizedDescription.contains("HTTP 404"))
+            #expect(error.localizedDescription.contains(url.absoluteString))
+        }
+    }
+}

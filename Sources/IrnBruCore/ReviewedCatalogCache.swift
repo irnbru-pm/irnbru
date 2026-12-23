@@ -65,6 +65,15 @@ public actor ReviewedCatalogCache {
         return current.catalog.cms
     }
 
+    struct HTTPFailure: LocalizedError {
+        let url: URL
+        let status: Int
+
+        var errorDescription: String? {
+            "Could not download the signed IrnBru catalog from \(url.absoluteString) (HTTP \(status))."
+        }
+    }
+
     private static func download(_ old: Download?) async throws -> Download {
         let url = URL(string: "https://raw.githubusercontent.com/irnbru-pm/irnbru/main/Native/bru/preparation/core-post-install/pins.cms")!
         let config = URLSessionConfiguration.ephemeral
@@ -79,8 +88,11 @@ public actor ReviewedCatalogCache {
         if http.statusCode == 304, let old, old.etag != nil {
             return Download(catalog: try ReviewedCatalog(old.catalog.cms), etag: old.etag)
         }
-        guard http.statusCode == 200, http.expectedContentLength <= ReviewedCatalog.limit else {
-            throw URLError(.badServerResponse)
+        guard http.statusCode == 200 else {
+            throw HTTPFailure(url: url, status: http.statusCode)
+        }
+        guard http.expectedContentLength <= ReviewedCatalog.limit else {
+            throw URLError(.dataLengthExceedsMaximum)
         }
         var data = Data()
         for try await byte in bytes {
