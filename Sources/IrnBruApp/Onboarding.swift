@@ -266,7 +266,7 @@ struct OnboardingDiscovery {
     private let actions = NSStackView()
     private let back = NSButton(image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back")!, target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
-    private let closeButton = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close setup")!, target: nil, action: nil)
+    private let closeButton = NSWindow.standardWindowButton(.closeButton, for: [.titled, .closable])!
     private let helperInfo = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About the helper")!, target: nil, action: nil)
     private var helperEnabled = false
     private var helperChecking = false
@@ -330,8 +330,6 @@ struct OnboardingDiscovery {
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
             button.font = .systemFont(ofSize: 14, weight: .semibold)
         }
-        closeButton.isBordered = false
-        closeButton.contentTintColor = .secondaryLabelColor
         closeButton.toolTip = "Close setup"; closeButton.setAccessibilityLabel("Close setup")
         back.target = self; back.action = #selector(goBack)
         next.target = self; next.action = #selector(goNext); next.keyEquivalent = "\r"
