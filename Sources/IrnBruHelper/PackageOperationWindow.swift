@@ -225,7 +225,7 @@ import IrnBruUI
                 status.stringValue = "Currently running: " + running.joined(separator: ", ") + ". Restart after upgrading."
             }
         }
-        if let review, !review.upgrading, review.removing != true, review.cleaning != true, let formula = SandboxedFormula.qualifiedName(for: review.requested) {
+        if let review, review.downloadSize == nil, !review.upgrading, review.removing != true, review.cleaning != true, let formula = SandboxedFormula.qualifiedName(for: review.requested) {
             let action = initialInstall ? "Install" : window.title
             window.title = "\(action) \(formula)"
             title.stringValue = window.title
