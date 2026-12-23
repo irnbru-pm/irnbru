@@ -70,7 +70,11 @@ public actor ReviewedCatalogCache {
         let status: Int
 
         var errorDescription: String? {
-            "Could not download the signed IrnBru catalog from \(url.absoluteString) (HTTP \(status))."
+            let host = url.host ?? url.absoluteString
+            let reason = status == 404
+                ? "The signed IrnBru package catalog was not found on \(host)"
+                : "Could not download the signed IrnBru package catalog from \(host)"
+            return "\(reason) (HTTP \(status)). IrnBru will retry automatically within 5 minutes."
         }
     }
 

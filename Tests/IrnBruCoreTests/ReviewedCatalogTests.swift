@@ -59,7 +59,8 @@ private func fixture() throws -> (Data, Date) {
             Issue.record("Missing catalog was accepted")
         } catch {
             #expect(error.localizedDescription.contains("HTTP 404"))
-            #expect(error.localizedDescription.contains(url.absoluteString))
+            #expect(error.localizedDescription.contains("package catalog was not found on example.org"))
+            #expect(error.localizedDescription.contains("retry automatically within 5 minutes"))
         }
     }
 }
