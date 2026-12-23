@@ -184,14 +184,14 @@
   "bazel": {
     "name": "bazel",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/b/bazel.rb",
     "ruby_source_checksum": {
-      "sha256": "5c50d8cd253a6d4c5232e41a797d9308d53112895a177a2cb557e1cd9b5e4bc4"
+      "sha256": "d068346ee9e6852088cda4031a461ed937d1cc66db26c52eff1059417178ad99"
     },
     "disabled": false,
     "versions": {
-      "stable": "9.3.3",
+      "stable": "9.4.0",
       "head": null,
       "bottle": true
     },
@@ -246,8 +246,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": ":any_skip_relocation",
-            "url": "https://ghcr.io/v2/homebrew/core/bazel/blobs/sha256:32fc5d7886b874989c22fceb574b0e914c3f0c8bfd3275732afd1a3bffe6815e",
-            "sha256": "32fc5d7886b874989c22fceb574b0e914c3f0c8bfd3275732afd1a3bffe6815e"
+            "url": "https://ghcr.io/v2/homebrew/core/bazel/blobs/sha256:0479ecbe9f740730592b282fff57e46c96eb18bca293e496e4358c1c90c7fe98",
+            "sha256": "0479ecbe9f740730592b282fff57e46c96eb18bca293e496e4358c1c90c7fe98"
           }
         }
       }
@@ -1355,14 +1355,14 @@
   "evince": {
     "name": "evince",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/e/evince.rb",
     "ruby_source_checksum": {
-      "sha256": "3a0d576bb2a6d7a9fd9130f6c1cae1c0f93527427965754948041470524c08a0"
+      "sha256": "10f1bc4a0857e2708c14a6c8f4ea9bd67e5380b72f4f418fe5e366c472a70a75"
     },
     "disabled": false,
     "versions": {
-      "stable": "48.5",
+      "stable": "48.7",
       "head": null,
       "bottle": true
     },
@@ -1474,8 +1474,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/evince/blobs/sha256:46463020ba0f562b6fe94d836fcf4a786e9e72661045ed80de2e5fb9d07310c2",
-            "sha256": "46463020ba0f562b6fe94d836fcf4a786e9e72661045ed80de2e5fb9d07310c2"
+            "url": "https://ghcr.io/v2/homebrew/core/evince/blobs/sha256:07cdd99eb74cc5c8595bf7cf434398ba092a530fe4c4727777410f13617ec111",
+            "sha256": "07cdd99eb74cc5c8595bf7cf434398ba092a530fe4c4727777410f13617ec111"
           }
         }
       }
@@ -3285,10 +3285,10 @@
   "gnome-papers": {
     "name": "gnome-papers",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/g/gnome-papers.rb",
     "ruby_source_checksum": {
-      "sha256": "1baeceb7a6860e1ec13e54f08462b9d518f84d217cf46fc4bcd3c6fa50ba2e37"
+      "sha256": "6a0ac984c71b7220d81a263f5aa9760b1e646b3f4237101b57f417b4fa970631"
     },
     "disabled": false,
     "versions": {
@@ -4639,10 +4639,10 @@
   "llvm@19": {
     "name": "llvm@19",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/l/llvm@19.rb",
     "ruby_source_checksum": {
-      "sha256": "34a35e1f214deaa1310d330470cb02f345a63bd54f294170f74ecf00be319192"
+      "sha256": "0e0ceb8c45eb6539529aa9b5c4dc241fdf6404ef7832048931ebfcda401d54a2"
     },
     "disabled": false,
     "versions": {
@@ -4724,10 +4724,10 @@
   "llvm@20": {
     "name": "llvm@20",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/l/llvm@20.rb",
     "ruby_source_checksum": {
-      "sha256": "ed51704ff6dd3087ede1499c596a094c87626356a8fc90ad1cc3e36bd794d962"
+      "sha256": "8efff6eb85d2a1c0e1ca586e12c3be6c008914964fb4afbb89cc482ebbc5062a"
     },
     "disabled": false,
     "versions": {
@@ -4809,10 +4809,10 @@
   "llvm@21": {
     "name": "llvm@21",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/l/llvm@21.rb",
     "ruby_source_checksum": {
-      "sha256": "fc053d40927e978081871e945d6e6bebc59c4c5b7190690e183b4bf5eb2198b2"
+      "sha256": "3c9f699debd4e6866be295d8e4d7c819f4f6f3cf34ed5d4cf51690f9fadabd4c"
     },
     "disabled": false,
     "versions": {
@@ -4894,10 +4894,10 @@
   "llvm@22": {
     "name": "llvm@22",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/l/llvm@22.rb",
     "ruby_source_checksum": {
-      "sha256": "3f120e4b6d39dbc164b87507d04c5f07452bf47b91e2e0b97e8005a8becdd278"
+      "sha256": "531e009c752b04bf63cede89249868fb6705de932049156bd5a10aa5fefd8b30"
     },
     "disabled": false,
     "versions": {
@@ -5936,10 +5936,10 @@
   "mysql": {
     "name": "mysql",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/m/mysql.rb",
     "ruby_source_checksum": {
-      "sha256": "48d5a50047509dbb62b1df292f8ba00e8cfd4d8b50f2a808c0dccbe2089420a6"
+      "sha256": "7e84bb2e025decb094ea5ef314def2756bcc604dcd6af119ad08e54350209d3d"
     },
     "disabled": false,
     "versions": {
@@ -6122,10 +6122,10 @@
   "mysql@8.0": {
     "name": "mysql@8.0",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/m/mysql@8.0.rb",
     "ruby_source_checksum": {
-      "sha256": "b5d94dc62672746886081ddc5594e48f681df56dd096ae6f0d88e177e39f2a39"
+      "sha256": "4701fb603e2eb9068781d87cfd44ee26e490f37106f89031f776469c99e217a5"
     },
     "disabled": false,
     "versions": {
@@ -6243,10 +6243,10 @@
   "mysql@8.4": {
     "name": "mysql@8.4",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/m/mysql@8.4.rb",
     "ruby_source_checksum": {
-      "sha256": "5ed16a89a829576f762ed90916f5a5c57842235c99146dd1f7f5cfa805c8584a"
+      "sha256": "09cb7c30cd2fc227e1b1f72b3f815a79783c64d10ed9590718e4db960be29297"
     },
     "disabled": false,
     "versions": {
@@ -6406,10 +6406,10 @@
   "mysql@9.7": {
     "name": "mysql@9.7",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/m/mysql@9.7.rb",
     "ruby_source_checksum": {
-      "sha256": "9d7526a12812b620628842df2c5638b6b98ad7142027eeef63b399fa87ee13ad"
+      "sha256": "112b603a1a643b69c9b048afd74ba299e7143d79b8e887ac79cd9d3f9901cce6"
     },
     "disabled": false,
     "versions": {
@@ -6775,15 +6775,15 @@
   "openssh": {
     "name": "openssh",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/o/openssh.rb",
     "ruby_source_checksum": {
-      "sha256": "907bde022b968601a3e362715a537388a7877fbfac7e68a0f0179770289da66f"
+      "sha256": "59339695b7648bf1a2bb0c33269e9614e1656b572604528aa76780bccbeefbf0"
     },
     "disabled": false,
     "versions": {
       "stable": "10.6p2",
-      "head": null,
+      "head": "HEAD",
       "bottle": true
     },
     "version_scheme": 0,
@@ -6816,7 +6816,44 @@
           "openssl@4",
           "linux-pam",
           "zlib-ng-compat"
-        ]
+        ],
+        "head_dependencies": {
+          "build_dependencies": [
+            "autoconf",
+            "automake",
+            "libtool",
+            "pkgconf"
+          ],
+          "dependencies": [
+            "ldns",
+            "libfido2",
+            "openssl@4",
+            "linux-pam",
+            "zlib-ng-compat"
+          ],
+          "test_dependencies": [],
+          "recommended_dependencies": [],
+          "optional_dependencies": [],
+          "no_linkage_dependencies": [],
+          "uses_from_macos": [
+            {
+              "mandoc": "build"
+            },
+            {
+              "lsof": "test"
+            },
+            "krb5",
+            "libedit",
+            "libxcrypt"
+          ],
+          "uses_from_macos_bounds": [
+            {},
+            {},
+            {},
+            {},
+            {}
+          ]
+        }
       },
       "arm64_linux": {
         "dependencies": [
@@ -6825,7 +6862,44 @@
           "openssl@4",
           "linux-pam",
           "zlib-ng-compat"
-        ]
+        ],
+        "head_dependencies": {
+          "build_dependencies": [
+            "autoconf",
+            "automake",
+            "libtool",
+            "pkgconf"
+          ],
+          "dependencies": [
+            "ldns",
+            "libfido2",
+            "openssl@4",
+            "linux-pam",
+            "zlib-ng-compat"
+          ],
+          "test_dependencies": [],
+          "recommended_dependencies": [],
+          "optional_dependencies": [],
+          "no_linkage_dependencies": [],
+          "uses_from_macos": [
+            {
+              "mandoc": "build"
+            },
+            {
+              "lsof": "test"
+            },
+            "krb5",
+            "libedit",
+            "libxcrypt"
+          ],
+          "uses_from_macos_bounds": [
+            {},
+            {},
+            {},
+            {},
+            {}
+          ]
+        }
       }
     },
     "keg_only": false,
@@ -7378,10 +7452,10 @@
   "percona-server@8.0": {
     "name": "percona-server@8.0",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
     "ruby_source_path": "Formula/p/percona-server@8.0.rb",
     "ruby_source_checksum": {
-      "sha256": "db8686c9b3449910390e14772ed50c0182ad0971a7b4d2e4314fe71cd57cc242"
+      "sha256": "915e8299f12e010d462a074840b59a37079f014575dc91eb034ee8a37895109e"
     },
     "disabled": false,
     "versions": {
