@@ -43,8 +43,9 @@ version. Run `bru upgrade doctl` to review a compatible signed release
 independently of the app. AWS still uses the bundled launcher and pinned
 vendor distribution. If a check fails, retry before assuming the tool is current.
 
-Run `bru cleanup` to review old versions of installed Homebrew formulae and
-binary casks, or limit the review with `bru cleanup jq tree`. Approval deletes
+Run `bru cleanup` to review old versions of installed Homebrew formulae,
+binary casks and AWS CLI revisions. Limit the review with `bru cleanup jq tree`
+or `bru cleanup awscli`. Approval deletes
 the listed directories for all users. IrnBru skips versions protected by
 package references, public links or detected running executables. Stop programs
 using old versions first, since scripts and loaded libraries can escape detection.

@@ -38,7 +38,7 @@ extension InstallationStore {
 
     func cleanupSnapshot(_ requested: [String], isRunning: (URL) throws -> Bool) throws -> GenerationCleanup {
         guard requested.count <= 32, requested.allSatisfy(BottlePlan.validName), !requested.contains("bru") else {
-            throw InstallError.message("Select up to 32 installed formulae or casks.")
+            throw InstallError.message("Select up to 32 installed formulae, casks or awscli.")
         }
         let names = Set(requested)
         let inventory = try installedBottles()
@@ -72,8 +72,27 @@ extension InstallationStore {
                     receiptHash: TreeManifest.hash(data), device: info.st_dev, inode: info.st_ino))
             }
         }
+        // AWS uses bin/aws as its active pointer and has a vendor manifest
+        // instead of a bottle receipt. Apply the same link and liveness filters.
+        if names.isEmpty || names.contains("awscli") {
+            let bin = try directory("bin", at: root); defer { close(bin) }
+            if let active = try awsActive(bin, ignoringUnmanaged: true) {
+                installed.insert("awscli")
+                let rack = try packageDirectory("awscli", create: false); defer { close(rack) }
+                _ = try awsCleanupCatalog(active, tree: rack)
+                let entries = try FileManager.default.contentsOfDirectory(atPath: base.appendingPathComponent("pkg/awscli").path)
+                for directory in entries.sorted() where directory != active && !directory.hasPrefix(".") {
+                    let catalog = try awsCleanupCatalog(directory, tree: rack)
+                    var info = stat()
+                    guard fstatat(rack, directory, &info, AT_SYMLINK_NOFOLLOW) == 0,
+                          info.st_mode & S_IFMT == S_IFDIR else { throw BottlePlan.invalid() }
+                    candidates.append(.init(name: "awscli", active: active, directory: directory, version: catalog.version,
+                        receiptHash: catalog.digest, device: info.st_dev, inode: info.st_ino))
+                }
+            }
+        }
         guard names.isSubset(of: installed) else {
-            throw InstallError.message("Cleanup requires an installed formula or cask: " + names.subtracting(installed).sorted().joined(separator: ", "))
+            throw InstallError.message("Cleanup requires an installed formula, cask or awscli: " + names.subtracting(installed).sorted().joined(separator: ", "))
         }
         candidates.removeAll { protected.contains($0.name) }
         if !candidates.isEmpty {
@@ -133,11 +152,16 @@ extension InstallationStore {
                 defer { close(rack) }
                 let fd = try treeParent([item.directory, "entry"], root: rack, create: false, protected: true)
                 defer { close(fd) }
-                let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
-                guard TreeManifest.hash(data) == item.receiptHash else { throw BottlePlan.invalid() }
-                let manifest = try PreparedGeneration.decode(data)
-                try verifyPreparedGeneration(fd, data: data, manifest: manifest)
-                let expected = Set(manifest.entries.map(\.path)).union([".irnbru-receipt.json"])
+                let expected: Set<String>
+                if item.name == "awscli" {
+                    expected = try awsCleanupPaths(item.directory, tree: rack, digest: item.receiptHash)
+                } else {
+                    let data = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
+                    guard TreeManifest.hash(data) == item.receiptHash else { throw BottlePlan.invalid() }
+                    let manifest = try PreparedGeneration.decode(data)
+                    try verifyPreparedGeneration(fd, data: data, manifest: manifest)
+                    expected = Set(manifest.entries.map(\.path)).union([".irnbru-receipt.json"])
+                }
                 let contents = try FileManager.default.subpathsOfDirectory(atPath: base.appendingPathComponent(item.path).path)
                 guard contents.count == expected.count, Set(contents) == expected else {
                     throw InstallError.message("Unexpected files in " + item.path + ". Cleanup stopped.")
@@ -147,7 +171,9 @@ extension InstallationStore {
                 let rack = try packageDirectory(item.name, create: false)
                 defer { close(rack) }
                 var info = stat()
-                guard connected(), try publicLink("opt/" + item.name) == "../pkg/" + item.name + "/" + item.active,
+                let pointer = item.name == "awscli" ? "bin/aws" : "opt/" + item.name
+                let target = "../pkg/" + item.name + "/" + item.active + (item.name == "awscli" ? "/bin/aws" : "")
+                guard connected(), try publicLink(pointer) == target,
                       item.active != item.directory,
                       fstatat(rack, item.directory, &info, AT_SYMLINK_NOFOLLOW) == 0, info.st_mode & S_IFMT == S_IFDIR,
                       info.st_ino == item.inode, info.st_dev == item.device,
