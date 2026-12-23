@@ -407,7 +407,6 @@ struct OnboardingTour: View {
                 Text("Ready when you are").font(.system(size: 36, weight: .bold))
                 Text("Open a new Terminal window and check your setup.").font(.title3).foregroundStyle(scheme.supportingInk)
                 DoctorCommand()
-                Text("Put /opt/bru/bin before Homebrew in your PATH.").foregroundStyle(scheme.supportingInk)
             }
         }
     }
