@@ -6,7 +6,7 @@ fn run() -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
-    bru::catalog::use_checkout_catalog()?;
+    bru::catalog::use_checkout_catalog().map_err(|e| e.to_string())?;
     let catalog = Catalog::new()?;
     let packages = runtime.block_on(catalog.resolve(&["jq".into()]))?;
     println!(

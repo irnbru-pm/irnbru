@@ -1,7 +1,6 @@
 import Foundation
 import Security
 import IrnBruInstallation
-
 import IrnBruCore
 
 // Only the helper supplies inventory, managed state and signed metadata. The
@@ -73,10 +72,11 @@ enum HomebrewUpdates {
             try input.fileHandleForWriting.write(contentsOf: message)
             try input.fileHandleForWriting.close()
             try output.fileHandleForWriting.close()
+            let limit = 2 * 1024 * 1024
             var result = Data()
-            while let bytes = try output.fileHandleForReading.read(upToCount: 2 * 1024 * 1024 + 1 - result.count), !bytes.isEmpty {
+            while let bytes = try output.fileHandleForReading.read(upToCount: limit + 1 - result.count), !bytes.isEmpty {
                 result.append(bytes)
-                guard result.count <= 2 * 1024 else { throw InstallError.message("Package update response is too large.") }
+                guard result.count <= limit else { throw InstallError.message("Package update response is too large.") }
             }
             process.waitUntilExit()
             if process.terminationReason == .uncaughtSignal {

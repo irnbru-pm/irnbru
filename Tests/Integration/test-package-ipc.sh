@@ -10,6 +10,8 @@ codesign --force --sign "$identity" --options runtime --identifier dev.mxcl.irnb
 "$probe/probe" reject
 codesign --force --sign "$identity" --options runtime --identifier dev.mxcl.irnbru.bru "$probe/probe"
 "$probe/probe" status
+"$probe/probe" plan
+"$probe/probe" private-route
 "$probe/probe" stale
 "$probe/probe" management
 "$probe/probe" escape

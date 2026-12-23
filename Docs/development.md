@@ -120,8 +120,8 @@ Enable or Repair Privileged Helper in IrnBru first. CLI installations require re
 the app and the machine's configured authentication. The CLI runs without sudo.
 Open a new login shell to use `bru` without its full path. Existing PATH ordering
 still applies to `jq` and `gh`; use their absolute paths when verifying coverage.
-The root Cargo workspace builds the app’s Rust CLI and preparation worker from
-`Native/bru` with its default `integrated` feature. Cargo outputs go to
+The root Cargo workspace builds the CLI from `Native/bru-cli` and the preparation
+worker from `Native/bru`. Both use `Native/bru-types`. Cargo outputs go to
 `Build/Cargo`. Run `cargo test --workspace --locked` from the checkout root. Use `bru plan FORMULA...` in debug builds to inspect resolution.
 The gh Isotope takes precedence over the Homebrew bottle, including in dependency graphs.
 `bru list` reads active links under `/opt/bru/opt` and `/opt/bru/bin` and displays versions from protected receipts.
@@ -134,8 +134,16 @@ Run `./Tests/Integration/test-full-bottle-preparation.sh` without sudo to prepar
 zstd dependency closure and feed its Rust manifests into Swift validation and
 sealing tests in temporary prefixes. It does not install those packages.
 
-The app embeds a signed `bru-prepare` worker used only through daemon-owned,
-isolated jobs. Developer-mode output does not authorize publication.
+The `bru-cli` Cargo package builds the terminal client. It sends package commands
+over the authenticated package XPC service and presents results. The menu helper
+owns the [signed catalog](Packages/package-compatibility.md#reviewed-release-pins)
+and runs `bru-prepare --package-query` for read-only planning. Both the app
+and CLI use that planner for update checks. The CLI submits mutations through
+its existing connection protocol so approvals retain the original requester.
+
+Only daemon-owned isolated preparation jobs can lead to installation.
+Developer tools read the signed catalog from the checkout. Run them from the
+repository root. Developer-mode output does not authorize publication.
 
 ## Isolated general bottle installation
 

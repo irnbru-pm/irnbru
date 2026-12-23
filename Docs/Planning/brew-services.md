@@ -19,7 +19,7 @@ This single-account run did not exercise a version change, a second user, a comp
 
 ## Command contract
 
-Expose the same implementation through `bru services`, `bru --brew services` and invocation as `brew services`. Keep the existing CLI abbreviations. Give services its own nested parser in Native/bru/src/cli.rs since the generic brew translator rejects options such as `--json`. Preserve core-qualified and versioned formula names. Use the Homebrew table columns, JSON field names, exit behavior and stdout/stderr split. Capture upstream fixtures for the supported commands. [Homebrew services manual](https://docs.brew.sh/Manpage#services-subcommand)
+Expose the same implementation through `bru services`, `bru --brew services` and invocation as `brew services`. Keep the existing CLI abbreviations. Give services its own nested parser in Native/bru-cli/src/cli.rs since the generic brew translator rejects options such as `--json`. Preserve core-qualified and versioned formula names. Use the Homebrew table columns, JSON field names, exit behavior and stdout/stderr split. Capture upstream fixtures for the supported commands. [Homebrew services manual](https://docs.brew.sh/Manpage#services-subcommand)
 
 | First release | Observable result |
 | --- | --- |

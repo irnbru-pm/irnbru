@@ -26,3 +26,6 @@ jobs:
         with:
           name: core-post-install
           path: core-post-install.json
+      - name: Check catalog signature, reviewed contents and expiry
+        if: always()
+        run: Scripts/sign-core-catalog --check

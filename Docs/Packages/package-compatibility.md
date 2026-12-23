@@ -161,21 +161,39 @@ through a runtime dependency. The audit also found eight affected dependents:
 
 ### Reviewed release pins
 
-Merging a reviewed change to [pins.json](../../Native/bru/preparation/core-post-install/pins.json)
-on `main` publishes it to existing clients once GitHub’s HTTP cache refreshes.
-A new bottle or version using existing preparation rules needs no app release.
-Changes to the preparation code or allowed script contents still require a
-release. [Isotope releases](../../Isotopes/README.md) are separate.
+To publish a reviewed version or bottle change, edit
+[pins.json](../../Native/bru/preparation/core-post-install/pins.json) and run
+the audit above from the repository root. Review the changes before signing.
 
-Each catalog fetches the file once on its first core lookup over HTTPS from
-`raw.githubusercontent.com/irnbru-pm/irnbru/main`. All lookups in that catalog
-share the snapshot. This trusts the repository’s main branch and GitHub’s HTTPS
-delivery. If the download fails or the snapshot cannot be loaded, core lookup
-stops because the resolver cannot determine which names require review.
+```sh
+Scripts/sign-core-catalog
+Scripts/sign-core-catalog --check
+```
 
-For pinned packages,
-direct installation, upgrade discovery and dependency resolution use the
-reviewed formula snapshot and bottle digest. The snapshot records Homebrew's
+Commit both `pins.json` and `pins.cms`. Merging to `main` publishes the signed
+catalog independently of the app. Signing uses the Developer ID Application
+identity in Keychain. The signature covers the exact payload, format identifier,
+issue time and a 30-day expiry. The daily workflow verifies the signature and
+compares the contents against the source. It fails with a week left to renew.
+Re-sign before expiry even if the pins have not changed. Changes to preparation
+code or allowed script contents still need an app release.
+[Isotope releases](../../Isotopes/README.md) are separate.
+
+The menu helper downloads [pins.cms](../../Native/bru/preparation/core-post-install/pins.cms)
+from GitHub on launch and about every six hours. It uses conditional requests
+and holds the verified catalog in memory only. Concurrent requests share the
+same refresh. A failed refresh retries after five minutes. The previous snapshot
+remains usable until expiry. The helper rejects older revisions while running.
+After a restart, the signature and validity window are the only freshness checks.
+A cold start without a valid download blocks core resolution.
+
+The CLI requests package plans over XPC. The helper supplies the signed bytes
+to its read-only planner and, through the installer, to the isolated preparation
+worker. Each process verifies the signature and signer before using any pin.
+Each job uses one snapshot throughout. The CLI never supplies a catalog.
+
+For pinned packages, direct installation, upgrade discovery and dependency
+resolution use the reviewed formula snapshot and bottle digest. The snapshot records Homebrew's
 catalog revision, the formula's source checksum, the exact invocation recipe
 and the Apple Silicon bottle selected during review. The daily check reports
 the old and new source checksum, recipe, bottle or script digest when those
