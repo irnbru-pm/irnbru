@@ -36,29 +36,7 @@ pub(super) const MAX_PATH_DEPTH: usize = 512;
 const MAX_FORMULA_JOBS: usize = 47;
 const DEPENDENCY_JOBS: usize = 3;
 
-pub fn store_name(qualified: &str) -> Option<String> {
-    let parts: Vec<_> = qualified.split('/').collect();
-    if parts.len() != 3 { return None; }
-    let (base, version) = parts[2].split_once('@').unwrap_or((parts[2], ""));
-    if parts[2].contains('@') && !version.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
-        return None;
-    }
-    if ![parts[0], parts[1], base].iter().all(|s| {
-            s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
-                && s.bytes()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
-        })
-    {
-        return None;
-    }
-    let store = format!("formula.{}", parts.join("."));
-    (store.len() <= 128).then_some(store)
-}
-
-pub fn qualified(store: &str) -> Option<String> {
-    let name = store.strip_prefix("formula.")?.replacen('.', "/", 2);
-    (store_name(&name).as_deref() == Some(store)).then_some(name)
-}
+pub use bru_types::{store_name, qualified};
 
 struct Interpreter {
     child: Child,

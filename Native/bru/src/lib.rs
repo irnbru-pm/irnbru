@@ -1,6 +1,6 @@
 pub mod cancel;
 pub mod catalog;
-pub mod cli;
+pub(crate) use bru_types::{cargo_tool, go, rustup};
 pub mod policy;
 pub mod tap;
 pub mod progress;
@@ -12,17 +12,9 @@ mod version;
 #[cfg(feature = "integrated")]
 pub mod integrated;
 #[cfg(feature = "integrated")]
-mod cargo_tool;
-#[cfg(feature = "integrated")]
-mod doctor;
-#[cfg(feature = "integrated")]
-mod go;
-#[cfg(feature = "integrated")]
 mod uv;
 #[cfg(feature = "integrated")]
 mod mise;
-#[cfg(feature = "integrated")]
-mod rustup;
 #[cfg(feature = "integrated")]
 pub mod preparation;
 

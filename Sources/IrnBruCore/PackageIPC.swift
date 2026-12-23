@@ -7,6 +7,7 @@ public enum PackageIdentity {
 
 // The CLI cannot use the app's policy, credential, or approval-management methods.
 @objc public protocol PackageService {
+    func planPackages(_ arguments: Data, reply: @escaping @Sendable (Data?, String?) -> Void)
     func managedPackageState(_ tool: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func upgradeManagedPackage(_ tool: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
     func formulaServices(reply: @escaping @Sendable (Data?, String?) -> Void)

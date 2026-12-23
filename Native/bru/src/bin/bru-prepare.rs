@@ -11,6 +11,17 @@ fn run() -> bru::Result<()> {
     let mut output = args
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;
+    if output == "--package-query" {
+        return bru::integrated::query();
+    }
+    if output == "tap" {
+        let args = args.collect::<Vec<_>>();
+        if let [preview, name, formula, archive, destination] = args.as_slice() && preview == "preview" {
+            bru::catalog::use_checkout_catalog()?;
+            return bru::tap::homebrew::preview(name, formula.as_ref(), archive.as_ref(), destination.as_ref());
+        }
+        return Err("invalid tap preview".into());
+    }
     if output == "--cargo-offline" {
         let job = args.next().ok_or("missing offline Cargo job")?;
         if args.next().is_some() { return Err("unexpected offline Cargo arguments".into()); }

@@ -1,7 +1,7 @@
-pub(crate) const COMPILER: &str = "/opt/bru/opt/go/libexec/bin/go";
-pub(crate) const PACKAGE_INDEX: &str = "https://pkg.go.dev/";
+pub const COMPILER: &str = "/opt/bru/opt/go/libexec/bin/go";
+pub const PACKAGE_INDEX: &str = "https://pkg.go.dev/";
 
-pub(crate) fn package_path(path: &str) -> bool {
+pub fn package_path(path: &str) -> bool {
     path.len() <= 1024
         && path
             .split('/')
@@ -17,7 +17,7 @@ pub(crate) fn package_path(path: &str) -> bool {
         })
 }
 
-pub(crate) fn versioned_package(spec: &str) -> Option<&str> {
+pub fn versioned_package(spec: &str) -> Option<&str> {
     let (path, version) = spec.split_once('@')?;
     (package_path(path)
         && !version.is_empty()
@@ -28,6 +28,6 @@ pub(crate) fn versioned_package(spec: &str) -> Option<&str> {
     .then_some(path)
 }
 
-pub(crate) fn store_name(path: &str) -> String {
-    format!("go.{}", crate::preparation::hash(path.as_bytes()))
+pub fn store_name(path: &str) -> String {
+    format!("go.{}", crate::hash(path.as_bytes()))
 }

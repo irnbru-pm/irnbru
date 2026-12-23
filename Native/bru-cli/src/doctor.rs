@@ -236,7 +236,9 @@ fn print_signing_settings(out: &mut impl Write, config: &str) -> io::Result<()> 
 }
 
 pub fn run() -> Result<()> {
-    crate::progress::configure();
+    use std::io::IsTerminal;
+    console::set_colors_enabled(io::stdout().is_terminal() && !console::is_dumb()
+        && env::var_os("NO_COLOR").is_none() && console::colors_enabled());
     let report = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?

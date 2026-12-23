@@ -12,6 +12,7 @@ let package = Package(
     name: "IrnBru",
     platforms: [.macOS("27.0")],
     products: [
+        .library(name: "IrnBruPackageBridge", type: .static, targets: ["IrnBruPackageBridge"]),
         .library(name: "IrnBruScriptRunner", type: .static, targets: ["IrnBruScriptRunner"]),
         .executable(name: "IrnBruGPG", targets: ["IrnBruGPG"]),
         .executable(name: "IrnBruAWS", targets: ["IrnBruAWS"]),
@@ -29,7 +30,8 @@ let package = Package(
         .testTarget(name: "IrnBruAuthorizationTests", dependencies: ["IrnBruAuthorization", "CProcessInfo"]),
         .executableTarget(name: "ManagementProbe", dependencies: ["IrnBruCore", "IrnBruAuthorization"], path: "Tests/Integration/ManagementProbe"),
         .target(name: "IrnBruCore"),
-        .target(name: "IrnBruScriptRunner", dependencies: ["IrnBruCore", "IrnBruAuthorization", "CProcessInfo"]),
+        .target(name: "IrnBruPackageBridge", dependencies: ["IrnBruCore"]),
+        .target(name: "IrnBruScriptRunner", dependencies: ["IrnBruAuthorization", "CProcessInfo"]),
         .executableTarget(name: "IrnBruGPG", dependencies: ["IrnBruAuthorization", "CProcessInfo"]),
         .executableTarget(name: "IrnBruAWS", dependencies: ["IrnBruAuthorization", "CProcessInfo"]),
         .target(name: "IrnBruUI", dependencies: ["IrnBruAuthorization"]),

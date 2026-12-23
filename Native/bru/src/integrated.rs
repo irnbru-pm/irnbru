@@ -1,155 +1,52 @@
-//! The existing Rust CLI/resolver with publication delegated to IrnBru, never a local publisher.
-// A closed display pipe must not cancel the rest of a multi-package operation.
-// Handle only stdout writes here so internal pipes and command failures still surface.
-fn display_result(result: std::io::Result<()>) -> std::io::Result<()> {
-    match result {
-        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
-        other => other,
-    }
-}
-
-macro_rules! outln {
-    ($($args:tt)*) => {{
-        use std::io::Write as _;
-        $crate::integrated::display_result(writeln!(std::io::stdout(), $($args)*))?
-    }};
-}
-
-mod cargo;
-mod go;
-mod uv;
+//! Read-only planning for the menu helper. Mutations still require the original
+//! CLI connection so that approval can inspect the actual requesting process.
 mod install_names;
-mod inventory;
-mod services;
-mod rustup;
-
-use crate::{
-    Result,
-    catalog::Catalog,
-    cli, policy,
-};
-use serde_json::Value;
-use std::ffi::{CStr, CString};
-use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use crate::{Result, catalog::Catalog, policy};
+use bru_types::{inventory, managed_display_version, managed_package_name, managed_tool};
+pub use bru_types::require_normal_user;
+use serde_json::{Value, json};
+use std::{ffi::CString, path::Path, io::Read};
 
 unsafe extern "C" {
     fn bru_initial_major(installed: *const libc::c_char, candidate: *const libc::c_char) -> i64;
     fn bru_major_upgrade_deadline(package: *const libc::c_char, major: i64, timestamp: *const libc::c_char) -> f64;
     fn bru_defer_major_upgrades() -> bool;
-    fn bru_script_run(count: i32, arguments: *const *const libc::c_char) -> i32;
-    fn bru_package_request(
-        operation: *const libc::c_char,
-        name: *const libc::c_char,
-    ) -> *mut libc::c_char;
 }
 
-#[derive(Debug)]
-struct PackageServiceFailure(String);
-impl std::fmt::Display for PackageServiceFailure {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { self.0.fmt(formatter) }
-}
-impl std::error::Error for PackageServiceFailure {}
-
-fn helper_setup_needed(message: &str, background: bool) -> bool {
-    !background && (message == "Installer unavailable."
-        || message == "Installer disconnected."
-        || message == "Package service unavailable. Open the current IrnBru app."
-        || message.starts_with("Installer disconnected; installation review canceled.")
-        || message.starts_with("Cannot connect to the IrnBru installer."))
+#[derive(serde::Deserialize)]
+struct Query {
+    args: Vec<String>,
+    inventory: Option<Value>,
+    managed: std::collections::BTreeMap<String, Value>,
 }
 
-pub fn offer_helper_setup(error: &(dyn std::error::Error + 'static)) -> bool {
-    let Some(error) = error.downcast_ref::<PackageServiceFailure>() else { return false };
-    if !helper_setup_needed(&error.0, std::env::args_os().any(|arg| arg == "--check-homebrew-updates")) { return false; }
-    // The URL requests a setup dialog only; it carries no command or authorization.
-    std::process::Command::new("/usr/bin/open")
-        .args(["-a", "/Applications/IrnBru.app", "irnbru://setup-helper"])
-        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .status().is_ok_and(|status| status.success())
-}
-
-fn request(operation: &str, name: &str) -> Result<Value> {
-    let operation = CString::new(operation)?;
-    let name = CString::new(name)?;
-    let pointer = unsafe { bru_package_request(operation.as_ptr(), name.as_ptr()) };
-    if pointer.is_null() {
-        return Err("cannot allocate package response".into());
+pub fn query() -> Result<()> {
+    require_normal_user()?;
+    let mut input = std::io::stdin().lock();
+    let mut mode = [0];
+    input.read_exact(&mut mode)?;
+    match mode {
+        [1] => crate::catalog::receive_catalog(&mut input)?,
+        [0] => (),
+        _ => return Err("Invalid catalog framing".into()),
     }
-    let result = serde_json::from_slice(unsafe { CStr::from_ptr(pointer).to_bytes() });
-    unsafe {
-        libc::free(pointer.cast());
-    }
-    let value: Value = result?;
-    if let Some(error) = value["error"].as_str() {
-        return Err(Box::new(PackageServiceFailure(error.to_owned())));
-    }
-    Ok(value)
-}
-
-pub fn require_normal_user() -> Result<()> {
-    if unsafe {
-        libc::getuid() == 0
-            || libc::getuid() != libc::geteuid()
-            || libc::getgid() != libc::getegid()
-    } {
-        return Err("run bru as your normal user, without sudo or setuid".into());
-    }
+    let query: Query = serde_json::from_reader(input.take(4 * 1024 * 1024))?;
+    let response = plan(query).unwrap_or_else(|e| json!({"error":e.to_string()}));
+    serde_json::to_writer(std::io::stdout().lock(), &response)?;
     Ok(())
 }
 
-pub fn run() -> Result<()> {
-    let mut argv = std::env::args_os();
-    let program = argv.next().unwrap_or_default();
-    if let Some(tool) = Path::new(&program).file_name().filter(|t| *t == "uv" || *t == "uvx") {
-        return uv::run(tool, argv.collect());
-    }
-    if std::path::Path::new(&program).file_name().is_some_and(|name| name == "go") {
-        return go::run(argv.collect());
-    }
-    require_normal_user()?;
-    if let Some(tool) = std::path::Path::new(&program).file_name().and_then(|n|n.to_str()).filter(|n|crate::rustup::PROXIES.contains(n)) {
-        return rustup::run(tool,argv.collect());
-    }
-    if let Some(tool @ ("npm" | "npx")) = std::path::Path::new(&program).file_name().and_then(|name| name.to_str()) {
-        use std::os::unix::process::CommandExt;
-        let error = std::process::Command::new("/opt/bru/opt/node/bin/node")
-            .args(["--input-type=commonjs", "-e", concat!(include_str!("integrated/npm-selection.cjs"), "\n", include_str!("integrated/npm.cjs")), "--", tool])
-            .args(argv)
-            .exec();
-        return Err(format!("cannot launch Node for {tool}: {error}").into());
-    }
-    let (_, args) = cli::invocation(&program, argv.collect())?;
-    // Git invokes its OpenPGP program directly for both signing and verification.
-    let git_openpgp = match args.as_slice() {
-        [status, sign, _key] => status == "--status-fd=2" && sign == "-bsau",
-        [format, status, verify, _signature, input] => {
-            format == "--keyid-format=long" && status == "--status-fd=1" && verify == "--verify" && input == "-"
-        }
-        _ => false,
-    };
-    if git_openpgp {
-        use std::os::unix::process::CommandExt;
-        let error = std::process::Command::new("/Applications/IrnBru.app/Contents/MacOS/bru-gpg")
-            .args(&args)
-            .exec();
-        return Err(format!("cannot launch the IrnBru GPG adapter: {error}").into());
-    }
-    if matches!(args.first().and_then(|arg| arg.to_str()), Some("bless" | "run" | "unbless" | "secret")) {
-        let arguments = args.iter().map(|arg| CString::new(arg.as_bytes())).collect::<std::result::Result<Vec<_>, _>>()?;
-        let pointers = arguments.iter().map(|arg| arg.as_ptr()).collect::<Vec<_>>();
-        let status = unsafe { bru_script_run(pointers.len().try_into()?, pointers.as_ptr()) };
-        std::process::exit(status);
-    }
-    let args = args
-        .into_iter()
-        .map(|a| a.into_string().map_err(|_| "arguments must be UTF-8"))
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    let mut args = args;
+fn plan(query: Query) -> Result<Value> {
+    let Query { mut args, inventory, managed } = query;
+    let mut response = json!({});
+    let mut output = Vec::new();
+    let mut failures = Vec::new();
     let allow_running = args.first().is_some_and(|arg| arg == "upgrade") && args.iter().any(|arg| arg == "--allow-running");
     if allow_running { args.retain(|arg| arg != "--allow-running"); }
-    let upgrade = |operation: &str, name: &str| {
-        if allow_running { request(&format!("{operation}-running"), name) } else { request(operation, name) }
+    let mut upgrade = |operation: &str, name: &str| -> Result<Value> {
+        response["operation"] = if allow_running { format!("{operation}-running") } else { operation.to_owned() }.into();
+        response["subject"] = name.into();
+        Ok(Value::Null)
     };
     if matches!(args.first().map(String::as_str), Some("upgrade" | "uninstall" | "cleanup" | "list" | "--prefix" | "plan")) {
         let installing = args[0] == "plan";
@@ -166,30 +63,6 @@ pub fn run() -> Result<()> {
         }
     }
     match args.as_slice() {
-        [route, params @ ..] if route == "--tap-build" => return crate::tap::build::child(params),
-        [route, params @ ..] if route == "--tap-python" => return crate::tap::python::child(params),
-        [route, params @ ..] if route == "--tap-npm" => return crate::tap::npm::child(params),
-        [route, params @ ..] if route == "--tap-invocation" => return crate::tap::invocation::child(params),
-        [route, action, specs @ ..] if route == "--npm" && !specs.is_empty() => {
-            for spec in specs {
-                let (op, name) = match action.as_str() {
-                    "install" => ("bottle-install", format!("npm:{spec}")),
-                    "uninstall" => ("uninstall", format!("npm.{}", spec.replace('/', "+"))),
-                    _ => return Err("invalid npm operation".into()),
-                };
-                let reply = request(op, &name)?;
-                outln!("{}", reply["result"].as_str().ok_or("invalid npm installation reply")?);
-            }
-        }
-        [route, name, version, generation] if route == "--service-exec" => return services::execute(name, version, generation),
-        [command, params @ ..] if command == "services" => return services::run(params),
-        [] => help()?,
-        [command] if command == "doctor" => crate::doctor::run()?,
-        [flag] if flag == "--help" || flag == "-h" => help()?,
-        [flag] if flag == "--version" || flag == "-v" => {
-            outln!("bru {}", include_str!("../../../VERSION").trim())
-        }
-        [flag] if flag == "--prefix" => outln!("{}", crate::PREFIX),
         #[cfg(debug_assertions)]
         [command, names @ ..] if command == "plan" && !names.is_empty() => {
             crate::cancel::install()?;
@@ -198,12 +71,12 @@ pub fn run() -> Result<()> {
                 .build()?;
             let mut catalog = Catalog::new()?;
             let temp = tempfile::tempdir()?;
-            let output = temp.path().join("plan");
+            let destination = temp.path().join("plan");
             let mut formulas = crate::tap::homebrew::Jobs::default();
             for name in names.iter().filter(|n| crate::tap::homebrew::qualified(n).is_some()) {
-                formulas.start(&output, name)?;
+                formulas.start(&destination, name)?;
             }
-            formulas.reserve_dependencies(&output)?;
+            formulas.reserve_dependencies(&destination)?;
             runtime.block_on(formulas.resolve(&mut catalog))?;
             let rows = runtime.block_on(catalog.resolve(names))?.into_iter().map(|package| {
                 use crate::catalog::PackageSource;
@@ -217,114 +90,46 @@ pub fn run() -> Result<()> {
                 let name = package.formula.name;
                 (crate::tap::homebrew::qualified(&name).unwrap_or(name), version, source.to_owned())
             }).collect::<Vec<_>>();
-            write_columns(&rows, &mut std::io::stdout().lock())?;
-            outln!("Plan only; installation will resolve and review a fresh concrete candidate.");
+            write_columns(&rows, &mut output)?;
+            response["notice"] = "Plan only; installation will resolve and review a fresh concrete candidate.".into();
         }
-        [command] if command == "--check-homebrew-updates" || command == "outdated" => {
-            let inventory = request("bottles", "")?;
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()?;
+
+        [command] if matches!(command.as_str(), "check" | "outdated" | "upgrade") => {
+            let inventory = inventory.ok_or("missing package inventory")?;
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
             let mut result = runtime.block_on(async {
-                tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory))
-                    .await
+                tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
             })??;
-            if command == "outdated" {
-                let mut failures = Vec::new();
-                let managed = managed_updates(&mut failures);
-                append_managed_updates(&mut result, &managed)?;
-                if let Err(error) = write_outdated(&result, &mut std::io::stdout().lock()) {
-                    failures.push(error.to_string());
-                }
-                if !failures.is_empty() { return Err(failures.join("\n").into()); }
-            } else {
-                outln!("{}", serde_json::to_string(&result)?);
+            if command == "check" { return Ok(result); }
+            let managed = managed_updates(&managed, &mut failures);
+            if command == "outdated" { append_managed_updates(&mut result, &managed)?; }
+            let mut sink = Vec::new();
+            if let Err(error) = write_outdated(&result, if command == "outdated" { &mut output } else { &mut sink }) {
+                failures.push(error.to_string());
             }
-        }
-        [tap,preview,name,formula,archive,destination] if tap=="tap" && preview=="preview" => {
-            crate::tap::homebrew::preview(name,formula.as_ref(),archive.as_ref(),destination.as_ref())?;
-        }
-        [command] if command == "list" => status()?,
-        [command, flag] if command == "list" && flag == "--all" => status()?,
-        [command, names @ ..] if matches!(command.as_str(), "list" | "--prefix") && !names.is_empty() => {
-            if command == "--prefix" && names.len() != 1 { return Err("--prefix accepts one formula".into()); }
-            let prefix = std::path::Path::new(crate::PREFIX);
-            for name in installed_names(names)? {
-                let opt = prefix.join("opt").join(&name);
-                let directory = if opt.is_dir() {
-                    if command == "--prefix" { outln!("{}", opt.display()); continue; }
-                    opt.canonicalize()?
-                } else {
-                    let tool = managed_tool(&name).ok_or_else(|| format!("{name} is not installed"))?;
-                    let command_path = prefix.join("bin").join(tool);
-                    let target = std::fs::read_link(&command_path).map_err(|_| format!("{name} is not installed"))?;
-                    let rack = prefix.join("pkg").join(if tool == "aws" { "awscli" } else { tool });
-                    let executable = command_path.parent().unwrap().join(target).canonicalize()?;
-                    let generation = executable.strip_prefix(&rack)?.components().next().ok_or("invalid managed generation")?;
-                    rack.join(generation)
-                };
-                if command == "--prefix" { outln!("{}", directory.display()); continue; }
-                use std::io::Write;
-                let mut output = std::io::stdout().lock();
-                for entry in walkdir::WalkDir::new(directory).sort_by_file_name() {
-                    let entry = entry?;
-                    if !entry.file_type().is_dir()
-                        && let Err(error) = writeln!(output, "{}", entry.path().display()) {
-                        if error.kind() == std::io::ErrorKind::BrokenPipe { return Ok(()); }
-                        return Err(error.into());
-                    }
-                }
+            if command == "upgrade" {
+                let targets = upgrade_targets(&result, &managed, unsafe { bru_defer_major_upgrades() })?;
+                if !targets.is_empty() { submit_upgrades(&targets, &mut upgrade, &mut output)?; }
+                else if failures.is_empty() { response["notice"] = "No packages are eligible for Upgrade All.".into(); }
             }
         }
         [command, names @ ..] if command == "install" && !names.is_empty() => {
-            install_batch(names, resolve_tap_redirect, |batch| {
-                let reply = request("bottle-install", batch)?;
-                outln!("{}", reply["result"].as_str().ok_or("invalid install response")?);
+            if let Err(error) = install_batch(names, resolve_tap_redirect, |batch| {
+                response["operation"] = "bottle-install".into();
+                response["subject"] = batch.into();
                 Ok(())
-            })?;
+            }) { failures.push(error.to_string()); }
         }
-        [command, names @ ..] if command == "cleanup" => {
+        [command, names @ ..] if matches!(command.as_str(), "list" | "--prefix") => {
+            response["names"] = json!(installed_names(names)?);
+        }
+        [command, names @ ..] if command == "cleanup" || command == "uninstall" && !names.is_empty() => {
             let names = installed_names(names)?;
             if names.len() > 32 || names.iter().any(|n| n == "bru") {
                 return Err("select up to 32 installed formulae or casks".into());
             }
-            for name in &names { policy::core_name(name)?; }
-            eprintln!("irnbru: Checking for inactive versions…");
-            let reply = request("cleanup", &names.join("\n"))?;
-            outln!("{}", reply["result"].as_str().ok_or("invalid cleanup response")?);
-        }
-        [command, names @ ..] if command == "uninstall" && !names.is_empty() => {
-            let names = installed_names(names)?;
-            if names.len() > 32 {
-                return Err("select at most 32 packages".into());
-            }
-            for name in &names { policy::core_name(name)?; }
-            if names.iter().any(|n| n == "bru") {
-                return Err("removing bru itself is not supported".into());
-            }
-            eprintln!("irnbru: Preparing uninstall of {}…", names.join(", "));
-            let reply = request("uninstall", &names.join("\n"))?;
-            outln!(
-                "{}",
-                reply["result"]
-                    .as_str()
-                    .ok_or("invalid uninstall response")?
-            );
-        }
-        [command] if command == "upgrade" => {
-            eprintln!("irnbru: Checking for outdated packages…");
-            let inventory = request("bottles", "")?;
-            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-            let updates = runtime.block_on(async {
-                tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
-            })??;
-            let mut failures = Vec::new();
-            if let Err(error) = write_outdated(&updates, &mut std::io::sink()) { failures.push(error.to_string()); }
-            let managed = managed_updates(&mut failures);
-            let targets = upgrade_targets(&updates, &managed, unsafe { bru_defer_major_upgrades() })?;
-            if !failures.is_empty() { eprintln!("Some updates could not be checked:\n{}", failures.join("\n")); }
-            if !targets.is_empty() || failures.is_empty() { upgrade_targets_using(&targets, upgrade)?; }
-            if !failures.is_empty() { return Err("Upgrade checks were incomplete.".into()); }
+            response["operation"] = command.clone().into();
+            response["subject"] = names.join("\n").into();
         }
         [command, names @ ..] if command == "upgrade" && !names.is_empty() => {
             let names = installed_names(names)?;
@@ -336,16 +141,25 @@ pub fn run() -> Result<()> {
             }
             let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
             runtime.block_on(upgrade_named(
-                Path::new(crate::PREFIX), &names, &Catalog::new()?, upgrade, &mut std::io::stdout(),
+                Path::new(crate::PREFIX), &names, &Catalog::new()?, upgrade, &mut output,
             ))?;
         }
         _ => return Err("unsupported command; use bru --help for available commands.".into()),
     }
-    Ok(())
+    response["output"] = String::from_utf8(output)?.into();
+    if !failures.is_empty() { response["failure"] = failures.join("\n").into(); }
+    Ok(response)
 }
 
-// Resolve CLI spellings before submitting one request. A failed redirect
-// cannot silently substitute a different tap or prevent unrelated installs.
+// A closed display pipe must not cancel the rest of a multi-package operation.
+// Handle only stdout writes here so internal pipes and command failures still surface.
+fn display_result(result: std::io::Result<()>) -> std::io::Result<()> {
+    match result {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        other => other,
+    }
+}
+
 fn install_batch(names: &[String], redirect: impl Fn(&str) -> Result<String>, install: impl FnOnce(&str) -> Result<()>) -> Result<()> {
     let opt = Path::new(crate::PREFIX).join("opt");
     let mut failures = Vec::new();
@@ -436,32 +250,6 @@ fn installed_names(names: &[String]) -> Result<Vec<String>> {
     Ok(resolved)
 }
 
-fn managed_tool(name: &str) -> Option<&str> {
-    Some(match name {
-        "firebase-cli" | "firebase-tools" => "firebase",
-        "vercel-cli" => "vercel",
-        "azure-cli" => "az",
-        "cloudflare-cli" | "cloudflare" => "cf",
-        "flyctl" => "fly",
-        "aws" | "awscli" | "awscli@2" => "aws",
-        "gcloud-cli" | "google-cloud-sdk" => "gcloud",
-        "gh" | "gcloud" | "az" | "doctl" | "vercel" | "firebase" | "hog" | "supabase" | "railway" | "keyring" => name,
-        _ => return None,
-    })
-}
-
-fn managed_package_name(tool: &str) -> &str {
-    match tool {
-        "aws" => "awscli",
-        "az" => "azure-cli",
-        "cf" => "cloudflare-cli",
-        "firebase" => "firebase-cli",
-        "fly" => "flyctl",
-        "gcloud" => "gcloud-cli",
-        _ => tool,
-    }
-}
-
 const MANAGED_TOOLS: [&str; 13] = ["gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"];
 
 async fn upgrade_named(
@@ -496,25 +284,17 @@ async fn upgrade_named(
     Ok(())
 }
 
-fn managed_updates(failures: &mut Vec<String>) -> Vec<Value> {
+fn managed_updates(states: &std::collections::BTreeMap<String, Value>, failures: &mut Vec<String>) -> Vec<Value> {
     MANAGED_TOOLS.into_iter().map(|tool| {
-        match request("managed-state", tool) {
-            Ok(snapshot) => {
-                if let Some(error) = snapshot["installation"]["discoveryError"].as_str() {
-                    failures.push(format!("{tool}: {error}"));
-                }
-                snapshot
-            }
-            Err(error) => {
-                failures.push(format!("{tool}: {error}"));
-                serde_json::json!({"installation":{"installed":null}})
-            }
+        if let Some(snapshot) = states.get(tool)
+            && let Some(installation) = snapshot.get("installation") {
+            if let Some(error) = installation["discoveryError"].as_str() { failures.push(format!("{tool}: {error}")); }
+            return snapshot.clone();
         }
+        let reason = states.get(tool).and_then(Value::as_str).unwrap_or("missing managed package state");
+        failures.push(format!("{tool}: {reason}"));
+        json!({"installation":{"installed":null}})
     }).collect()
-}
-
-fn managed_display_version(version: &str) -> String {
-    version.replace("-irnbru.", "+bru.")
 }
 
 fn append_managed_updates(result: &mut Value, managed: &[Value]) -> Result<()> {
@@ -561,14 +341,6 @@ fn deferred(deadline: Option<f64>) -> bool {
     deadline.is_some_and(|date| date > now.as_secs_f64())
 }
 
-fn upgrade_targets_using(targets: &[(String, String)], perform: impl FnMut(&str, &str) -> Result<Value>) -> Result<()> {
-    if targets.is_empty() {
-        outln!("No packages are eligible for Upgrade All.");
-        return Ok(());
-    }
-    submit_upgrades(targets, perform, &mut std::io::stdout())
-}
-
 fn submit_upgrades(targets: &[(String, String)], mut perform: impl FnMut(&str, &str) -> Result<Value>,
                    output: &mut impl std::io::Write) -> Result<()> {
     crate::cancel::check()?;
@@ -585,43 +357,7 @@ fn submit_upgrades(targets: &[(String, String)], mut perform: impl FnMut(&str, &
         eprintln!("irnbru: Preparing upgrades for {} packages…", targets.len());
         perform("batch-upgrade", &serde_json::json!({"bottles": bottles, "tools": tools}).to_string())?
     };
-    display_result(writeln!(output, "{}", reply["result"].as_str().ok_or("invalid upgrade response")?))?;
-    Ok(())
-}
-
-fn status() -> Result<()> {
-    let rows = inventory::rows(std::path::Path::new(crate::PREFIX))?;
-    write_columns(&rows, &mut std::io::stdout().lock())
-}
-
-fn help() -> Result<()> {
-    outln!(
-        "bru: Homebrew, rebuilt for agents
-
-  install FORMULA...     Review installation
-  upgrade [FORMULA...]   Upgrade named packages or all outdated packages
-    --allow-running      Allow replacement of a running package
-  cleanup [FORMULA...]   Review and remove unused versions of installed packages
-  uninstall FORMULA...   Remove installed package files and links
-  outdated               List outdated Homebrew packages and Isotopes
-  list [FORMULA...]      List installed packages or files in a formula
-  services [COMMAND]     List and control formula services
-  doctor                 Check helper setup, command paths and Git signing
-
-Blessed Scripts
-  bless [-e] PATH        Review a script
-  run PATH [ARGS...]     Run a reviewed Blessed Script
-  secret NAME            Read a named secret from an authorized Blessed Script
-  unbless PATH           Revoke a Blessed Script
-
-modes
-  --prefix [FORMULA]   Print installation or formula prefix
-  --version, -v        Print version
-  --help, -h           Show this help
-  --brew               `brew` compatibility"
-    );
-    #[cfg(debug_assertions)]
-    outln!("\nDebug only: plan FORMULA... (p) previews dependency resolution.");
+    if let Some(message) = reply["result"].as_str() { display_result(writeln!(output, "{message}"))?; }
     Ok(())
 }
 
@@ -847,7 +583,7 @@ mod update_tests {
         let targets = upgrade_targets(&updates, &managed, true).unwrap();
         assert_eq!(targets, vec![("bottle-upgrade".into(), "dep".into()), ("managed-upgrade".into(), "gh".into())]);
         let mut calls = Vec::new();
-        assert!(upgrade_targets_using(&targets, |_, name| { calls.push(name.to_owned()); Err("Canceled".into()) }).is_err());
+        assert!(submit_upgrades(&targets, |_, name| { calls.push(name.to_owned()); Err("Canceled".into()) }, &mut Vec::new()).is_err());
         assert_eq!(calls.len(), 1);
         assert_eq!(serde_json::from_str::<Value>(&calls[0]).unwrap(), serde_json::json!({"bottles":["dep"],"tools":["gh"]}));
         assert_eq!(upgrade_targets(&serde_json::json!({"packages":[{"name":"bad","status":"failed","error":"offline"}]}), &managed, true).unwrap(), targets[1..]);
@@ -867,17 +603,6 @@ mod update_tests {
             "majorUpgradeDeadline":future}), serde_json::json!({"installation":{"installed":null}})];
         assert!(upgrade_targets(&updates, &managed, true).unwrap().is_empty());
         assert_eq!(upgrade_targets(&updates, &managed, false).unwrap().len(), 2);
-    }
-
-    #[test]
-    fn helper_setup_is_only_offered_for_foreground_transport_failures() {
-        for message in ["Installer unavailable.", "Installer disconnected; installation review canceled. Reopen IrnBru and refresh Packages before retrying.", "Cannot connect to the IrnBru installer. XPC error", "Package service unavailable. Open the current IrnBru app."] {
-            assert!(helper_setup_needed(message, false));
-            assert!(!helper_setup_needed(message, true));
-        }
-        for message in ["Installation canceled.", "node is running", "Bottle preparation failed", "Installation request timed out. Refresh Packages before retrying; publication may have completed."] {
-            assert!(!helper_setup_needed(message, false));
-        }
     }
 
     #[test]

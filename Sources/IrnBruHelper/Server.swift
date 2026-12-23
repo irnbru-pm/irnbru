@@ -404,6 +404,21 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             catch { reply(nil, error.localizedDescription) }
         }
     }
+    func planPackages(_ arguments: Data, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        guard cliPackageRequest, arguments.count <= 65536,
+              let args = try? JSONDecoder().decode([String].self, from: arguments),
+              let command = args.first,
+              ["install", "upgrade", "uninstall", "cleanup", "outdated", "list", "--prefix", "plan"].contains(command),
+              args.count <= 2050, args.allSatisfy({ !$0.contains("\0") }) else {
+            reply(nil, "Invalid package planning request.")
+            return
+        }
+        Task { @MainActor in
+            do { reply(try await HomebrewUpdates.plan(args, updates: updates), nil) }
+            catch { reply(nil, error.localizedDescription) }
+        }
+    }
+
     func checkBottleUpdates(reply: @escaping @Sendable (Data?, String?) -> Void) {
         guard checkingBottleUpdates.withLock({ busy in if busy { return false }; busy = true; return true }) else {
             reply(nil, "An update check is already running."); return

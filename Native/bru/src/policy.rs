@@ -4,21 +4,7 @@ use zb_core::{Formula, SelectedBottle, select_bottle};
 
 use crate::PREFIX;
 
-/// Accept bare core names only, before they reach URL or filesystem code.
-pub fn core_name(name: &str) -> Result<(), String> {
-    if name.is_empty()
-        || !name.as_bytes()[0].is_ascii_lowercase() && !name.as_bytes()[0].is_ascii_digit()
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.@_".contains(&b))
-        || name.contains("..")
-    {
-        return Err(format!(
-            "{name:?}: expected a bare Homebrew core formula name"
-        ));
-    }
-    Ok(())
-}
+pub use bru_types::core_name;
 
 /// No source fallback: a rejected bottle remains a rejected installation.
 pub fn core_bottle(formula: &Formula) -> Result<SelectedBottle, String> {

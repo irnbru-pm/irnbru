@@ -345,7 +345,7 @@ name = "bru"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "cc",
+ "bru-types",
  "chrono",
  "console",
  "flate2",
@@ -370,6 +370,35 @@ dependencies = [
  "zb_io",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "bru-cli"
+version = "0.1.0"
+dependencies = [
+ "bru-types",
+ "cc",
+ "console",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+ "walkdir",
+]
+
+[[package]]
+name = "bru-types"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
 ]
 
 [[package]]

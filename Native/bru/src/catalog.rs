@@ -528,18 +528,7 @@ fn core_formula(metadata: &Value) -> Result<Formula, String> {
     Ok(formula)
 }
 
-pub fn component(value: &str) -> Result<(), String> {
-    if value.is_empty()
-        || value.starts_with('.')
-        || value.contains("..")
-        || !value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._+-@".contains(&b))
-    {
-        return Err(format!("unsafe package path component: {value:?}"));
-    }
-    Ok(())
-}
+pub use bru_types::component;
 
 #[cfg(test)]
 #[test]

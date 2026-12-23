@@ -1,8 +1,7 @@
 use super::request;
 use crate::{
     Result,
-    catalog::component,
-    preparation::{Identity, hash},
+    component, hash,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -35,6 +34,10 @@ fn service_command(prefix: &Path, name: &str, version: &str, generation: &str) -
     if hash(receipt.identity.as_bytes()) != generation {
         return Err("registered service generation has changed".into());
     }
+    #[derive(Deserialize)]
+    struct Identity { name: String, version: String, recipe: String, service: Option<Service> }
+    #[derive(Deserialize)]
+    struct Service { arguments: Vec<String>, prefix_workdir: bool, unsupported: Option<String> }
     let id: Identity = serde_json::from_str(&receipt.identity)?;
     if id.name != name || id.version != version || id.recipe != "full-bottle-v7" {
         return Err("invalid service receipt".into());

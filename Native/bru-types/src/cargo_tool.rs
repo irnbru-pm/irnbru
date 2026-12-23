@@ -34,7 +34,7 @@ pub fn version(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
-        && crate::catalog::component(value).is_ok()
+        && crate::component(value).is_ok()
 }
 
 impl Request {
@@ -87,7 +87,7 @@ impl Request {
             .next()
             .and_then(|part| part.to_str())
             .ok_or("invalid cargo-binstall location")?;
-        crate::catalog::component(version)?;
+        crate::component(version)?;
         if parts != Path::new(version).join("bin/cargo-binstall") {
             return Err("invalid cargo-binstall location".into());
         }

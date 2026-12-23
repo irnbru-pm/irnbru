@@ -20,7 +20,7 @@ APP_INPUTS = (
     'Docs/Integrations/intermediaries.md', 'Scripts/prepare-app-icon.swift', 'Scripts/prepare-menu-icon.swift',
     '.cargo', 'rust-toolchain*', 'Native/*/Cargo.*', 'Native/*/build.rs', 'Native/*/src/*',
     'Cargo.toml', 'Cargo.lock', 'Tools/*/Cargo.toml',
-    'Native/bru/src', 'Native/zb_io/src', 'Native/zb_core/src',
+    'Native/link-swift.rs', 'Native/bru-cli/src', 'Native/bru-types/src', 'Native/bru/src', 'Native/zb_io/src', 'Native/zb_core/src',
     'Native/bru/preparation/core-post-install/rejected.json', 'Native/bru/preparation/ca-certificates.json', 'Native/bru/preparation/rustup.json',
     'Native/bru/preparation/script-exemptions/ca-certificates.sh',
     'Scripts/build.sh', 'Scripts/internal/build-cache.py', 'Scripts/build-app.sh', 'Scripts/internal/installer-unchanged.py',

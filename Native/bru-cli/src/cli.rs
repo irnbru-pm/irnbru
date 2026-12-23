@@ -128,7 +128,7 @@ pub fn invocation(
             return Err(format!("brew compatibility: unsupported option {value:?}"));
         }
         let value = value.strip_prefix("homebrew/core/").unwrap_or(value);
-        if value.contains('/') || crate::tap::homebrew::qualified(value).is_some() {
+        if value.contains('/') || bru_types::qualified(value).is_some() {
             return Err("taps, casks, URLs and local formulae are unsupported; only Homebrew core bottles are supported".into());
         }
         translated.push(value.into());

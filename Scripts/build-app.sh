@@ -34,7 +34,7 @@ else
 fi
 bash Scripts/internal/prepare-aws-launcher.sh
 cargo build --profile "$rust_profile" --locked --target-dir Build/Cargo \
-    -p bru -p irnbru-ssh-key -p irnbru-gpg-key \
+    -p bru -p bru-cli -p irnbru-ssh-key -p irnbru-gpg-key \
     --bin bru --bin bru-prepare --bin irnbru-ssh-key --bin irnbru-gpg-key
 rust_bin="Build/Cargo/$rust_profile"
 swift build --scratch-path Build/swift-release -c release --arch arm64

@@ -16,7 +16,7 @@ pub(super) fn prepare(request: Request, names: &[String], output: &Path) -> Resu
     let work = output.parent().ok_or("missing npm workspace")?;
     let stage = work.join("npm-prefix");
     let node = Path::new("/opt/bru/opt/node/bin/node").canonicalize()?;
-    let bootstrap = concat!(include_str!("../integrated/npm-selection.cjs"), "\nrunNpm(process.argv[1], process.argv.slice(2))");
+    let bootstrap = concat!(include_str!("../../../bru-types/src/npm-selection.cjs"), "\nrunNpm(process.argv[1], process.argv.slice(2))");
     let cutoff = (chrono::Utc::now() - chrono::TimeDelta::hours(24)).to_rfc3339();
     let status = Command::new(&node)
         .args(["--jitless", "--input-type=commonjs", "-e", bootstrap, "--", "npm", "install", "--global",

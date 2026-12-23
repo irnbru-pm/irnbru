@@ -1,5 +1,5 @@
 //! Display the active installation using public links and generation receipts.
-use crate::{Result, catalog::component, policy::core_name};
+use crate::{Result, component, core_name};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use std::{fs, io::ErrorKind, path::Path};
@@ -61,7 +61,7 @@ fn active_bottle(prefix: &Path, name: &str, link: &Path) -> Result<(std::path::P
 }
 
 // Read only the requested receipt. This is an optimization, never authority to install.
-pub(super) fn core_version(prefix: &Path, name: &str) -> Option<(String, Option<u64>)> {
+pub fn core_version(prefix: &Path, name: &str) -> Option<(String, Option<u64>)> {
     let link = fs::read_link(prefix.join("opt").join(name)).ok()?;
     let (directory, identity) = active_bottle(prefix, name, &link).ok()?;
     if identity.recipe.as_deref() != Some("full-bottle-v7")
@@ -72,7 +72,7 @@ pub(super) fn core_version(prefix: &Path, name: &str) -> Option<(String, Option<
     Some((identity.version, identity.version_scheme))
 }
 
-pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
+pub fn rows(prefix: &Path) -> Result<Vec<Row>> {
     let mut rows = Vec::new();
     let opt = prefix.join("opt");
     let entries = match fs::read_dir(&opt) {
@@ -104,7 +104,7 @@ pub(super) fn rows(prefix: &Path) -> Result<Vec<Row>> {
                 .ok_or("invalid Cargo package receipt")?;
             format!("cargo/{krate}")
         } else {
-            crate::tap::homebrew::qualified(&name).unwrap_or(name)
+            crate::qualified(&name).unwrap_or(name)
         };
         rows.push((display_name, identity.version, directory.display().to_string()));
     }

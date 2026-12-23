@@ -1,0 +1,17 @@
+[package]
+name = "bru-types"
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+license = "Apache-2.0"
+
+[dependencies]
+libc.workspace = true
+base64 = "0.22"
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

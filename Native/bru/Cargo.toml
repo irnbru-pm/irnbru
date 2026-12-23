@@ -1,12 +1,12 @@
 [package]
 name = "bru"
-default-run = "bru"
 version = "0.1.0"
 edition = "2024"
 rust-version.workspace = true
 license = "Apache-2.0"
 
 [dependencies]
+bru-types = { path = "../bru-types" }
 zip.workspace = true
 tar.workspace = true
 flate2.workspace = true
@@ -37,8 +37,6 @@ git2 = { version = "0.20", default-features = false }
 wiremock.workspace = true
 tempfile.workspace = true
 
-[build-dependencies]
-cc = "1"
 
 [features]
 default = ["integrated"]
@@ -52,9 +50,4 @@ required-features = ["integrated"]
 [[bin]]
 name = "bru-isolation-probe"
 path = "tests/support/isolation_probe.rs"
-required-features = ["integrated"]
-
-[[bin]]
-name = "bru"
-path = "src/main.rs"
 required-features = ["integrated"]

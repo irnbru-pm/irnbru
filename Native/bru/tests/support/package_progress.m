@@ -1,5 +1,5 @@
 // Run with Tests/Integration/test-package-progress.sh. Exercises callbacks during a synchronous XPC request.
-#import "../../src/packages.m"
+#import "../../../bru-cli/src/packages.m"
 #include <stdatomic.h>
 #include <assert.h>
 static atomic_int notices;

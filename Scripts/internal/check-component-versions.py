@@ -10,7 +10,8 @@ import sys
 CATALOG = "Scripts/internal/component-versions.json"
 SWIFT = ("Package.swift", "Package.resolved", "Sources/CProcessInfo/")
 RUST = (".cargo/", "Cargo.toml", "Cargo.lock")
-NATIVE = ("Native/bru/", "Native/zb_core/", "Native/zb_io/")
+BRIDGE = ("Native/link-swift.rs", "Native/bru-types/")
+NATIVE = ("Native/bru/src/", "Native/bru/build.rs", "Native/bru/Cargo.toml", "Native/bru/preparation/", "Native/zb_core/", "Native/zb_io/")
 AUTHORIZATION = ("Sources/IrnBruAuthorization/",)
 INSTALLATION = ("Sources/IrnBruInstallation/",)
 CORE = ("Sources/IrnBruCore/",)
@@ -34,8 +35,8 @@ COMPONENTS = {
         "Sources/IrnBruInstaller/", "Isotopes/", "Scripts/internal/installer-unchanged.py",
     ),
     "IrnBruSSHKey": RUST + ("Native/SSHKey/",),
-    "bru": ("VERSION",) + RUST + NATIVE + SWIFT + AUTHORIZATION + CORE + ("Sources/IrnBruScriptRunner/",),
-    "bru-prepare": RUST + NATIVE,
+    "bru": ("VERSION", "Native/bru-cli/", "Sources/IrnBruScriptRunner/") + RUST + BRIDGE + SWIFT + AUTHORIZATION,
+    "bru-prepare": RUST + NATIVE + BRIDGE + SWIFT + CORE + ("Sources/IrnBruPackageBridge/",),
     "FormulaRuby": RUBY,
 }
 
@@ -66,6 +67,11 @@ def check(base, candidate, review=None, version=None):
         raise ValueError("Component version catalog does not match the tracked build inputs")
     previous = catalog(base) if base else {}
     paths = changed_inputs(base, candidate) if base else []
+    # Reviewed data ships independently of both native executables.
+    paths = [p for p in paths if p not in {
+        "Native/bru/preparation/core-post-install/pins.json",
+        "Native/bru/preparation/core-post-install/pins.cms",
+    }]
     requested = set()
     if review is not None:
         if not isinstance(review["bump"], list) or not set(review["bump"]) <= COMPONENTS.keys():
