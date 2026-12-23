@@ -6,6 +6,58 @@ import Testing
 @testable import IrnBruHelper
 
 @Suite(.serialized, AppKitTestLoop()) struct PackageReviewDetailsTests {
+    @Test @MainActor func upgradeGroupsFormulaPoliciesAndKeepsPinsInspectable() throws {
+        _ = NSApplication.shared
+        let commit = String(repeating: "a", count: 40)
+        let digest = String(repeating: "b", count: 64)
+        let names = ["gogcli", "goplaces", "wacli", "gifgrep", "imsg", "sag", "widget"]
+        let packages: [[String: Any]] = names.enumerated().map { index, name in
+            let owner = index < 3 ? "openclaw" : "example"
+            let url = "https://example.org/\(name).zip"
+            let mode = index == 6 ? "with the selected Xcode in an offline sandbox" : "in a file-only sandbox"
+            var notes = ["Run \(owner)/tap/\(name) from commit-\(commit) \(mode).",
+                         "Download \(url). Review the staged files and public destinations before publication.",
+                         "The formula may invoke verified archive executables in a separate offline sandbox."]
+            if index == 6 { notes.append("The formula declares a service. Installation does not start it.") }
+            return ["name": "formula.\(owner).tap.\(name)", "version": "0.50.1", "bottle_url": url,
+                    "bottle_digest": digest, "bottle_tag": "commit-" + commit, "metadata_digest": digest,
+                    "dependencies": [], "notices": notes, "keg_only": false, "download_bytes": 13_800_000]
+        }
+        let stores = packages.compactMap { $0["name"] as? String }
+        let inventory = stores.map { ["name": $0, "version": "0.50.0", "path": "/opt/bru/opt/" + $0] }
+        let plan = try ResolvedBottlePlan(data: JSONSerialization.data(withJSONObject: packages))
+        let review = try plan.review(requested: stores.joined(separator: "\n"), upgrading: true, job: UUID(),
+                                     inventory: JSONSerialization.data(withJSONObject: ["packages": inventory]))
+        let view = PackageReviewDetails(review: try JSONDecoder().decode(BottleReview.self, from: JSONEncoder().encode(review)))
+        let window = NSWindow(contentRect: view.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        let table = view.table
+        #expect(table.numberOfRows == 7)
+        #expect(table.tableColumns.map(\.title) == ["Package", "Version", "Download"])
+        #expect((table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSTextField)?.stringValue == "gogcli")
+        #expect((table.view(atColumn: 2, row: 0, makeIfNecessary: true) as? NSTextField)?.alignment == .right)
+        #expect(table.visibleRect.contains(table.rect(ofRow: 6)))
+        let labels = view.subviews.compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "\n")
+        #expect(labels.contains("openclaw/tap @ aaaaaaaa   ·   gogcli, goplaces, wacli"))
+        #expect(labels.contains("widget runs with the selected Xcode"))
+        #expect(labels.components(separatedBy: "file-only sandbox").count == 2)
+        #expect(review.preparationNotices?.count == 1)
+        #expect(review.preparationNotices?.first?.contains("service") == true)
+        let notes = view.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }.first
+        #expect(notes?.string == "widget: The formula declares a service. Installation does not start it.")
+        view.showVerification()
+        let rows = (0..<table.numberOfRows).compactMap {
+            (view.tableView(table, viewFor: table.tableColumns.first, row: $0) as? NSTextField)?.stringValue
+        }
+        #expect(rows.contains(stores[0] + " · Formula commit: " + commit))
+        #expect(rows.contains(stores[0] + " · Download: https://example.org/gogcli.zip"))
+        view.tabs.selectedSegment = 0
+        _ = view.tabs.sendAction(view.tabs.action!, to: view.tabs.target)
+        #expect(table.numberOfColumns == 3)
+        #expect(table.headerView != nil)
+    }
+
     @Test @MainActor func resolvedDownloadsAppearOnlyInVerification() throws {
         _ = NSApplication.shared
         let digest = String(repeating: "a", count: 64)

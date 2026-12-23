@@ -149,16 +149,18 @@ public struct ResolvedBottlePlan: Codable, Sendable {
         struct Binding: Encodable { let job: UUID; let requested: String; let upgrading: Bool; let packages: [Package]; let state: String }
         let state = TreeManifest.hash(inventory)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        var notices = [String]()
         var review = BottleReview(current: false, upgrading: upgrading, previous: previous, job: job, requested: requested,
-            packages: try packages.map {
-                .init(name: $0.name, version: $0.version, generation: "", downloadBytes: $0.download_bytes,
-                      retained: $0.retained, bottleDigest: $0.bottle_digest,
-                      resolutionDigest: TreeManifest.hash(try encoder.encode($0)),
-                      plannedInputs: $0.planned_inputs, buildInputs: $0.build_inputs)
+            packages: try packages.map { package in
+                var notes = package.notices[...]
+                let formula = SandboxedFormula.disclosure(for: package.name, tag: package.bottle_tag, url: package.bottle_url, notices: &notes)
+                notices += notes.map { "\(package.name): \($0)" }
+                return .init(name: package.name, version: package.version, generation: "", downloadBytes: package.download_bytes,
+                             retained: package.retained, bottleDigest: package.bottle_digest,
+                             resolutionDigest: TreeManifest.hash(try encoder.encode(package)),
+                             plannedInputs: package.planned_inputs, formula: formula, buildInputs: package.build_inputs)
             },
-            preparationNotices: packages.flatMap { package in
-                package.notices.map { "\(package.name): \($0)" }
-            },
+            preparationNotices: notices,
             removedDestinations: [], destinations: destinations, state: state,
             digest: TreeManifest.hash(try encoder.encode(Binding(job: job, requested: requested, upgrading: upgrading, packages: packages, state: state))))
         let sources = Dictionary(uniqueKeysWithValues: packages.compactMap { p in p.formula_source.map { (p.name, $0) } })

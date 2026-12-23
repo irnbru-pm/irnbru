@@ -37,6 +37,7 @@ public struct BottleReview: Codable, Sendable {
         public let bottleDigest: String
         public var resolutionDigest: String? = nil
         public var plannedInputs: [ReviewedInput]? = nil
+        package var formula: SandboxedFormula.Disclosure? = nil
         public var buildInputs: [ReviewedInput]? = nil
     }
     public var skippedPackages: [String: String]? = nil
@@ -345,10 +346,17 @@ public struct BottlePlan: Sendable {
     }
     public func review(job: UUID, state: String, running: [String] = [], changes: [String] = [], previous: [BottleReview.Package] = [], removedDestinations: [String] = [], current: Bool = false, addingPythonAlias: Bool = false, selectedCommands: [String: String] = [:]) throws -> BottleReview {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        let packages = generations.map { BottleReview.Package(name: $0.identity.name, version: $0.identity.version,
-            generation: $0.manifest.generation, goPackagePath: $0.identity.goPackagePath,
-            stagedBytes: $0.manifest.entries.reduce(0) { $0 + UInt64($1.size ?? 0) },
-            entryCount: $0.manifest.entries.count, bottleDigest: $0.identity.bottle_digest) }
+        var notices = commandPublicationNotices + changes
+        let packages = generations.map { item in
+            let identity = item.identity
+            var notes = (identity.preparation_notices ?? [])[...]
+            let formula = SandboxedFormula.disclosure(for: identity.name, tag: identity.bottle_tag, url: identity.bottle_url, notices: &notes)
+            notices += notes.map { "\(identity.goPackagePath ?? identity.name): \($0)" }
+            return BottleReview.Package(name: identity.name, version: identity.version,
+                generation: item.manifest.generation, goPackagePath: identity.goPackagePath,
+                stagedBytes: item.manifest.entries.reduce(0) { $0 + UInt64($1.size ?? 0) },
+                entryCount: item.manifest.entries.count, bottleDigest: identity.bottle_digest, formula: formula)
+        }
         var destinations = (Array(links.keys) + Array(aliases.keys) + Array(configuration.keys)).sorted().map { "/opt/bru/" + $0 }
         destinations += tapStateDirectories.keys.sorted().map { "/opt/bru/var/" + $0 }
         if installsDBus { destinations.append("/opt/bru/" + Self.dbusMachineID) }
@@ -373,7 +381,7 @@ public struct BottlePlan: Sendable {
             (item.identity.name, item.manifest.entries.filter { $0.kind != "directory" }.map(\.path))
         })
         return BottleReview(running: running.isEmpty ? nil : running, formulaFiles: formulaFiles.isEmpty ? nil : formulaFiles, formulaReviews: formulaReviews.isEmpty ? nil : formulaReviews, current: current, upgrading: upgrading, previous: previous, job: job, requested: requested, packages: packages,
-                            preparationNotices: commandPublicationNotices + changes + generations.flatMap { item in (item.identity.preparation_notices ?? []).map { "\(item.identity.goPackagePath ?? item.identity.name): \($0)" } }, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
+                            preparationNotices: notices, removedDestinations: removedDestinations, destinations: destinations, state: state, digest: digest)
     }
     static func invalid() -> InstallError { .message("Incomplete, conflicting or unsupported bottle plan.") }
 }

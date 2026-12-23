@@ -43,18 +43,46 @@ package struct SandboxedFormula {
         "The formula may invoke verified archive executables in a separate offline sandbox."
     }
 
+    package struct Disclosure: Codable, Sendable {
+        package enum Sandbox: String, Codable, Sendable, CaseIterable {
+            case files, buildTools, xcode
+        }
+        package let sandbox: Sandbox
+        package let commit: String
+        package let url: String
+    }
+
+    // Match the same exact declarations accepted by receipt validation. Leave
+    // unfamiliar or older disclosures intact for verbatim review.
+    private func sandbox(tag: String, notice: String?) -> Disclosure.Sandbox? {
+        switch notice {
+        case "Run \(source)/\(name) from \(tag) in a file-only sandbox.": .files
+        case "Run \(source)/\(name) from \(tag) with temporary build tools in an offline sandbox.": .buildTools
+        case "Run \(source)/\(name) from \(tag) with the selected Xcode in an offline sandbox.": .xcode
+        default: nil
+        }
+    }
+
+    private func downloadNotice(_ url: String) -> String {
+        "Download \(url). Review the staged files and public destinations before publication."
+    }
+
+    static func disclosure(for name: String, tag: String, url: String, notices: inout ArraySlice<String>) -> Disclosure? {
+        guard let formula = Self(name), let mode = formula.sandbox(tag: tag, notice: notices.first),
+              notices.dropFirst().starts(with: [formula.downloadNotice(url), formula.completionNotice]) else { return nil }
+        notices.removeFirst(3)
+        return Disclosure(sandbox: mode, commit: String(tag.dropFirst(7)), url: url)
+    }
+
     func valid(version: String, url: String, tag: String, notices: [String]) -> Bool {
         guard PreparedGeneration.component(version), version.utf8.count <= 100,
               tag.hasPrefix("commit-"), tag.utf8.count == 47,
               tag.dropFirst(7).utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               let address = URLComponents(string: url), address.scheme == "https", address.host?.isEmpty == false,
               address.user == nil, address.password == nil, address.port == nil, address.fragment == nil else { return false }
-        let run = "Run \(source)/\(name) from \(tag) in a file-only sandbox."
-        let build = "Run \(source)/\(name) from \(tag) with temporary build tools in an offline sandbox."
-        let xcode = "Run \(source)/\(name) from \(tag) with the selected Xcode in an offline sandbox."
-        let download = "Download \(url). Review the staged files and public destinations before publication."
         let previous = "Download \(url). Publish the CLI and shell completions from this tap."
-        guard notices.starts(with: [xcode, download]) || notices.starts(with: [build, download]) || notices.starts(with: [run, download]) || notices.starts(with: [run, previous]) else { return false }
+        guard let mode = sandbox(tag: tag, notice: notices.first), notices.count >= 2,
+              notices[1] == downloadNotice(url) || (mode == .files && notices[1] == previous) else { return false }
         let required = Array(notices.prefix(2))
         let service = "The formula declares a service. Installation does not start it."
         // Existing generic receipts record the disclosure shown when they were approved.
