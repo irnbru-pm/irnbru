@@ -37,7 +37,12 @@ Packages → Refresh reloads inventory and checks for updates. Select a Homebrew
 package and choose Upgrade to review it. An already-current upgrade succeeds
 without another approval. Old generations are retained. Use `bru upgrade` to review eligible updates for installed packages and managed tools. Bulk upgrades honor the major-upgrade deferral setting.
 
-Check installed [Isotopes](../../Isotopes/README.md) with `bru outdated`.
+`bru outdated` shows the menu helper’s cached Homebrew and [Isotope](../../Isotopes/README.md)
+updates. The helper checks Homebrew hourly. The first request waits for results
+if the cache is empty. Older results show the last check time while the helper
+refreshes in the background. Run `bru outdated --refresh` to wait for a fresh
+check. `bru upgrade` always prepares a fresh plan.
+
 A higher `+bru.N` revision can fix a tool without changing its upstream
 version. Run `bru upgrade doctl` to review a compatible signed release
 independently of the app. AWS still uses the bundled launcher and pinned

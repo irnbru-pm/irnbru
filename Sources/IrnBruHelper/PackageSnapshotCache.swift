@@ -8,6 +8,8 @@ import IrnBruCore
     private var lastInventoryAttempt = Date.distantPast
     private var lastUpdateAttempt = Date.distantPast
     private var generation = UUID()
+    private var refreshTask: Task<Void, Never>?
+    private var refreshingUpdates = false
     private var refreshAgain = false
     private var timer: Timer?
 
@@ -21,8 +23,23 @@ import IrnBruCore
     }
     func changed() {
         generation = UUID()
+        snapshot.updates = nil
+        snapshot.checkedAt = nil
         refresh(force: true)
     }
+    // A warm CLI read never waits for network I/O. Cold readers join the
+    // initial check, including any replacement scheduled after a mutation.
+    func outdated(force: Bool, now: Date = Date()) async -> PackageSnapshot {
+        if !force {
+            refresh(now: now)
+            if snapshot.updates != nil { return snapshot }
+        } else if !refreshingUpdates {
+            refresh(force: true, now: now)
+        }
+        while let task = refreshTask { await task.value }
+        return snapshot
+    }
+
     func refresh(force: Bool = false, now: Date = Date()) {
         guard let loader else { return }
         if snapshot.refreshing {
@@ -35,7 +52,8 @@ import IrnBruCore
         if checkUpdates { lastUpdateAttempt = now }
         snapshot.refreshing = true
         let id = generation
-        Task {
+        refreshingUpdates = checkUpdates
+        refreshTask = Task {
             for key in ["inventory", "gh", "aws", "gcloud", "cf", "fly", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"] + (checkUpdates ? ["updates"] : []) {
                 guard generation == id else { break }
                 do {
@@ -54,6 +72,8 @@ import IrnBruCore
                 }
             }
             snapshot.refreshing = false
+            refreshingUpdates = false
+            refreshTask = nil
             if refreshAgain {
                 refreshAgain = false
                 refresh(force: true)

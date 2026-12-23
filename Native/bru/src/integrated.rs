@@ -17,6 +17,9 @@ unsafe extern "C" {
 struct Query {
     args: Vec<String>,
     inventory: Option<Value>,
+    cached_updates: Option<Value>,
+    notice: Option<String>,
+    refresh_error: Option<String>,
     managed: std::collections::BTreeMap<String, Value>,
 }
 
@@ -37,7 +40,7 @@ pub fn query() -> Result<()> {
 }
 
 fn plan(query: Query) -> Result<Value> {
-    let Query { mut args, inventory, managed } = query;
+    let Query { mut args, inventory, managed, cached_updates, notice, refresh_error } = query;
     let mut response = json!({});
     let mut output = Vec::new();
     let mut failures = Vec::new();
@@ -94,17 +97,24 @@ fn plan(query: Query) -> Result<Value> {
             response["notice"] = "Plan only; installation will resolve and review a fresh concrete candidate.".into();
         }
 
-        [command] if matches!(command.as_str(), "check" | "outdated" | "upgrade") => {
+        [command] if command == "outdated" => {
+            let mut result = cached_updates.ok_or("missing cached update results")?;
+            if let Some(notice) = notice { response["notice"] = notice.into(); }
+            if let Some(error) = refresh_error { failures.push(error); }
+            append_managed_updates(&mut result, &managed_updates(&managed, &mut failures))?;
+            if let Err(error) = write_outdated(&result, &mut output) {
+                failures.push(error.to_string());
+            }
+        }
+        [command] if matches!(command.as_str(), "check" | "upgrade") => {
             let inventory = inventory.ok_or("missing package inventory")?;
             let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-            let mut result = runtime.block_on(async {
+            let result = runtime.block_on(async {
                 tokio::time::timeout(std::time::Duration::from_secs(60), check_updates(inventory)).await
             })??;
             if command == "check" { return Ok(result); }
             let managed = managed_updates(&managed, &mut failures);
-            if command == "outdated" { append_managed_updates(&mut result, &managed)?; }
-            let mut sink = Vec::new();
-            if let Err(error) = write_outdated(&result, if command == "outdated" { &mut output } else { &mut sink }) {
+            if let Err(error) = write_outdated(&result, &mut std::io::sink()) {
                 failures.push(error.to_string());
             }
             if command == "upgrade" {
@@ -562,6 +572,33 @@ mod update_tests {
         assert_eq!(super::license_text(&serde_json::Value::Null), None);
     }
     use super::*;
+
+    #[test]
+    fn cached_outdated_is_display_only_and_preserves_failures() {
+        let mut managed = json!({});
+        for tool in MANAGED_TOOLS {
+            managed[tool] = json!({"installation":{"installed":null}});
+        }
+        managed["gh"] = json!({"updateAvailable":true,"installation":{
+            "installed":{"version":"1.0"},"candidate":{"version":"2.0"}
+        }});
+        let mut query = json!({
+            "args":["outdated"], "managed":managed,
+            "cached_updates":{"packages":[
+                {"name":"jq","status":"available","installed":"1","latest":"2"},
+                {"name":"other","status":"failed","error":"unavailable"}
+            ]},
+            "notice":"Cached results", "refresh_error":"Network offline"
+        });
+        let response = plan(serde_json::from_value(query.clone()).unwrap()).unwrap();
+        let output = response["output"].as_str().unwrap();
+        assert!(output.contains("jq") && output.contains("gh"));
+        assert_eq!(response["notice"], "Cached results");
+        assert_eq!(response["failure"], "Network offline\nother: unavailable");
+        assert!(response["operation"].is_null());
+        query["args"] = json!(["upgrade"]);
+        assert!(plan(serde_json::from_value(query).unwrap()).is_err());
+    }
     #[test]
     fn outdated_includes_installed_isotope_revisions() {
         let mut result = serde_json::json!({"packages":[]});

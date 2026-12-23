@@ -12,7 +12,7 @@ enum HomebrewUpdates {
 
     @MainActor static func plan(_ args: [String], updates: ToolUpdates?, background: Bool = false) async throws -> Data {
         let command = args.first
-        let all = command == "check" || command == "outdated" ||
+        let all = command == "check" ||
             (command == "upgrade" && args.dropFirst().allSatisfy { $0 == "--allow-running" })
         var frame = Data([0])
         if all || command == "upgrade" || command == "plan" {
@@ -21,8 +21,16 @@ enum HomebrewUpdates {
             frame = Data([1]) + withUnsafeBytes(of: &length) { Data($0) } + cms
         }
         var query: [String: Any] = ["args": args]
-        var managed: [String: Any] = [:]
-        if all {
+        if command == "outdated" {
+            guard args == ["outdated"] || args == ["outdated", "--refresh"] else {
+                throw InstallError.message("Usage: bru outdated [--refresh]")
+            }
+            let force = args.count == 2
+            if force { await ToolReleases.shared.invalidate() }
+            let snapshot = await PackageSnapshotCache.shared.outdated(force: force)
+            query = try outdatedQuery(snapshot, force: force)
+        } else if all {
+            var managed: [String: Any] = [:]
             let client = BottleInstallationClient()
             defer { client.close() }
             query["inventory"] = try JSONSerialization.jsonObject(with: await client.inventory())
@@ -34,11 +42,36 @@ enum HomebrewUpdates {
                     } catch { managed[tool.rawValue] = error.localizedDescription }
                 }
             }
+            query["managed"] = managed
+        } else {
+            query["managed"] = [String: Any]()
         }
-        query["managed"] = managed
         let message = try JSONSerialization.data(withJSONObject: query)
         guard message.count <= 4 * 1024 * 1024 else { throw InstallError.message("Package query too large.") }
         return try await run(frame + message)
+    }
+
+    static func outdatedQuery(_ snapshot: PackageSnapshot, force: Bool) throws -> [String: Any] {
+        var query: [String: Any] = [:]
+        var managed: [String: Any] = [:]
+        let failure = snapshot.errors["updates"]
+        guard let data = snapshot.updates, let checked = snapshot.checkedAt,
+              !force || failure == nil else {
+            throw InstallError.message(failure ?? "No package update results available.")
+        }
+        query["args"] = ["outdated"]
+        query["cached_updates"] = try JSONSerialization.jsonObject(with: data)
+        if checked.timeIntervalSinceNow <= -3600 || failure != nil {
+            query["notice"] = "Showing cached results from \(checked.formatted(date: .abbreviated, time: .shortened))."
+        }
+        if let failure { query["refresh_error"] = failure }
+        for tool in ManagedPackage.allCases where tool != .jq {
+            let key = tool.rawValue
+            if let error = snapshot.errors[key] { managed[key] = error }
+            else if let data = snapshot.tools[key] { managed[key] = try JSONSerialization.jsonObject(with: data) }
+        }
+        query["managed"] = managed
+        return query
     }
 
     private static func run(_ message: Data) async throws -> Data {

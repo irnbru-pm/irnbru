@@ -69,3 +69,70 @@ private let inventoryKeys = ["inventory", "gh", "aws", "gcloud", "cf", "fly", "a
     try await settle(cache)
     #expect(keys == inventoryKeys)
 }
+
+@Test @MainActor func outdatedJoinsColdCheckAndRefreshesOnlyOnRequest() async throws {
+    let cache = PackageSnapshotCache()
+    var checks = 0
+    cache.start { key, background in
+        if key == "updates" {
+            checks += 1
+            #expect(background == (checks == 1))
+        }
+        return Data("\(checks)".utf8)
+    }
+    let cold = await cache.outdated(force: false)
+    #expect(cold.updates == Data("1".utf8))
+    let warm = await cache.outdated(force: false)
+    #expect(warm.checkedAt == cold.checkedAt)
+    #expect(checks == 1)
+    let fresh = await cache.outdated(force: true)
+    #expect(fresh.updates == Data("2".utf8))
+    let reused = await cache.outdated(force: false)
+    #expect(reused.updates == fresh.updates)
+    #expect(checks == 2)
+    cache.changed()
+    let changed = await cache.outdated(force: false)
+    #expect(changed.updates == Data("3".utf8))
+}
+
+@Test @MainActor func staleOutdatedReturnsBeforeBackgroundRefreshCompletes() async throws {
+    let cache = PackageSnapshotCache()
+    var checks = 0
+    cache.start { key, _ in
+        if key == "updates" { checks += 1 }
+        return Data("\(checks)".utf8)
+    }
+    try await settle(cache)
+    let stale = await cache.outdated(force: false, now: Date().addingTimeInterval(3601))
+    #expect(stale.updates == Data("1".utf8))
+    #expect(stale.refreshing)
+    try await settle(cache)
+    #expect(cache.snapshot.updates == Data("2".utf8))
+}
+
+@Test @MainActor func outdatedReportsFailedRefreshWithoutPassingOldResultsOffAsNew() async throws {
+    let cache = PackageSnapshotCache()
+    var fail = false
+    cache.start { key, _ in
+        if key == "updates" {
+            if fail { throw URLError(.notConnectedToInternet) }
+            return Data(#"{"packages":[]}"#.utf8)
+        }
+        return Data(#"{"installation":{"installed":null}}"#.utf8)
+    }
+    let cold = await cache.outdated(force: false)
+    let query = try HomebrewUpdates.outdatedQuery(cold, force: false)
+    #expect(query["cached_updates"] != nil)
+    #expect(query["inventory"] == nil)
+    #expect(query["notice"] == nil)
+    #expect((query["managed"] as? [String: Any])?["gh"] != nil)
+    fail = true
+    let failed = await cache.outdated(force: true)
+    #expect(throws: (any Error).self) { try HomebrewUpdates.outdatedQuery(failed, force: true) }
+    let cached = try HomebrewUpdates.outdatedQuery(failed, force: false)
+    #expect(cached["notice"] != nil)
+    #expect(cached["refresh_error"] != nil)
+    cache.changed()
+    let empty = await cache.outdated(force: false)
+    #expect(throws: (any Error).self) { try HomebrewUpdates.outdatedQuery(empty, force: false) }
+}

@@ -191,7 +191,10 @@ pub fn run() -> Result<()> {
             return Err(std::process::Command::new(worker).args(&args).exec().into());
         }
         [command, ..] if matches!(command.as_str(), "install" | "upgrade" | "uninstall" | "cleanup" | "outdated" | "plan") => {
-            if args == ["upgrade"] { eprintln!("irnbru: Checking for outdated packages…"); }
+            if command == "outdated" && args.len() > 1 && args != ["outdated", "--refresh"] {
+                return Err("Usage: bru outdated [--refresh]".into());
+            }
+            if args == ["upgrade"] || args == ["outdated", "--refresh"] { eprintln!("irnbru: Checking for outdated packages…"); }
             let plan = request("plan", &serde_json::to_string(&args)?)?;
             if let Some(text) = plan["output"].as_str() {
                 use std::io::Write;
@@ -224,7 +227,8 @@ fn help() -> Result<()> {
     --allow-running      Allow replacement of a running package
   cleanup [FORMULA...]   Review and remove unused versions of installed packages
   uninstall FORMULA...   Remove installed package files and links
-  outdated               List outdated Homebrew packages and Isotopes
+  outdated [--refresh]   List outdated Homebrew packages and Isotopes from cache
+                         Use --refresh to check now
   list [FORMULA...]      List installed packages or files in a formula
   services [COMMAND]     List and control formula services
   doctor                 Check helper setup, command paths and Git signing

@@ -120,7 +120,7 @@ pub fn invocation(
         {
             continue;
         }
-        if command == "upgrade" && value == "--allow-running" && !positional {
+        if !positional && matches!((command.as_str(), value), ("upgrade", "--allow-running") | ("outdated", "--refresh")) {
             translated.push(arg);
             continue;
         }
@@ -181,6 +181,10 @@ mod tests {
     #[test]
     fn supported_shortcuts_preserve_arguments() {
         for program in ["bru", "brew"] {
+            assert_eq!(
+                invocation(OsStr::new(program), vec!["od".into(), "--refresh".into()]).unwrap().1,
+                ["outdated", "--refresh"].map(OsString::from)
+            );
             for (alias, command) in [
                 ("i", "install"),
                 ("un", "uninstall"),
