@@ -79,6 +79,7 @@ import Security
         }
         server = Server(engine: engine, approvals: approvals, awsApprovals: awsApprovals, gcloudApprovals: gcloudApprovals, cfApprovals: cfApprovals, flyApprovals: flyApprovals, cloudGates: Dictionary(uniqueKeysWithValues: cloud.map { ($0.tool.rawValue, $0) }), ssh: ssh, gpg: gpg)
         packages = PackageServer(server: server)
+        Task { await ReviewedCatalogCache.shared.maintain() }
         let updates = server.updates
         PackageSnapshotCache.shared.start { key in
             switch key {

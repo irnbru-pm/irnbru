@@ -11,9 +11,9 @@ public enum InstallationIdentity {
     func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareUninstall(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void)
     func prepareCleanup(_ names: String, reply: @escaping @Sendable (Data?, String?) -> Void)
-    func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void)
-    func prepareBatch(_ name: String, upgrading: Bool, skipRunning: Bool, reply: @escaping @Sendable (Data?, String?) -> Void)
-    func prepareBottleUpgrade(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void)
+    func prepareBottle(_ name: String, catalog: Data, reply: @escaping @Sendable (Data?, String?) -> Void)
+    func prepareBatch(_ name: String, catalog: Data, upgrading: Bool, skipRunning: Bool, reply: @escaping @Sendable (Data?, String?) -> Void)
+    func prepareBottleUpgrade(_ name: String, catalog: Data, reply: @escaping @Sendable (Data?, String?) -> Void)
     func approveBottleStep(_ job: String, digest: String, hooks: String, reply: @escaping @Sendable (Data?, String?) -> Void)
 
     func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)

@@ -14,6 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
+        bru::catalog::use_checkout_catalog()?;
         let packages = Catalog::new()?.resolve(&["jq".into()]).await?;
         let plan = irnbru_plan::plan(packages.clone())?;
         let reviewed: serde_json::Value = serde_json::from_str(include_str!("../../jq-plan.json"))?;

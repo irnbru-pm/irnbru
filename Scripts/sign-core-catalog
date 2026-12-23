@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+"""Publish only after reviewing the recipes, scripts and bottle digests."""
+import json
+from pathlib import Path
+import subprocess
+import time
+
+directory = Path(__file__).resolve().parents[1] / 'Native/bru/preparation/core-post-install'
+pins = json.loads((directory / 'pins.json').read_bytes())
+issued = int(time.time())
+body = json.dumps(dict(format='dev.mxcl.irnbru.core-pins.v1', issued=issued,
+                       expires=issued + 30 * 86400, pins=pins), separators=(',', ':')).encode()
+cms = subprocess.run(['security', 'cms', '-S', '-N', 'Developer ID Application: Max Howell (ZU76A67LGU)',
+                      '-H', 'SHA256'], input=body, stdout=subprocess.PIPE, check=True).stdout
+if not 0 < len(cms) <= 2 * 1024 * 1024:
+    raise SystemExit('Invalid signed catalog size')
+(directory / 'pins.cms').write_bytes(cms)

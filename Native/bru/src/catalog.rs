@@ -66,6 +66,7 @@ mod migration;
 
 mod tap_head;
 mod core_pins;
+pub use core_pins::{receive_catalog, use_checkout_catalog};
 #[cfg(feature = "integrated")]
 mod core_post_install;
 
@@ -106,7 +107,7 @@ impl Catalog {
             .map_err(|e| e.to_string())?;
         Ok(Self {
             client,
-            pins: core_pins::Pins::remote(),
+            pins: core_pins::Pins::current(),
             dynamic: BTreeMap::new(),
             freshness_base_url: "https://pkg.so/brew".into(),
             base_url: "https://formulae.brew.sh/api/formula".into(),
@@ -119,7 +120,7 @@ impl Catalog {
         policy::core_name(name)?;
         #[cfg(feature = "integrated")]
         if name == "mise" { return crate::mise::package(); }
-        if let Some(package) = self.pins.get(self).await?.find(name)? {
+        if let Some(package) = self.pins.get()?.find(name)? {
             return Ok(package);
         }
         let metadata = self
@@ -214,7 +215,7 @@ impl Catalog {
         if cfg!(feature = "integrated") && name == "gh" {
             return gh_isotope().map(Some);
         }
-        let pins = self.pins.get(self).await?;
+        let pins = self.pins.get()?;
         if let Some(package) = pins.find(name)? {
             return Ok(Some(package));
         }

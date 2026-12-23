@@ -1,42 +1,69 @@
 //! One reviewed snapshot per resolution, shared by concurrent dependency lookups.
 use super::*;
-use tokio::sync::OnceCell;
+use std::io::Read;
+use std::sync::{Arc, OnceLock};
 
-const URL: &str = "https://raw.githubusercontent.com/irnbru-pm/irnbru/main/Native/bru/preparation/core-post-install/pins.json";
+static VERIFIED: OnceLock<Arc<Snapshot>> = OnceLock::new();
 
-pub(super) struct Pins {
-    url: String,
-    snapshot: OnceCell<Result<Snapshot, String>>,
+unsafe extern "C" {
+    fn bru_verify_catalog(bytes: *const u8, size: usize, output: *mut u8, capacity: usize)
+    -> usize;
 }
 
-impl Pins {
-    pub(super) fn remote() -> Self {
-        Self {
-            url: URL.into(),
-            snapshot: OnceCell::new(),
-        }
+fn verify(cms: &[u8]) -> Result<Snapshot, String> {
+    let mut output = vec![0; MAX_METADATA_BYTES];
+    let size =
+        unsafe { bru_verify_catalog(cms.as_ptr(), cms.len(), output.as_mut_ptr(), output.len()) };
+    if !(1..=output.len()).contains(&size) {
+        return Err("Invalid or expired IrnBru catalog signature. Refresh the menu helper.".into());
     }
+    #[derive(serde::Deserialize)]
+    struct Envelope {
+        pins: BTreeMap<String, Value>,
+    }
+    let envelope: Envelope = serde_json::from_slice(&output[..size]).map_err(|e| e.to_string())?;
+    Snapshot::checked(envelope.pins)
+}
 
+pub fn receive_catalog(mut reader: impl Read) -> crate::Result<()> {
+    let mut length = [0; 4];
+    reader.read_exact(&mut length)?;
+    let size = u32::from_be_bytes(length) as usize;
+    if !(1..=MAX_METADATA_BYTES).contains(&size) {
+        return Err("Invalid catalog size".into());
+    }
+    let mut bytes = vec![0; size];
+    reader.read_exact(&mut bytes)?;
+    VERIFIED
+        .set(Arc::new(verify(&bytes)?))
+        .map_err(|_| "Catalog already set")?;
+    Ok(())
+}
+
+/// Developer-only replay and package planning tools have no menu helper session.
+pub fn use_checkout_catalog() -> crate::Result<()> {
+    let path = "Native/bru/preparation/core-post-install/pins.cms";
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    VERIFIED
+        .set(Arc::new(verify(&bytes)?))
+        .map_err(|_| "Catalog already set")?;
+    Ok(())
+}
+
+pub(super) struct Pins(Option<Arc<Snapshot>>);
+
+impl Pins {
+    pub(super) fn current() -> Self {
+        Self(VERIFIED.get().cloned())
+    }
     #[cfg(test)]
     pub(super) fn fixture() -> Self {
-        Self {
-            url: String::new(),
-            snapshot: OnceCell::new_with(Some(Ok(fixture().clone()))),
-        }
+        Self(Some(Arc::new(fixture().clone())))
     }
-
-    pub(super) async fn get(&self, catalog: &Catalog) -> Result<&Snapshot, String> {
-        self.snapshot
-            .get_or_init(|| async {
-                let body = catalog
-                    .text(&self.url, MAX_METADATA_BYTES)
-                    .await?
-                    .ok_or("reviewed core catalog not found")?;
-                Snapshot::parse(&body)
-            })
-            .await
-            .as_ref()
-            .map_err(|e| format!("cannot load reviewed Homebrew formulae: {e}"))
+    pub(super) fn get(&self) -> Result<&Snapshot, String> {
+        self.0
+            .as_deref()
+            .ok_or_else(|| "Missing signed IrnBru catalog".into())
     }
 }
 
@@ -49,6 +76,10 @@ impl Snapshot {
     pub(super) fn parse(body: &str) -> Result<Self, String> {
         let entries: BTreeMap<String, Value> =
             serde_json::from_str(body).map_err(|e| e.to_string())?;
+        Self::checked(entries)
+    }
+
+    fn checked(entries: BTreeMap<String, Value>) -> Result<Self, String> {
         if entries.is_empty() {
             return Err("empty reviewed catalog".into());
         }
@@ -116,10 +147,6 @@ mod tests {
     async fn direct_upgrade_and_dependency_resolution_share_the_reviewed_bottle() {
         let server = MockServer::start().await;
         let mut catalog = Catalog::for_update_test(server.uri());
-        catalog.pins = Pins {
-            url: format!("{}/pins.json", server.uri()),
-            snapshot: OnceCell::new(),
-        };
         let mut updated = fixture().entries["ca-certificates"].clone();
         updated["versions"]["stable"] = "2099-01-01".into();
         updated["aliases"] = serde_json::json!(["certs"]);
@@ -129,14 +156,13 @@ mod tests {
         bottle["url"] =
             format!("https://ghcr.io/v2/homebrew/core/ca-certificates/blobs/sha256:{digest}")
                 .into();
-        Mock::given(path("/pins.json"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(serde_json::json!({"ca-certificates": updated})),
-            )
-            .expect(1)
-            .mount(&server)
-            .await;
+        catalog.pins = Pins(Some(Arc::new(
+            Snapshot::checked(BTreeMap::from([(
+                "ca-certificates".into(),
+                updated.clone(),
+            )]))
+            .unwrap(),
+        )));
         let (direct, upgrade) = tokio::join!(
             catalog.fetch("certs"),
             catalog.fetch_for_update("ca-certificates")
@@ -180,35 +206,18 @@ mod tests {
     #[tokio::test]
     async fn missing_or_invalid_catalog_never_falls_back_to_unreviewed_metadata() {
         let server = MockServer::start().await;
-        for (i, response) in [
-            ResponseTemplate::new(404),
-            ResponseTemplate::new(200).set_body_string("{}"),
-            ResponseTemplate::new(200)
-                .set_body_string(r#"{"gcc":{"name":"other","tap":"homebrew/core"}}"#),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            Mock::given(path(format!("/pins-{i}")))
-                .respond_with(response)
-                .expect(1)
-                .mount(&server)
-                .await;
-            let mut catalog = Catalog::for_update_test(server.uri());
-            catalog.pins = Pins {
-                url: format!("{}/pins-{i}", server.uri()),
-                snapshot: OnceCell::new(),
-            };
-            assert!(
-                catalog
-                    .fetch("gcc")
-                    .await
-                    .unwrap_err()
-                    .contains("cannot load reviewed")
-            );
-            assert!(catalog.fetch_for_update("gcc").await.is_err());
-        }
-        assert_eq!(server.received_requests().await.unwrap().len(), 3);
+        let mut catalog = Catalog::for_update_test(server.uri());
+        catalog.pins = Pins(None);
+        assert!(catalog.fetch("gcc").await.is_err());
+        assert!(catalog.fetch_for_update("gcc").await.is_err());
+        assert!(server.received_requests().await.unwrap().is_empty());
+        assert!(Snapshot::parse("{}").is_err());
+        assert!(Snapshot::parse(r#"{"gcc":{"name":"other","tap":"homebrew/core"}}"#).is_err());
+        let mut signed = std::fs::read("preparation/core-post-install/pins.cms").unwrap();
+        assert_eq!(verify(&signed).unwrap().entries, fixture().entries);
+        signed[1024] ^= 1;
+        assert!(verify(&signed).is_err());
+        assert!(verify(b"{}").is_err());
     }
 
     #[test]

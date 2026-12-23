@@ -1,0 +1,48 @@
+import Foundation
+import Testing
+@testable import IrnBruCore
+
+private func fixture() throws -> (Data, Date) {
+    let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Native/bru/preparation/core-post-install")
+    let cms = try Data(contentsOf: directory.appendingPathComponent("pins.cms"))
+    let catalog = try ReviewedCatalog(cms)
+    let envelope = try #require(try JSONSerialization.jsonObject(with: catalog.payload) as? NSDictionary)
+    let source = try Data(contentsOf: directory.appendingPathComponent("pins.json"))
+    #expect(envelope["pins"] as? NSDictionary == (try JSONSerialization.jsonObject(with: source) as? NSDictionary))
+    return (cms, Date(timeIntervalSince1970: Double(catalog.issued)))
+}
+
+@Test func catalogRejectsModifiedUnsignedAndExpiredContent() throws {
+    let (cms, issued) = try fixture()
+    var changed = cms
+    changed[try #require(changed.range(of: Data("ca-certificates".utf8))).lowerBound] ^= 1
+    #expect(throws: ReviewedCatalog.Failure.signature) { try ReviewedCatalog(changed) }
+    #expect(throws: ReviewedCatalog.Failure.signature) { try ReviewedCatalog(Data("{}".utf8)) }
+    #expect(throws: ReviewedCatalog.Failure.expired) { try ReviewedCatalog(cms, now: issued.addingTimeInterval(32 * 86400)) }
+}
+
+@Test func catalogCoalescesColdStartsAndRetainsOnlyValidSnapshots() async throws {
+    actor Calls {
+        var count = 0
+        func increment() -> Int { count += 1; return count }
+    }
+    let calls = Calls()
+    let (cms, issued) = try fixture()
+    let cache = ReviewedCatalogCache { old in
+        guard await calls.increment() == 1 else {
+            #expect(old?.etag == "test")
+            throw URLError(.notConnectedToInternet)
+        }
+        return .init(catalog: try ReviewedCatalog(cms), etag: "test")
+    }
+    async let first = cache.snapshot(now: issued)
+    async let second = cache.snapshot(now: issued)
+    let pair = try await (first, second)
+    #expect(pair.0 == cms && pair.1 == cms)
+    #expect(await calls.count == 1)
+    #expect(try await cache.snapshot(now: issued.addingTimeInterval(22000)) == cms)
+    #expect(await calls.count == 2)
+    await #expect(throws: URLError.self) { try await cache.snapshot(now: issued.addingTimeInterval(32 * 86400)) }
+}

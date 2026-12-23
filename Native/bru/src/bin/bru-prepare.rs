@@ -42,6 +42,7 @@ fn run() -> bru::Result<()> {
         };
     }
     if output == "--check-migration" {
+        bru::catalog::use_checkout_catalog()?;
         let names: Vec<_> = args.collect();
         let failures = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -79,7 +80,10 @@ fn run() -> bru::Result<()> {
         if unsafe { libc::fcntl(3, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
             return Err(std::io::Error::last_os_error().into());
         }
+        bru::catalog::receive_catalog(std::io::stdin().lock())?;
         output = args.next().ok_or("missing isolated job")?;
+    } else {
+        bru::catalog::use_checkout_catalog()?;
     }
     let mut args = args.peekable();
     let mut pins = std::collections::BTreeMap::new();

@@ -17,7 +17,7 @@ public final class BottleWorker {
     private var lock: Int32 = -1
     private var approval: Int32 = -1
     private let store: InstallationStore
-    public init(executable: URL, formula: String, inventory: Data, package: PreparedPackage? = nil, batch: Bool = false) throws {
+    public init(executable: URL, formula: String, inventory: Data, catalog: Data, package: PreparedPackage? = nil, batch: Bool = false) throws {
         self.batch = batch
         _ = try BottlePlan.requestedNames(formula)
         guard geteuid() == 0 else { throw BottlePlan.invalid() }
@@ -93,6 +93,18 @@ public final class BottleWorker {
         guard setsockopt(approval, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size)) == 0 else { throw InstallationStore.failure() }
         process = av_spawn_package_worker(protectedWorker.path, workspace.appendingPathComponent("work").path, formula, account, group, log, lock, channel[0])
         guard process > 0 else { throw InstallError.message("Cannot launch isolated preparation worker.") }
+        // Frame the signed snapshot before any approval bytes. The child verifies
+        // it before starting resolution, without creating a file in the job.
+        do {
+            var timeout = timeval(tv_sec: 10, tv_usec: 0)
+            guard setsockopt(approval, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout))) == 0
+            else { throw InstallationStore.failure() }
+            var length = UInt32(catalog.count).bigEndian
+            try sendApproval(withUnsafeBytes(of: &length) { Data($0) } + catalog)
+        } catch {
+            stop()
+            throw error
+        }
         ready = true
     }
     deinit {

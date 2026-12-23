@@ -33,7 +33,7 @@ impl Catalog {
                     let source = installed.get(&name).map(String::as_str);
                     let formula = if source == Some("homebrew/cask") {
                         Ok(None)
-                    } else if let Some(package) = self.pins.get(self).await?.find(&name)? {
+                    } else if let Some(package) = self.pins.get()?.find(&name)? {
                         Ok(Some(package.metadata))
                     } else {
                         self.text(&format!("{}/{name}.json", self.base_url), MAX_METADATA_BYTES).await?
@@ -49,7 +49,7 @@ impl Catalog {
                             }
                         }
                         Ok(None) => Err("formula unavailable".into()),
-                        Ok(Some(metadata)) => self.pins.get(self).await?.resolve(metadata)
+                        Ok(Some(metadata)) => self.pins.get()?.resolve(metadata)
                             .and_then(|package| migration_formula(&name, package)),
                         Err(reason) => Err(reason),
                     };

@@ -62,13 +62,13 @@ actor Installer {
     }
 
     func disconnect(_ connection: InstallerConnection) { pending.removeValue(forKey: connection.id); removals.removeValue(forKey: connection.id); preparedJobs.removeValue(forKey: connection.id) }
-    func prepareBottle(_ name: String, connection: InstallerConnection, upgrading: Bool = false, batch: Bool = false, skipRunning: Bool = false) async throws -> Data {
-        guard !preparing, pending.isEmpty, removals.isEmpty, preparedJobs.isEmpty, connection.connected else {
+    func prepareBottle(_ name: String, catalog: Data, connection: InstallerConnection, upgrading: Bool = false, batch: Bool = false, skipRunning: Bool = false) async throws -> Data {
+        guard (1...ReviewedCatalog.limit).contains(catalog.count), !preparing, pending.isEmpty, removals.isEmpty, preparedJobs.isEmpty, connection.connected else {
             throw InstallError.message("Preparation is busy or the request is invalid.")
         }
         try setupStore()
         if !batch, !upgrading, let package = try PreparedPackage(wire: name) {
-            return try await preparePackage(package, connection: connection)
+            return try await preparePackage(package, catalog: catalog, connection: connection)
         }
         let requested = try BottlePlan.requestedNames(name)
         let missing = upgrading ? requested : try store!.missingBottles(requested, keepingInstalledListed: false)
@@ -87,7 +87,7 @@ actor Installer {
         connection.progress("Resolving packages and checking installation requirements…")
         try store!.ensurePreparationAccount()
         let inventory = try store!.bottleInventory(forApproval: true)
-        let worker = try BottleWorker(executable: workerURL, formula: name, inventory: inventory, batch: batch)
+        let worker = try BottleWorker(executable: workerURL, formula: name, inventory: inventory, catalog: catalog, batch: batch)
         var retained = false
         defer { if !retained { worker.stop() } }
         let started = ContinuousClock.now
@@ -115,7 +115,7 @@ actor Installer {
         retained = true
         return try JSONEncoder().encode(review)
     }
-    private func preparePackage(_ package: PreparedPackage, connection: InstallerConnection) async throws -> Data {
+    private func preparePackage(_ package: PreparedPackage, catalog: Data, connection: InstallerConnection) async throws -> Data {
         guard let store else { throw InstallError.message("Installer unavailable.") }
         preparing = true; defer { preparing = false }
         try store.ensurePreparationAccount()
@@ -124,7 +124,7 @@ actor Installer {
         let upgrading = try store.missingBottles([key], keepingInstalledListed: false).isEmpty
         let executable = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("bru-prepare")
         connection.progress("Preparing " + package.displayName + "…")
-        let worker = try BottleWorker(executable: executable, formula: key, inventory: inventory, package: package)
+        let worker = try BottleWorker(executable: executable, formula: key, inventory: inventory, catalog: catalog, package: package)
         let started = ContinuousClock.now
         while try !worker.completed() {
             try InstallationPhase.preparedPackage.check(started: started, connected: connection.connected)
@@ -412,16 +412,16 @@ final class Session: NSObject, InstallationService, Sendable {
         Task { do { reply(try await installer.prepareRemoval(names, cleanup: false, connection: connection), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
-    func prepareBottle(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try await installer.prepareBottle(name, connection: connection), nil) }
+    func prepareBottle(_ name: String, catalog: Data, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareBottle(name, catalog: catalog, connection: connection), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
-    func prepareBatch(_ name: String, upgrading: Bool, skipRunning: Bool, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try await installer.prepareBottle(name, connection: connection, upgrading: upgrading, batch: true, skipRunning: skipRunning), nil) }
+    func prepareBatch(_ name: String, catalog: Data, upgrading: Bool, skipRunning: Bool, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareBottle(name, catalog: catalog, connection: connection, upgrading: upgrading, batch: true, skipRunning: skipRunning), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
-    func prepareBottleUpgrade(_ name: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try await installer.prepareBottle(name, connection: connection, upgrading: true), nil) }
+    func prepareBottleUpgrade(_ name: String, catalog: Data, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.prepareBottle(name, catalog: catalog, connection: connection, upgrading: true), nil) }
             catch { reply(nil, error.localizedDescription) } }
     }
     func approveBottleStep(_ job: String, digest: String, hooks: String, reply: @escaping @Sendable (Data?, String?) -> Void) {
