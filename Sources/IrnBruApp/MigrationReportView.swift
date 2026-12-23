@@ -60,6 +60,8 @@ import IrnBruInstallation
         tabs.target = self
         tabs.action = #selector(selectSection)
         tabs.selectedSegment = 0
+        tabs.controlSize = .large
+        tabs.selectedSegmentBezelColor = .systemOrange
         tabs.segmentDistribution = .fillProportionally
         tabs.setAccessibilityLabel("Migration results")
         if sections.count > 1 {
@@ -75,18 +77,22 @@ import IrnBruInstallation
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.headerView = nil
         table.intercellSpacing = .zero
-        table.gridStyleMask = .solidHorizontalGridLineMask
         table.style = .plain
+        table.backgroundColor = .clear
         table.delegate = self
         table.dataSource = self
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
+        scroll.wantsLayer = true
+        scroll.layer?.cornerRadius = 12
+        scroll.layer?.masksToBounds = true
         scroll.documentView = table
         addArrangedSubview(scroll)
         scroll.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
-        scroll.heightAnchor.constraint(equalToConstant: min(236, CGFloat(sections.map { $0.1.count }.max() ?? 1) * 54 + 4)).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: min(failed.isEmpty ? 294 : 250, CGFloat(sections.map { $0.1.count }.max() ?? 1) * 54 + 4)).isActive = true
         selectSection()
     }
 
@@ -111,6 +117,12 @@ import IrnBruInstallation
         let title = height(item.name, font: .systemFont(ofSize: 13, weight: item.detail.isEmpty ? .regular : .semibold))
         let detail = item.detail.isEmpty ? 0 : 2 + height(item.detail, font: .systemFont(ofSize: 12))
         return title + detail + 20
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = NSTableRowView()
+        view.backgroundColor = NSColor.labelColor.withAlphaComponent(row.isMultiple(of: 2) ? 0.035 : 0.065)
+        return view
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }

@@ -592,7 +592,23 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     reply("jq\ntree", nil)
     await Task.yield()
     #expect(moves == [42])
+    #expect(wizard.showingResults)
+    #expect(progress.step == .homebrew)
+    let host = try #require(root.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
+    #expect(host.rootView.model.showingDetails)
+    let next = try #require(migrationButtons(root).first { $0.title == "Continue" })
+    next.clickForTest()
     #expect(progress.step == .finish)
+    #expect(!host.rootView.model.showingDetails)
+    #expect(next.title == "Finish")
+    let back = try #require(migrationButtons(root).first { $0.title == "Back" })
+    back.clickForTest()
+    #expect(wizard.showingResults)
+    back.clickForTest()
+    #expect(progress.step == .homebrew)
+    #expect(!wizard.showingResults)
+    #expect(next.title == "Skip")
+    #expect(moves == [42])
 }
 
 @Test @MainActor func unsupportedCasksDoNotFlagSuccessfulMigration() {
@@ -637,9 +653,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     tree.state = .off
     tree.sendAction(tree.action, to: tree.target)
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
-    for _ in 0..<100 where progress.step != .finish { try await Task.sleep(for: .milliseconds(10)) }
+    for _ in 0..<100 where !wizard.showingResults { try await Task.sleep(for: .milliseconds(10)) }
     #expect(cleaned == ["jq", "openai/tools/tart-guest-agent"])
-    #expect(progress.step == .finish)
+    #expect(wizard.showingResults)
     let document = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first?.documentView)
     let stack = try #require(document.subviews.first as? NSStackView)
     let report = try #require(stack.arrangedSubviews.compactMap { $0 as? MigrationReportView }.first)
@@ -687,7 +703,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     try await Task.sleep(for: .milliseconds(150))
     #expect(removed == ["tree"])
-    #expect(progress.step == .finish)
+    #expect(wizard.showingResults)
 }
 
 @Test @MainActor func migrationBatchesTapsAndIgnoresLateDecisions() async throws {
@@ -717,8 +733,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(progress.step == .homebrew)
     #expect(cleaned.isEmpty)
     replies[0]("formula.c.utilities.tool", "Skipped formula.a.tools.widget — Unsupported build\nSkipped formula.b.tools.widget — Denied")
-    for _ in 0..<100 where progress.step != .finish { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(progress.step == .finish)
+    for _ in 0..<100 where !wizard.showingResults { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(wizard.showingResults)
     replies[0](requests[0], nil)
     await Task.yield()
     #expect(cleaned == [names[2]])
@@ -956,7 +972,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     for _ in 0..<100 where progress.step != .tools { try await Task.sleep(for: .milliseconds(10)) }
     try #require(progress.step == .tools)
     try #require(migrationButtons(root).first { $0.title == "Skip" }).clickForTest()
-    for _ in 0..<100 where progress.step != .finish { try await Task.sleep(for: .milliseconds(10)) }
+    for _ in 0..<100 where !wizard.showingResults { try await Task.sleep(for: .milliseconds(10)) }
     root.layoutSubtreeIfNeeded()
     let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
     let document = try #require(scroll.documentView)
@@ -969,6 +985,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(report.table.rect(ofRow: 1).maxY <= report.table.visibleRect.height)
     #expect(document.frame.width <= scroll.frame.width)
     if let path = ProcessInfo.processInfo.environment["IRNBRU_MIGRATION_PREVIEW"] {
+        try await Task.sleep(for: .milliseconds(250))
         root.wantsLayer = true
         root.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         root.layoutSubtreeIfNeeded()
@@ -1058,8 +1075,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     for _ in 0..<100 where progress.step != .tools { try await Task.sleep(for: .milliseconds(10)) }
     #expect(progress.step == .tools)
     try #require(migrationButtons(root).first { $0.title == "Skip" }).clickForTest()
-    for _ in 0..<100 where progress.step != .finish { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(progress.step == .finish)
+    for _ in 0..<100 where !wizard.showingResults { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(wizard.showingResults)
     #expect(cleaned == ["gh"])
 }
 

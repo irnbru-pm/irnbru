@@ -258,7 +258,6 @@ struct OnboardingDiscovery {
     private let migrationActions = NSStackView()
     private let heading = NSTextField(wrappingLabelWithString: "")
     private let scroll = NSScrollView()
-    private var installedDuringSetup = Set<String>()
     private var remainingPackages: [String] {
         discovery.credentialPackages.filter { !migratedPackages.contains($0) }
     }
@@ -295,7 +294,10 @@ struct OnboardingDiscovery {
     private var homebrewTrashed = false
     private var trashRequested = false
     private weak var trashCheckbox: NSButton?
-    private var migrating = false
+    private enum MigrationPhase { case choosing, migrating, results }
+    private var migrationPhase: MigrationPhase = .choosing
+    private var migrating: Bool { migrationPhase == .migrating }
+    var showingResults: Bool { progress.step == .homebrew && migrationPhase == .results }
     private var migrationID = UUID()
     private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: signOut != nil) }
     init(peer: @escaping () -> EngineService?, install: @escaping (String, @escaping InstallReply) -> Void, enableHelper: @escaping () -> Void,
@@ -418,7 +420,7 @@ struct OnboardingDiscovery {
     }
     private func migrationFailed(_ message: String) {
         migrationID = UUID()
-        migrating = false
+        migrationPhase = .choosing
         migrationProgress.stop()
         render()
         if message != InstallError.canceled.localizedDescription { Self.showError(message, in: window) }
@@ -501,18 +503,19 @@ struct OnboardingDiscovery {
                 }
             }
         }
-        let showReport = model.shell.command != nil && (!migratedPackages.isEmpty || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty))
-        model.showingDetails = migrating || step == .tools || (step == .finish && showReport)
+        model.showingDetails = migrating || showingResults || step == .tools
         heading.isHidden = !model.showingDetails
         scroll.isHidden = !model.showingDetails
-        migrationActions.isHidden = step != .homebrew || migrating
+        migrationActions.isHidden = step != .homebrew || migrationPhase != .choosing
         actions.isHidden = step != .tools
         back.isHidden = step == .welcome
         heading.stringValue = migrating ? "Migrating Packages" : step.title
         updateMigrationControls()
         var primary = next
         switch step {
-        case .welcome, .paranoia, .install, .keychain: break
+        case .welcome, .paranoia, .install, .keychain, .finish: break
+        case .homebrew where showingResults:
+            showMigrationResults()
         case .homebrew:
             if migrating {
                 add(migrationProgress)
@@ -537,35 +540,15 @@ struct OnboardingDiscovery {
                 button.controlSize = .large
                 migrationActions.addArrangedSubview(button)
             }
+            if all.isHidden && tools.isHidden && !discovery.notes.isEmpty {
+                migrationActions.addArrangedSubview(packageInfo)
+            }
         case .tools:
             if let signOut {
                 add(signOut.views)
                 actions.addArrangedSubview(signOut.copy)
                 actions.addArrangedSubview(signOut.run)
                 add(actions)
-            }
-        case .finish:
-            if showReport {
-                heading.stringValue = "Migration Results"
-                let remaining = Set(discovery.formulae + discovery.credentialPackages).subtracting(migratedPackages)
-                let failed = migrationFailures.filter { remaining.contains($0.key) }
-                var cleanup = cleanupNotes
-                if !homebrewTrashed && discovery.hasAutomicVaultTap { cleanup.append("Homebrew was kept for Automic Vault.") }
-                if uninstallFailed { note("Some packages couldn’t be removed from Homebrew. See Cleanup for details.") }
-                add(MigrationReportView(installed: migratedPackages, skipped: remaining.subtracting(failed.keys),
-                                        failures: failed, manual: discovery.notes, cleanup: cleanup, removed: removedPackages))
-                if !failed.isEmpty {
-                    add(NSButton(title: "Review Remaining Packages…", target: self, action: #selector(reviewRemaining)))
-                }
-            } else { break }
-            add(NSHostingView(rootView: DoctorCommand(state: model.shell).frame(maxWidth: .infinity, alignment: .leading)))
-            let commands = installedDuringSetup.sorted().compactMap { ManagedPackage(rawValue: $0)?.command }
-            if homebrewTrashed {
-                note("Homebrew is in your Trash. You can find its configuration and data in the homebrew folder there.")
-            } else if !commands.isEmpty && model.shell == .ready {
-                note("Run " + commands.joined(separator: " or ") + " to use IrnBru’s protected tools. Your usual brew commands still manage the rest.")
-            } else {
-                note("Check migrated tools before removing originals or plaintext keys.")
             }
         }
         window.contentView?.layoutSubtreeIfNeeded()
@@ -585,6 +568,24 @@ struct OnboardingDiscovery {
             next.imagePosition = .noImage
         }
     }
+    private func showMigrationResults() {
+        heading.stringValue = "Migration Results"
+        let remaining = Set(discovery.formulae + discovery.credentialPackages).subtracting(migratedPackages)
+        let failed = migrationFailures.filter { remaining.contains($0.key) }
+        var cleanup = cleanupNotes
+        if homebrewTrashed {
+            cleanup.append("Homebrew is in your Trash. You can find its configuration and data in the homebrew folder there.")
+        } else if discovery.hasAutomicVaultTap {
+            cleanup.append("Homebrew was kept for Automic Vault.")
+        }
+        if uninstallFailed { note("Some packages couldn’t be removed from Homebrew. See Cleanup for details.") }
+        add(MigrationReportView(installed: migratedPackages, skipped: remaining.subtracting(failed.keys),
+                                failures: failed, manual: discovery.notes, cleanup: cleanup, removed: removedPackages))
+        if !failed.isEmpty {
+            add(NSButton(title: "Review Remaining Packages…", target: self, action: #selector(reviewRemaining)))
+        }
+    }
+
     @objc private func skipMigration() {
         confirmSelection([]) { [weak self] names in
             guard let self else { return }
@@ -744,7 +745,11 @@ struct OnboardingDiscovery {
     @objc private func goBack() {
         guard !migrating, let index = steps.firstIndex(of: progress.step), index > 0 else { return }
         guard signOut?.busy != true else { return }
-        progress.step = steps[index - 1]
+        if showingResults {
+            migrationPhase = .choosing
+        } else {
+            progress.step = steps[index - 1]
+        }
         pendingMigration = nil
         signOut = nil
         render()
@@ -780,7 +785,7 @@ struct OnboardingDiscovery {
             }
             return
         }
-        if progress.step == .homebrew { skipMigration() } else { advance() }
+        if progress.step == .homebrew && !showingResults { skipMigration() } else { advance() }
     }
     private func advance() {
         guard !migrating, let index = steps.firstIndex(of: progress.step) else { return }
@@ -825,6 +830,7 @@ struct OnboardingDiscovery {
             else { title = helperEnabled ? "Continue" : "Enable Helper" }
         case .keychain: title = settingsBusy ? "Saving…" : "Save & Continue"
         case .homebrew where migrating: title = "Migrating…"
+        case .homebrew where showingResults: title = "Continue"
         case .homebrew: title = "Skip"
         case .tools: title = signOut?.reviewed == true ? "Continue" : "Skip"
         case .finish:
@@ -929,7 +935,7 @@ struct OnboardingDiscovery {
         infoPopover.show(relativeTo: packageInfo.bounds, of: packageInfo, preferredEdge: .maxY)
     }
     func beginMigrationProgress(count: Int, credentialToolsOnly: Bool = false) {
-        migrating = true; migrationID = UUID()
+        migrationPhase = .migrating; migrationID = UUID()
         migrationProgress.begin(count: count, credentialToolsOnly: credentialToolsOnly)
         render()
     }
@@ -977,10 +983,6 @@ struct OnboardingDiscovery {
     private func finishMigration(_ installed: Set<String>, hardenedToolsOnly: Bool, moveToTrash: Bool, failed: Bool) async {
         migrationID = UUID()
         let id = migrationID
-        installedDuringSetup.formUnion(installed.compactMap { name in
-            guard let package = ManagedPackage(installName: name), package != .jq else { return nil }
-            return package.rawValue
-        })
         migratedPackages.formUnion(installed)
         if !installed.isEmpty, uninstallRequested {
             reportMigrationProgress("Uninstalling migrated packages with Homebrew…")
@@ -1010,13 +1012,13 @@ struct OnboardingDiscovery {
             cleanupNotes.append("Homebrew kept the Google Cloud cask because uninstall was off.")
         }
         packageCheckboxes.removeAll { installed.contains($0.title) }
-        migrating = false
+        migrationPhase = .results
         migrationProgress.stop()
-        advance()
+        render()
     }
 
     func reviewMigrationFailures(_ failures: [String: String]) {
-        migrating = false
+        migrationPhase = .choosing
         migrationProgress.stop()
         render()
         let alert = NSAlert()
