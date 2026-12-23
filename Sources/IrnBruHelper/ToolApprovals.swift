@@ -181,13 +181,16 @@ struct GateHistory {
     // The base GitHub policy still owns machine authentication. Never use a
     // tool-wide launcher rule as the fallback for a credential.
     private var credentialPolicies: [String: GateConfiguration] = [:]
+    private(set) var gatePreset: Paranoia
+    private(set) var packagePolicyRevision = UUID()
+    private var hasStoredPolicy = false
     private var initialPolicies: [String: GateConfiguration] = [:]
     private var credentialAccount: String { "credentials/" + tool.rawValue }
 
     func policy(for id: String) -> GateConfiguration {
         guard tool.hasCredentialGates else { return policy }
         if let saved = credentialPolicies[id] ?? initialPolicies[id] { return saved }
-        let initial = GateConfiguration(defaultAccess: tool == .keyring ? .noAccess : .readOnly)
+        let initial = GateConfiguration(defaultAccess: gatePreset.defaultAccess(for: tool))
         initialPolicies[id] = initial
         return initial
     }
@@ -328,6 +331,7 @@ struct GateHistory {
 
     init(tool: CredentialTool = .gh, sshCredential: SSHAgentCredential? = nil, counts: ApprovalCounts = .shared) {
         let defaults = try? KeychainDefaults.load()
+        gatePreset = defaults?.gatePreset ?? .paranoid
         rememberApprovals = defaults?.rememberApprovals ?? false
         windows = ApprovalWindows(duration: defaults?.approvalDuration ?? .standard)
         reviewWindows = ApprovalWindows(duration: windows.duration)
@@ -337,11 +341,12 @@ struct GateHistory {
         gateID = sshCredential?.gateID ?? tool.rawValue
         // Existing SSH policies are stored under the original Keychain account names.
         policyAccount = sshCredential.map { $0.id == "legacy" ? "ssh-agent/AV_SSH_CREDENTIAL" : "ssh-agent/AV_SSH_CREDENTIAL_" + $0.id } ?? tool.rawValue
-        if tool == .ssh || tool == .gpg || tool == .keyring { policy = GateConfiguration(defaultAccess: .noAccess) }
+        policy = GateConfiguration(defaultAccess: gatePreset.defaultAccess(for: tool))
         do {
             let settings = try LauncherSettings.loadUpgradingSelections()
             if tool != .gpg, !tool.hasCredentialGates || tool == .gh, let data = try policyStore.read(policyAccount) {
                 policy = try JSONDecoder().decode(GateConfiguration.self, from: data)
+                hasStoredPolicy = true
                 let old = policy
                 policy.upgradeLauncherKeys(in: settings)
                 if policy != old {
@@ -1087,7 +1092,16 @@ struct GateHistory {
         }
     }
     func setApprovalPreferences(_ defaults: KeychainDefaults) {
-        guard rememberApprovals != defaults.rememberApprovals || windows.duration != defaults.approvalDuration else { return }
+        let changedPreset = gatePreset != defaults.gatePreset
+        guard changedPreset || rememberApprovals != defaults.rememberApprovals || windows.duration != defaults.approvalDuration else { return }
+        if changedPreset {
+            gatePreset = defaults.gatePreset
+            packagePolicyRevision = UUID()
+            initialPolicies.removeAll()
+            if !tool.hasCredentialGates, !hasStoredPolicy, policy.defaultAccess != gatePreset.defaultAccess(for: tool) {
+                policy = GateConfiguration(defaultAccess: gatePreset.defaultAccess(for: tool))
+            }
+        }
         rememberApprovals = defaults.rememberApprovals
         closeApprovalWindows(duration: defaults.approvalDuration)
         // A pending request can still be approved once, never for a newly selected interval.
@@ -1169,11 +1183,17 @@ struct GateHistory {
 
     private func fulfill(_ entry: Pending, replacement: GateConfiguration? = nil, verification: ExecutionVerification?,
                          written: CredentialValue? = nil) throws -> String? {
+        // Freeze the default on first authorized use, never just by opening Settings.
+        var save = replacement
+        if save == nil, entry.request.operation != .delete, ![.keyring, .ssh, .gpg].contains(tool) {
+            if tool.hasCredentialGates { save = initialPolicies[entry.gate] }
+            else if !hasStoredPolicy { save = policy }
+        }
         let result: String? = try AuthorizationTransaction.fulfill(request: entry.request, cancellation: entry.cancellation,
             expectedPolicyRevision: entry.policyRevision, currentPolicyRevision: { self.policy(for: entry.gate).revision },
             currentCredentialRevision: { try self.credentialRevision(entry.request.key) },
             validateExecution: { try self.validate(entry, verification: verification) },
-            persistReviewedPolicy: replacement.map { replacement in {
+            persistReviewedPolicy: save.map { replacement in {
                 try self.persist(replacement, for: entry.gate)
             } }, perform: {
                 if let perform = entry.performOAuth { return try perform() }
@@ -1247,7 +1267,8 @@ struct GateHistory {
             next[id] = replacement
             try policyStore.write(JSONEncoder().encode(next), account: credentialAccount)
             credentialPolicies = next
-            initialPolicies[id] = nil
+            let initial = initialPolicies.removeValue(forKey: id)
+            if initial == replacement { return }
             windows.end(gate: id)
             publishWindows()
             return
@@ -1256,6 +1277,8 @@ struct GateHistory {
             try replacement.validateSSH()
         }
         try policyStore.write(JSONEncoder().encode(replacement), account: policyAccount)
+        hasStoredPolicy = true
+        guard policy != replacement else { return }
         policy = replacement
         for editor in editors.values { editor.dismiss() }; editors.removeAll()
         closeApprovalWindows()

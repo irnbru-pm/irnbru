@@ -61,6 +61,20 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         return try? await inspectRequester(process, kind: .scriptRunner, seals: seals)
     }
 
+    // Only known package operations reach this path. A scoped script cannot
+    // borrow its parent's standing permission to install packages.
+    @MainActor private func automaticPackageApproval(_ requester: ExecutionEvidence.Verification?) async throws -> Bool {
+        guard reviewPackageInstall, let requester, approvals.gatePreset.allowsPackageChange(from: requester.evidence) else { return false }
+        let revision = approvals.packagePolicyRevision
+        let context = try await BlessingService.shared.captureContext(for: requester.evidence, ancestorsOnly: true, seals: requester.seals)
+        guard !context.scoped else { return false }
+        try await requester.revalidate()
+        guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.packagePolicyRevision else {
+            throw InstallError.message("Approval settings changed or requester disconnected.")
+        }
+        return true
+    }
+
     @MainActor private func callerReview(_ evidence: ExecutionEvidence? = nil) -> CallerReview {
         CallerReview {
             guard self.connected.withLock({ $0 }) else { return false }
@@ -527,15 +541,19 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 caller.begin("Upgrade " + tool)
                 defer { caller.finish() }
                 let requester = await Self.packageRequester(requesterProcess)
-                try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, requester: requester?.evidence, authentication: approvals, willPresent: packageApprovalNotice) {
-                    self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
+                if let package = ManagedPackage(rawValue: tool) { try package.validate(state.candidate) }
+                let automatic = try await automaticPackageApproval(requester)
+                if !automatic {
+                    try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, requester: requester?.evidence, authentication: approvals, willPresent: packageApprovalNotice) {
+                        self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
+                    }
                 }
                 guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                     throw InstallError.message("Approval settings changed or requester disconnected.")
                 }
                 try caller.accept()
                 let result = try await updates.update(candidate: state.candidate.digest, replacing: installed.digest, tool: tool, allowRunning: cliPackageRequest ? allowRunning : nil, foreground: !reviewPackageInstall, requester: requester?.evidence, progress: packageProgress)
-                ApprovalCounts.shared.record(.manualApproval)
+                ApprovalCounts.shared.record(automatic ? .automaticApproval : .manualApproval)
                 reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
         }
@@ -599,6 +617,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
         Task { @MainActor in
             defer { installingPackage.withLock { $0 = false } }
+            let packageRevision = approvals.packagePolicyRevision
             let requester = await Self.packageRequester(requesterProcess)
             let client = BottleInstallationClient()
             let operation: PackageOperationWindow
@@ -632,6 +651,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             let monitor = Task { @MainActor in
                 while !Task.isCancelled {
                     if !connected.withLock({ $0 }) || !approvals.isAvailable ||
+                        packageRevision != approvals.packagePolicyRevision ||
                         (approvalRevision != nil && approvalRevision != approvals.currentRevision) {
                         try? caller.validate()
                         client.close(); operation.fail("Requester disconnected or approval settings changed."); return
@@ -684,6 +704,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
                 let revision = approvals.currentRevision
                 approvalRevision = revision
+                var manualReview = false
                 var reviewed = false
                 var ticket: ToolApprovals.ReviewWindow?
                 var matchedWindow: UUID?
@@ -741,9 +762,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     matchedWindow = approvals.matchingReview(ticket)
                     let proposal = installing && batch ? pending.map { BatchApproval($0, links: commandLinks) } : nil
                     let retryApproved = proposal.map { batchApproval?.coversRetry($0) == true } == true
-                    if matchedWindow != nil || retryApproved {
+                    let automatic = try await automaticPackageApproval(requester)
+                    guard packageRevision == approvals.packagePolicyRevision else { throw InstallError.canceled }
+                    if automatic || matchedWindow != nil || retryApproved {
                         operation.beginApprovedOperation()
                     } else {
+                        manualReview = true
                         caller.begin(operation.window.title)
                         let requested = Set(bottles + pendingTools.map(\.packageName))
                         try await operation.review(pending, managed: pendingTools, catalogs: catalogs, requested: requested,
@@ -775,6 +799,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             guard download.job == pending.job, download.requested == pending.requested, download.downloadSize != nil else {
                                 throw InstallError.message("Unexpected download approval.")
                             }
+                            manualReview = true
                             caller.begin(download.downloadSize?.inputs == nil ? "Approve larger download" : "Review additional downloads")
                             try await operation.review(download, followUp: true, authentication: approvals, willPresent: packageApprovalNotice)
                             guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
@@ -799,7 +824,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             guard pending.resolved == true, prepared.upgrading == pending.upgrading, prepared.job == pending.job, prepared.requested == survivors,
                                   prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
                             try checkRunning(prepared)
-                            if additionalDownload || proposal?.coversPublication(prepared) != true {
+                            if automatic && !additionalDownload {
+                                try await requester?.revalidate()
+                                guard packageRevision == approvals.packagePolicyRevision else { throw InstallError.canceled }
+                            } else if additionalDownload || proposal?.coversPublication(prepared) != true {
+                                manualReview = true
                                 caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Upgrade Prepared Packages" : "Install Prepared Packages")
                                 try await operation.review(prepared, followUp: true, authentication: approvals, willPresent: packageApprovalNotice)
                             }
@@ -826,11 +855,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 if !reviewed && !candidates.isEmpty { try await attempt([]) }
 
                 for package in candidates {
+                    if !manualReview { try await requester?.revalidate() }
+                    guard packageRevision == approvals.packagePolicyRevision else { throw InstallError.canceled }
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                         throw InstallError.message("Approval settings changed or requester disconnected.")
                     }
                     do {
                         guard let candidate = catalogs[package] else { throw InstallError.message("Missing reviewed release.") }
+                        try package.validate(candidate)
                         if let replacing = replacements[package]?.replacing {
                             operation.progress("Upgrading \(package.name)…")
                             let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, allowRunning: cliPackageRequest ? allowRunning : nil, foreground: false, requester: requester?.evidence) { message in
@@ -863,7 +895,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 operation.complete()
                 if let matchedWindow { approvals.renewReview(matchedWindow) }
                 else if operation.rememberApproval { approvals.openReview(ticket) }
-                if reviewed { ApprovalCounts.shared.record(matchedWindow != nil ? .automaticApproval : .manualApproval) }
+                if reviewed { ApprovalCounts.shared.record(manualReview ? .manualApproval : .automaticApproval) }
                 reply(migration ? name : result, nil)
             } catch {
                 if operation.canceled { reply(nil, InstallError.canceled.localizedDescription) }
@@ -918,8 +950,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 let caller = callerReview()
                 caller.begin("Install " + package.name)
                 defer { caller.finish() }
-                if reviewPackageInstall {
-                    let requester = await Self.packageRequester(requesterProcess)
+                let requester = await Self.packageRequester(requesterProcess)
+                try package.validate(state.candidate)
+                let automatic = try await automaticPackageApproval(requester)
+                if reviewPackageInstall && !automatic {
                     try await PackageReview.confirm(package, candidate: state.candidate, requester: requester?.evidence, authentication: approvals, willPresent: packageApprovalNotice) {
                         self.connected.withLock { $0 } && self.approvals.isAvailable && revision == self.approvals.currentRevision
                     }
@@ -929,7 +963,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard connected.withLock({ $0 }), revision == approvals.currentRevision else { throw InstallError.message("Approval settings changed or requester disconnected.") }
                 try caller.accept()
                 let result = try await publishManagedPackage(package, reviewed: state.candidate, foreground: !reviewPackageInstall)
-                ApprovalCounts.shared.record(.manualApproval)
+                ApprovalCounts.shared.record(automatic ? .automaticApproval : .manualApproval)
                 reply(result, nil)
             } catch { reply(nil, error.localizedDescription) }
         }

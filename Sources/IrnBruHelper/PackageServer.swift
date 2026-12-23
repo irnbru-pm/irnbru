@@ -122,7 +122,6 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
         try checkResponse(response, isCurrent: isCurrent())
     }
     static func confirm(_ package: ManagedPackage, candidate: Catalog, requester: ExecutionEvidence?, authentication: ToolApprovals, willPresent: @escaping @MainActor () -> Void = {}, isCurrent: @escaping @MainActor () -> Bool) async throws {
-        try package.validate(candidate)
         guard !reviewing else { throw InstallError.message("Another package review is open.") }
         reviewing = true
         defer { reviewing = false }
