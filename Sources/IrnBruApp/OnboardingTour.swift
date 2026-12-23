@@ -236,7 +236,7 @@ struct DoctorCommand: View {
                 }.buttonStyle(.plain).help("Copy " + command)
                     .accessibilityLabel((copied ? "Copied " : "Copy ") + command)
                 if state == .ready {
-                    Text("In a new shell").foregroundStyle(scheme.supportingInk)
+                    Text("In a new shell").italic().foregroundStyle(scheme.supportingInk)
                 } else if state == .failed {
                     Text("Couldn’t verify the fix. Use the full path above.").foregroundStyle(scheme.supportingInk)
                 }
