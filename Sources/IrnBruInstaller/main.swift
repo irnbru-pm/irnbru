@@ -379,11 +379,7 @@ actor Installer {
         switch operation {
         case "refresh-cli":
             try store.installBundledCLI()
-            try store.refreshAWSLauncher(bundledAWSLauncher) { directory in
-                let running = av_process_running_under(directory)
-                guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
-                return running > 0
-            }
+            try store.refreshAWSLauncher(bundledAWSLauncher)
             return "bru is current."
         case "status": return try store.status()
         case "install":

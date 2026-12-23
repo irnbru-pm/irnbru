@@ -11,6 +11,13 @@ shell selects `/opt/bru/bin/aws`. This is IrnBru’s signed launcher for the
 Amazon-signed CLI. First installation downloads and verifies the pinned vendor
 package. Keep the IrnBru menu bar app running to handle credential requests.
 
+When a new IrnBru build supplies a newer launcher, setup verifies the installed
+Amazon files and uses them to prepare another revision without downloading the
+CLI again. New commands use the new launcher immediately after activation.
+Running commands keep their original launcher and vendor files. The Amazon
+version shown by `aws --version` stays the same. Use `bru list` to see the
+active directory and `bru cleanup awscli` to review inactive revisions.
+
 After a successful install or update, the helper runs `aws --version` in the
 background as your user. This gives macOS a chance to assess the CLI’s native
 libraries before your first command. It requires no AWS credentials and does

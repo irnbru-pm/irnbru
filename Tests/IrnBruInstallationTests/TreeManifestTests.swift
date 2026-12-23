@@ -67,7 +67,7 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     try resource.write(to: inputs.appendingPathComponent("data/model.json"))
     _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, launcherVersion: priorVersion, previous: nil, isRunning: { _ in false })
     #expect(try store.awsState().installed?.digest == generation)
-    #expect(throws: (any Error).self) { try store.refreshAWSLauncher({ Data("unsigned".utf8) }, isRunning: { _ in false }) }
+    #expect(throws: (any Error).self) { try store.refreshAWSLauncher({ Data("unsigned".utf8) }) }
     #expect(try store.awsState().installed?.digest == generation)
     let command = base.appendingPathComponent("managed/bin/aws")
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/awscli/\(manifest.version)/bin/aws")
@@ -93,29 +93,63 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     func inode(_ url: URL) throws -> NSNumber {
         try #require(FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? NSNumber)
     }
-    let original = try [command, vendor, model, directory].map(inode)
-    let oldLauncher = try inode(executable)
+    // Simulate the previous in-place updater, with a newer sidecar than the base receipt.
+    let record = directory.appendingPathComponent("receipt.json")
+    var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: record)) as? [String: Any])
+    json.removeValue(forKey: "launcherVersion")
+    try JSONSerialization.data(withJSONObject: json).write(to: record, options: .atomic)
+    let sidecar = directory.appendingPathComponent("bin/launcher.json")
+    try JSONSerialization.data(withJSONObject: ["version": priorVersion, "digest": TreeManifest.hash(launcher)]).write(to: sidecar)
+    for file in [record, sidecar] {
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+    }
+    let original = try [executable, vendor, model, directory].map(inode)
     let current = try Data(contentsOf: bundled)
     let refreshed = AWSCatalog.combinedDigest(manifest: nextDigest, launcher: TreeManifest.hash(current))
-    try store.refreshAWSLauncher({ current }, isRunning: { _ in true })
-    #expect(try inode(executable) == oldLauncher)
-    try store.refreshAWSLauncher({ current }, isRunning: { _ in false })
+    // A stale or altered vendor tree must not be republished.
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: model.path)
+    #expect(throws: (any Error).self) { try store.refreshAWSLauncher { current } }
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/awscli/\(activeDirectory)/bin/aws")
+    try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: model.path)
+    try store.refreshAWSLauncher { current }
     let state = try store.awsState()
     #expect(state.installed?.digest == refreshed)
     #expect(state.installed?.version == nextManifest.version)
     #expect(!state.updateAvailable)
-    #expect(try Data(contentsOf: executable) == current)
-    #expect(try [command, vendor, model, directory].map(inode) == original)
-    let updatedLauncher = try inode(executable)
-    #expect(updatedLauncher != oldLauncher)
-    try store.refreshAWSLauncher({ throw InstallError.message("Unexpected launcher read") }, isRunning: { _ in false })
-    #expect(try inode(executable) == updatedLauncher)
+    let updated = directory.deletingLastPathComponent().appendingPathComponent(activeDirectory + "_2")
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "../pkg/awscli/\(activeDirectory)_2/bin/aws")
+    #expect(try Data(contentsOf: command) == current)
+    #expect(try Data(contentsOf: executable) == launcher)
+    #expect(try [executable, vendor, model, directory].map(inode) == original)
+    #expect(try inode(updated.appendingPathComponent("vendor/aws")) != inode(vendor))
+    #expect(try Data(contentsOf: updated.appendingPathComponent("vendor/data/model.json")) == resource)
+    let updatedLauncher = try inode(command)
+    try store.refreshAWSLauncher { throw InstallError.message("Unexpected launcher read") }
+    #expect(try inode(command) == updatedLauncher)
     #expect(try Data(contentsOf: installed) == resource)
+    let busy = try store.cleanupSnapshot(["awscli"], isRunning: { $0.lastPathComponent == activeDirectory })
+    #expect(!busy.items.contains { $0.directory == activeDirectory })
+    let idle = try store.cleanupSnapshot(["awscli"], isRunning: { _ in false })
+    #expect(idle.items.map(\.directory).contains(activeDirectory))
+    #expect(!idle.items.map(\.directory).contains(activeDirectory + "_2"))
+    #expect(throws: (any Error).self) {
+        try store.clean(idle, connected: { true }, isRunning: { _ in true })
+    }
+    let untracked = directory.appendingPathComponent("unexpected")
+    try Data("not in receipt".utf8).write(to: untracked)
+    #expect(throws: (any Error).self) {
+        try store.clean(idle, connected: { true }, isRunning: { _ in false })
+    }
+    try FileManager.default.removeItem(at: untracked)
+    #expect(try inode(executable) == original[0])
+    _ = try store.clean(idle, connected: { true }, isRunning: { _ in false })
+    #expect(!FileManager.default.fileExists(atPath: directory.path))
+    #expect(try Data(contentsOf: command) == current)
     let removal = try store.removalPlan(["aws", "awscli"])
     #expect(removal.items.count == 1)
     _ = try store.uninstall(removal, connected: { true }, isRunning: { _ in false })
     #expect(try store.awsState().installed == nil)
-    let removed = base.appendingPathComponent("managed/pkg/awscli/\(activeDirectory)/vendor/data/model.json")
+    let removed = updated.appendingPathComponent("vendor/data/model.json")
     #expect(!FileManager.default.fileExists(atPath: removed.path))
     _ = try store.publishAWS(source: inputs, data: data, manifest: manifest, digest: digest, launcher: launcher, launcherVersion: priorVersion, previous: nil, isRunning: { _ in false })
     #expect(try store.awsState().installed?.digest == generation)
@@ -132,10 +166,10 @@ func vendorTreePublicationProtectsResourcesAndRejectsSubstitution() throws {
     defer { try? FileManager.default.removeItem(at: base) }
     let store = try InstallationStore(base: base, owner: getuid(), catalog: .current, verify: { _ in })
     let unexpectedLauncher = { () throws -> Data in throw InstallError.message("Unexpected launcher read") }
-    try store.refreshAWSLauncher(unexpectedLauncher, isRunning: { _ in false })
+    try store.refreshAWSLauncher(unexpectedLauncher)
     let command = base.appendingPathComponent("bin/aws")
     try FileManager.default.createSymbolicLink(atPath: command.path, withDestinationPath: "/usr/local/bin/aws")
-    try store.refreshAWSLauncher(unexpectedLauncher, isRunning: { _ in false })
+    try store.refreshAWSLauncher(unexpectedLauncher)
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: command.path) == "/usr/local/bin/aws")
     #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent("pkg/awscli").path))
 }
@@ -176,7 +210,27 @@ func awsRefreshKeepsSameOrNewerComponentDespiteDifferentDigest(version: Int) thr
     try FileManager.default.createDirectory(at: base.appendingPathComponent("bin"), withIntermediateDirectories: false)
     try FileManager.default.createSymbolicLink(atPath: base.appendingPathComponent("bin/aws").path,
                                               withDestinationPath: "../pkg/awscli/2.39.3/bin/aws")
-    try store.refreshAWSLauncher({ throw InstallError.message("Unexpected launcher read") },
-                                 isRunning: { _ in throw InstallError.message("Unexpected process check") })
+    try store.refreshAWSLauncher({ throw InstallError.message("Unexpected launcher read") })
     #expect(try Data(contentsOf: executable) == launcher)
+}
+
+@Test func installRevisionDoesNotConfuseUpstreamSuffixWithLocalRevision() throws {
+    let resolved = try #require(realpath(FileManager.default.temporaryDirectory.path, nil))
+    defer { free(resolved) }
+    let root = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try InstallationStore(base: root, owner: getuid(), catalog: .current, verify: { _ in })
+    var receipts: [String: String] = [:]
+    func allocate(_ version: String, digest: String) throws -> String {
+        let name = try store.selectInstallDirectory(version: version) { receipts[$0].map { $0 == digest } }
+        receipts[name] = digest
+        return name
+    }
+    #expect(try allocate("2.43.6", digest: "first") == "2.43.6")
+    #expect(try allocate("2.43.6", digest: "launcher") == "2.43.6_2")
+    #expect(try allocate("2.43.6_2", digest: "upstream") == "2.43.6_2_2")
+    #expect(try allocate("2.43.6", digest: "launcher") == "2.43.6_2")
+    #expect(try allocate("2.43.6_2", digest: "upstream") == "2.43.6_2_2")
+    #expect(PreparedGeneration.isInstallDirectory("2.43.6_2_2", version: "2.43.6_2"))
+    #expect(!PreparedGeneration.isInstallDirectory("2.43.6_2_2", version: "2.43.6"))
 }
