@@ -19,12 +19,13 @@ pub struct Package {
     pub formula: Formula,
     pub metadata: Value,
     pub source: PackageSource,
+    pub(crate) reviewed_core_pin: bool,
 }
 
 impl Package {
     #[cfg(feature = "integrated")]
     pub(crate) fn has_reviewed_core_pin(&self) -> bool {
-        self.source == PackageSource::Homebrew && core_pins::entries().contains_key(&self.formula.name)
+        self.reviewed_core_pin
     }
 
     pub fn archive(&self) -> Result<zb_core::SelectedBottle, String> {
@@ -70,6 +71,7 @@ mod core_post_install;
 
 pub struct Catalog {
     pub(crate) dynamic: BTreeMap<String, Package>,
+    pins: core_pins::Pins,
     client: reqwest::Client,
     base_url: String,
     freshness_base_url: String,
@@ -79,6 +81,7 @@ impl Catalog {
     #[cfg(test)]
     pub(crate) fn for_update_test(base_url: String) -> Self {
         Self {
+            pins: core_pins::Pins::fixture(),
             dynamic: BTreeMap::new(),
             client: reqwest::Client::builder()
                 .no_proxy()
@@ -103,6 +106,7 @@ impl Catalog {
             .map_err(|e| e.to_string())?;
         Ok(Self {
             client,
+            pins: core_pins::Pins::remote(),
             dynamic: BTreeMap::new(),
             freshness_base_url: "https://pkg.so/brew".into(),
             base_url: "https://formulae.brew.sh/api/formula".into(),
@@ -115,7 +119,7 @@ impl Catalog {
         policy::core_name(name)?;
         #[cfg(feature = "integrated")]
         if name == "mise" { return crate::mise::package(); }
-        if let Some(package) = core_pins::find(name)? {
+        if let Some(package) = self.pins.get(self).await?.find(name)? {
             return Ok(package);
         }
         let metadata = self
@@ -134,6 +138,7 @@ impl Catalog {
         Ok(Package {
             formula,
             metadata,
+            reviewed_core_pin: false,
             source: PackageSource::Homebrew,
         })
     }
@@ -209,7 +214,8 @@ impl Catalog {
         if cfg!(feature = "integrated") && name == "gh" {
             return gh_isotope().map(Some);
         }
-        if let Some(package) = core_pins::find(name)? {
+        let pins = self.pins.get(self).await?;
+        if let Some(package) = pins.find(name)? {
             return Ok(Some(package));
         }
         let package = self
@@ -218,7 +224,7 @@ impl Catalog {
                 MAX_METADATA_BYTES,
             )
             .await?
-            .map(core_pins::resolve)
+            .map(|metadata| pins.resolve(metadata))
             .transpose()?;
         if cfg!(feature = "integrated") && package.as_ref().is_some_and(|p| p.formula.name == "gh")
         {
@@ -471,6 +477,7 @@ fn gh_isotope() -> Result<Package, String> {
     Ok(Package {
         formula,
         metadata: Value::Null,
+        reviewed_core_pin: false,
         source: PackageSource::Isotope,
     })
 }
@@ -498,6 +505,7 @@ fn parse_metadata(metadata: Value) -> Result<Package, String> {
     Ok(Package {
         formula,
         metadata,
+        reviewed_core_pin: false,
         source: PackageSource::Homebrew,
     })
 }
@@ -561,6 +569,7 @@ mod tests {
 
     fn local(server: &MockServer) -> Catalog {
         Catalog {
+            pins: core_pins::Pins::fixture(),
             dynamic: BTreeMap::new(),
             client: reqwest::Client::builder()
                 .no_proxy()
@@ -765,6 +774,7 @@ mod tests {
             let _ = stream.write_all(b"0\r\n\r\n");
         });
         let catalog = Catalog {
+            pins: core_pins::Pins::fixture(),
             dynamic: BTreeMap::new(),
             client: reqwest::Client::builder().no_proxy().build().unwrap(),
             freshness_base_url: format!("http://{address}/brew"),
@@ -813,6 +823,7 @@ mod tests {
         assert!(local(&server).fetch("../escape").await.is_err());
         assert_eq!(server.received_requests().await.unwrap().len(), 5);
         let mut production = Catalog::new().unwrap();
+        production.pins = core_pins::Pins::fixture();
         production.base_url = server.uri();
         assert!(production.fetch("plaintext").await.is_err());
         assert_eq!(server.received_requests().await.unwrap().len(), 5);
@@ -839,6 +850,7 @@ mod isotope_tests {
             .mount(&server)
             .await;
         let catalog = Catalog {
+            pins: core_pins::Pins::fixture(),
             dynamic: BTreeMap::new(),
             client: reqwest::Client::new(),
             freshness_base_url: format!("{}/brew", server.uri()),
@@ -873,6 +885,7 @@ mod isotope_alias_tests {
             .mount(&server)
             .await;
         let catalog = Catalog {
+            pins: core_pins::Pins::fixture(),
             dynamic: BTreeMap::new(),
             client: reqwest::Client::new(),
             freshness_base_url: format!("{}/brew", server.uri()),

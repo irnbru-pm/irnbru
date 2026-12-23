@@ -33,7 +33,7 @@ impl Catalog {
                     let source = installed.get(&name).map(String::as_str);
                     let formula = if source == Some("homebrew/cask") {
                         Ok(None)
-                    } else if let Some(package) = core_pins::find(&name)? {
+                    } else if let Some(package) = self.pins.get(self).await?.find(&name)? {
                         Ok(Some(package.metadata))
                     } else {
                         self.text(&format!("{}/{name}.json", self.base_url), MAX_METADATA_BYTES).await?
@@ -48,7 +48,9 @@ impl Catalog {
                                 None => Err("formula unavailable".into()),
                             }
                         }
-                        Ok(formula) => migration_formula(&name, formula),
+                        Ok(None) => Err("formula unavailable".into()),
+                        Ok(Some(metadata)) => self.pins.get(self).await?.resolve(metadata)
+                            .and_then(|package| migration_formula(&name, package)),
                         Err(reason) => Err(reason),
                     };
                     Ok::<_, String>((name, result))
@@ -106,11 +108,10 @@ impl Catalog {
     }
 }
 
-fn migration_formula(name: &str, metadata: Option<Value>) -> Result<Formula, String> {
+fn migration_formula(name: &str, mut package: Package) -> Result<Formula, String> {
     if matches!(name, "bru" | "gh" | "awscli") {
         return Err("managed separately by IrnBru".into());
     }
-    let mut package = core_pins::resolve(metadata.ok_or("formula unavailable")?)?;
     if package.formula.name != name {
         return Err(format!("formula is published as {}", package.formula.name));
     }

@@ -168,6 +168,7 @@ pub(crate) fn binary_package(name: &str, data: Value, platform: &str, official: 
     Ok(Package {
         formula,
         metadata: data,
+        reviewed_core_pin: false,
         source: PackageSource::Cask(BinaryCask {
             archive,
             standalone,

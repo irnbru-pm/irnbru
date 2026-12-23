@@ -1216,7 +1216,7 @@ mod tests {
     async fn reviewed_dependency_rejects_a_different_bottle_at_the_same_version() {
         let store = tempfile::tempdir().unwrap();
         let name = "fontconfig";
-        let package = crate::catalog::Catalog::new().unwrap().fetch(name).await.unwrap();
+        let package = crate::catalog::Catalog::for_update_test(String::new()).fetch(name).await.unwrap();
         let archive = package.archive().unwrap();
         let version = package.formula.effective_version();
         let dir = store.path().join(name).join(&version);
@@ -1306,7 +1306,7 @@ mod tests {
             mismatch.bottle_digest = "c".repeat(64);
             assert!(reusable_manifest(&dir, &mismatch, false).unwrap().is_none());
             packages.push(crate::catalog::Package { formula: serde_json::from_value(metadata.clone()).unwrap(),
-                metadata, source: PackageSource::Homebrew });
+                metadata, reviewed_core_pin: false, source: PackageSource::Homebrew });
         }
         let roots = vec!["app".to_owned()];
         let versions = BTreeMap::from([("app".into(), "1".into()), ("dep".into(), "1".into())]);

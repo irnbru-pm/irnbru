@@ -986,6 +986,7 @@ fn resolve_package(
     Ok(Package {
         formula,
         metadata: model,
+        reviewed_core_pin: false,
         source: PackageSource::Formula(zb_core::SelectedBottle {
             url,
             sha256: sha,

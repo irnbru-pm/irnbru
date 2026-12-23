@@ -15,6 +15,7 @@ pub fn package() -> Result<Package, String> {
     Ok(Package {
         formula: serde_json::from_value(metadata.clone()).map_err(|e| e.to_string())?,
         metadata,
+        reviewed_core_pin: false,
         source: PackageSource::Homebrew,
     })
 }

@@ -30,7 +30,10 @@ fn run() -> bru::Result<()> {
         let report = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?
-            .block_on(bru::catalog::Catalog::new()?.check_core_post_install(snapshot.as_deref()))?;
+            .block_on(bru::catalog::Catalog::new()?.check_core_post_install(
+                snapshot.as_deref(),
+                std::path::Path::new("Native/bru/preparation/core-post-install/pins.json"),
+            ))?;
         println!("{}", serde_json::to_string_pretty(&report)?);
         return if report.has_changes() {
             Err("Homebrew core post-install changes require review".into())

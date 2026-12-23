@@ -229,7 +229,7 @@ mod tests {
     }
     #[tokio::test]
     async fn every_exempt_script_matches_the_reviewed_recipe_and_bottle_script_digest() {
-        let catalog = crate::catalog::Catalog::new().unwrap();
+        let catalog = crate::catalog::Catalog::for_update_test(String::new());
         for exemption in EXEMPTIONS {
             let package = catalog.fetch(exemption.package).await.unwrap();
             assert!(package.has_reviewed_core_pin());

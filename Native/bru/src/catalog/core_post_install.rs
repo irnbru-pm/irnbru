@@ -123,7 +123,9 @@ impl Report {
 }
 
 impl Catalog {
-    pub async fn check_core_post_install(&self, snapshot: Option<&Path>) -> crate::Result<Report> {
+    pub async fn check_core_post_install(&self, snapshot: Option<&Path>, review_path: &Path) -> crate::Result<Report> {
+        // The audit must see pending review changes in the checkout, even before publication.
+        let pins = core_pins::Snapshot::parse(&std::fs::read_to_string(review_path)?)?;
         let index = if let Some(path) = snapshot {
             serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(path)?))?
         } else {
@@ -213,7 +215,7 @@ impl Catalog {
                             },
                         };
                         if reviewed_rejections.get(name) != Some(&rejection)
-                            && !core_pins::entries().contains_key(name)
+                            && !pins.entries.contains_key(name)
                         {
                             report.newly_rejected.push(name.into());
                         }
@@ -222,7 +224,7 @@ impl Catalog {
                 }
             }
             if let Some(reason) = reason
-                && !core_pins::entries().contains_key(name)
+                && !pins.entries.contains_key(name)
             {
                 report
                     .missing_pins
@@ -250,7 +252,7 @@ impl Catalog {
 
         let downloader =
             zb_io::network::download::StreamingDownloader::default().with_bottle_limits();
-        for (name, reviewed) in core_pins::entries() {
+        for (name, reviewed) in &pins.entries {
             let mut changes = BTreeMap::new();
             let Some(current) = upstream.get(name.as_str()) else {
                 changes.insert(
@@ -440,8 +442,8 @@ mod tests {
 
     #[test]
     fn every_reviewed_recipe_passes_preflight() {
-        for name in core_pins::entries().keys() {
-            let mut package = core_pins::find(name).unwrap().unwrap();
+        for name in core_pins::fixture().entries.keys() {
+            let mut package = core_pins::fixture().find(name).unwrap().unwrap();
             crate::preparation::validate_package(&mut package)
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
         }
@@ -449,7 +451,7 @@ mod tests {
 
     #[tokio::test]
     async fn coverage_checks_each_target_including_versioned_and_hookless_repairs() {
-        let pinned = core_pins::entries()["gcc"].clone();
+        let pinned = core_pins::fixture().entries["gcc"].clone();
         let mut variant = pinned.clone();
         variant["name"] = json!("gcc@999");
         let mut repair = pinned.clone();
@@ -459,7 +461,7 @@ mod tests {
         generic["name"] = json!("generic");
         generic["post_install_steps"] =
             json!([{"type":"mkdir_p", "path":{"base":"etc","path":"sample"}}]);
-        let mut skipped = core_pins::entries()["gsettings-desktop-schemas"].clone();
+        let mut skipped = core_pins::fixture().entries["gsettings-desktop-schemas"].clone();
         skipped["name"] = json!("example-schemas");
         let mut snapshot = tempfile::NamedTempFile::new().unwrap();
         serde_json::to_writer(
@@ -469,7 +471,7 @@ mod tests {
         .unwrap();
         let mut report = Catalog::new()
             .unwrap()
-            .check_core_post_install(Some(snapshot.path()))
+            .check_core_post_install(Some(snapshot.path()), Path::new("preparation/core-post-install/pins.json"))
             .await
             .unwrap();
         assert!(report.rejected_hooks.is_empty());
@@ -483,7 +485,7 @@ mod tests {
         );
         assert_eq!(
             report.missing_pins["gcc@999"].target,
-            core_pins::find("gcc")
+            core_pins::fixture().find("gcc")
                 .unwrap()
                 .unwrap()
                 .archive()
@@ -499,14 +501,14 @@ mod tests {
 
     #[test]
     fn detects_script_exemption_even_when_preflight_keeps_the_original_steps() {
-        let mut package = core_pins::find("ca-certificates").unwrap().unwrap();
+        let mut package = core_pins::fixture().find("ca-certificates").unwrap().unwrap();
         crate::preparation::validate_package(&mut package).unwrap();
         assert_eq!(custom_recipe(&package), Some("reviewed script exemption"));
     }
 
     #[tokio::test]
     async fn audits_new_hooks_and_transitive_dependency_users_and_reports_pin_recipe_drift() {
-        let mut upstream = core_pins::entries()["ca-certificates"].clone();
+        let mut upstream = core_pins::fixture().entries["ca-certificates"].clone();
         upstream["post_install_steps"] = json!([]);
         let mut rejected = upstream.clone();
         rejected["name"] = "bad-example".into();
@@ -523,7 +525,7 @@ mod tests {
         serde_json::to_writer(&mut snapshot, &json!([upstream, rejected, parent, root])).unwrap();
         let report = Catalog::new()
             .unwrap()
-            .check_core_post_install(Some(snapshot.path()))
+            .check_core_post_install(Some(snapshot.path()), Path::new("preparation/core-post-install/pins.json"))
             .await
             .unwrap();
         assert_eq!(report.newly_rejected, ["bad-example"]);
@@ -538,7 +540,7 @@ mod tests {
         );
         assert_eq!(
             artifact["pin_drift"]["ca-certificates"]["post_install_steps"]["reviewed"],
-            core_pins::entries()["ca-certificates"]["post_install_steps"]
+            core_pins::fixture().entries["ca-certificates"]["post_install_steps"]
         );
         assert_eq!(
             report.affected_dependents["bad-example"],
