@@ -291,7 +291,7 @@ import ServiceManagement
                 return
             }
             peer.migrateHomebrewPackages(names, reply: reply)
-        }, enableHelper: { [weak self] in self?.enableInstaller() }) { [weak self] in
+        }, enableHelper: { [weak self] in self?.enableInstaller() }, shell: .current) { [weak self] in
             guard let self else { return }
             self.onboarding = nil
             let deferMajorUpgrades = MajorUpgradePolicy.enabled

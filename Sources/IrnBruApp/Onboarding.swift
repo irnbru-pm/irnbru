@@ -248,6 +248,9 @@ struct OnboardingDiscovery {
     typealias InstallReply = @Sendable (String?, String?) -> Void
     private let install: (String, @escaping InstallReply) -> Void
     private let enableHelper: () -> Void
+    private let shell: OnboardingShell?
+    private var shellTask: Task<Void, Never>?
+    private let skipShell = NSButton(title: "", target: nil, action: nil)
     private let finished: () -> Void
     private let content = NSStackView()
     private let model = SetupModel()
@@ -296,10 +299,11 @@ struct OnboardingDiscovery {
     private var migrationID = UUID()
     private var steps: [OnboardingProgress.Step] { OnboardingProgress.steps(hasTools: signOut != nil) }
     init(peer: @escaping () -> EngineService?, install: @escaping (String, @escaping InstallReply) -> Void, enableHelper: @escaping () -> Void,
-         defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(),
+         shell: OnboardingShell? = nil, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(),
          hasLogin: @escaping (ManagedPackage) -> Bool = { MigrationLogin().contains($0) },
          uninstallHomebrew: @escaping (OnboardingDiscovery, Set<String>) async -> HomebrewCleanup.Report = HomebrewCleanup.uninstall,
          trashHomebrew: @escaping (UInt64, [String]) async throws -> Bool = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
+        self.shell = shell
         self.peer = peer; self.install = install; self.enableHelper = enableHelper; self.finished = finished
         self.hasLogin = hasLogin
         self.trashHomebrew = trashHomebrew
@@ -325,7 +329,8 @@ struct OnboardingDiscovery {
         back.title = "Back"; back.imagePosition = .imageLeading
         back.toolTip = "Back"; back.setAccessibilityLabel("Back")
         next.imagePosition = .imageTrailing
-        for button in [back, next, configure] {
+        skipShell.target = self; skipShell.action = #selector(skipShellEdit)
+        for button in [back, next, configure, skipShell] {
             button.controlSize = .large
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
             button.font = .systemFont(ofSize: 14, weight: .semibold)
@@ -353,7 +358,7 @@ struct OnboardingDiscovery {
         helperInfo.action = #selector(showHelperInfo)
         infoPopover.behavior = .transient
         tour.sizingOptions = []
-        let footer = NSStackView(views: [back, NSView(), configure, helperInfo, next])
+        let footer = NSStackView(views: [back, NSView(), configure, helperInfo, skipShell, next])
         footer.spacing = 12
         migrationActions.spacing = 14
         for view in [tour, closeButton, heading, scroll, footer, migrationActions] {
@@ -450,12 +455,41 @@ struct OnboardingDiscovery {
         next.image = fingerprint ? OnboardingSettingsView.fingerprint : NSImage(systemSymbolName: "return", accessibilityDescription: nil)
         next.setAccessibilityHelp(fingerprint ? "Requires Touch ID" : nil)
     }
+    private func checkShell(_ edit: OnboardingShell.Edit? = nil) {
+        guard let shell else { return }
+        model.shell = edit == nil ? .checking : .updating
+        shellTask = Task { [weak self] in
+            let result: OnboardingShell.State
+            if let edit {
+                let applied = await edit.apply()
+                let verified = applied ? await shell.check() : .failed
+                result = verified == .ready ? .ready : .failed
+            } else {
+                result = await shell.check()
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.model.shell = result
+            self.render()
+        }
+    }
+
+    @objc private func skipShellEdit() {
+        model.shell = .fallback
+        render()
+    }
+
     private func render() {
         infoPopover.close()
         for stack in [actions, content, migrationActions] {
             for view in stack.arrangedSubviews { stack.removeArrangedSubview(view); view.removeFromSuperview() }
         }
         let step = progress.step
+        if step == .finish, model.step != .finish {
+            checkShell()
+        } else if step != .finish {
+            shellTask?.cancel()
+            model.shell = .fallback
+        }
         model.step = step
         updateNextSymbol()
         if step == .keychain, model.touchIDAvailable {
@@ -467,7 +501,7 @@ struct OnboardingDiscovery {
                 }
             }
         }
-        let showReport = !migratedPackages.isEmpty || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty)
+        let showReport = model.shell.command != nil && (!migratedPackages.isEmpty || (!discovery.notes.isEmpty && discovery.formulae.isEmpty && discovery.credentialPackages.isEmpty))
         model.showingDetails = migrating || step == .tools || (step == .finish && showReport)
         heading.isHidden = !model.showingDetails
         scroll.isHidden = !model.showingDetails
@@ -524,14 +558,14 @@ struct OnboardingDiscovery {
                     add(NSButton(title: "Review Remaining Packages…", target: self, action: #selector(reviewRemaining)))
                 }
             } else { break }
-            add(NSHostingView(rootView: DoctorCommand().frame(maxWidth: .infinity, alignment: .leading)))
+            add(NSHostingView(rootView: DoctorCommand(state: model.shell).frame(maxWidth: .infinity, alignment: .leading)))
             let commands = installedDuringSetup.sorted().compactMap { ManagedPackage(rawValue: $0)?.command }
             if homebrewTrashed {
                 note("Homebrew is in your Trash. You can find its configuration and data in the homebrew folder there.")
-            } else if !commands.isEmpty {
+            } else if !commands.isEmpty && model.shell == .ready {
                 note("Run " + commands.joined(separator: " or ") + " to use IrnBru’s protected tools. Your usual brew commands still manage the rest.")
             } else {
-                note("Put /opt/bru/bin before Homebrew in your PATH. Check migrated tools before removing originals or plaintext keys.")
+                note("Check migrated tools before removing originals or plaintext keys.")
             }
         }
         window.contentView?.layoutSubtreeIfNeeded()
@@ -545,6 +579,11 @@ struct OnboardingDiscovery {
         primary.tintProminence = .primary
         // Return activates the primary action without moving keyboard focus to it.
         primary.keyEquivalent = "\r"
+        if case .offer = model.shell {
+            // Editing a startup file requires a deliberate click or keyboard selection.
+            next.keyEquivalent = ""
+            next.imagePosition = .noImage
+        }
     }
     @objc private func skipMigration() {
         confirmSelection([]) { [weak self] names in
@@ -726,6 +765,11 @@ struct OnboardingDiscovery {
             proceed()
             return
         }
+        if progress.step == .finish, case .offer(let edit) = model.shell {
+            checkShell(edit)
+            render()
+            return
+        }
         if progress.step == .keychain { chooseSettings(configuring: false); return }
         if progress.step == .install && !helperEnabled {
             guard window.attachedSheet == nil else { return }
@@ -745,6 +789,7 @@ struct OnboardingDiscovery {
     }
     @objc private func dismissSetup() {
         guard !migrating else { return }
+        shellTask?.cancel()
         progress.dismiss(); window.sheetParent?.endSheet(window); finished()
     }
     @objc private func togglePackageSelection() {
@@ -770,6 +815,7 @@ struct OnboardingDiscovery {
             action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
         }
         selectPackages.title = selected == pickerBoxes.count ? "Deselect All" : "Select All"
+        skipShell.isHidden = true
         let title: String
         switch progress.step {
         case .welcome, .paranoia: title = "Next"
@@ -781,13 +827,19 @@ struct OnboardingDiscovery {
         case .homebrew where migrating: title = "Migrating…"
         case .homebrew: title = "Skip"
         case .tools: title = signOut?.reviewed == true ? "Continue" : "Skip"
-        case .finish: title = "Finish"
+        case .finish:
+            if case .offer(let edit) = model.shell {
+                title = "Update " + (edit.path as NSString).lastPathComponent
+                skipShell.title = "Skip"
+                skipShell.isHidden = false
+            } else { title = "Finish" }
         }
         if next.title != title { next.title = title }
         next.isEnabled = !migrating && !settingsBusy && !(progress.step == .install && (helperBusy || helperChecking))
         helperInfo.isHidden = progress.step != .install || helperEnabled || helperChecking || helperBusy
         configure.isHidden = progress.step != .keychain
         configure.isEnabled = !settingsBusy
+        if model.shell == .checking || model.shell == .updating { next.isEnabled = false; back.isEnabled = false }
         if settingsBusy || signOut?.busy == true { back.isEnabled = false; closeButton.isEnabled = false; next.isEnabled = false }
     }
     @objc private func configureSettings() { chooseSettings(configuring: true) }

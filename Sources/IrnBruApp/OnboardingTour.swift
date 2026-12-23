@@ -69,6 +69,7 @@ struct SetupChoices: Codable {
     var choices = SetupChoices(.sensible)
     var touchIDAvailable = false
     var helperMessage = ""
+    var shell: OnboardingShell.State = .fallback
     var busy = false
     var showingDetails = false
     var tools: [String] = []
@@ -216,21 +217,31 @@ struct MigrationActivityBar: View {
 
 struct DoctorCommand: View {
     @Environment(\.colorScheme) private var scheme
+    let state: OnboardingShell.State
     @State private var copied = false
 
     var body: some View {
-        Button {
-            NSPasteboard.general.clearContents()
-            copied = NSPasteboard.general.setString("bru doctor", forType: .string)
-        } label: {
-            HStack(spacing: 22) {
-                Text("$").foregroundStyle(scheme.accentInk)
-                Text("bru doctor")
-                Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(scheme.supportingInk)
-            }.font(.system(size: 21, weight: .medium, design: .monospaced)).padding(20)
-            .background(scheme.tile, in: RoundedRectangle(cornerRadius: 16))
-        }.buttonStyle(.plain).help("Copy bru doctor")
-            .accessibilityLabel(copied ? "Copied bru doctor" : "Copy bru doctor")
+        if let command = state.command {
+            VStack(spacing: 8) {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    copied = NSPasteboard.general.setString(command, forType: .string)
+                } label: {
+                    HStack(spacing: 22) {
+                        Text("$").foregroundStyle(scheme.accentInk)
+                        Text(command)
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(scheme.supportingInk)
+                    }.font(.system(size: 21, weight: .medium, design: .monospaced)).padding(20)
+                    .background(scheme.tile, in: RoundedRectangle(cornerRadius: 16))
+                }.buttonStyle(.plain).help("Copy " + command)
+                    .accessibilityLabel((copied ? "Copied " : "Copy ") + command)
+                if state == .ready {
+                    Text("In a new shell").foregroundStyle(scheme.supportingInk)
+                } else if state == .failed {
+                    Text("Couldn’t verify the fix. Use the full path above.").foregroundStyle(scheme.supportingInk)
+                }
+            }
+        }
     }
 }
 
@@ -402,9 +413,20 @@ struct OnboardingTour: View {
         case .finish:
             VStack(spacing: 18) {
                 artwork("Icon").frame(width: 90, height: 90).clipShape(RoundedRectangle(cornerRadius: 20))
-                Text("Ready when you are").font(.system(size: 36, weight: .bold))
-                Text("Open a new Terminal window and check your setup.").font(.title3).foregroundStyle(scheme.supportingInk)
-                DoctorCommand()
+                switch model.shell {
+                case .checking, .updating:
+                    ProgressView(model.shell == .checking ? "Checking your shell…" : "Updating and checking your shell…")
+                case .offer(let edit):
+                    Text("One last thing").font(.system(size: 36, weight: .bold))
+                    Text("Your shell can’t find IrnBru’s bru command.\nAdd this line to ~/\(edit.path) to use bru in new shells.")
+                        .font(.title3).foregroundStyle(scheme.supportingInk)
+                    Text(edit.line).font(.system(size: 17, weight: .medium, design: .monospaced))
+                        .padding(18).background(scheme.tile, in: RoundedRectangle(cornerRadius: 16))
+                default:
+                    Text("Ready when you are").font(.system(size: 36, weight: .bold))
+                    Text("Check your setup in Terminal.").font(.title3).foregroundStyle(scheme.supportingInk)
+                    DoctorCommand(state: model.shell)
+                }
             }
         }
     }
