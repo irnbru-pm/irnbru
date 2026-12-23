@@ -187,7 +187,7 @@ private struct ParanoiaDial: View {
                 let angle = atan2(dx, max(0, dy)) * 180 / .pi
                 turn(angle < -30 ? .yolo : angle > 30 ? .paranoid : .sensible)
             })
-            .focusable()
+            .focusable(interactions: .activate)
             .onMoveCommand { direction in
                 if direction == .left { move(-1) }
                 if direction == .right { move(1) }
