@@ -76,13 +76,36 @@ extension PackageReviewDetailsTests {
         let view = PackageReviewDetails(review: manifest, installing: true)
         let summary = try #require(view.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.contains("Primary downloads") })
         #expect(summary.textColor == .systemRed)
-        #expect(summary.stringValue.contains("1 unreported"))
+        #expect(summary.stringValue.contains("1 unknown size"))
         let large = try #require(view.tableView(view.table, viewFor: nil, row: 0) as? NSTextField)
         #expect(large.stringValue.contains("Large"))
         #expect(large.textColor == .systemRed)
         let small = try #require(view.tableView(view.table, viewFor: nil, row: 1) as? NSTextField)
         #expect(small.textColor == .labelColor)
     }
+    @Test func upgradesExcludeRetainedDependenciesButCountSameVersionDownloads() throws {
+        let names = ["existing", "rebuilt", "node"]
+        let previous = names.map { ["name": $0, "version": "2", "generation": "old", "bottleDigest": "digest"] }
+        let data = try JSONEncoder().encode(review(names: names, previous: previous))
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var packages = try #require(json["packages"] as? [[String: Any]])
+        packages[0]["retained"] = true
+        packages[1]["retained"] = false
+        packages[2]["downloadBytes"] = 1024
+        json["packages"] = packages
+        let review = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: json))
+        let view = PackageReviewDetails(review: review)
+        #expect(view.packageCount == 2)
+        #expect(view.installedNames == ["existing"])
+        #expect(view.subviews.compactMap { ($0 as? NSTextField)?.stringValue }.contains {
+            $0.contains("1 unknown size · 1 already installed")
+        })
+        view.showVerification()
+        #expect((0..<view.table.numberOfRows).contains {
+            (view.tableView(view.table, viewFor: nil, row: $0) as? NSTextField)?.stringValue == "existing · Generation: already installed"
+        })
+    }
+
     @Test func hookSelectionShowsSourceAndStartsOff() throws {
         let name = "formula.example.tap.widget"
         let source = "def post_install\n  (prefix/\"marker\").write(\"selected\")\nend"
@@ -473,7 +496,7 @@ extension PackageReviewDetailsTests {
         }
         #expect(rows.first?.contains("GitHub CLI") == true)
         #expect(details.tabs.label(forSegment: 0) == "Packages")
-        #expect(rows.last?.contains("libuv\t1 → 2\t\tDependency") == true)
+        #expect(rows.last?.contains("libuv\t1 → 2\tUnknown\tDependency") == true)
         #expect(!rows.contains { $0.contains("ca-certificates") })
         operation.cancel()
         await #expect(throws: InstallError.self) { try await request.value }

@@ -23,9 +23,10 @@ import IrnBruUI
         let bottles = review?.packages ?? []
         let requested = Set(review?.requested.components(separatedBy: "\n") ?? [])
         let previous = Dictionary((review?.previous ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let installed = installing && review?.rustChannel == nil && review?.npmPackageName == nil && review?.goPackagePath == nil && review?.cargoCrateName == nil ? Set(bottles.filter { previous[$0.name]?.version == $0.version && $0.retained != false }.map(\.name)) : []
+        let retained = Set(bottles.filter { $0.retained == true }.map(\.name))
+        let installed = (installing && review?.rustChannel == nil && review?.npmPackageName == nil && review?.goPackagePath == nil && review?.cargoCrateName == nil ? Set(bottles.filter { previous[$0.name]?.version == $0.version && $0.retained != false }.map(\.name)) : []).union(retained)
         installedNames = installed
-        let batch = installing && managed.count + bottles.count > 1
+        let batch = (installing || review?.resolved == true) && managed.count + bottles.count > 1
         let ordered = batch ? bottles.filter { requested.contains($0.name) } + bottles.filter { !requested.contains($0.name) } : bottles
         let visible = ordered.filter { !installed.contains($0.name) }
         packageCount = managed.count + visible.count
@@ -54,6 +55,8 @@ import IrnBruUI
             } else if let bytes = package.downloadBytes {
                 high = bytes > 512 << 20
                 measurements.append(amount(bytes))
+            } else if review?.resolved == true {
+                measurements.append("Unknown")
             }
             if let bytes = package.stagedBytes, let count = package.entryCount {
                 high = high || bytes > 1 << 30 || count > 32_000
@@ -84,7 +87,7 @@ import IrnBruUI
         if let offer = review?.downloadSize, offer.inputs == nil {
             summary = "Download up to " + amount(offer.limit)
             summaryHigh = offer.limit > 512 << 20
-        } else if packageRows.count > 1 && (review?.resolved == true || !managed.isEmpty) {
+        } else if (packageRows.count > 1 || !retained.isEmpty) && (review?.resolved == true || !managed.isEmpty) {
             let sizes = managed.compactMap { (catalogs[$0] ?? $0.candidate).map { UInt64($0.size) } } + visible.compactMap(\.downloadBytes)
             let unknown = packageRows.count - sizes.count
             // An untrusted Content-Length can be any UInt64.
@@ -92,8 +95,11 @@ import IrnBruUI
                 let (value, overflow) = sum.addingReportingOverflow(bytes)
                 return overflow ? .max : value
             }
-            summary = sizes.isEmpty ? nil : "Primary downloads: " + amount(total) +
-                (unknown == 0 ? "" : " known · \(unknown) unreported")
+            var parts = [String]()
+            if !sizes.isEmpty { parts.append(amount(total)) }
+            if unknown > 0 { parts.append("\(unknown) unknown " + (unknown == 1 ? "size" : "sizes")) }
+            if !retained.isEmpty { parts.append("\(retained.count) already installed") }
+            summary = "Primary downloads: " + parts.joined(separator: " · ")
             summaryHigh = total > 512 << 20
         } else {
             summary = nil
@@ -125,7 +131,7 @@ import IrnBruUI
                 let inputs = Self.verificationRows(package.plannedInputs, name: name, kind: "Download", digest: package.bottleDigest)
                 let tools = Self.verificationRows(package.buildInputs, name: name, kind: "Build dependency", digest: package.bottleDigest)
                 return ["\(name) · \(review?.removing == true ? "Removed generation" : (package.name.hasPrefix("uv-python@") || package.goPackagePath != nil || review?.cargoCrateName != nil || review?.npmPackageName != nil || review?.rustChannel != nil) ? "Prepared tree SHA-256" : (package.bottleDigest.count == 40 ? "Git commit" : "Bottle SHA-256")): \(package.bottleDigest)",
-                 "\(name) · Generation: \(review?.resolved == true ? "prepared after approval" : package.generation)",
+                 "\(name) · Generation: \(package.retained == true ? "already installed" : review?.resolved == true ? "prepared after approval" : package.generation)",
                  "\(name) · Previous generation: \(previous[package.name]?.generation ?? "not installed")"]
                     + inputs + tools
             } + downloads] + (formulae.isEmpty ? (preview.isEmpty ? [] : [preview]) : [formulae.flatMap { name, evidence in
