@@ -3172,10 +3172,10 @@
   "ghc": {
     "name": "ghc",
     "tap": "homebrew/core",
-    "tap_git_head": "2973948405bf6036a456694c2117cb9b9a87978c",
+    "tap_git_head": "75a60d437a00be38f1d8a311f8264a1ac5b5862e",
     "ruby_source_path": "Formula/g/ghc.rb",
     "ruby_source_checksum": {
-      "sha256": "32e52e363bb6fc523684006019bd7e1fcd3d463553ea6145a740ed74cf84f654"
+      "sha256": "ff55833d86c51f4e8f86a167c9cca356477ce35d5508836ce1f9d9c34aed79fc"
     },
     "disabled": false,
     "versions": {
@@ -3206,13 +3206,41 @@
     "variations": {
       "arm64_linux": {
         "build_dependencies": [
+          "binutils",
           "autoconf",
           "automake",
           "python@3.15",
           "sphinx-doc",
-          "xz",
-          "binutils"
-        ]
+          "xz"
+        ],
+        "head_dependencies": {
+          "build_dependencies": [
+            "autoconf",
+            "automake",
+            "python@3.15",
+            "sphinx-doc",
+            "xz"
+          ],
+          "dependencies": [
+            "gmp"
+          ],
+          "test_dependencies": [],
+          "recommended_dependencies": [],
+          "optional_dependencies": [],
+          "no_linkage_dependencies": [],
+          "uses_from_macos": [
+            {
+              "m4": "build"
+            },
+            "libffi",
+            "ncurses"
+          ],
+          "uses_from_macos_bounds": [
+            {},
+            {},
+            {}
+          ]
+        }
       }
     },
     "keg_only": false,
@@ -8286,19 +8314,19 @@
   "nethack": {
     "name": "nethack",
     "tap": "homebrew/core",
-    "tap_git_head": "2973948405bf6036a456694c2117cb9b9a87978c",
+    "tap_git_head": "75a60d437a00be38f1d8a311f8264a1ac5b5862e",
     "ruby_source_path": "Formula/n/nethack.rb",
     "ruby_source_checksum": {
-      "sha256": "4142fe36eb5a1f539b84664e8d7997faa67b43c32877d5fffe074050246b35db"
+      "sha256": "098919fe276e81263c2b04c81c7c60bc1ce3b625cc16c01b4bddfcb5b16ce6d1"
     },
     "disabled": false,
     "versions": {
-      "stable": "5.0.0",
+      "stable": "5.0.1",
       "head": "HEAD",
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 1,
+    "revision": 0,
     "dependencies": [
       "ncurses"
     ],
@@ -8370,8 +8398,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/nethack/blobs/sha256:2c19a559ceca567eb20c4fe976e37f70d97f54cc02ec1ec3418c22543cf9c932",
-            "sha256": "2c19a559ceca567eb20c4fe976e37f70d97f54cc02ec1ec3418c22543cf9c932"
+            "url": "https://ghcr.io/v2/homebrew/core/nethack/blobs/sha256:6557b70071f8961c3a777f9cd40712f845ccfe3558a932a26364880d2d919930",
+            "sha256": "6557b70071f8961c3a777f9cd40712f845ccfe3558a932a26364880d2d919930"
           }
         }
       }
