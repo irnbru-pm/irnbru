@@ -120,3 +120,22 @@ private struct ShellFixture {
     try #"export PATH="$HOME:/bin""#.write(to: fixture.rc, atomically: false, encoding: .utf8)
     #expect(await fixture.shell.check() == .ready)
 }
+
+@Test(arguments: ["/opt/homebrew", "/custom/brew"])
+func onboardingShellOffersRepairWhenHomebrewShadowsManagedTools(prefix: String) async throws {
+    let fixture = try ShellFixture()
+    defer { fixture.clean() }
+    let config = """
+    export HOMEBREW_PREFIX="\(prefix)"
+    export PATH="$HOMEBREW_PREFIX/bin:$HOME:/bin"
+    """
+    try config.write(to: fixture.rc, atomically: false, encoding: .utf8)
+    guard case .offer(let edit) = await fixture.shell.check() else {
+        Issue.record("Finding bru alone should not hide a Homebrew conflict")
+        return
+    }
+    #expect(edit.homebrewFirst)
+    #expect(try String(contentsOf: fixture.rc, encoding: .utf8) == config)
+    #expect(await edit.apply())
+    #expect(await fixture.shell.check() == .ready)
+}

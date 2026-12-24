@@ -35,7 +35,7 @@ struct OnboardingShell: Sendable {
     @concurrent func check() async -> State {
         guard FileManager.default.isExecutableFile(atPath: bru),
               let lookup = try? await lookup() else { return .fallback }
-        if lookup.command == bru { return .ready }
+        if lookup.command == bru && !lookup.homebrewFirst { return .ready }
         guard lookup.standardConfig, lookup.command.isEmpty || lookup.command.hasPrefix("/") else { return .fallback }
         let path: String
         switch name {
@@ -51,17 +51,17 @@ struct OnboardingShell: Sendable {
         default: return .fallback
         }
         let line = name == "fish" ? "set -gx PATH /opt/bru/bin $PATH" : #"export PATH="/opt/bru/bin:$PATH""#
-        guard let edit = Edit(home: home, path: path, line: line) else { return .fallback }
+        guard let edit = Edit(home: home, path: path, line: line, homebrewFirst: lookup.homebrewFirst) else { return .fallback }
         return .offer(edit)
     }
 
-    private func lookup() async throws -> (command: String, standardConfig: Bool)? {
+    private func lookup() async throws -> (command: String, standardConfig: Bool, homebrewFirst: Bool)? {
         let script: String
         switch name {
         case "zsh", "bash", "sh", "ksh":
-            script = #"printf '\0bru-check\0%s\0%s\0' "$(command -v bru)" "${ZDOTDIR:-$HOME}""#
+            script = #"printf '\0bru-check\0%s\0%s\0%s\0%s\0' "$(command -v bru)" "${ZDOTDIR:-$HOME}" "$PATH" "${HOMEBREW_PREFIX:-}""#
         case "fish":
-            script = #"set -l found (type -p bru | string collect); printf '\0bru-check\0%s\0%s\0' "$found" "$__fish_config_dir""#
+            script = #"set -l found (type -p bru | string collect); printf '\0bru-check\0%s\0%s\0%s\0%s\0' "$found" "$__fish_config_dir" (string join : $PATH) "$HOMEBREW_PREFIX""#
         default: return nil
         }
         let process = Process()
@@ -99,21 +99,40 @@ struct OnboardingShell: Sendable {
                 guard process.terminationStatus == 0,
                       let marker = data.range(of: Data("\0bru-check\0".utf8), options: .backwards) else { return nil }
                 let fields = data[marker.upperBound...].split(separator: 0, omittingEmptySubsequences: false)
-                guard fields.count >= 3 else { return nil }
+                guard fields.count >= 5 else { return nil }
                 let config = name == "fish" ? home.appendingPathComponent(".config/fish") : home
-                return (String(decoding: fields[0], as: UTF8.self), String(decoding: fields[1], as: UTF8.self) == config.path)
+                return (String(decoding: fields[0], as: UTF8.self), String(decoding: fields[1], as: UTF8.self) == config.path,
+                        homebrewFirst(path: String(decoding: fields[2], as: UTF8.self),
+                                      prefix: String(decoding: fields[3], as: UTF8.self)))
             }
         }
         return nil
     }
 
+    // Match bru doctor's ordering check. Finding bru alone says nothing about which gh runs.
+    private func homebrewFirst(path: String, prefix: String) -> Bool {
+        let bin = (bru as NSString).deletingLastPathComponent
+        for component in path.split(separator: ":") {
+            let directory = component.hasSuffix("/") ? component.dropLast() : component
+            if directory == bin { return false }
+            if directory == "/opt/homebrew/bin" ||
+                (directory == "/usr/local/bin" && FileManager.default.fileExists(atPath: "/usr/local/bin/brew")) ||
+                (!prefix.isEmpty && directory == (prefix as NSString).appendingPathComponent("bin")) {
+                return true
+            }
+        }
+        return false
+    }
+
     struct Edit: Equatable, Sendable {
+        let homebrewFirst: Bool
         let path: String
         let line: String
         private let file: URL
         private let original: Data?
 
-        fileprivate init?(home: URL, path: String, line: String) {
+        fileprivate init?(home: URL, path: String, line: String, homebrewFirst: Bool) {
+            self.homebrewFirst = homebrewFirst
             self.path = path
             self.line = line
             file = home.appendingPathComponent(path)

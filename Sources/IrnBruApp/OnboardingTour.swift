@@ -513,7 +513,9 @@ struct OnboardingTour: View {
                     ProgressView(model.shell == .checking ? "Checking your shell…" : "Updating and checking your shell…")
                 case .offer(let edit):
                     Text("One last thing").font(.system(size: 36, weight: .bold))
-                    Text("Your shell can’t find IrnBru’s bru command.\nAdd this line to ~/\(edit.path) to use bru in new shells.")
+                    Text(edit.homebrewFirst
+                         ? "Your shell checks Homebrew first.\nAdd this line to ~/\(edit.path) to prefer IrnBru’s tools in new shells."
+                         : "Your shell can’t find IrnBru’s bru command.\nAdd this line to ~/\(edit.path) to use bru in new shells.")
                         .font(.title3).foregroundStyle(scheme.supportingInk)
                     Text(edit.line).font(.system(size: 17, weight: .medium, design: .monospaced))
                         .padding(18).background(scheme.tile, in: RoundedRectangle(cornerRadius: 16))
