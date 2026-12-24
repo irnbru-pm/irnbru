@@ -10830,6 +10830,85 @@
       }
     }
   },
+  "sapling": {
+    "name": "sapling",
+    "tap": "homebrew/core",
+    "tap_git_head": "2973948405bf6036a456694c2117cb9b9a87978c",
+    "ruby_source_path": "Formula/s/sapling.rb",
+    "ruby_source_checksum": {
+      "sha256": "e65316d79dc78c748eb9c90117529efb9f6ba12a9289b1a5613bb1f12e5f0d55"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "0.2.20261103-145137",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "gh",
+      "libssh2",
+      "node",
+      "openssl@4",
+      "python@3.13"
+    ],
+    "build_dependencies": [
+      "cmake",
+      "pkgconf",
+      "python-setuptools",
+      "rust",
+      "yarn"
+    ],
+    "uses_from_macos": [
+      {
+        "llvm": "build"
+      },
+      "bzip2",
+      "curl"
+    ],
+    "requirements": [],
+    "variations": {
+      "x86_64_linux": {
+        "dependencies": [
+          "gh",
+          "libssh2",
+          "node",
+          "openssl@4",
+          "python@3.13",
+          "zlib-ng-compat"
+        ]
+      },
+      "arm64_linux": {
+        "dependencies": [
+          "gh",
+          "libssh2",
+          "node",
+          "openssl@4",
+          "python@3.13",
+          "zlib-ng-compat"
+        ]
+      }
+    },
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_golden_gate": {
+            "cellar": "/opt/homebrew/Cellar",
+            "url": "https://ghcr.io/v2/homebrew/core/sapling/blobs/sha256:6dca61c1fac4aafc98fe53f8e93ad1a53e647ab8700137643dd72239a85f475d",
+            "sha256": "6dca61c1fac4aafc98fe53f8e93ad1a53e647ab8700137643dd72239a85f475d"
+          }
+        }
+      }
+    }
+  },
   "shared-mime-info": {
     "name": "shared-mime-info",
     "tap": "homebrew/core",
@@ -10983,6 +11062,52 @@
             "cellar": "/opt/homebrew/Cellar",
             "url": "https://ghcr.io/v2/homebrew/core/simple-scan/blobs/sha256:684d488a73efaf90a49126292de6cd47c7e05f15ccd5072c8f67166f37dadf69",
             "sha256": "684d488a73efaf90a49126292de6cd47c7e05f15ccd5072c8f67166f37dadf69"
+          }
+        }
+      }
+    }
+  },
+  "sugarjar": {
+    "name": "sugarjar",
+    "tap": "homebrew/core",
+    "tap_git_head": "2973948405bf6036a456694c2117cb9b9a87978c",
+    "ruby_source_path": "Formula/s/sugarjar.rb",
+    "ruby_source_checksum": {
+      "sha256": "5d51ecc3bcec8ebc391d1a6315a6f3926a7f86466a9187ef12c0720e9f82f137"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "4.0.0",
+      "head": null,
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "gh",
+      "glab",
+      "ruby"
+    ],
+    "build_dependencies": [],
+    "uses_from_macos": [
+      "libffi"
+    ],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_golden_gate": {
+            "cellar": ":any",
+            "url": "https://ghcr.io/v2/homebrew/core/sugarjar/blobs/sha256:4c37b2cc50e82a1c5176c584923ee7bf48941f7a7a3d99b03e448d4160c65eea",
+            "sha256": "4c37b2cc50e82a1c5176c584923ee7bf48941f7a7a3d99b03e448d4160c65eea"
           }
         }
       }

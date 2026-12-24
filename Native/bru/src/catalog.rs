@@ -487,6 +487,17 @@ pub fn parse(bytes: &[u8]) -> Result<Package, String> {
     parse_metadata(serde_json::from_slice(bytes).map_err(|e| e.to_string())?)
 }
 
+// A universal bottle can still declare an OS-specific runtime requirement.
+fn requires_linux(metadata: &Value) -> bool {
+    cfg!(target_os = "macos") && metadata["requirements"].as_array().is_some_and(|requirements| {
+        requirements.iter().any(|r| {
+            r["name"] == "linux"
+                && r["contexts"].as_array().is_some_and(Vec::is_empty)
+                && r["specs"].as_array().is_some_and(|specs| specs.iter().any(|s| s == "stable"))
+        })
+    })
+}
+
 fn parse_metadata(metadata: Value) -> Result<Package, String> {
     if metadata["tap"] != "homebrew/core" {
         return Err("metadata is not from homebrew/core".into());
@@ -496,6 +507,9 @@ fn parse_metadata(metadata: Value) -> Result<Package, String> {
     }
     if metadata["disabled"] == true {
         return Err("formula is disabled upstream".into());
+    }
+    if requires_linux(&metadata) {
+        return Err("formula requires Linux".into());
     }
     let formula = core_formula(&metadata)?;
     policy::core_name(&formula.name)?;
@@ -513,6 +527,12 @@ fn parse_metadata(metadata: Value) -> Result<Package, String> {
 
 fn core_formula(metadata: &Value) -> Result<Formula, String> {
     let mut formula: Formula = serde::Deserialize::deserialize(metadata).map_err(|e| e.to_string())?;
+    // The helper includes the managed CLI in the same review. Never publish
+    // the Homebrew gh bottle or treat it as an immutable keg dependency.
+    #[cfg(feature = "integrated")]
+    if matches!(formula.name.as_str(), "sapling" | "sugarjar") {
+        formula.dependencies.retain(|dep| dep != "gh");
+    }
     if formula.name == "openvino" {
         // The bottled virtualenv uses the same interpreter as the build.
         for python in &formula.build_dependencies {
@@ -555,6 +575,27 @@ mod tests {
             "dependencies":dependencies,"bottle":{"stable":{"files":{"all":{
                 "cellar":":any_skip_relocation","sha256":sha,
                 "url":format!("https://ghcr.io/v2/homebrew/core/{name}/blobs/sha256:{sha}")}}}}})
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn universal_bottles_still_honor_linux_requirements() {
+        let mut input = formula("portable", &[]);
+        input["requirements"] = json!([{"name":"linux","contexts":[],"specs":["stable"]}]);
+        assert_eq!(parse_metadata(input.clone()).unwrap_err(), "formula requires Linux");
+        input["requirements"][0]["contexts"] = json!(["build"]);
+        assert!(parse_metadata(input).is_ok());
+    }
+
+    #[cfg(feature = "integrated")]
+    #[test]
+    fn only_reviewed_gh_clients_use_the_helpers_managed_dependency() {
+        for name in ["sapling", "sugarjar"] {
+            let package = parse_metadata(formula(name, &["gh", "ruby"])).unwrap();
+            assert_eq!(package.formula.runtime_dependencies(), ["ruby"]);
+            assert_eq!(package.metadata["dependencies"], json!(["gh", "ruby"]));
+        }
+        assert_eq!(parse_metadata(formula("other", &["gh"])).unwrap().formula.runtime_dependencies(), ["gh"]);
     }
 
     fn local(server: &MockServer) -> Catalog {

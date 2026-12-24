@@ -1,6 +1,12 @@
 import Foundation
 import IrnBruInstallation
 
+/// These clients invoke gh on PATH. The Rust catalog keeps it out of the
+/// bottle closure because the managed release has its own approval and store.
+func needsManagedGitHubCLI(_ packages: [String]) -> Bool {
+    packages.contains { $0 == "sapling" || $0 == "sugarjar" }
+}
+
 /// Only an explicit failure response from the installer can split a request.
 /// Connection loss, cancellation and authentication failures stop the operation.
 struct PackageRequestFailure: LocalizedError {

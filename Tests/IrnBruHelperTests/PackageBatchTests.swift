@@ -3,6 +3,12 @@ import Testing
 import IrnBruInstallation
 @testable import IrnBruHelper
 
+@Test func onlyCoreGitHubClientsRequestManagedCLI() {
+    #expect(needsManagedGitHubCLI(["ruby", "sugarjar"]))
+    #expect(needsManagedGitHubCLI(["sapling", "sugarjar"]))
+    #expect(!needsManagedGitHubCLI(["formula.owner.tap.sapling", "gh", "sugarjar@1"]))
+}
+
 @Test @MainActor func batchKeepsIndependentPackagesTogether() async throws {
     var attempts: [[String]] = [], completed: [String] = []
     let names = ["a", "b", "bad", "d"]

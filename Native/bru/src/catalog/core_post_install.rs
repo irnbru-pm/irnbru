@@ -71,7 +71,7 @@ fn custom_recipe(package: &Package) -> Option<&'static str> {
 // These bottle-specific repairs also run without an upstream post-install recipe.
 fn custom_staging(name: &str) -> Option<&'static str> {
     match name {
-        "composer" | "fastlane" | "terminal-notifier" | "hunspell" | "qt" | "ruby"
+        "sapling" | "sugarjar" | "composer" | "fastlane" | "terminal-notifier" | "hunspell" | "qt" | "ruby"
         | "ca-certificates" | "dbus" | "texinfo" | "bazel" | "kafka" | "planetiler" => {
             Some("formula-specific bottle preparation")
         }
@@ -170,6 +170,8 @@ impl Catalog {
                 Err("managed separately by IrnBru".into())
             } else if metadata["disabled"] == true {
                 Err("formula is disabled upstream".into())
+            } else if requires_linux(metadata) {
+                Err("formula requires Linux".into())
             } else if metadata["bottle"]["stable"]["files"].is_null() {
                 Err("no stable bottle".into())
             } else {

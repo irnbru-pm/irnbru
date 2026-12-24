@@ -740,6 +740,15 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     retrying = true
                     let review = bottles.isEmpty && !cleaning ? nil : try await client.prepare(packageRequest ?? bottles.joined(separator: "\n"), upgrading: upgrading, removing: removing, cleaning: cleaning, batch: batch,
                         skipRunning: upgrading && cliPackageRequest && !allowRunning)
+                    if !reviewed, installing, !cleaning, !managed.contains(.gh),
+                       needsManagedGitHubCLI(review?.packages.map(\.name) ?? []) {
+                        let state = try await installation.state(tool: ManagedPackage.gh.rawValue)
+                        if state.installed == nil {
+                            catalogs[.gh] = state.candidate
+                            candidates.append(.gh)
+                            pendingTools = candidates
+                        }
+                    }
                     if !reviewed, review?.packages.contains(where: { $0.name == "cf" }) == true,
                        let index = candidates.firstIndex(where: { $0.packageName == "cloudflare-cli" }) {
                         candidates.remove(at: index)
