@@ -3,10 +3,11 @@ import Testing
 import IrnBruInstallation
 @testable import IrnBruHelper
 
-@Test func onlyCoreGitHubClientsRequestManagedCLI() {
-    #expect(needsManagedGitHubCLI(["ruby", "sugarjar"]))
-    #expect(needsManagedGitHubCLI(["sapling", "sugarjar"]))
-    #expect(!needsManagedGitHubCLI(["formula.owner.tap.sapling", "gh", "sugarjar@1"]))
+@Test func onlyReviewedCoreClientsRequestManagedDependencies() {
+    #expect(managedDependencies(["ruby", "sugarjar"]) == [.gh])
+    #expect(managedDependencies(["iamy", "rosa-cli"]) == [.aws])
+    #expect(managedDependencies(["sapling", "sugarjar", "rosa-cli"]) == [.gh, .aws])
+    #expect(managedDependencies(["formula.owner.tap.sapling", "gh", "sugarjar@1"]).isEmpty)
 }
 
 @Test @MainActor func batchKeepsIndependentPackagesTogether() async throws {

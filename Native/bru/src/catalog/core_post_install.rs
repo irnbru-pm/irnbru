@@ -71,7 +71,7 @@ fn custom_recipe(package: &Package) -> Option<&'static str> {
 // These bottle-specific repairs also run without an upstream post-install recipe.
 fn custom_staging(name: &str) -> Option<&'static str> {
     match name {
-        "sapling" | "sugarjar" | "composer" | "fastlane" | "terminal-notifier" | "hunspell" | "qt" | "ruby"
+        "iamy" | "rosa-cli" | "sapling" | "sugarjar" | "composer" | "fastlane" | "terminal-notifier" | "hunspell" | "qt" | "ruby"
         | "ca-certificates" | "dbus" | "texinfo" | "bazel" | "kafka" | "planetiler" => {
             Some("formula-specific bottle preparation")
         }

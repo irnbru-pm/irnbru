@@ -156,8 +156,8 @@ Installation alone does not initialize mutable service or user data.
 | `dsda-doom` | Supply a WAD with `-iwad`. |
 | `tzdb` | The installer leaves the system time zone alone. |
 
-Sapling and Sugarjar use the managed GitHub CLI. The helper includes it
-in the install review if missing. A universal bottle can still require
+Sapling and Sugarjar use the managed GitHub CLI. Iamy and rosa-cli use
+the managed AWS CLI. The helper includes missing tools in the install review. A universal bottle can still require
 Linux, as `abi-dumper` and `wayland-protocols` do.
 
 ### Nagios and wemux accounts

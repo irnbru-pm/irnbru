@@ -5336,6 +5336,50 @@
       }
     }
   },
+  "iamy": {
+    "name": "iamy",
+    "tap": "homebrew/core",
+    "tap_git_head": "2973948405bf6036a456694c2117cb9b9a87978c",
+    "ruby_source_path": "Formula/i/iamy.rb",
+    "ruby_source_checksum": {
+      "sha256": "c78938c301891cbb05f36c55f21d267b4d0f0764eab5e0982af48ca9e0a7ca52"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "2.4.0",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "awscli"
+    ],
+    "build_dependencies": [
+      "go"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_golden_gate": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/iamy/blobs/sha256:8f571ce1b24680798c005af47c52cb3a3d8f8caf7c61b201d26a2b44ab25828d",
+            "sha256": "8f571ce1b24680798c005af47c52cb3a3d8f8caf7c61b201d26a2b44ab25828d"
+          }
+        }
+      }
+    }
+  },
   "janet": {
     "name": "janet",
     "tap": "homebrew/core",
@@ -12245,6 +12289,50 @@
             "cellar": ":any",
             "url": "https://ghcr.io/v2/homebrew/core/redis/blobs/sha256:a7afac81fc6662c8a24dccc90b5c3f228f8c22b9d873659b7b092b2f9485c420",
             "sha256": "a7afac81fc6662c8a24dccc90b5c3f228f8c22b9d873659b7b092b2f9485c420"
+          }
+        }
+      }
+    }
+  },
+  "rosa-cli": {
+    "name": "rosa-cli",
+    "tap": "homebrew/core",
+    "tap_git_head": "2973948405bf6036a456694c2117cb9b9a87978c",
+    "ruby_source_path": "Formula/r/rosa-cli.rb",
+    "ruby_source_checksum": {
+      "sha256": "817627870f210e3face21b0ef69a5833a346286cc25a5ae2f6d3493720a1fb0e"
+    },
+    "disabled": false,
+    "versions": {
+      "stable": "1.2.68",
+      "head": "HEAD",
+      "bottle": true
+    },
+    "version_scheme": 0,
+    "revision": 0,
+    "dependencies": [
+      "awscli"
+    ],
+    "build_dependencies": [
+      "go"
+    ],
+    "uses_from_macos": [],
+    "requirements": [],
+    "variations": {},
+    "keg_only": false,
+    "keg_only_reason": null,
+    "aliases": [],
+    "oldnames": [],
+    "post_install_defined": false,
+    "post_install_steps": [],
+    "service": null,
+    "bottle": {
+      "stable": {
+        "files": {
+          "arm64_golden_gate": {
+            "cellar": ":any_skip_relocation",
+            "url": "https://ghcr.io/v2/homebrew/core/rosa-cli/blobs/sha256:5bfa4151a55da72f2f843ef4b6a2e7f1972b619592be100808107ca25b20284b",
+            "sha256": "5bfa4151a55da72f2f843ef4b6a2e7f1972b619592be100808107ca25b20284b"
           }
         }
       }

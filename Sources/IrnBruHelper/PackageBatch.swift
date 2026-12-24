@@ -1,10 +1,13 @@
 import Foundation
 import IrnBruInstallation
 
-/// These clients invoke gh on PATH. The Rust catalog keeps it out of the
-/// bottle closure because the managed release has its own approval and store.
-func needsManagedGitHubCLI(_ packages: [String]) -> Bool {
-    packages.contains { $0 == "sapling" || $0 == "sugarjar" }
+/// Keep in sync with core_formula in catalog.rs. Managed dependencies have
+/// their own approval and store, and are never published as Homebrew bottles.
+func managedDependencies(_ packages: [String]) -> [ManagedPackage] {
+    var tools: [ManagedPackage] = []
+    if packages.contains(where: { $0 == "sapling" || $0 == "sugarjar" }) { tools.append(.gh) }
+    if packages.contains(where: { $0 == "iamy" || $0 == "rosa-cli" }) { tools.append(.aws) }
+    return tools
 }
 
 /// Only an explicit failure response from the installer can split a request.

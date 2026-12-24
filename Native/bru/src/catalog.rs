@@ -527,11 +527,13 @@ fn parse_metadata(metadata: Value) -> Result<Package, String> {
 
 fn core_formula(metadata: &Value) -> Result<Formula, String> {
     let mut formula: Formula = serde::Deserialize::deserialize(metadata).map_err(|e| e.to_string())?;
-    // The helper includes the managed CLI in the same review. Never publish
-    // the Homebrew gh bottle or treat it as an immutable keg dependency.
+    // Keep in sync with managedDependencies in PackageBatch.swift. These
+    // commands go through the managed release review, outside the keg graph.
     #[cfg(feature = "integrated")]
-    if matches!(formula.name.as_str(), "sapling" | "sugarjar") {
-        formula.dependencies.retain(|dep| dep != "gh");
+    match formula.name.as_str() {
+        "sapling" | "sugarjar" => formula.dependencies.retain(|dep| dep != "gh"),
+        "iamy" | "rosa-cli" => formula.dependencies.retain(|dep| dep != "awscli"),
+        _ => {}
     }
     if formula.name == "openvino" {
         // The bottled virtualenv uses the same interpreter as the build.
@@ -589,11 +591,13 @@ mod tests {
 
     #[cfg(feature = "integrated")]
     #[test]
-    fn only_reviewed_gh_clients_use_the_helpers_managed_dependency() {
-        for name in ["sapling", "sugarjar"] {
-            let package = parse_metadata(formula(name, &["gh", "ruby"])).unwrap();
+    fn only_reviewed_clients_use_the_helpers_managed_dependencies() {
+        for (name, tool) in [
+            ("sapling", "gh"), ("sugarjar", "gh"), ("iamy", "awscli"), ("rosa-cli", "awscli"),
+        ] {
+            let package = parse_metadata(formula(name, &[tool, "ruby"])).unwrap();
             assert_eq!(package.formula.runtime_dependencies(), ["ruby"]);
-            assert_eq!(package.metadata["dependencies"], json!(["gh", "ruby"]));
+            assert_eq!(package.metadata["dependencies"], json!([tool, "ruby"]));
         }
         assert_eq!(parse_metadata(formula("other", &["gh"])).unwrap().formula.runtime_dependencies(), ["gh"]);
     }
