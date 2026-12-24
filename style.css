@@ -67,10 +67,6 @@ code, pre, #commands button { font-family:ui-monospace, Menlo, monospace }
 .Deny { color:#ffacac }
 .prompt { position:relative; margin:-23px 0 0 auto; width:89%; container-type:inline-size; background:var(--glass); padding:19px 22px; border-radius:21px; border:1px solid #87809930 }
 .app { gap:8px; font-size:15px; font-weight:650 }
-#agents { display:flex; gap:3px }
-#agents button { display:flex; align-items:center; gap:4px; font-weight:600; padding:3px 10px 3px 4px; border-radius:11px }
-#agents button:hover { background:#9984d51c }
-#agents [aria-pressed=true] { background:var(--wash); color:var(--purple) }
 .app span { margin-left:auto; color:var(--secondary); font-size:13px; font-weight:450 }
 .prompt h3 { font-size:21px; margin-top:15px }
 .prompt p { font-size:15px; min-height:45px; text-wrap:pretty }
@@ -78,22 +74,18 @@ code, pre, #commands button { font-family:ui-monospace, Menlo, monospace }
 #actions button { font-size:15px; font-weight:600; padding:8px 13px; border-radius:22px; background:#89899925 }
 #actions button:first-child { margin-right:auto }
 #actions .primary { margin-left:0; color:white; background:#0768da }
-#actions .primary:only-child { margin:0 0 0 auto }
 @container (max-width:420px) {
   #actions button { font-size:14px; padding:9px 10px }
   .app span { font-size:12px }
 }
 @container (max-width:365px) {
   #actions button { font-size:13px; padding:9px 7px }
-  #agents button { font-size:13px; padding-right:6px }
   .app span { max-width:68px; line-height:1.2; text-align:right }
 }
 @container (max-width:310px) {
   #actions:has(:nth-child(3)) { display:grid; grid-template-columns:auto auto }
   #actions button:first-child { margin:0 }
   #actions:has(:nth-child(3)) button:first-child { grid-area:2/1/3/3 }
-  #agents button { font-size:12px }
-  #agents img { width:23px }
 }
 #actions button:hover { filter:brightness(.92) }
 .hint { text-align:center; font-size:14px; margin-top:24px }
@@ -251,3 +243,22 @@ footer a:first-child { margin-right:auto }
 .install-example > code { color:var(--purple); font-size:clamp(13px,3.7vw,20px) }
 #supply-chain .install-example p { margin-top:14px; color:var(--ink) }
 .install-example p code { white-space:nowrap }
+
+#actions:empty { display:none }
+.notification { padding:16px 20px 16px 82px; background:color-mix(in srgb,var(--glass) 94%, transparent); backdrop-filter:blur(20px) }
+.notification #agent-icon { position:absolute; width:52px; left:16px; top:50%; transform:translateY(-50%) }
+.notification .app { font-size:14px; color:var(--secondary) }
+.notification .app span { display:none }
+.notification .app::after { content:'now'; margin-left:auto; font-size:13px; font-weight:400 }
+.notification h3 { font-size:18px; margin:1px 0 }
+.notification p { min-height:0 }
+@media (min-width:881px) {
+  .demo { align-self:start }
+  .intro { align-self:start; padding-top:12px }
+}
+@media (max-width:560px) {
+  .notification { padding:12px 14px 12px 61px }
+  .notification #agent-icon { width:40px; left:10px }
+  .notification h3 { font-size:16px }
+  .notification p { font-size:14px }
+}

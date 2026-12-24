@@ -25,13 +25,13 @@ const tools = {
 
 const $ = selector => document.querySelector(selector)
 const buttons = []
-const agents = [...document.querySelectorAll('#agents button')]
-const overrides = new Map(agents.map(item => [item.textContent, new Map()]))
+const agents = { GitHub: 'ChatGPT', AWS: 'Claude', SSH: 'Zed', Packages: 'Rex' }
+const overrides = new Map()
 let preset = 1
 function defaultRule(level) {
   return preset >= level ? 'Allow' : 'Ask'
 }
-let agent = agents[0].textContent
+let agent
 let current
 let selected
 
@@ -45,13 +45,14 @@ function button(text, action) {
 function show(index, decision) {
   selected = index
   const [command, question, verb, level, detail] = tools[current][index]
-  const rule = overrides.get(agent).get(command) ?? defaultRule(level)
-  $('#hint').textContent = overrides.get(agent).has(command)
+  const rule = overrides.get(command) ?? defaultRule(level)
+  $('#hint').textContent = overrides.has(command)
     ? 'Custom rule for ' + agent + '. Choose Reset to use the preset.'
     : current === 'Packages' ? 'Pick an install to review. Nothing runs here.'
     : current === 'SSH' ? 'SSH keys have their own rules. Nothing runs here.'
     : 'Try a command or change a rule. Nothing runs here.'
   const ask = !decision && rule === 'Ask'
+  $('.prompt').classList.toggle('notification', !ask)
   buttons.forEach((item, i) => item.setAttribute('aria-pressed', i === index))
   $('#question').textContent = ask ? `Let ${agent} ${question}?` : decision || (rule === 'Allow' ? 'Allowed automatically' : 'Blocked automatically')
   $('#context').textContent = ask ? detail :
@@ -66,23 +67,22 @@ function show(index, decision) {
     } else {
       choices.push(button('Deny', decide('Denied once')),
         button('Always Allow ' + agent, () => {
-          overrides.get(agent).set(command, 'Allow')
+          overrides.set(command, 'Allow')
           choose(current, index)
         }),
         button('Allow Once', decide('Allowed once')))
     }
-  } else if (decision) {
-    choices.push(button('Try Again', () => show(index)))
-  } else {
-    choices.push(button('Next Command →', () => show((index + 1) % buttons.length)))
   }
   actions.replaceChildren(...choices)
-  actions.lastChild.className = 'primary'
-  if (focused) actions.firstChild.focus({preventScroll: true})
+  if (ask) actions.lastChild.className = 'primary'
+  if (focused) buttons[index].focus({preventScroll: true})
 }
 
 function choose(tool, indexToShow) {
   current = tool
+  agent = agents[tool]
+  $('#agent').textContent = agent
+  $('#agent-icon').src = 'marks/' + agent + '.png'
   for (const tab of $('.tools').children) tab.setAttribute('aria-pressed', tab.textContent === tool)
   buttons.length = 0
   $('#commands').replaceChildren()
@@ -95,15 +95,14 @@ function choose(tool, indexToShow) {
     if (!packages) {
       const select = document.createElement('select')
       select.setAttribute('aria-label', agent + ' rule for ' + command)
-      const rules = overrides.get(agent)
       const fallback = defaultRule(level)
       for (const rule of ['Allow', 'Ask', 'Deny']) select.add(new Option(rule, rule))
       select.add(new Option('Reset', 'default'))
-      select.value = select.className = rules.get(command) ?? fallback
+      select.value = select.className = overrides.get(command) ?? fallback
       select.onchange = () => {
-        if (select.value === 'default' || select.value === fallback) rules.delete(command)
-        else rules.set(command, select.value)
-        select.value = select.className = rules.get(command) ?? fallback
+        if (select.value === 'default' || select.value === fallback) overrides.delete(command)
+        else overrides.set(command, select.value)
+        select.value = select.className = overrides.get(command) ?? fallback
         show(index)
       }
       row.append(select)
@@ -117,13 +116,6 @@ function choose(tool, indexToShow) {
   show(indexToShow ?? 0)
 }
 
-for (const item of agents) {
-  item.onclick = () => {
-    agent = item.textContent
-    for (const other of agents) other.setAttribute('aria-pressed', other === item)
-    choose(current, selected)
-  }
-}
 for (const tool of Object.keys(tools)) $('.tools').append(button(tool, () => choose(tool)))
 current = 'GitHub'
 
