@@ -29,11 +29,8 @@ transparent background enabled. Final prompt:
 
 > Use case: background-extraction. Image 1 is the edit target. Extract ONLY the physical circular knob from the center, preserving the precise reference brushed steel radially polished ring, orange glowing indicator at twelve o’clock, dark knurled outer edge and graphite black center with upright silver geometric IrnBru package symbol exactly. Perfectly centered front view, circular, extremely tight square crop, fills 98% of image width. Transparent background. Remove all text, UI, surrounding tick marks, cast shadow, backdrop and everything outside the metal knob. High resolution production asset.
 
-- Issue.png shows Claude requesting `gh issue create`. Bucket.png shows Grok Bot requesting `aws s3 rb s3://project-archive`. ClickIssue.png and ClickBucket.png show the same requests with Touch ID off. Hide the window controls before capturing.
-- ClickPackages.png is the same review as Packages.png with Touch ID off.
-- Packages.png shows PackageOperationWindow reviewing ChatGPT’s request to install jq and oniguruma.
+- ChatGPT.png is the same launcher icon used in the website’s GitHub demo.
 - Credentials.png shows ApprovalCard for GitHub token disclosure.
-- Agents.png shows ApprovalCard for ChatGPT requesting AWS access for `aws s3 rm`.
 - The welcome screen uses the Docker, Git, Go, Kubernetes, Node.js, npm, Python, Ruby and Rust SVGs from [Simple Icons v14](https://github.com/simple-icons/simple-icons/tree/14.15.0/icons), alongside the existing sidebar marks and SF Symbols.
 
 ## Disk image

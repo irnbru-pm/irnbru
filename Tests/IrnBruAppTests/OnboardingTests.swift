@@ -25,7 +25,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(reopened.choices.preset == .paranoid)
     reopened.dismiss()
     #expect(!OnboardingProgress(defaults: defaults).shouldPresent)
-    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .install, .paranoia, .keychain, .homebrew, .finish])
+    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .demo, .paranoia, .install, .keychain, .homebrew, .finish])
     #expect(OnboardingProgress.steps(hasTools: true) == OnboardingProgress.Step.allCases)
 }
 
@@ -172,13 +172,16 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(wizard.window.firstResponder !== next)
     #expect(next.keyEquivalent == "\r")
     next.clickForTest()
-    #expect(progress.step == .install)
+    #expect(progress.step == .demo)
     #expect(wizard.window.firstResponder !== next)
     #expect(next.keyEquivalent == "\r")
     next.clickForTest()
     #expect(progress.step == .paranoia)
     next.clickForTest()
+    #expect(progress.step == .install)
+    next.clickForTest()
     #expect(progress.step == .keychain)
+    back.clickForTest()
     back.clickForTest()
     back.clickForTest()
     back.clickForTest()
@@ -196,11 +199,11 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(!progress.shouldPresent)
 }
 
-@Test func onboardingExamplesHaveDistinctTouchIDAndClickCaptures() {
-    let examples = ApprovalExample.allCases
-    #expect(examples == [.packages, .issue, .bucket])
-    #expect(examples.map { $0.imageName(touchID: true) } == ["Packages", "Issue", "Bucket"])
-    #expect(examples.map { $0.imageName(touchID: false) } == ["ClickPackages", "ClickIssue", "ClickBucket"])
+@Test(arguments: Paranoia.allCases)
+func onboardingGitHubExamplesFollowPreset(_ preset: Paranoia) {
+    #expect(GitHubExample.list.automatic(for: preset) == (preset != .paranoid))
+    #expect(GitHubExample.create.automatic(for: preset) == (preset == .yolo))
+    #expect(!GitHubExample.token.automatic(for: preset))
 }
 
 @Test @MainActor func onboardingInstallConfirmsHelperAndSkipsSetupWhenEnabled() async throws {
@@ -263,7 +266,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(next.title == "Continue" && next.isEnabled)
     #expect(info.isHidden && tour.rootView.model.helperMessage.isEmpty)
     next.clickForTest()
-    #expect(progress.step == .paranoia)
+    #expect(progress.step == .keychain)
     #expect(wizard.window.attachedSheet == nil)
     #expect(enabled == 1)
 }

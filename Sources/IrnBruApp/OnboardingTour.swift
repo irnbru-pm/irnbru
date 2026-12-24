@@ -17,7 +17,7 @@ extension Paranoia {
 
     var summary: String {
         switch self {
-        case .yolo: "The closest IrnBru gets to the Homebrew experience."
+        case .yolo: "Let verified agents make changes, even deletions."
         case .sensible: "Let agents read. Ask before making changes."
         case .paranoid: "Ask me every time, even for reads and retries."
         }
@@ -25,8 +25,8 @@ extension Paranoia {
 
     var detail: String {
         switch self {
-        case .yolo: "Agents can list resources, install packages and delete data without asking.\nIrnBru still asks before revealing secrets or running unknown commands."
-        case .sensible: "Verified agents can list resources. Installing a package or deleting data needs approval.\nIrnBru remembers matching approvals for 5 minutes."
+        case .yolo: "IrnBru still asks about unknown commands.\nMatching approvals last 10 minutes."
+        case .sensible: "Verified agents can list resources. Changes need approval.\nIrnBru remembers matching approvals for 5 minutes."
         case .paranoid: "Listing resources, installing packages and deleting data all need approval.\nIrnBru starts with approval reuse off."
         }
     }
@@ -245,92 +245,158 @@ struct DoctorCommand: View {
     }
 }
 
-enum ApprovalExample: String, CaseIterable {
-    case packages = "Packages", issue = "GitHub", bucket = "AWS"
+enum GitHubExample: String, CaseIterable {
+    case list = "gh pr list"
+    case create = "gh pr create"
+    case token = "gh auth token"
 
-    var title: String {
+    var action: String {
         switch self {
-        case .packages: "Can ChatGPT install a package?"
-        case .issue: "Can Claude open a GitHub issue?"
-        case .bucket: "Can Grok Bot delete an S3 bucket?"
+        case .list: "Read pull requests"
+        case .create: "Open a pull request"
+        case .token: "Reveal a token"
         }
     }
 
-    func explanation(touchIDAvailable: Bool) -> String {
-        switch self {
-        case .packages where touchIDAvailable: "An agent with screen access can click Install. Only you can use Touch ID."
-        case .packages: "Review the package and its dependencies before your agent installs anything."
-        case .issue: "Let your agent read issues freely, but ask before it posts in your name."
-        case .bucket: "Let your agent list files, but ask before it deletes a bucket in production."
+    func automatic(for preset: Paranoia) -> Bool {
+        let operation: SecretGateRequestClassification = switch self {
+        case .list: .readOnly
+        case .create: .mutating
+        case .token: .secretDump
         }
-    }
-
-    func imageName(touchID: Bool) -> String {
-        let name = switch self {
-        case .packages: "Packages"
-        case .issue: "Issue"
-        case .bucket: "Bucket"
-        }
-        return (touchID ? "" : "Click") + name
+        return preset.defaultAccess(for: .gh).allows(operation)
     }
 }
 
-private struct ApprovalExamples: View {
-    @Bindable var model: SetupModel
+private struct GitHubDemo: View {
+    let preset: Paranoia
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @State private var example = ApprovalExample.packages
-    @State private var manuallySelected = false
+    @State private var command = GitHubExample.create
+    @State private var decision: Bool?
+
+    private var automatic: Bool { command.automatic(for: preset) }
+
+    private var title: String {
+        if automatic { return "Allowed automatically" }
+        if let decision { return decision ? "Allowed once" : "Request denied" }
+        switch command {
+        case .list: return "Let ChatGPT read PRs?"
+        case .create: return "Let ChatGPT open a PR?"
+        case .token: return "Reveal your GitHub token?"
+        }
+    }
+
+    private var detail: String {
+        if decision == false { return "ChatGPT can’t complete this request." }
+        switch command {
+        case .list: return "Read pull requests in example/project."
+        case .create: return "Open a pull request in example/project."
+        case .token: return "Anyone with the token can use it directly."
+        }
+    }
 
     var body: some View {
-        let playing = !reduceMotion && !voiceOver && !manuallySelected && !model.busy
-        VStack(spacing: 14) {
+        VStack(spacing: 24) {
             VStack(spacing: 10) {
-                Text(example.title).font(.system(size: 32, weight: .bold))
-                Text(example.explanation(touchIDAvailable: model.touchIDAvailable)).font(.title3).foregroundStyle(scheme.supportingInk)
-                artwork(example.imageName(touchID: model.touchIDAvailable && model.choices.touchID))
-                    .scaledToFit().frame(height: 230)
-                    .shadow(color: .black.opacity(scheme == .dark ? 0.33 : 0.15), radius: 12, y: 8)
-                    .accessibilityHidden(true)
+                Text("What can your agent do?").font(.system(size: 36, weight: .bold))
+                Text("You trust ChatGPT to read your pull requests. Should it be able to open one?\nWhat about printing your GitHub token?")
+                    .font(.system(size: 17)).foregroundStyle(scheme.supportingInk)
             }
-            .id(example)
-            .transition(.opacity)
-            HStack(spacing: 6) {
-                ForEach(ApprovalExample.allCases, id: \.self) { item in
-                    Button {
-                        manuallySelected = true
-                        example = item
-                    } label: {
-                        Text(item.rawValue).font(.headline)
-                            .padding(.horizontal, 14).padding(.vertical, 6)
-                            .foregroundStyle(item == example ? scheme.accentInk : scheme.supportingInk)
-                            .background(item == example ? scheme.tile : .clear, in: Capsule())
-                            .contentShape(Capsule())
+            HStack(spacing: 22) {
+                VStack(spacing: 4) {
+                    Text("Terminal").font(.headline).foregroundStyle(.white.opacity(0.8))
+                        .overlay(alignment: .leading) {
+                            HStack(spacing: 6) {
+                                ForEach([Color.red, .yellow, .green], id: \.self) { color in
+                                    Circle().fill(color).frame(width: 10, height: 10)
+                                }
+                            }.offset(x: -110).accessibilityHidden(true)
+                        }.padding(.bottom, 8)
+                    ForEach(GitHubExample.allCases, id: \.self) { item in
+                        Button {
+                            command = item
+                            decision = nil
+                        } label: {
+                            HStack {
+                                Text("$").foregroundStyle(amber)
+                                Text(item.rawValue)
+                                Spacer()
+                                Image(systemName: "return").foregroundStyle(.white.opacity(0.7))
+                            }
+                            .font(.system(size: 16, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12).frame(height: 42)
+                            .background(amber.opacity(item == command ? 0.25 : 0), in: RoundedRectangle(cornerRadius: 9))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Preview \(item.rawValue)")
+                        .accessibilityAddTraits(item == command ? .isSelected : [])
                     }
-                    .accessibilityAddTraits(item == example ? .isSelected : [])
                 }
+                .padding(14).frame(width: 318, height: 200)
+                .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 18))
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        artwork("ChatGPT").frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityHidden(true)
+                        Text("ChatGPT").font(.headline)
+                        Spacer()
+                        Text("Verified launcher").foregroundStyle(scheme.supportingInk)
+                    }
+                    Text(title).font(.system(size: 20, weight: .bold))
+                    Text(detail).font(.system(size: 15)).foregroundStyle(scheme.supportingInk)
+                    Spacer(minLength: 0)
+                    if !automatic && decision == nil {
+                        HStack {
+                            Button("Deny") { decision = false }
+                            Spacer()
+                            Button("Allow Once") { decision = true }.buttonStyle(.borderedProminent)
+                        }.controlSize(.large)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .padding(20).frame(width: 335, height: 200)
+                .background(.background, in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(.primary.opacity(0.12)))
+                .accessibilityElement(children: .contain)
             }
-            .buttonStyle(.plain)
-            if model.touchIDAvailable {
-                Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
-                    .toggleStyle(.switch).fixedSize().font(.headline)
+            Text("Try a command with the \(preset.rawValue) defaults. This preview won’t change your rules.")
+                .foregroundStyle(scheme.supportingInk)
+        }
+    }
+}
+
+private struct BlessingDemo: View {
+    private enum Step { case review, endorsed, edited }
+    @State private var step = Step.review
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("One script. One exception.").font(.title.bold())
+            Text("Give ChatGPT permission to deploy to staging without giving it general AWS write access.")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("deploy.sh").font(.headline)
+                Divider()
+                Text("# --- irnbru\n# policies:\n#   aws: write\n# ---")
+                    .foregroundStyle(.secondary)
+                Text("aws ecs update-service --cluster \(step == .edited ? "production" : "staging") \\\n  --service web --force-new-deployment")
             }
-            if !model.helperMessage.isEmpty {
-                Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(scheme.supportingInk)
+            .font(.body.monospaced()).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            switch step {
+            case .review:
+                Text("In `bru bless ./deploy.sh`, review the script and endorse ChatGPT. Keep the target in the script itself.")
+                Button("Preview Endorsement") { step = .endorsed }
+            case .endorsed:
+                Text("ChatGPT can now run `bru run ./deploy.sh` with the reviewed permissions. What if it edits the target?")
+                Button("Change to Production") { step = .edited }
+            case .edited:
+                Text("The script changed. IrnBru requires a new review before the script can use the blessing.")
+                Button("Reset Example") { step = .review }
             }
         }
-        .task(id: playing) {
-            guard playing else { return }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(6)) } catch { return }
-                let items = ApprovalExample.allCases
-                guard let index = items.firstIndex(of: example) else { return }
-                withAnimation(.easeInOut(duration: 0.35)) {
-                    example = items[(index + 1) % items.count]
-                }
-            }
-        }
+        .multilineTextAlignment(.leading).padding(22).frame(width: 430)
     }
 }
 
@@ -396,11 +462,40 @@ struct OnboardingTour: View {
                 Marquee(names: ["aws", "git", "go", "cf", "vercel", "swift", "ruby", "kubernetes", "apple.terminal", "doctl", "hog", "terminal.fill"], reverse: true)
                     .padding(.top, 12)
             }
-        case .install: ApprovalExamples(model: model)
+        case .demo: GitHubDemo(preset: preset)
+        case .install:
+            VStack(spacing: 18) {
+                artwork("Icon").frame(width: 96, height: 96).clipShape(RoundedRectangle(cornerRadius: 21))
+                Text("Protect your tools").font(.system(size: 36, weight: .bold))
+                Text("A macOS helper installs approved packages as root under `/opt/bru`.\nYour agent can use them without being able to overwrite them.")
+                    .font(.system(size: 17))
+                Text("The helper also handles credential requests. Keep IrnBru in the menu bar.")
+                    .foregroundStyle(scheme.supportingInk)
+                if model.touchIDAvailable {
+                    Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
+                        .toggleStyle(.switch).fixedSize().font(.headline)
+                }
+                if !model.helperMessage.isEmpty {
+                    Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(scheme.supportingInk)
+                }
+            }
         case .paranoia:
             VStack(spacing: 16) {
                 Text("Configure your Paranoia").font(.system(size: 36, weight: .bold))
-                ParanoiaDial(model: model)
+                HStack(spacing: 6) {
+                    ParanoiaDial(model: model)
+                    VStack(spacing: 0) {
+                        ForEach(GitHubExample.allCases, id: \.self) { item in
+                            rule(item.action, automatic: item.automatic(for: preset))
+                            Divider()
+                        }
+                        rule("Delete a repository", automatic: preset.defaultAccess(for: .gh).allows(.mutating))
+                        Divider()
+                        rule("Install a package", automatic: preset == .yolo)
+                    }
+                    .padding(.horizontal, 15).frame(width: 252)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18))
+                }
                 VStack(spacing: 6) {
                     Text(preset.summary).font(.system(size: 19, weight: .bold))
                     Text(preset.detail).font(.system(size: 16)).foregroundStyle(scheme.supportingInk)
@@ -426,15 +521,28 @@ struct OnboardingTour: View {
                     Text("Ready when you are").font(.system(size: 36, weight: .bold))
                     Text("Check your setup in Terminal.").font(.title3).foregroundStyle(scheme.supportingInk)
                     DoctorCommand(state: model.shell)
+                    Button("Try Blessed Scripts") { scripts.toggle() }
+                        .popover(isPresented: $scripts) { BlessingDemo() }
                 }
             }
         }
     }
 
+    private func rule(_ name: String, automatic: Bool) -> some View {
+        HStack {
+            Text(name)
+            Spacer()
+            Text(automatic ? "Allow" : "Ask").bold()
+                .foregroundStyle(automatic ? (scheme == .dark ? Color.mint : Color(red: 0, green: 0.42, blue: 0.3)) : scheme.accentInk)
+        }
+        .font(.system(size: 14)).frame(height: 42)
+        .accessibilityElement(children: .combine)
+    }
+
     private var approvals: some View {
         VStack(spacing: 16) {
-            Text("Give your agents boundaries").font(.system(size: 32, weight: .bold))
-            Text("An agent can use GitHub without seeing your token. IrnBru checks requests\nto reveal it against the rules you set for each tool.").font(.title3).foregroundStyle(scheme.supportingInk)
+            Text("Make it yours").font(.system(size: 32, weight: .bold))
+            Text("Starting with \(preset.rawValue). You can change these settings later.").font(.title3).foregroundStyle(scheme.supportingInk)
             VStack(spacing: 12) {
                 HStack {
                     Label("Remember matching approvals", systemImage: "clock")
@@ -460,23 +568,11 @@ struct OnboardingTour: View {
             .toggleStyle(.switch).font(.system(size: 15, weight: .medium))
             .padding(22).frame(width: 570).background(Color.primary.opacity(scheme == .dark ? 0.07 : 0.045), in: RoundedRectangle(cornerRadius: 20))
             Text(model.choices.settings.rememberApprovals ? "Matching requests from the same launcher restart the timer.\nLocked access begins after the first unlock." : "Each request that needs approval will ask again.\nLocked access begins after the first unlock.").foregroundStyle(scheme.supportingInk)
-            HStack(spacing: 16) {
-                Button("See a token request") { disclosure.toggle() }
-                    .popover(isPresented: $disclosure) {
-                        artwork("Credentials").scaledToFit().frame(width: 390).padding()
-                            .accessibilityLabel("A request to reveal a GitHub token requires approval")
-                    }
-                Button("How Blessed Scripts work") { scripts.toggle() }
-                    .popover(isPresented: $scripts) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Blessed Scripts").font(.title2.bold())
-                            artwork("Agents").scaledToFit().frame(maxHeight: 195).accessibilityLabel("ChatGPT asks to delete an S3 object")
-                            Text("Let an agent list S3 files but ask before deleting them. You can preapprove a reviewed cleanup script for that agent.")
-                            Text("bru bless ./cleanup.sh").font(.body.monospaced()).textSelection(.enabled)
-                            Text("Edits require a new review. Manage exceptions in Blessed Scripts.")
-                        }.multilineTextAlignment(.leading).padding(20).frame(width: 400)
-                    }
-            }
+            Button("See a token request") { disclosure.toggle() }
+                .popover(isPresented: $disclosure) {
+                    artwork("Credentials").scaledToFit().frame(width: 390).padding()
+                        .accessibilityLabel("A request to reveal a GitHub token requires approval")
+                }
         }
     }
 
