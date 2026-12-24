@@ -120,16 +120,15 @@ exit $?</code></pre>
         </div>
         <div class="review">
           <p id="baseline"></p>
-          <div aria-live="polite" aria-atomic="true">
-            <h3 id="status">Review it once.</h3>
-            <p id="explain">Bless this script and endorse ChatGPT. It can run this version with AWS write access.</p>
-            <code id="invocation">bru bless ./deploy.sh</code>
+          <div class="console">
+            <div class="bar"><i></i>Terminal<button type="button" id="reset">Reset</button></div>
+            <div class="transcript" aria-live="polite" aria-atomic="true">
+              <h3 id="status"></h3>
+              <p id="explain"></p>
+              <code id="invocation"></code>
+            </div>
+            <button id="step" type="button" aria-describedby="invocation">Enter <span aria-hidden="true">↵</span></button>
           </div>
-          <div class="controls">
-            <button id="step" type="button">Bless for ChatGPT</button>
-            <button id="reset" type="button">Reset</button>
-          </div>
-          <small>Simulation only. Nothing runs on AWS.</small>
         </div>
       </div>
       <p class="fine">IrnBru checks the script’s contents. Arguments can change, so we put the cluster name in the script. <a href="https://github.com/irnbru-pm/irnbru/blob/main/Docs/Integrations/blessed-scripts.md">How blessings work ↗</a></p>

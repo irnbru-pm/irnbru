@@ -48,9 +48,9 @@ function show(index, decision) {
   const rule = overrides.get(command) ?? defaultRule(level)
   $('#hint').textContent = overrides.has(command)
     ? 'Custom rule for ' + agent + '. Choose Reset to use the preset.'
-    : current === 'Packages' ? 'Pick an install to review. Nothing runs here.'
-    : current === 'SSH' ? 'SSH keys have their own rules. Nothing runs here.'
-    : 'Try a command or change a rule. Nothing runs here.'
+    : current === 'Packages' ? 'Pick an install to review.'
+    : current === 'SSH' ? 'SSH keys have their own rules.'
+    : 'Try a command or change a rule.'
   const ask = !decision && rule === 'Ask'
   $('.prompt').classList.toggle('notification', !ask)
   buttons.forEach((item, i) => item.setAttribute('aria-pressed', i === index))
@@ -180,33 +180,52 @@ knob.onpointermove = event => {
   if (knob.hasPointerCapture(event.pointerId)) turn(event)
 }
 
-// Only simulate review and execution. The cluster is the sole editable byte range.
+// Demo only. The cluster is the only part of the script that changes.
 let cluster = 'staging'
 let blessed = null
-function renderScript(ran = false) {
-  const approved = cluster === blessed
-  $('#cluster').textContent = cluster
-  $('#edit').textContent = 'Change to ' + (cluster === 'staging' ? 'production' : 'staging')
-  $('#status').textContent = ran ? 'Deployed to ' + cluster + '.' :
-    approved ? 'Ready for ChatGPT.' : blessed ? 'Script changed. Review required.' : 'Review it once.'
-  $('#explain').textContent = ran
-    ? 'No prompt. Change the cluster in the script and see what happens.'
-    : approved ? 'ChatGPT can now run this version without another prompt.'
-    : blessed ? 'You approved ' + blessed + '. The edit to ' + cluster + ' needs a new blessing.'
-    : 'Review the AWS write permission and the ' + cluster + ' target. Endorse ChatGPT for this script.'
-  $('#invocation').textContent = approved ? 'bru run ./deploy.sh' : 'bru bless ./deploy.sh'
-  $('#step').textContent = approved ? (ran ? 'Run again' : 'Run as ChatGPT') :
-    blessed ? 'Bless ' + cluster + ' for ChatGPT' : 'Bless for ChatGPT'
-}
-$('#step').onclick = () => {
-  const canRun = cluster === blessed
-  if (!canRun) blessed = cluster
-  renderScript(canRun)
-}
-$('#edit').onclick = () => {
+
+function changeCluster() {
   cluster = cluster === 'staging' ? 'production' : 'staging'
   renderScript()
 }
+
+function renderScript(result) {
+  const next = cluster === 'staging' ? 'production' : 'staging'
+  $('#cluster').textContent = cluster
+  $('#edit').textContent = 'Change to ' + next
+
+  function prompt(title, message, command, advance) {
+    $('#status').textContent = title
+    $('#explain').textContent = message
+    $('#invocation').textContent = command
+    $('#step').onclick = event => {
+      event.currentTarget.focus({preventScroll: true})
+      advance()
+    }
+  }
+
+  if (result === 'deployed') {
+    prompt('Deployed to ' + cluster + '.', 'No prompt. Now edit the script to target ' + next + '.',
+      'vim ./deploy.sh', changeCluster)
+  } else if (cluster === blessed) {
+    prompt('Ready for ChatGPT.', 'Let ChatGPT deploy to ' + cluster + ' with the script you reviewed.',
+      'bru run ./deploy.sh', () => renderScript('deployed'))
+  } else if (blessed && result !== 'blocked') {
+    prompt('Script changed.', 'The target is now ' + cluster + '. See what happens when ChatGPT tries again.',
+      'bru run ./deploy.sh', () => renderScript('blocked'))
+  } else {
+    const title = blessed ? 'Stopped. Review required.' : 'Review it once.'
+    const message = blessed
+      ? 'You blessed ' + blessed + '. To deploy to ' + cluster + ', review and bless the edited script.'
+      : 'Review the AWS write permission and the ' + cluster + ' target. Bless this script for ChatGPT.'
+    prompt(title, message, 'bru bless ./deploy.sh', () => {
+      blessed = cluster
+      renderScript()
+    })
+  }
+}
+
+$('#edit').onclick = changeCluster
 $('#reset').onclick = () => {
   cluster = 'staging'
   blessed = null
