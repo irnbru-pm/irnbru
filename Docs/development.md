@@ -158,7 +158,9 @@ FORMULA_INDEX="$PWD/Build/formula.json" CORE_REPORT="$PWD/Build/core-report.json
 
 The test uses the checkout’s signed pins and plans each formula independently
 with an empty inventory. Cargo needs cached dependencies for offline builds.
-A successful test means the audit completed. Read `blocked` for rejected roots
+The daily workflow runs the same check. After writing the report, the test
+fails if `eligible_blocked` lists any enabled macOS formula with a suitable
+bottle that could not be planned. Read `blocked` for rejected roots
 and their errors, `separate` for names routed to other installers or distributions,
 and `passed` for roots that cleared bottle, dependency and post-install checks.
 This cannot verify archive availability, extraction, relocation or link conflicts.

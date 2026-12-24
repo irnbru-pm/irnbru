@@ -17,10 +17,18 @@ async fn audit_core_installs() -> crate::Result<()> {
     catalog.base_url.clear();
     let mut roots = BTreeSet::new();
     let mut rejected = BTreeMap::new();
+    let mut eligible = BTreeSet::new();
     for metadata in entries {
         let name = metadata["name"].as_str().ok_or("missing name")?.to_owned();
         assert_eq!(metadata["tap"], "homebrew/core");
         assert!(roots.insert(name.clone()), "duplicate {name}");
+        let files = &metadata["bottle"]["stable"]["files"];
+        if metadata["disabled"] != true
+            && !requires_linux(&metadata)
+            && (files.get("arm64_golden_gate").is_some() || files.get("all").is_some())
+        {
+            eligible.insert(name.clone());
+        }
         // Let find() select signed pins and special sources as usual.
         if matches!(name.as_str(), "mise" | "gh") || catalog.pins.get()?.find(&name)?.is_some() {
             continue;
@@ -57,9 +65,18 @@ async fn audit_core_installs() -> crate::Result<()> {
             blocked.insert(name.clone(), BTreeMap::from([(name, error)]));
             continue;
         }
-        let (_, mut failures) = catalog
+        let (packages, mut failures) = catalog
             .batch_inputs(std::slice::from_ref(&name), &BTreeMap::new(), false)
             .await?;
+        // The privileged installer never accepts managed command names as bottles.
+        for package in packages {
+            let dep = package.formula.name;
+            if bru_types::managed_tool(&dep).is_some() {
+                failures
+                    .entry(dep)
+                    .or_insert_with(|| "requires managed installation".into());
+            }
+        }
         for (node, reason) in &mut failures {
             if let Some(error) = rejected.get(node) {
                 *reason = error.clone();
@@ -77,12 +94,21 @@ async fn audit_core_installs() -> crate::Result<()> {
         blocked.len(),
         separate.len()
     );
+    let regressions: Vec<_> = blocked
+        .keys()
+        .filter(|name| eligible.contains(*name))
+        .collect();
     let report = serde_json::json!({
+        "eligible_blocked": regressions,
         "revision": revision, "passed": passed, "blocked": blocked, "separate": separate
     });
     fs::write(
         std::env::var("CORE_REPORT")?,
         serde_json::to_vec_pretty(&report)?,
     )?;
+    assert!(
+        regressions.is_empty(),
+        "blocked macOS formulae: {regressions:?}"
+    );
     Ok(())
 }

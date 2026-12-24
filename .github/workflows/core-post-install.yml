@@ -16,10 +16,17 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Build preflight worker
         run: cargo build --locked --bin bru-prepare
+      - name: Fetch Homebrew core metadata once
+        run: curl -q -fsS --compressed --retry 2 --max-filesize 67108864 https://formulae.brew.sh/api/formula.json -o formula.json
       - name: Check current Homebrew recipes and reviewed bottle pins
         run: |
           set -o pipefail
-          Build/Cargo/debug/bru-prepare --check-core-post-install | tee core-post-install.json
+          Build/Cargo/debug/bru-prepare --check-core-post-install formula.json | tee core-post-install.json
+      - name: Resolve all eligible core installs against signed pins
+        if: always() && hashFiles('formula.json') != ''
+        run: |
+          FORMULA_INDEX="$PWD/formula.json" CORE_REPORT="$PWD/core-installs.json" \
+            cargo test --locked -p bru --lib audit_core_installs -- --ignored --nocapture
       - name: Compare sandbox Ruby with Homebrew portable Ruby
         if: always()
         run: python3 Scripts/internal/check-portable-ruby.py
@@ -28,7 +35,9 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: core-post-install
-          path: core-post-install.json
+          path: |
+            core-post-install.json
+            core-installs.json
       - name: Check catalog signature, reviewed contents and expiry
         if: always()
         run: Scripts/sign-core-catalog --check
