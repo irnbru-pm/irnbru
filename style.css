@@ -163,7 +163,18 @@ footer a:first-child { margin-right:auto }
   footer { gap:12px; font-size:13px }
 }
 
-.packages pre span { color:var(--secondary); font-size:.9em }
+#packages { scroll-margin-top:24px }
+.package-example { display:flex; align-items:center; justify-content:center; gap:5%; margin:40px auto 50px }
+.package-example pre { margin:0 }
+.fingerprint { display:flex; align-items:center; gap:18px; text-align:left; border-left:1px solid var(--line); padding-left:5% }
+.fingerprint svg { width:84px; color:light-dark(#df3751,#ff647b) }
+.fingerprint span { max-width:14em; font-size:20px; line-height:1.3; font-weight:580; letter-spacing:-.015em; text-wrap:balance }
+@media (max-width:880px) {
+  .package-example { flex-direction:column; gap:24px; margin:30px auto 36px }
+  .fingerprint { border:none; padding:0; gap:12px }
+  .fingerprint svg { width:62px }
+  .fingerprint span { font-size:17px; max-width:12em }
+}
 #paranoia > p { margin:18px auto 36px; text-align:center; text-wrap:balance }
 .presets { display:flex; justify-content:center; align-items:center; gap:5%; max-width:1020px; margin:auto }
 .dial { position:relative; width:min(100%,480px); aspect-ratio:480/328; container-type:inline-size; user-select:none }

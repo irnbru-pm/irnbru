@@ -140,6 +140,9 @@ function previewPreset(option) {
   const [summary, duration] = presets[preset]
   const name = option.parentElement.textContent
   $('#mode').textContent = name
+  $('.fingerprint span').textContent = preset >= write
+    ? 'YOLO lets verified agents install without asking'
+    : 'everything gated behind your fingerprint'
   $('#baseline').textContent = name + (preset >= write
     ? ' already allows AWS writes. Try Sensible to limit what ChatGPT can do.'
     : ' asks before AWS writes. Make an exception for one script.')
