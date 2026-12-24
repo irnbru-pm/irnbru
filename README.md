@@ -71,11 +71,11 @@ support and [some packages won’t install][compatibility].
 
 ## What else?
 
-- [Migrating from Automic Vault](Docs/migrating-from-automic-vault.md)
 - [Let an agent pull over SSH but ask before pushing](Docs/Integrations/ssh-agent.md)
-- [Give the AWS CLI temporary credentials](Docs/Isotopes/aws.md)
-- [Preapprove a script until someone edits it](Docs/Integrations/blessed-scripts.md)
 - [Decide how often IrnBru asks](Docs/Integrations/verified-launchers.md#approval-windows)
+- [Preapprove a script until someone edits it](Docs/Integrations/blessed-scripts.md)
+- [Give the AWS CLI temporary credentials](Docs/Isotopes/aws.md)
+- [Migrating from Automic Vault](Docs/migrating-from-automic-vault.md)
 
 `bru --help` · [Package compatibility][compatibility] · [Development](Docs/development.md) · [Sponsor](https://github.com/sponsors/mxcl)
 
