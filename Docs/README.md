@@ -4,6 +4,7 @@
 | --- | --- |
 | Install and update packages or troubleshoot a formula | [Package compatibility](Packages/package-compatibility.md) |
 | Set up a cloud CLI and understand which credentials it can use | [Isotope guides](Isotopes/README.md) |
+| Move from Automic Vault to IrnBru | [Migrating from Automic Vault](migrating-from-automic-vault.md) |
 | Compare Automic Vault credential coverage with IrnBru | [Versioned security comparison](Planning/isotope-security-0.3.md) |
 | Let Git sign commits or authenticate over SSH | [GPG signing](Integrations/gpg-signing.md) · [SSH agent](Integrations/ssh-agent.md) |
 | Set up an app or CLI for per-launcher approval rules | [Verified Launchers](Integrations/verified-launchers.md) |
