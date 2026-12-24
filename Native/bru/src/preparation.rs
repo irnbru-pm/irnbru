@@ -19,6 +19,7 @@ pub const RECIPE: &str = "full-bottle-v2";
 mod data_stores;
 mod documentation;
 mod manual_services;
+mod reviewed_hooks;
 mod hooks;
 mod qt;
 mod legacy_python;
@@ -760,6 +761,7 @@ impl Staging {
                 manual_services::prepare(&identity.name, &package.metadata, &staged)?;
                 let clang_link = llvm::detach_clang_config_link(&staged, &package.formula.post_install_steps)?;
                 stage_defaults(&staged)?;
+                reviewed_hooks::stage(&identity.name, &staged)?;
                 data_stores::stage_defaults(&identity.name, &package.metadata, &staged)?;
                 if let Some(version) = legacy_python::reviewed(&identity.name, &package.metadata) {
                     legacy_python::bootstrap(&staged, &identity.name, version)?;
@@ -882,6 +884,11 @@ impl Staging {
                     format!("/opt/bru/pkg/{name}/{version}"),
                 ),
             ];
+            if matches!(name.as_str(), "nethack" | "jnethack") {
+                for prefix in [bottle.build_prefix(), "@@HOMEBREW_PREFIX@@"] {
+                    mappings.push((format!("{prefix}/share/{name}"), format!("/var/games/{name}")));
+                }
+            }
             if name == "dbus" {
                 // Binary relocation pads the directory prefix before the machine-id filename.
                 for prefix in [bottle.build_prefix(), "@@HOMEBREW_PREFIX@@"] {
@@ -942,6 +949,7 @@ impl Staging {
                 mappings.clone(),
             )?;
             reject_build_paths(&destination, &mappings, bottle.build_prefix())?;
+            reviewed_hooks::sign_bundle(name, &destination)?;
         }
         let mut prepared = manifest(&destination, &serialized[name])?;
         for entry in &mut prepared.entries {

@@ -80,6 +80,14 @@ public struct PreparedGeneration: Codable, Sendable {
                   BottlePlan.validName(String(parts[0])), parts[1] == member else { return nil }
             return (String(parts[0]), member)
         }
+        var racketOpenSSL: String? {
+            guard kind == "symlink",
+                  ["lib/racket/libssl.4.dylib", "lib/racket/libcrypto.4.dylib"].contains(path) else { return nil }
+            let member = "lib/" + path.dropFirst("lib/racket/".count)
+            guard target == "../../../../../opt/openssl@4/" + member ||
+                  target == "/opt/bru/opt/openssl@4/" + member else { return nil }
+            return member
+        }
         var isFastlaneNotifier: Bool {
             kind == "symlink"
                 && path == "libexec/gems/terminal-notifier-3.1.0/vendor/terminal-notifier/terminal-notifier.app"
@@ -325,6 +333,12 @@ public struct PreparedGeneration: Codable, Sendable {
                    ["plugins", "extensions"].contains(where: { path == "libexec/" + $0 && target == "/var/opensearch/" + $0 }),
                    try descriptor().recipe == "full-bottle-v7" {
                     return target
+                }
+                if name == "minimal-racket", pending.isEmpty, path == entry.path, let member = entry.racketOpenSSL {
+                    let identity = try descriptor()
+                    guard identity.recipe == "full-bottle-v7",
+                          identity.dependencies.contains(where: { $0.name == "openssl@4" }) else { throw Self.invalid() }
+                    return "/opt/bru/opt/openssl@4/" + member
                 }
                 if name == "fastlane", pending.isEmpty, path == entry.path, entry.isFastlaneNotifier {
                     let identity = try descriptor()

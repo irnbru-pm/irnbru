@@ -129,31 +129,36 @@ runs without an upstream hook, include the formula in
 [`custom_staging`](../../Native/bru/src/catalog/core_post_install.rs).
 Review each finding before adding a pin. The audit never updates pins.
 
-### Formulae with unsupported hooks
+### Reviewed setup and manual steps
 
-These recipes require additional review for Apple Silicon macOS. For each one,
-the installer rejects the whole request if it resolves that formula, including
-through a runtime dependency. The audit also found eight affected dependents:
-`agda`, `libsolv`, `micromamba`, `naturaldocs`, `netatalk`, `nuget`, `osc` and
-`socktainer`.
+The daily workflow also compares the formula sandbox’s portable Ruby version,
+macOS arm64 bottle tag and SHA-256 against Homebrew/brew. This is separate
+from the installable `ruby` formula, whose revision, source checksum, recipe
+and bottle are tracked in the signed core catalog.
 
-| Formula | Rejected operation |
+IrnBru matches the [complete reviewed recipes](../../Native/bru/preparation/core-post-install/recipes.json)
+before substituting the actions below. A changed recipe needs review. Read
+the setup instructions in the install review, including those for dependencies.
+Installation alone does not initialize mutable service or user data.
+
+| Formula | Setup |
 | --- | --- |
-| `abricate` | Runs `abricate --setupdb`. |
-| `bareos-client` | Runs `bareos-config deploy_config` for `bareos-fd` and `bconsole` when the shared configuration is absent. |
-| `cfengine` | Changes modes on shared `var/cfengine` inputs, keys, plugins, state and modules. |
-| `container` | Runs `ensure-container-stopped.sh -a`, then configures shared plugin and executable paths. Its Mac executables also require preserving their entitlements through signing. |
-| `cracklib` | Copies the dictionary to shared `var/cracklib` and pipes it into `cracklib-packer`. |
-| `dsda-doom`, `emscripten`, `morpheus` | Run bundled `libexec/post-install` scripts that require individual review. |
-| `ghc`, `ghc@9.10`, `ghc@9.12` | Run `ghc-pkg recache`. |
-| `janet` | Runs `janet bootstrap.janet` from the bundled JPM sources with shared Janet paths. |
-| `jnethack`, `nethack` | Make the shared game-data and save directories group-writable. |
-| `macvim` | Runs the bundled signer against `MacVim.app` with bundled entitlements. |
-| `minimal-racket` | Runs `raco setup` and rewrites the shared Racket configuration. |
-| `mono` | Declares a Linux-only `cert-sync` invocation that preflight has yet to review. |
-| `neovide` | Declares a Linux-only desktop database update that preflight has yet to review. |
-| `rpm` | Runs `rpmdb --initdb` when the shared RPM database is absent. |
-| `tzdb` | Runs `zic` against the shared `localtime` configuration. |
+| `mono`, `neovide` | Their hooks apply only to Linux. |
+| `container` | Stop the service before upgrading. The launchers use the keg’s plugins. Restart the service and configure a kernel before use. Shared third-party plugin directories are not created. |
+| `macvim`, `morpheus` | The worker re-signs and verifies the relocated application bundle. |
+| `emscripten` | The worker stages the compiler configuration. Set `EM_CACHE` to a writable directory. |
+| `ghc`, `ghc@9.10`, `ghc@9.12` | Run the supplied `libexec/bru-package-db` helper as your user and set `GHC_PACKAGE_PATH` to its output before using the compiler. Rebuild the cache after upgrading. |
+| `minimal-racket` | The installer checks the declared OpenSSL library links. Use `raco setup --user` for user collections. |
+| `janet` | Bootstrap JPM from a writable copy of its sources into your own prefix. |
+| `bareos-client`, `cfengine` | Configure the service and its private working directories as the service owner. |
+| `rpm`, `cracklib`, `abricate` | The database owner must initialize writable data separately. |
+| `jnethack`, `nethack` | Provision a private player directory under `/var/games` and create the save and score files shown in the review. |
+| `dsda-doom` | Supply a WAD with `-iwad`. |
+| `tzdb` | The installer leaves the system time zone alone. |
+
+Sapling and Sugarjar use the managed GitHub CLI. The helper includes it
+in the install review if missing. A universal bottle can still require
+Linux, as `abi-dumper` and `wayland-protocols` do.
 
 ### Nagios and wemux accounts
 

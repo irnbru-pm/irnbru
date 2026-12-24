@@ -102,6 +102,9 @@ pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<P
 }
 
 fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
+    if let Some(steps) = super::reviewed_hooks::steps(name, metadata)? {
+        return Ok(steps);
+    }
     if let Some(steps) = super::data_stores::reviewed(name, metadata) {
         return Ok(steps);
     }
@@ -600,9 +603,11 @@ mod tests {
     #[test]
     fn recipes_are_generic_and_unknown_scripts_fail_closed() {
         let files = serde_json::json!({"post_install_steps":[{"type":"mkdir_p","path":{"base":"var","path":"data"}}]});
-        for name in ["node", "openssl@4", "container", "another-formula"] {
+        for name in ["node", "openssl@4", "another-formula"] {
             assert!(validate(name, &files).is_ok());
         }
+        // Container now has a reviewed plugin layout tied to its complete recipe.
+        assert!(validate("container", &files).is_err());
         let steps: serde_json::Value =
             serde_json::from_str(include_str!("../../tests/fixtures/preparation/node.json")).unwrap();
         assert!(

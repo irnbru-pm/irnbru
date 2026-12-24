@@ -1,0 +1,479 @@
+{
+  "abricate": [
+    {
+      "args": [
+        "--setupdb"
+      ],
+      "command": {
+        "base": "bin",
+        "path": "abricate"
+      },
+      "type": "run"
+    }
+  ],
+  "bareos-client": [
+    {
+      "path": {
+        "base": "var",
+        "path": "lib/bareos"
+      },
+      "type": "mkdir_p"
+    },
+    {
+      "args": [
+        "deploy_config",
+        "bareos-fd"
+      ],
+      "command": {
+        "base": "lib",
+        "path": "bareos/scripts/bareos-config"
+      },
+      "guards": [
+        {
+          "condition": "unless_exists",
+          "id": "1",
+          "path": "{{etc}}/bareos/bareos-fd.d"
+        }
+      ],
+      "type": "run"
+    },
+    {
+      "args": [
+        "deploy_config",
+        "bconsole"
+      ],
+      "command": {
+        "base": "lib",
+        "path": "bareos/scripts/bareos-config"
+      },
+      "guards": [
+        {
+          "condition": "unless_exists",
+          "id": "1",
+          "path": "{{etc}}/bareos/bareos-fd.d"
+        }
+      ],
+      "type": "run"
+    }
+  ],
+  "cfengine": [
+    {
+      "non_recursive": true,
+      "paths": [
+        {
+          "base": "var",
+          "path": "cfengine/inputs"
+        },
+        {
+          "base": "var",
+          "path": "cfengine/outputs"
+        },
+        {
+          "base": "var",
+          "path": "cfengine/ppkeys"
+        },
+        {
+          "base": "var",
+          "path": "cfengine/plugins"
+        }
+      ],
+      "permissions": "0700",
+      "type": "set_permissions"
+    },
+    {
+      "non_recursive": true,
+      "paths": [
+        {
+          "base": "var",
+          "path": "cfengine/state"
+        }
+      ],
+      "permissions": "0750",
+      "type": "set_permissions"
+    },
+    {
+      "non_recursive": true,
+      "paths": [
+        {
+          "base": "var",
+          "path": "cfengine/modules"
+        }
+      ],
+      "permissions": "0755",
+      "type": "set_permissions"
+    }
+  ],
+  "container": [
+    {
+      "args": [
+        "-a"
+      ],
+      "command": {
+        "base": "libexec",
+        "path": "ensure-container-stopped.sh"
+      },
+      "type": "run"
+    },
+    {
+      "path": {
+        "base": "homebrew_prefix",
+        "path": "libexec/container-plugins"
+      },
+      "type": "mkdir_p"
+    },
+    {
+      "force": true,
+      "source": {
+        "base": "opt_prefix",
+        "path": "libexec/container"
+      },
+      "target": {
+        "base": "homebrew_prefix",
+        "path": "libexec/container"
+      },
+      "type": "symlink",
+      "uninstall": true
+    }
+  ],
+  "cracklib": [
+    {
+      "path": {
+        "base": "var",
+        "path": "cracklib"
+      },
+      "type": "mkdir_p"
+    },
+    {
+      "source": {
+        "base": "share",
+        "path": "cracklib-words-*"
+      },
+      "source_glob": true,
+      "target": {
+        "base": "var",
+        "path": "cracklib/cracklib-words"
+      },
+      "type": "copy"
+    },
+    {
+      "command": {
+        "base": "bin",
+        "path": "cracklib-packer"
+      },
+      "stdin_path": {
+        "path": "{{var}}/cracklib/cracklib-words"
+      },
+      "type": "run"
+    }
+  ],
+  "dsda-doom": [
+    {
+      "command": {
+        "base": "libexec",
+        "path": "post-install"
+      },
+      "type": "run"
+    }
+  ],
+  "emscripten": [
+    {
+      "command": {
+        "base": "libexec",
+        "path": "post-install"
+      },
+      "type": "run"
+    }
+  ],
+  "ghc": [
+    {
+      "args": [
+        "recache"
+      ],
+      "command": {
+        "base": "bin",
+        "path": "ghc-pkg"
+      },
+      "type": "run"
+    }
+  ],
+  "ghc@9.10": [
+    {
+      "args": [
+        "recache"
+      ],
+      "command": {
+        "base": "bin",
+        "path": "ghc-pkg"
+      },
+      "type": "run"
+    }
+  ],
+  "ghc@9.12": [
+    {
+      "args": [
+        "recache"
+      ],
+      "command": {
+        "base": "bin",
+        "path": "ghc-pkg"
+      },
+      "type": "run"
+    }
+  ],
+  "janet": [
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/lib/janet"
+      },
+      "type": "mkdir_p"
+    },
+    {
+      "args": [
+        "bootstrap.janet"
+      ],
+      "chdir": {
+        "path": "{{libexec}}/jpm"
+      },
+      "command": {
+        "base": "bin",
+        "path": "janet"
+      },
+      "env": {
+        "JANET_BINPATH": "{{HOMEBREW_PREFIX}}/bin",
+        "JANET_HEADERPATH": "{{HOMEBREW_PREFIX}}/include/janet",
+        "JANET_LIBPATH": "{{HOMEBREW_PREFIX}}/lib",
+        "JANET_MANPATH": "{{HOMEBREW_PREFIX}}/share/man/man1",
+        "JANET_MODPATH": "{{HOMEBREW_PREFIX}}/lib/janet",
+        "PREFIX": "{{prefix}}"
+      },
+      "type": "run"
+    }
+  ],
+  "jnethack": [
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/jnethack/save"
+      },
+      "type": "mkdir_p"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/jnethack/xlogfile"
+      },
+      "type": "touch"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/jnethack/logfile"
+      },
+      "type": "touch"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/jnethack/perm"
+      },
+      "type": "touch"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/jnethack/record"
+      },
+      "type": "touch"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/jnethack/save/.keepme"
+      },
+      "type": "touch"
+    },
+    {
+      "non_recursive": true,
+      "paths": [
+        {
+          "path": "{{HOMEBREW_PREFIX}}/share/jnethack"
+        },
+        {
+          "path": "{{HOMEBREW_PREFIX}}/share/jnethack/save"
+        }
+      ],
+      "permissions": "g+w",
+      "type": "set_permissions"
+    }
+  ],
+  "macvim": [
+    {
+      "args": [
+        "--adhoc",
+        "{{prefix}}/MacVim.app",
+        "{{pkgshare}}/MacVim.entitlements"
+      ],
+      "command": {
+        "base": "libexec",
+        "path": "sign-developer-id"
+      },
+      "type": "run"
+    }
+  ],
+  "minimal-racket": [
+    {
+      "args": [
+        "setup"
+      ],
+      "command": {
+        "base": "bin",
+        "path": "raco"
+      },
+      "type": "run"
+    },
+    {
+      "after": "{{opt_prefix}}",
+      "before": "{{HOMEBREW_CELLAR}}/minimal-racket/[^/]",
+      "path": {
+        "base": "etc",
+        "path": "racket/config.rktd"
+      },
+      "regexp": true,
+      "skip_audit": true,
+      "type": "inreplace"
+    }
+  ],
+  "mono": [
+    {
+      "args": [
+        "{{HOMEBREW_PREFIX}}/etc/ca-certificates/cert.pem"
+      ],
+      "command": {
+        "base": "bin",
+        "path": "cert-sync"
+      },
+      "guards": [
+        {
+          "condition": "on",
+          "id": "1",
+          "value": "linux"
+        }
+      ],
+      "type": "run"
+    }
+  ],
+  "morpheus": [
+    {
+      "command": {
+        "base": "libexec",
+        "path": "post-install"
+      },
+      "guards": [
+        {
+          "condition": "on",
+          "id": "1",
+          "value": "macos"
+        }
+      ],
+      "type": "run"
+    }
+  ],
+  "neovide": [
+    {
+      "guards": [
+        {
+          "condition": "on",
+          "id": "1",
+          "value": "linux"
+        }
+      ],
+      "path": {
+        "base": "homebrew_prefix",
+        "path": "share/applications"
+      },
+      "type": "update_desktop_database"
+    }
+  ],
+  "nethack": [
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/nethack/save"
+      },
+      "type": "mkdir_p"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/nethack/xlogfile"
+      },
+      "type": "touch"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/nethack/logfile"
+      },
+      "type": "touch"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/nethack/perm"
+      },
+      "type": "touch"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/nethack/record"
+      },
+      "type": "touch"
+    },
+    {
+      "path": {
+        "path": "{{HOMEBREW_PREFIX}}/share/nethack/save/.keepme"
+      },
+      "type": "touch"
+    },
+    {
+      "non_recursive": true,
+      "paths": [
+        {
+          "path": "{{HOMEBREW_PREFIX}}/share/nethack"
+        },
+        {
+          "path": "{{HOMEBREW_PREFIX}}/share/nethack/save"
+        }
+      ],
+      "permissions": "g+w",
+      "type": "set_permissions"
+    }
+  ],
+  "rpm": [
+    {
+      "args": [
+        "--initdb"
+      ],
+      "command": {
+        "base": "bin",
+        "path": "rpmdb"
+      },
+      "guards": [
+        {
+          "base": "var",
+          "condition": "unless_exists",
+          "id": "1",
+          "path": "lib/rpm/rpmdb.sqlite"
+        }
+      ],
+      "type": "run"
+    }
+  ],
+  "tzdb": [
+    {
+      "args": [
+        "-l",
+        "Factory",
+        "-p",
+        "-",
+        "-t",
+        "{{etc}}/localtime"
+      ],
+      "command": {
+        "base": "sbin",
+        "path": "zic"
+      },
+      "type": "run"
+    }
+  ]
+}

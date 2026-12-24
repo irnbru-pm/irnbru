@@ -2010,3 +2010,25 @@ func oversizedUpgradeJournalIsRejectedBeforeActivation() throws {
         #expect(!FileManager.default.fileExists(atPath: bin.appendingPathComponent("common").path))
     }
 }
+
+@Test func racketLinksOnlyToDeclaredSealedOpenSSLLibraries() throws {
+    func plan(_ target: String, library: String = "libssl.4.dylib") throws -> BottlePlan {
+        var racket = try #require(JSONSerialization.jsonObject(with: versionedBottle("minimal-racket")) as? [String: Any])
+        var identity = try #require(JSONSerialization.jsonObject(with: Data((racket["identity"] as! String).utf8)) as? [String: Any])
+        identity["dependencies"] = [["name": "openssl@4"]]
+        racket["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)
+        racket["entries"] = [["path": "lib", "kind": "directory"], ["path": "lib/racket", "kind": "directory"],
+                             ["path": "lib/racket/libssl.4.dylib", "kind": "symlink", "target": target]]
+        var ssl = try #require(JSONSerialization.jsonObject(with: versionedBottle("openssl@4")) as? [String: Any])
+        var entries = try #require(ssl["entries"] as? [[String: Any]])
+        entries[0]["path"] = "lib"
+        entries[1]["path"] = "lib/" + library
+        ssl["entries"] = entries
+        return try BottlePlan(requested: "minimal-racket", manifests: [racket, ssl].map { try JSONSerialization.data(withJSONObject: $0) })
+    }
+    let link = "../../../../../opt/openssl@4/lib/libssl.4.dylib"
+    _ = try plan(link)
+    _ = try plan("/opt/bru/opt/openssl@4/lib/libssl.4.dylib")
+    #expect(throws: InstallError.self) { try plan("../" + link) }
+    #expect(throws: InstallError.self) { try plan(link, library: "libcrypto.4.dylib") }
+}

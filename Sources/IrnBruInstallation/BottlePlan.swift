@@ -168,6 +168,14 @@ public struct BottlePlan: Sendable {
                 }
             }
         }
+        if let racket = values["minimal-racket"], racket.identity.recipe == "full-bottle-v7" {
+            for member in racket.manifest.entries.compactMap(\.racketOpenSSL) {
+                guard let provider = values["openssl@4"], provider.identity.recipe == "full-bottle-v7",
+                      provider.manifest.entries.contains(where: { $0.path == member && $0.kind == "file" }) else {
+                    throw InstallError.conflict(["minimal-racket"], "Missing OpenSSL library " + member)
+                }
+            }
+        }
         if let fastlane = values["fastlane"], fastlane.identity.recipe == "full-bottle-v7",
            fastlane.manifest.entries.contains(where: \.isFastlaneNotifier) {
             let app = "terminal-notifier.app"

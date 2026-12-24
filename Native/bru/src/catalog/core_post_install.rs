@@ -22,7 +22,7 @@ pub struct Report {
     pin_drift: BTreeMap<String, BTreeMap<String, Change>>,
 }
 
-#[derive(Serialize, serde::Deserialize, PartialEq)]
+#[derive(Serialize)]
 struct Rejection {
     reason: String,
     recipe: Value,
@@ -137,9 +137,6 @@ impl Catalog {
             .as_array()
             .filter(|entries| !entries.is_empty())
             .ok_or("expected a nonempty Homebrew formula index")?;
-        let reviewed_rejections: BTreeMap<String, Rejection> = serde_json::from_str(include_str!(
-            "../../preparation/core-post-install/rejected.json"
-        ))?;
         let mut report = Report {
             catalog_revision: entries[0]["tap_git_head"]
                 .as_str()
@@ -216,11 +213,7 @@ impl Catalog {
                                 metadata["post_install_steps"].clone()
                             },
                         };
-                        if reviewed_rejections.get(name) != Some(&rejection)
-                            && !pins.entries.contains_key(name)
-                        {
-                            report.newly_rejected.push(name.into());
-                        }
+                        report.newly_rejected.push(name.into());
                         report.rejected_hooks.insert(name.into(), rejection);
                     }
                 }
