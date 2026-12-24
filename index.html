@@ -13,7 +13,7 @@
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="IrnBru — Homebrew, rebuilt for agents. IrnBru asks whether ChatGPT can open a pull request.">
+  <meta property="og:image:alt" content="IrnBru — Homebrew, rebuilt for agents. ChatGPT can list pull requests automatically.">
   <meta name="twitter:image" content="https://mxcl.dev/irnbru/og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.png">
@@ -24,6 +24,8 @@
   <header>
     <a class="brand" href="./"><img src="icon.png" width="44" height="44" alt="">IrnBru</a>
     <nav>
+      <a href="#paranoia">Paranoia</a>
+      <a href="#scripts">Blessed Scripts</a>
       <a href="#brew">Why switch?</a>
       <a href="#faq">FAQ</a>
       <a href="https://github.com/irnbru-pm/irnbru">GitHub ↗</a>
@@ -33,13 +35,13 @@
     <div class="hero">
       <div class="intro">
         <h1>Homebrew,<br>rebuilt for <br><em>agents.</em></h1>
-        <p>Let your agent read pull requests. Have it ask before opening one. Keep your token to yourself.</p>
+        <p>Let your agents get on with it. IrnBru protects your tools and credentials independently of your agent’s settings.</p>
         <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/latest">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download for Mac
         </a>
         <small>Apple silicon · macOS 27+ · Free &amp; open source</small>
       </div>
-      <section class="demo" aria-label="Interactive approval demo">
+      <section class="demo" id="demo" aria-label="Interactive approval demo">
         <noscript><img src="github-touch-id.webp" alt="IrnBru asks before granting GitHub write access."></noscript>
         <div id="interactive" hidden>
           <div class="tools" role="group" aria-label="Choose a tool"></div>
@@ -61,25 +63,90 @@
             </div>
             <div id="actions"></div>
           </div>
-          <p class="hint" id="hint">Try a command or change a rule.</p>
+          <p class="hint"><a href="#paranoia" id="mode">Sensible</a> · <span id="hint">Try a command or change a rule.</span></p>
         </div>
       </section>
     </div>
+    <section id="paranoia" aria-labelledby="paranoia-title">
+      <h2 id="paranoia-title">Configure your Paranoia</h2>
+      <p>I hate approval prompts too. Turn the dial to change the defaults for the whole demo.</p>
+      <div class="presets">
+        <div class="dial" role="radiogroup" aria-label="Approval preset">
+          <label><input type="radio" name="preset" value="0">Paranoid</label>
+          <label><input type="radio" name="preset" value="1" checked>Sensible</label>
+          <label><input type="radio" name="preset" value="2">YOLO</label>
+          <div class="ticks" aria-hidden="true"></div>
+          <div class="knob" aria-hidden="true"><img src="dial.png" alt="" loading="lazy"></div>
+        </div>
+        <div class="outcome" aria-live="polite" aria-atomic="true">
+          <h3>Ask before making changes.</h3>
+          <dl>
+            <dt><code>gh pr list</code></dt><dd>Allow</dd>
+            <dt><code>bru install node</code></dt><dd>Ask</dd>
+            <dt><code>aws s3 rm s3://demo/log</code></dt><dd>Ask</dd>
+            <dt><code>gh auth token</code></dt><dd>Ask</dd>
+          </dl>
+          <p>Remember matching approvals for 5 minutes.</p>
+        </div>
+      </div>
+      <p id="protection">Even on YOLO, installed tools belong to root, managed credentials stay in Keychain and IrnBru asks before revealing a token by default.</p>
+      <a class="back" href="#demo">Try these defaults in the terminal ↑</a>
+    </section>
+    <section id="scripts">
+      <h2>Blessed Scripts</h2>
+      <p>I trust my agent to deploy to staging. Do I want to give it free rein over AWS?</p>
+      <div class="workbench">
+        <div class="source">
+          <div class="bar"><i></i>deploy.sh</div>
+          <pre><code>#!/bin/sh
+<span># --- irnbru
+# policies:
+#   aws: write
+# ---</span>
+
+aws ecs update-service &#92;
+  --cluster <strong id="cluster">staging</strong> &#92;
+  --service web &#92;
+  --force-new-deployment
+exit $?</code></pre>
+          <button id="edit" type="button">Change to production</button>
+        </div>
+        <div class="review">
+          <p id="baseline"></p>
+          <div aria-live="polite" aria-atomic="true">
+            <h3 id="status">Review it once.</h3>
+            <p id="explain">Bless this script and endorse ChatGPT. It can run this version with AWS write access.</p>
+            <code id="invocation">bru bless ./deploy.sh</code>
+          </div>
+          <div class="controls">
+            <button id="step" type="button">Bless for ChatGPT</button>
+            <button id="reset" type="button">Reset</button>
+          </div>
+          <small>Simulation only. Nothing runs on AWS.</small>
+        </div>
+      </div>
+      <p class="fine">IrnBru checks the script’s contents. Arguments can change, so we put the cluster name in the script. <a href="https://github.com/irnbru-pm/irnbru/blob/main/Docs/Integrations/blessed-scripts.md">How blessings work ↗</a></p>
+    </section>
     <figure>
       <blockquote>“When I created Homebrew <em>you</em> were the only intelligence using it.”</blockquote>
       <figcaption><a href="https://mxcl.dev/">Max Howell</a>, creator of Homebrew</figcaption>
     </figure>
+    <section id="harness">
+      <h2>Why not just configure my agent?</h2>
+      <p>You said yes to <code>npm install</code>. Did you also mean to let a dependency’s <code>postinstall</code> script print your GitHub token?</p>
+      <p>Your agent’s settings govern the commands it runs. IrnBru’s <code>gh</code> checks permission to reveal the token even when another script calls it.</p>
+    </section>
     <section id="brew">
-      <h2>Why switch?</h2>
+      <h2>Why replace Homebrew?</h2>
       <div class="pair">
         <div>
           <h3>Protect your stack.</h3>
           <p>If you can overwrite <code>node</code>, so can anything running as you. Including that <code>postinstall</code> script neither of us read.</p>
-          <p>Review the packages and dependencies. Approve with Touch ID. IrnBru installs them as root, without giving your agent <code>sudo</code>.</p>
+          <p>IrnBru installs packages as root. A process running as you can’t overwrite them, even if you let it install packages without asking.</p>
         </div>
         <div>
           <h3>Protect your credentials.</h3>
-          <p>Your agent needs to use GitHub. Why on earth would it need to print your GitHub token?</p>
+          <p>Give Terminal and ChatGPT different rules for the same GitHub account. Let one open pull requests while the other can only read.</p>
           <p>We patch <a href="https://github.com/irnbru-pm/irnbru/tree/main/Docs/Isotopes">the tools themselves</a> to check your rules. Works even if your agent didn’t read <code>AGENTS.md</code>.</p>
         </div>
       </div>
@@ -105,29 +172,6 @@ $ npm install --global typescript
 $ bru upgrade
 <span># All three use Touch ID by default</span></code></pre>
       <a href="app.webp"><img src="app.webp" width="3028" height="2210" loading="lazy" alt="IrnBru’s Packages window with Bun selected and available updates highlighted in orange. Click for full size."></a>
-    </section>
-    <section id="paranoia" aria-labelledby="paranoia-title">
-      <h2 id="paranoia-title">Configure your Paranoia</h2>
-      <p>Turn the dial to see when a verified agent needs your OK.</p>
-      <div class="presets">
-        <div class="dial" role="radiogroup" aria-label="Approval preset">
-          <label><input type="radio" name="preset" value="0">Paranoid</label>
-          <label><input type="radio" name="preset" value="1" checked>Sensible</label>
-          <label><input type="radio" name="preset" value="2">YOLO</label>
-          <div class="ticks" aria-hidden="true"></div>
-          <div class="knob" aria-hidden="true"><img src="dial.png" alt="" loading="lazy"></div>
-        </div>
-        <div class="outcome" aria-live="polite" aria-atomic="true">
-          <h3>Ask before making changes.</h3>
-          <dl>
-            <dt><code>gh pr list</code></dt><dd>Allow</dd>
-            <dt><code>bru install node</code></dt><dd>Ask</dd>
-            <dt><code>aws s3 rm s3://demo/log</code></dt><dd>Ask</dd>
-            <dt><code>gh auth token</code></dt><dd>Ask</dd>
-          </dl>
-          <p>Remember matching approvals for 5 minutes.</p>
-        </div>
-      </div>
     </section>
     <section id="faq">
       <h2>FAQ</h2>
