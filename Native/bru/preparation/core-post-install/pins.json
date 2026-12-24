@@ -3526,14 +3526,14 @@
   "gnumeric": {
     "name": "gnumeric",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "2973948405bf6036a456694c2117cb9b9a87978c",
     "ruby_source_path": "Formula/g/gnumeric.rb",
     "ruby_source_checksum": {
-      "sha256": "288b3c195bfdd66bd4fdf533d5bb285ba5396c9cb8771114c9fcdd854d7785a5"
+      "sha256": "d10ca0d84b747c262f3e9ddbe50b9a140a39a420e9e9ab3b4d9a326f8a297349"
     },
     "disabled": false,
     "versions": {
-      "stable": "1.12.62",
+      "stable": "1.12.63",
       "head": null,
       "bottle": true
     },
@@ -3571,7 +3571,7 @@
     ],
     "requirements": [],
     "variations": {
-      "arm64_linux": {
+      "x86_64_linux": {
         "build_dependencies": [
           "gettext",
           "intltool",
@@ -3594,7 +3594,7 @@
           "zlib-ng-compat"
         ]
       },
-      "x86_64_linux": {
+      "arm64_linux": {
         "build_dependencies": [
           "gettext",
           "intltool",
@@ -3638,8 +3638,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/gnumeric/blobs/sha256:fa1cddbde5d32c56f9b5b40dfe610a5e6bb43aebba8b493823a2295a7d2a4983",
-            "sha256": "fa1cddbde5d32c56f9b5b40dfe610a5e6bb43aebba8b493823a2295a7d2a4983"
+            "url": "https://ghcr.io/v2/homebrew/core/gnumeric/blobs/sha256:4e1168de5779c7ab7b93ea14e40bf4d8a44fde7ee3bab4b30961cea2f8309b42",
+            "sha256": "4e1168de5779c7ab7b93ea14e40bf4d8a44fde7ee3bab4b30961cea2f8309b42"
           }
         }
       }
@@ -10520,10 +10520,10 @@
   "ruby": {
     "name": "ruby",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "2973948405bf6036a456694c2117cb9b9a87978c",
     "ruby_source_path": "Formula/r/ruby.rb",
     "ruby_source_checksum": {
-      "sha256": "17745c7ec7ec7b27e9ad73fb328248b56a255bb86a7a3ac0cd536124af7afb75"
+      "sha256": "09724e30d715ef5be45d5d3b310577f962c85678370d3d3061fb61a5d035a2c7"
     },
     "disabled": false,
     "versions": {
@@ -10532,7 +10532,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 0,
+    "revision": 1,
     "dependencies": [
       "libyaml",
       "openssl@4"
@@ -10657,8 +10657,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/ruby/blobs/sha256:3fce03a6413b497c4c53bdd72138b83e5d142dbe32f4b59a10f5e1cdc739f5f3",
-            "sha256": "3fce03a6413b497c4c53bdd72138b83e5d142dbe32f4b59a10f5e1cdc739f5f3"
+            "url": "https://ghcr.io/v2/homebrew/core/ruby/blobs/sha256:d3faceed902033ab658e1e46ac6e389b5ce0ee348a2f808d68aab0a729d9bfcb",
+            "sha256": "d3faceed902033ab658e1e46ac6e389b5ce0ee348a2f808d68aab0a729d9bfcb"
           }
         }
       }

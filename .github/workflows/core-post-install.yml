@@ -20,6 +20,9 @@ jobs:
         run: |
           set -o pipefail
           Build/Cargo/debug/bru-prepare --check-core-post-install | tee core-post-install.json
+      - name: Compare sandbox Ruby with Homebrew portable Ruby
+        if: always()
+        run: python3 Scripts/internal/check-portable-ruby.py
       - name: Attach the report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
