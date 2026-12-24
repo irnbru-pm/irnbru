@@ -925,3 +925,6 @@ mod executable_tests {
         );
     }
 }
+
+#[cfg(all(test, feature = "integrated"))]
+mod core_audit;

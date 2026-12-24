@@ -145,6 +145,24 @@ Only daemon-owned isolated preparation jobs can lead to installation.
 Developer tools read the signed catalog from the checkout. Run them from the
 repository root. Developer-mode output does not authorize publication.
 
+## Check all core formulae without downloading bottles
+
+From the repository root, fetch the bulk index once or use an existing copy.
+
+```sh
+mkdir -p Build
+curl -fsS --compressed https://formulae.brew.sh/api/formula.json -o Build/formula.json
+FORMULA_INDEX="$PWD/Build/formula.json" CORE_REPORT="$PWD/Build/core-report.json" \
+  cargo test --locked --offline -p bru --lib audit_core_installs -- --ignored --nocapture
+```
+
+The test uses the checkout’s signed pins and plans each formula independently
+with an empty inventory. Cargo needs cached dependencies for offline builds.
+A successful test means the audit completed. Read `blocked` for rejected roots
+and their errors, `separate` for names routed to other installers or distributions,
+and `passed` for roots that cleared bottle, dependency and post-install checks.
+This cannot verify archive availability, extraction, relocation or link conflicts.
+
 ## Isolated general bottle installation
 
 For a fresh development prefix, quit IrnBru and stop commands using `/opt/bru`,
