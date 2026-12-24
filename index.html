@@ -67,6 +67,15 @@
         </div>
       </section>
     </div>
+    <figure>
+      <blockquote>“When I created Homebrew <em>you</em> were the only intelligence using it.”</blockquote>
+      <figcaption><a href="https://mxcl.dev/">Max Howell</a>, creator of Homebrew</figcaption>
+    </figure>
+    <section id="harness">
+      <h2>Deeper than Guardrails</h2>
+      <p>You said yes to <code>npm install</code>. Did you also mean to let a dependency’s <code>postinstall</code> script print your GitHub token?</p>
+      <p>Your agent can ask before running <code>npm install</code>. If that script runs <code>gh auth token</code>, IrnBru’s <code>gh</code> checks your rules before handing it over.</p>
+    </section>
     <section id="paranoia" aria-labelledby="paranoia-title">
       <h2 id="paranoia-title">Configure your Paranoia</h2>
       <p>I hate approval prompts too. Turn the dial to change the defaults for the whole demo.</p>
@@ -127,22 +136,22 @@ exit $?</code></pre>
       </div>
       <p class="fine">IrnBru checks the script’s contents. Arguments can change, so we put the cluster name in the script. <a href="https://github.com/irnbru-pm/irnbru/blob/main/Docs/Integrations/blessed-scripts.md">How blessings work ↗</a></p>
     </section>
-    <figure>
-      <blockquote>“When I created Homebrew <em>you</em> were the only intelligence using it.”</blockquote>
-      <figcaption><a href="https://mxcl.dev/">Max Howell</a>, creator of Homebrew</figcaption>
-    </figure>
-    <section id="harness">
-      <h2>Why not just configure my agent?</h2>
-      <p>You said yes to <code>npm install</code>. Did you also mean to let a dependency’s <code>postinstall</code> script print your GitHub token?</p>
-      <p>Your agent’s settings govern the commands it runs. IrnBru’s <code>gh</code> checks permission to reveal the token even when another script calls it.</p>
+    <section id="supply-chain">
+      <h2>Supply chain protection, too.</h2>
+      <p>Suppose someone slips a malicious dependency into your favourite CLI.</p>
+      <div class="install-example">
+        <code>$ npm install --global &lt;cli&gt;</code>
+        <p>For <a href="https://github.com/irnbru-pm/irnbru/blob/main/Docs/Integrations/node.md#global-commands">global npm installs</a>, IrnBru uses a sandbox, a temporary home and <code>--ignore-scripts</code>. That dependency’s <code>postinstall</code> script never runs.</p>
+      </div>
+      <p>Once you run the CLI, it has your user permissions. It can still edit your project. It can’t overwrite IrnBru’s root-owned copy of <code>node</code>.</p>
     </section>
     <section id="brew">
       <h2>Why replace Homebrew?</h2>
       <div class="pair">
         <div>
           <h3>Protect your stack.</h3>
-          <p>If you can overwrite <code>node</code>, so can anything running as you. Including that <code>postinstall</code> script neither of us read.</p>
-          <p>IrnBru installs packages as root. A process running as you can’t overwrite them, even if you let it install packages without asking.</p>
+          <p>I’d like the <code>git</code> I run tomorrow to be the one I installed today.</p>
+          <p>IrnBru uses Homebrew’s prebuilt packages. A restricted helper installs them under <code>/opt/bru</code> as root. You still don’t need <code>sudo</code>.</p>
         </div>
         <div>
           <h3>Protect your credentials.</h3>
