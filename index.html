@@ -102,8 +102,32 @@
       <h2>Still feels like Homebrew.</h2>
       <pre><code>$ bru install node
 $ npm install --global typescript
-$ bru upgrade</code></pre>
+$ bru upgrade
+<span># All three use Touch ID by default</span></code></pre>
       <a href="app.webp"><img src="app.webp" width="3028" height="2210" loading="lazy" alt="IrnBru’s Packages window with Bun selected and available updates highlighted in orange. Click for full size."></a>
+    </section>
+    <section id="paranoia" aria-labelledby="paranoia-title">
+      <h2 id="paranoia-title">Configure your Paranoia</h2>
+      <p>Turn the dial to see when a verified agent needs your OK.</p>
+      <div class="presets">
+        <div class="dial" role="radiogroup" aria-label="Approval preset">
+          <label><input type="radio" name="preset" value="0">Paranoid</label>
+          <label><input type="radio" name="preset" value="1" checked>Sensible</label>
+          <label><input type="radio" name="preset" value="2">YOLO</label>
+          <div class="ticks" aria-hidden="true"></div>
+          <div class="knob" aria-hidden="true"><img src="dial.png" alt="" loading="lazy"></div>
+        </div>
+        <div class="outcome" aria-live="polite" aria-atomic="true">
+          <h3>Ask before making changes.</h3>
+          <dl>
+            <dt><code>gh pr list</code></dt><dd>Allow</dd>
+            <dt><code>bru install node</code></dt><dd>Ask</dd>
+            <dt><code>aws s3 rm s3://demo/log</code></dt><dd>Ask</dd>
+            <dt><code>gh auth token</code></dt><dd>Ask</dd>
+          </dl>
+          <p>Remember matching approvals for 5 minutes.</p>
+        </div>
+      </div>
     </section>
     <section id="faq">
       <h2>FAQ</h2>

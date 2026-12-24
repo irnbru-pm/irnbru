@@ -116,3 +116,46 @@ fetch('https://api.github.com/repos/irnbru-pm/irnbru/releases/latest')
     if (dmg) for (const link of document.querySelectorAll('.download')) link.href = dmg.browser_download_url
   })
   .catch(() => {})
+
+// Preview onboarding defaults independently of the per-agent overrides above.
+const presets = [
+  ['Ask every time, even for reads.', 0, 'Matching approvals aren’t remembered.'],
+  ['Ask before making changes.', 1, 'Remember matching approvals for 5 minutes.'],
+  ['Even deletes go through.', 3, 'Remember matching approvals for 10 minutes.']
+]
+const options = [...document.querySelectorAll('.dial input')]
+function previewPreset(option) {
+  const [summary, allowed, duration] = presets[option.value]
+  option.checked = true
+  $('.outcome h3').textContent = summary
+  $('.outcome p').textContent = duration
+  document.querySelectorAll('.outcome dd').forEach((answer, i) => {
+    answer.textContent = i < allowed ? 'Allow' : 'Ask'
+    answer.classList.toggle('allowed', i < allowed)
+  })
+}
+for (const option of options) option.onchange = () => previewPreset(option)
+previewPreset($('.dial input:checked'))
+for (let tick = -10; tick <= 10; tick++) {
+  const mark = document.createElement('i')
+  mark.style.transform = `rotate(${tick * 6}deg)`
+  $('.ticks').append(mark)
+}
+const knob = $('.knob')
+function turn(event) {
+  const box = knob.getBoundingClientRect()
+  const x = event.clientX - box.left - box.width / 2
+  const y = box.top + box.height / 2 - event.clientY
+  if (Math.hypot(x, y) < box.width * .1) return
+  const angle = Math.atan2(x, Math.max(0, y))
+  const option = options[angle < -Math.PI/6 ? 0 : angle > Math.PI/6 ? 2 : 1]
+  if (!option.checked) previewPreset(option)
+}
+knob.onpointerdown = event => {
+  if (!event.isPrimary || event.button !== 0) return
+  knob.setPointerCapture(event.pointerId)
+  turn(event)
+}
+knob.onpointermove = event => {
+  if (knob.hasPointerCapture(event.pointerId)) turn(event)
+}

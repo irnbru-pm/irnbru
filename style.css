@@ -170,3 +170,36 @@ footer a:first-child { margin-right:auto }
   summary { font-size:18px }
   footer { gap:12px; font-size:13px }
 }
+
+.packages pre span { color:var(--secondary); font-size:.9em }
+#paranoia { padding-top:clamp(68px,9vw,120px) }
+#paranoia > p { margin:18px auto 36px; text-align:center; text-wrap:balance }
+.presets { display:flex; justify-content:center; align-items:center; gap:5%; max-width:1020px; margin:auto }
+.dial { position:relative; width:min(100%,480px); aspect-ratio:480/328; container-type:inline-size; user-select:none }
+.dial label { position:absolute; top:29%; left:13.5%; transform:translate(-50%,-50%); padding:10px 4px; font-size:clamp(14px,4cqw,19px); font-weight:660; cursor:pointer }
+.dial label:nth-child(2) { top:7%; left:50% }
+.dial label:nth-child(3) { left:86.5% }
+.dial input { position:absolute; opacity:0; width:1px; height:1px }
+.dial label:hover,.dial label:has(:checked) { color:var(--purple) }
+.dial label:has(:focus-visible) { outline:3px solid var(--purple); border-radius:10px }
+.ticks,.knob { position:absolute; width:46.667%; aspect-ratio:1; left:26.666%; top:19% }
+.ticks i { position:absolute; bottom:50%; left:50%; height:27cqw; width:1px; transform-origin:bottom; border-top:1.5cqw solid var(--secondary) }
+.ticks i:nth-child(10n+1) { width:2px; height:28cqw; border-top:3.4cqw solid var(--ink) }
+.knob { touch-action:none; cursor:grab; filter:drop-shadow(0 12px 11px #18133135) }
+.knob:active { cursor:grabbing }
+.knob img { display:block; pointer-events:none; transition:transform .28s ease-out }
+.knob::after { content:''; position:absolute; inset:0; background:url(dial.png) center/contain no-repeat; clip-path:circle(26.5%) }
+.dial:has(input[value="0"]:checked) img { transform:rotate(-60deg) }
+.dial:has(input[value="2"]:checked) img { transform:rotate(60deg) }
+@media (prefers-reduced-motion:reduce) { .knob img { transition:none } }
+.outcome { width:min(100%,425px) }
+.outcome dl { display:grid; grid-template-columns:1fr auto; font-size:16px; margin:16px 0 }
+.outcome dt,.outcome dd { padding:10px 0; border-bottom:1px solid var(--line); margin:0 }
+.outcome dd { color:var(--purple); font-weight:600; text-align:right }
+.outcome dd.allowed { color:light-dark(#117458,#81e2bd) }
+.outcome p { font-size:16px }
+@media (max-width:880px) {
+  .presets { flex-direction:column; gap:22px }
+  .outcome h3,.outcome p { text-align:center; text-wrap:balance }
+  .outcome dl { font-size:clamp(14px,4vw,16px) }
+}
