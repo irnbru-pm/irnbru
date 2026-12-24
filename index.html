@@ -4,86 +4,115 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IrnBru — Homebrew, rebuilt for agents</title>
-  <meta name="description" content="Install familiar Homebrew packages with Touch ID. Let your agents use tools like GitHub CLI and SSH while you decide what they can do. By Max Howell, creator of Homebrew.">
+  <meta name="description" content="Install Homebrew packages with Touch ID. Decide what your coding agent can do with GitHub, AWS and SSH. By Max Howell, creator of Homebrew.">
   <link rel="canonical" href="https://mxcl.dev/irnbru/">
   <meta property="og:title" content="IrnBru — Homebrew, rebuilt for agents">
   <meta property="og:image" content="https://mxcl.dev/irnbru/app.webp">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="style.css">
+  <script src="demo.js" defer></script>
 </head>
 <body>
   <header>
-    <img src="icon.png" width="84" height="84" alt="">
-    <div>
-      <h1>IrnBru</h1>
-      <p>Homebrew, rebuilt for agents</p>
-    </div>
-    <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/latest">Download for Mac</a>
-    <small>Apple silicon · macOS 27 or later</small>
-    <a class="github" href="https://github.com/irnbru-pm/irnbru">GitHub ↗</a>
+    <a class="brand" href="./"><img src="icon.png" width="44" height="44" alt="">IrnBru</a>
+    <nav>
+      <a href="#brew">Why switch?</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/irnbru-pm/irnbru">GitHub ↗</a>
+    </nav>
   </header>
   <main>
-    <p class="tagline">Protect your CLI secrets. Approve sensitive commands and package installs. No agent configuration required.</p>
-    <article id="install" aria-label="Install a package">
-      <div>
-        <h2>Your agent runs</h2>
-        <code>bru install hyperfine</code>
-        <p>Same syntax as <kbd>brew</kbd>.</p>
+    <div class="hero">
+      <div class="intro">
+        <h1>Homebrew,<br>rebuilt for <br><em>agents.</em></h1>
+        <p>Let your agent read pull requests. Have it ask before opening one. Keep your token to yourself.</p>
+        <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/latest">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download for Mac
+        </a>
+        <small>Apple silicon · macOS 27+ · Free &amp; open source</small>
       </div>
-      <div>
-        <h2>You see</h2>
-        <img src="install-approval.webp" width="472" height="145" alt="IrnBru asks you to authorize installing hyperfine 2.0.0 with Touch ID.">
-        <p>Approve with Touch ID or cancel. Packages install as root.</p>
+      <section class="demo" aria-label="Interactive approval demo">
+        <noscript><img src="github-touch-id.webp" alt="IrnBru asks before granting GitHub write access."></noscript>
+        <div id="interactive" hidden>
+          <div class="tools" role="group" aria-label="Choose a tool"></div>
+          <div class="terminal">
+            <div class="bar"><i></i>Agent terminal</div>
+            <div id="commands"></div>
+          </div>
+          <div class="prompt">
+            <div class="app"><img src="icon.png" width="26" height="26" alt="">IrnBru <span>Interactive demo</span></div>
+            <div aria-live="polite" aria-atomic="true">
+              <h3 id="question"></h3>
+              <p id="context"></p>
+            </div>
+            <div id="actions"></div>
+          </div>
+          <p class="hint" id="hint">Try a command or change a rule.</p>
+        </div>
+      </section>
+    </div>
+    <figure>
+      <blockquote>“When I created Homebrew <em>you</em> were the only intelligence using it.”</blockquote>
+      <figcaption><a href="https://mxcl.dev/">Max Howell</a>, creator of Homebrew</figcaption>
+    </figure>
+    <section id="brew">
+      <h2>Why switch?</h2>
+      <div class="pair">
+        <div>
+          <h3>Protect your stack.</h3>
+          <p>If you can overwrite <code>node</code>, so can anything running as you. Including that <code>postinstall</code> script neither of us read.</p>
+          <p>Review the packages and dependencies. Approve with Touch ID. IrnBru installs them as root, without giving your agent <code>sudo</code>.</p>
+        </div>
+        <div>
+          <h3>Protect your credentials.</h3>
+          <p>Your agent needs to use GitHub. Why on earth would it need to print your GitHub token?</p>
+          <p>We patch <a href="https://github.com/irnbru-pm/irnbru/tree/main/Docs/Isotopes">the tools themselves</a> to check your rules. Works even if your agent didn’t read <code>AGENTS.md</code>.</p>
+        </div>
       </div>
-    </article>
-    <article id="github" aria-label="Open a pull request">
-      <div>
-        <h2>Your agent runs</h2>
-        <code>gh pr create</code>
-        <p>Let your agent read pull requests freely. <em>Have it ask before opening one.</em></p>
-        <p class="note">Access levels configurable per tool, per app and per action severity.</p>
+      <div class="marks">
+        <img src="marks/gh.svg" alt="GitHub" title="GitHub" width="38" height="38">
+        <img src="marks/aws.svg" alt="AWS" title="AWS" width="38" height="38">
+        <img src="marks/gcloud.svg" alt="Google Cloud" title="Google Cloud" width="38" height="38">
+        <img src="marks/az.svg" alt="Azure" title="Azure" width="38" height="38">
+        <img src="marks/cf.svg" alt="Cloudflare" title="Cloudflare" width="38" height="38">
+        <img src="marks/doctl.svg" alt="DigitalOcean" title="DigitalOcean" width="38" height="38">
+        <img src="marks/firebase.svg" alt="Firebase" title="Firebase" width="38" height="38">
+        <img src="marks/fly.svg" alt="Fly.io" title="Fly.io" width="38" height="38">
+        <img src="marks/railway.svg" alt="Railway" title="Railway" width="38" height="38">
+        <img src="marks/supabase.svg" alt="Supabase" title="Supabase" width="38" height="38">
+        <img src="marks/vercel.svg" alt="Vercel" title="Vercel" width="38" height="38">
+        <img src="marks/hog.svg" alt="PostHog" title="PostHog" width="38" height="38">
       </div>
-      <div>
-        <h2>You see</h2>
-        <img src="github-touch-id.webp" width="424" height="331" alt="IrnBru asks you to authorize GitHub write access for ChatGPT with Touch ID.">
-        <p><b>Not just agent config.</b> Credentials are protected at the <i>packaging layer</i></p>
-      </div>
-    </article>
-    <article id="ssh" aria-label="Connect via SSH">
-      <div>
-        <h2>Your agent runs</h2>
-        <code>ssh deploy@staging</code>
-        <p>Choose which SSH keys need your approval.</p>
-        <p class="note">Custom controls for git+ssh actions like push and pull, per agent/app.</p>
-      </div>
-      <div>
-        <h2>You see</h2>
-        <img src="ssh-touch-id.webp" width="424" height="295" alt="IrnBru asks you to authorize one SSH login for ChatGPT with Touch ID using the id_ed25519 key.">
-        <p>Control which apps can use which keys to connect to which hosts with granular controls for automatic approval.</p>
-      </div>
-    </article>
-    <section>
-      <h2>Switching from Homebrew?</h2>
-      <p>Drag IrnBru to Applications. Open it and choose which packages to bring over.</p>
-      <a href="app.webp" aria-label="View the full-size IrnBru screenshot">
-        <img src="app.webp" width="3028" height="2210" loading="lazy" alt="IrnBru’s Packages window with Bun selected and available updates highlighted in orange.">
-      </a>
     </section>
+    <section class="packages">
+      <h2>Still feels like Homebrew.</h2>
+      <pre><code>$ bru install node
+$ npm install --global typescript
+$ bru upgrade</code></pre>
+      <a href="app.webp"><img src="app.webp" width="3028" height="2210" loading="lazy" alt="IrnBru’s Packages window with Bun selected and available updates highlighted in orange. Click for full size."></a>
+    </section>
+    <section id="faq">
+      <h2>FAQ</h2>
+      <details><summary>Can I keep Homebrew?</summary><p>Yes. Skip migration or uncheck “Uninstall migrated packages with brew rm”. Put <code>/opt/bru/bin</code> first in your PATH and open a new shell. Check which GitHub CLI you’re using with <code>command -v gh</code>.</p></details>
+      <details><summary>Does it work with my agent?</summary><p>If it runs IrnBru’s tools, those tools check your rules. No agent plugin required. You can give <a href="https://github.com/irnbru-pm/irnbru/blob/main/Docs/Integrations/verified-launchers.md">verified apps</a> different permissions. An unknown launcher or an intervening script can mean an extra prompt.</p></details>
+      <details><summary>Will it constantly interrupt me?</summary><p>You choose what to allow, ask about or deny. Let your agent read freely and ask before writing. IrnBru can remember matching approvals for a few minutes. Change that in Settings → General.</p></details>
+      <details><summary>Why install as root?</summary><p>So a process running as you can’t quietly replace your tools. A separate account prepares Homebrew packages in a sandbox. A restricted macOS helper verifies and installs the approved files under <code>/opt/bru</code>.</p></details>
+      <details><summary>What if I don’t use AI agents?</summary><p>You still get protected installs, a native Mac app for updates and control over which apps can use your credentials.</p></details>
+      <details><summary>What’s the catch?</summary><p>IrnBru uses Homebrew bottles. No building formulae from source, and only <a href="https://github.com/irnbru-pm/irnbru/blob/main/Docs/Packages/package-compatibility.md">some casks and taps</a> work. Keep the menu bar app running. Sign in with the hardened CLIs. Tokens you export in your shell remain available to processes you launch.</p></details>
+      <details><summary>Is it free?</summary><p>Yes. <a href="https://github.com/irnbru-pm/irnbru/blob/main/LICENSE">Apache 2.0</a>. Sponsorship helps.</p></details>
+    </section>
+    <div class="end">
+      <img src="icon.png" width="80" height="80" alt="">
+      <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/latest">Download for Mac</a>
+      <small>Release candidate · Apple silicon · macOS 27+</small>
+    </div>
   </main>
   <footer>
-    <span>By <a href="https://mxcl.dev/">Max Howell</a>, creator of Homebrew</span>
-    <a href="https://github.com/irnbru-pm/irnbru/releases/latest">Latest release ↗</a>
+    <a href="https://mxcl.dev/">Max Howell</a>
+    <a href="https://github.com/irnbru-pm/irnbru">GitHub</a>
+    <a href="https://github.com/irnbru-pm/irnbru/tree/main/Docs">Docs</a>
+    <a href="https://github.com/sponsors/mxcl">Sponsor</a>
   </footer>
-  <script>
-    // The release page stays usable without JavaScript or if GitHub rate-limits the request.
-    fetch('https://api.github.com/repos/irnbru-pm/irnbru/releases/latest')
-      .then(response => response.ok ? response.json() : null)
-      .then(release => {
-        const dmg = release?.assets.find(asset => asset.name.endsWith('.dmg'))
-        if (dmg) document.querySelector('.download').href = dmg.browser_download_url
-      })
-      .catch(() => {})
-  </script>
 </body>
 </html>
