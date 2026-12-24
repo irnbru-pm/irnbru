@@ -142,7 +142,7 @@ function previewPreset(option) {
   $('#mode').textContent = name
   $('.fingerprint span').textContent = preset >= write
     ? 'YOLO lets verified agents install without asking'
-    : 'Everything gated behind your fingerprint.'
+    : 'Everything installs as root, gated behind your fingerprint.'
   if ($('#invocation')) notePreset()
   choose(current, selected)
   option.checked = true
