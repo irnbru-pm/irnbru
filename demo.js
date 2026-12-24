@@ -143,7 +143,7 @@ function previewPreset(option) {
   $('.fingerprint span').textContent = preset >= write
     ? 'YOLO lets verified agents install without asking'
     : 'Everything installs as root, gated behind your fingerprint.'
-  if ($('#invocation')) notePreset()
+  if ($('#invocation').textContent) notePreset()
   choose(current, selected)
   option.checked = true
   $('.outcome h3').textContent = summary
@@ -184,7 +184,8 @@ knob.onpointermove = event => {
 // The pending command becomes part of the scrollback only on submission.
 const transcript = $('.transcript')
 const historyLog = $('#history')
-const pending = $('#pending')
+const commentary = $('#pending .comment')
+const invocation = $('#invocation')
 let cluster, blessed, action
 
 function line(text, className) {
@@ -224,9 +225,8 @@ function promptScript(result) {
       'Bless ' + cluster + ' for ChatGPT (AWS write).'
     command = 'bru bless ./deploy.sh'
   }
-  const invocation = line('$ ' + command, 'command')
-  invocation.id = 'invocation'
-  pending.replaceChildren(line('# ' + comment, 'comment'), invocation)
+  commentary.textContent = '# ' + comment
+  invocation.textContent = '$ ' + command
   scrollToPrompt()
 }
 
@@ -237,9 +237,8 @@ function changeCluster() {
 }
 
 function submitCommand() {
-  $('#invocation').removeAttribute('id')
   const entry = document.createElement('div')
-  entry.append(...pending.children)
+  entry.append(commentary.cloneNode(true), line(invocation.textContent, 'command'))
   historyLog.append(entry)
   if (action === 'edit') {
     changeCluster()
@@ -269,7 +268,7 @@ $('#step').onclick = event => {
   submitCommand()
 }
 transcript.onkeydown = event => {
-  if (event.key === 'Enter' && !event.repeat) submitCommand()
+  if (event.target === transcript && event.key === 'Enter' && !event.repeat) submitCommand()
 }
 $('#edit').onclick = changeCluster
 $('#reset').onclick = resetScript

@@ -125,9 +125,12 @@ exit $?</code></pre>
             <div class="bar"><i></i>Terminal<button type="button" id="reset">Reset</button></div>
             <div class="transcript" tabindex="0" role="log" aria-label="Deployment terminal history">
               <div id="history"></div>
-              <div id="pending"></div>
+              <div id="pending">
+                <div class="comment"></div>
+                <div class="command" id="invocation"></div>
+                <button id="step" type="button" aria-label="Enter" aria-describedby="invocation">↵</button>
+              </div>
             </div>
-            <button id="step" type="button" aria-describedby="invocation">Enter <span aria-hidden="true">↵</span></button>
           </div>
         </div>
       </div>
@@ -187,7 +190,7 @@ $ bru upgrade</code></pre>
             <path d="M44 47c0 16 3 28 12 40M39 86l3-9M79 46l3 9"/>
           </svg>
           <div>
-            <small>Still no <code>sudo</code>.</small>
+            <h3><em>Still</em> no <code>sudo</code>.</h3>
             <span>Everything installs as root, gated behind your fingerprint.</span>
           </div>
         </div>
