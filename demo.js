@@ -143,9 +143,7 @@ function previewPreset(option) {
   $('.fingerprint span').textContent = preset >= write
     ? 'YOLO lets verified agents install without asking'
     : 'Everything gated behind your fingerprint.'
-  $('#baseline').textContent = name + (preset >= write
-    ? ' already allows AWS writes. Try Sensible to limit what ChatGPT can do.'
-    : ' asks before AWS writes. Make an exception for one script.')
+  if ($('#invocation')) notePreset()
   choose(current, selected)
   option.checked = true
   $('.outcome h3').textContent = summary
@@ -183,55 +181,96 @@ knob.onpointermove = event => {
   if (knob.hasPointerCapture(event.pointerId)) turn(event)
 }
 
-// Demo only. The cluster is the only part of the script that changes.
-let cluster = 'staging'
-let blessed = null
+// The pending command becomes part of the scrollback only on submission.
+const transcript = $('.transcript')
+const historyLog = $('#history')
+const pending = $('#pending')
+let cluster, blessed, action
 
-function changeCluster() {
-  cluster = cluster === 'staging' ? 'production' : 'staging'
-  renderScript()
+function line(text, className) {
+  const row = document.createElement('div')
+  row.className = className
+  row.textContent = text
+  return row
 }
 
-function renderScript(result) {
+function scrollToPrompt() {
+  transcript.scrollTop = transcript.scrollHeight
+}
+
+function notePreset() {
+  const name = $('#mode').textContent
+  const note = preset >= write ? 'already allows AWS writes.' : 'asks before AWS writes.'
+  historyLog.append(line('# ' + name + ' ' + note, 'comment'))
+  scrollToPrompt()
+}
+
+function promptScript(result) {
   const next = cluster === 'staging' ? 'production' : 'staging'
   $('#cluster').textContent = cluster
   $('#edit').textContent = 'Change to ' + next
-
-  function prompt(title, message, command, advance) {
-    $('#status').textContent = title
-    $('#explain').textContent = message
-    $('#invocation').textContent = command
-    $('#step').onclick = event => {
-      event.currentTarget.focus({preventScroll: true})
-      advance()
-    }
-  }
-
+  let comment, command
   if (result === 'deployed') {
-    prompt('Deployed to ' + cluster + '.', 'No prompt. Now edit the script to target ' + next + '.',
-      'vim ./deploy.sh', changeCluster)
-  } else if (cluster === blessed) {
-    prompt('Ready for ChatGPT.', 'Let ChatGPT deploy to ' + cluster + ' with the script you reviewed.',
-      'bru run ./deploy.sh', () => renderScript('deployed'))
+    action = 'edit'
+    comment = 'No prompt. Try ' + next + '.'
+    command = 'vim ./deploy.sh'
   } else if (blessed && result !== 'blocked') {
-    prompt('Script changed.', 'The target is now ' + cluster + '. See what happens when ChatGPT tries again.',
-      'bru run ./deploy.sh', () => renderScript('blocked'))
+    action = 'run'
+    comment = cluster === blessed ? 'Let ChatGPT deploy to ' + cluster + '.' : 'Can ChatGPT still run it?'
+    command = 'bru run ./deploy.sh'
   } else {
-    const title = blessed ? 'Stopped. Review required.' : 'Review it once.'
-    const message = blessed
-      ? 'You blessed ' + blessed + '. To deploy to ' + cluster + ', review and bless the edited script.'
-      : 'Review the AWS write permission and the ' + cluster + ' target. Bless this script for ChatGPT.'
-    prompt(title, message, 'bru bless ./deploy.sh', () => {
-      blessed = cluster
-      renderScript()
-    })
+    action = 'bless'
+    comment = blessed ? 'Review the change first.' :
+      'Bless ' + cluster + ' for ChatGPT (AWS write).'
+    command = 'bru bless ./deploy.sh'
+  }
+  const invocation = line('$ ' + command, 'command')
+  invocation.id = 'invocation'
+  pending.replaceChildren(line('# ' + comment, 'comment'), invocation)
+  scrollToPrompt()
+}
+
+function changeCluster() {
+  cluster = cluster === 'staging' ? 'production' : 'staging'
+  if (action !== 'edit') historyLog.append(line('# Changed --cluster to ' + cluster + '.', 'comment'))
+  promptScript()
+}
+
+function submitCommand() {
+  $('#invocation').removeAttribute('id')
+  const entry = document.createElement('div')
+  entry.append(...pending.children)
+  historyLog.append(entry)
+  if (action === 'edit') {
+    changeCluster()
+  } else if (action === 'bless') {
+    blessed = cluster
+    entry.append(line('blessed', 'output'))
+    promptScript()
+  } else if (cluster === blessed) {
+    entry.append(line('ACTIVE', 'output'))
+    promptScript('deployed')
+  } else {
+    entry.append(line('Blessed Script changed. Run bru bless PATH to review the update.', 'error'))
+    promptScript('blocked')
   }
 }
 
-$('#edit').onclick = changeCluster
-$('#reset').onclick = () => {
+function resetScript() {
   cluster = 'staging'
   blessed = null
-  renderScript()
+  historyLog.replaceChildren()
+  notePreset()
+  promptScript()
 }
-renderScript()
+
+$('#step').onclick = event => {
+  event.currentTarget.focus({preventScroll: true})
+  submitCommand()
+}
+transcript.onkeydown = event => {
+  if (event.key === 'Enter' && !event.repeat) submitCommand()
+}
+$('#edit').onclick = changeCluster
+$('#reset').onclick = resetScript
+resetScript()

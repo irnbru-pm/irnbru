@@ -114,18 +114,18 @@
 aws ecs update-service &#92;
   --cluster <strong id="cluster">staging</strong> &#92;
   --service web &#92;
-  --force-new-deployment
+  --force-new-deployment &#92;
+  --query service.status &#92;
+  --output text
 exit $?</code></pre>
           <button id="edit" type="button">Change to production</button>
         </div>
         <div class="review">
-          <p id="baseline"></p>
           <div class="console">
             <div class="bar"><i></i>Terminal<button type="button" id="reset">Reset</button></div>
-            <div class="transcript" aria-live="polite" aria-atomic="true">
-              <h3 id="status"></h3>
-              <p id="explain"></p>
-              <code id="invocation"></code>
+            <div class="transcript" tabindex="0" role="log" aria-label="Deployment terminal history">
+              <div id="history"></div>
+              <div id="pending"></div>
             </div>
             <button id="step" type="button" aria-describedby="invocation">Enter <span aria-hidden="true">↵</span></button>
           </div>
