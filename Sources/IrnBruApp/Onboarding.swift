@@ -8,12 +8,11 @@ import LocalAuthentication
 
 struct OnboardingProgress {
     enum Step: String, CaseIterable {
-        case welcome, demo, paranoia, install, keychain, homebrew, tools, finish
+        case welcome, paranoia, install, keychain, homebrew, tools, finish
         var title: String {
             switch self {
             case .welcome: "Welcome to IrnBru"
             case .paranoia: "Configure your Paranoia"
-            case .demo: "Try GitHub permissions"
             case .install: "Protect your tools"
             case .keychain: "Customize IrnBru"
             case .homebrew: "Migrate from Homebrew"
@@ -514,7 +513,7 @@ struct OnboardingDiscovery {
         updateMigrationControls()
         var primary = next
         switch step {
-        case .welcome, .demo, .paranoia, .install, .keychain, .finish: break
+        case .welcome, .paranoia, .install, .keychain, .finish: break
         case .homebrew where showingResults:
             showMigrationResults()
         case .homebrew:
@@ -825,7 +824,6 @@ struct OnboardingDiscovery {
         let title: String
         switch progress.step {
         case .welcome: title = "Next"
-        case .demo: title = "Choose Defaults"
         case .paranoia: title = "Continue"
         case .install:
             if helperBusy { title = "Enabling…" }

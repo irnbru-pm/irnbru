@@ -23,11 +23,11 @@ extension Paranoia {
         }
     }
 
-    var detail: String {
+    var approvalReuse: String {
         switch self {
-        case .yolo: "IrnBru still asks about unknown commands.\nMatching approvals last 10 minutes."
-        case .sensible: "Verified agents can list resources. Changes need approval.\nIrnBru remembers matching approvals for 5 minutes."
-        case .paranoid: "Listing resources, installing packages and deleting data all need approval.\nIrnBru starts with approval reuse off."
+        case .yolo: "Matching approvals last 10 minutes."
+        case .sensible: "IrnBru remembers matching approvals for 5 minutes."
+        case .paranoid: "IrnBru starts with approval reuse off."
         }
     }
 
@@ -245,124 +245,20 @@ struct DoctorCommand: View {
     }
 }
 
-enum GitHubExample: String, CaseIterable {
+enum OnboardingCommand: String, CaseIterable {
     case list = "gh pr list"
     case create = "gh pr create"
     case token = "gh auth token"
-
-    var action: String {
-        switch self {
-        case .list: "Read pull requests"
-        case .create: "Open a pull request"
-        case .token: "Reveal a token"
-        }
-    }
+    case delete = "gh repo delete"
+    case install = "bru install node"
 
     func automatic(for preset: Paranoia) -> Bool {
-        let operation: SecretGateRequestClassification = switch self {
-        case .list: .readOnly
-        case .create: .mutating
-        case .token: .secretDump
-        }
-        return preset.defaultAccess(for: .gh).allows(operation)
-    }
-}
-
-private struct GitHubDemo: View {
-    let preset: Paranoia
-    @Environment(\.colorScheme) private var scheme
-    @State private var command = GitHubExample.create
-    @State private var decision: Bool?
-
-    private var automatic: Bool { command.automatic(for: preset) }
-
-    private var title: String {
-        if automatic { return "Allowed automatically" }
-        if let decision { return decision ? "Allowed once" : "Request denied" }
-        switch command {
-        case .list: return "Let ChatGPT read PRs?"
-        case .create: return "Let ChatGPT open a PR?"
-        case .token: return "Reveal your GitHub token?"
-        }
-    }
-
-    private var detail: String {
-        if decision == false { return "ChatGPT can’t complete this request." }
-        switch command {
-        case .list: return "Read pull requests in example/project."
-        case .create: return "Open a pull request in example/project."
-        case .token: return "Anyone with the token can use it directly."
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 10) {
-                Text("What can your agent do?").font(.system(size: 36, weight: .bold))
-                Text("You trust ChatGPT to read your pull requests. Should it be able to open one?\nWhat about printing your GitHub token?")
-                    .font(.system(size: 17)).foregroundStyle(scheme.supportingInk)
-            }
-            HStack(spacing: 22) {
-                VStack(spacing: 4) {
-                    Text("Terminal").font(.headline).foregroundStyle(.white.opacity(0.8))
-                        .overlay(alignment: .leading) {
-                            HStack(spacing: 6) {
-                                ForEach([Color.red, .yellow, .green], id: \.self) { color in
-                                    Circle().fill(color).frame(width: 10, height: 10)
-                                }
-                            }.offset(x: -110).accessibilityHidden(true)
-                        }.padding(.bottom, 8)
-                    ForEach(GitHubExample.allCases, id: \.self) { item in
-                        Button {
-                            command = item
-                            decision = nil
-                        } label: {
-                            HStack {
-                                Text("$").foregroundStyle(amber)
-                                Text(item.rawValue)
-                                Spacer()
-                                Image(systemName: "return").foregroundStyle(.white.opacity(0.7))
-                            }
-                            .font(.system(size: 16, design: .monospaced))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12).frame(height: 42)
-                            .background(amber.opacity(item == command ? 0.25 : 0), in: RoundedRectangle(cornerRadius: 9))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Preview \(item.rawValue)")
-                        .accessibilityAddTraits(item == command ? .isSelected : [])
-                    }
-                }
-                .padding(14).frame(width: 318, height: 200)
-                .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 18))
-
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        artwork("ChatGPT").frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityHidden(true)
-                        Text("ChatGPT").font(.headline)
-                        Spacer()
-                        Text("Verified launcher").foregroundStyle(scheme.supportingInk)
-                    }
-                    Text(title).font(.system(size: 20, weight: .bold))
-                    Text(detail).font(.system(size: 15)).foregroundStyle(scheme.supportingInk)
-                    Spacer(minLength: 0)
-                    if !automatic && decision == nil {
-                        HStack {
-                            Button("Deny") { decision = false }
-                            Spacer()
-                            Button("Allow Once") { decision = true }.buttonStyle(.borderedProminent)
-                        }.controlSize(.large)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                .padding(20).frame(width: 335, height: 200)
-                .background(.background, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).stroke(.primary.opacity(0.12)))
-                .accessibilityElement(children: .contain)
-            }
-            Text("Try a command with the \(preset.rawValue) defaults. This preview won’t change your rules.")
-                .foregroundStyle(scheme.supportingInk)
+        switch self {
+        case .install:
+            return preset == .yolo
+        case .list, .create, .token, .delete:
+            let arguments = rawValue.split(separator: " ").dropFirst().map(String.init)
+            return preset.defaultAccess(for: .gh).allows(ghRequestClassification(arguments))
         }
     }
 }
@@ -462,7 +358,6 @@ struct OnboardingTour: View {
                 Marquee(names: ["aws", "git", "go", "cf", "vercel", "swift", "ruby", "kubernetes", "apple.terminal", "doctl", "hog", "terminal.fill"], reverse: true)
                     .padding(.top, 12)
             }
-        case .demo: GitHubDemo(preset: preset)
         case .install:
             VStack(spacing: 18) {
                 artwork("Icon").frame(width: 96, height: 96).clipShape(RoundedRectangle(cornerRadius: 21))
@@ -485,21 +380,22 @@ struct OnboardingTour: View {
                 HStack(spacing: 6) {
                     ParanoiaDial(model: model)
                     VStack(spacing: 0) {
-                        ForEach(GitHubExample.allCases, id: \.self) { item in
-                            rule(item.action, automatic: item.automatic(for: preset))
-                            Divider()
+                        ForEach(OnboardingCommand.allCases, id: \.self) { command in
+                            if command != .list { Divider() }
+                            rule(command.rawValue, automatic: command.automatic(for: preset))
                         }
-                        rule("Delete a repository", automatic: preset.defaultAccess(for: .gh).allows(.mutating))
-                        Divider()
-                        rule("Install a package", automatic: preset == .yolo)
                     }
                     .padding(.horizontal, 15).frame(width: 252)
                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18))
                 }
                 VStack(spacing: 6) {
                     Text(preset.summary).font(.system(size: 19, weight: .bold))
-                    Text(preset.detail).font(.system(size: 16)).foregroundStyle(scheme.supportingInk)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(spacing: 0) {
+                        Text("IrnBru’s `gh` checks your rules even when a dependency’s `postinstall` script calls it.")
+                        Text(preset.approvalReuse)
+                    }
+                    .font(.system(size: 16)).foregroundStyle(scheme.supportingInk)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
         case .keychain: approvals
@@ -532,7 +428,7 @@ struct OnboardingTour: View {
 
     private func rule(_ name: String, automatic: Bool) -> some View {
         HStack {
-            Text(name)
+            Text(name).monospaced()
             Spacer()
             Text(automatic ? "Allow" : "Ask").bold()
                 .foregroundStyle(automatic ? (scheme == .dark ? Color.mint : Color(red: 0, green: 0.42, blue: 0.3)) : scheme.accentInk)

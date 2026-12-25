@@ -25,7 +25,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(reopened.choices.preset == .paranoid)
     reopened.dismiss()
     #expect(!OnboardingProgress(defaults: defaults).shouldPresent)
-    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .demo, .paranoia, .install, .keychain, .homebrew, .finish])
+    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .paranoia, .install, .keychain, .homebrew, .finish])
     #expect(OnboardingProgress.steps(hasTools: true) == OnboardingProgress.Step.allCases)
 }
 
@@ -172,16 +172,13 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(wizard.window.firstResponder !== next)
     #expect(next.keyEquivalent == "\r")
     next.clickForTest()
-    #expect(progress.step == .demo)
     #expect(wizard.window.firstResponder !== next)
     #expect(next.keyEquivalent == "\r")
-    next.clickForTest()
     #expect(progress.step == .paranoia)
     next.clickForTest()
     #expect(progress.step == .install)
     next.clickForTest()
     #expect(progress.step == .keychain)
-    back.clickForTest()
     back.clickForTest()
     back.clickForTest()
     back.clickForTest()
@@ -200,10 +197,14 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
 }
 
 @Test(arguments: Paranoia.allCases)
-func onboardingGitHubExamplesFollowPreset(_ preset: Paranoia) {
-    #expect(GitHubExample.list.automatic(for: preset) == (preset != .paranoid))
-    #expect(GitHubExample.create.automatic(for: preset) == (preset == .yolo))
-    #expect(!GitHubExample.token.automatic(for: preset))
+func onboardingCommandsFollowPreset(_ preset: Paranoia) {
+    let allowed = OnboardingCommand.allCases.filter { $0.automatic(for: preset) }.map(\.rawValue)
+    switch preset {
+    case .paranoid: #expect(allowed.isEmpty)
+    case .sensible: #expect(allowed == ["gh pr list"])
+    case .yolo: #expect(allowed == ["gh pr list", "gh pr create", "gh repo delete", "bru install node"])
+    }
+    #expect(!OnboardingCommand.token.automatic(for: preset))
 }
 
 @Test @MainActor func onboardingInstallConfirmsHelperAndSkipsSetupWhenEnabled() async throws {
