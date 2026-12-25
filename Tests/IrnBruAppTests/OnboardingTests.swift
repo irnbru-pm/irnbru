@@ -218,7 +218,7 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
     }
 }
 
-@Test @MainActor func onboardingInstallConfirmsHelperAndSkipsSetupWhenEnabled() async throws {
+@Test @MainActor func onboardingInstallEnablesHelperDirectlyAndSkipsSetupWhenEnabled() throws {
     _ = NSApplication.shared
     let suite = "onboarding-helper-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -237,22 +237,14 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
     #expect(!info.isHidden)
     let tour = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
     #expect(tour.rootView.model.helperMessage.isEmpty)
-    let confirmation = Onboarding.helperConfirmation()
-    let link = try #require(confirmation.accessoryView as? NSTextField)
-    #expect(link.attributedStringValue.attribute(.link, at: 0, effectiveRange: nil) as? URL == URL(string: "https://github.com/irnbru-pm/irnbru#readme"))
+    #expect(enabled == 0)
     next.clickForTest()
-    #expect(enabled == 0)
-    var sheet = try #require(wizard.window.attachedSheet)
-    wizard.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
-    for _ in 0..<20 where wizard.window.attachedSheet != nil { await Task.yield() }
-    #expect(enabled == 0)
+    #expect(wizard.window.attachedSheet == nil)
     #expect(progress.step == .install)
-    next.clickForTest()
-    sheet = try #require(wizard.window.attachedSheet)
-    wizard.window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
-    for _ in 0..<20 where enabled == 0 { await Task.yield() }
     #expect(enabled == 1)
     wizard.setHelperBusy(true)
+    next.sendAction(next.action, to: next.target)
+    #expect(enabled == 1)
     #expect(next.title == "Enabling…" && !next.isEnabled)
     // Settings can open before registration finishes. Hold Checking through
     // status notifications until the foreground check returns.

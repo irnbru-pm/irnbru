@@ -726,22 +726,6 @@ struct OnboardingDiscovery {
         infoPopover.show(relativeTo: helperInfo.bounds, of: helperInfo, preferredEdge: .maxY)
     }
 
-    static func helperConfirmation() -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = "Enable the IrnBru helper?"
-        alert.informativeText = helperExplanation
-        alert.addButton(withTitle: "Enable Helper")
-        alert.addButton(withTitle: "Cancel")
-        let link = NSTextField(labelWithString: "")
-        link.attributedStringValue = NSAttributedString(string: "Read more in the GitHub README", attributes: [
-            .link: URL(string: "https://github.com/irnbru-pm/irnbru#readme")!,
-            .foregroundColor: NSColor.linkColor
-        ])
-        link.isSelectable = true; link.allowsEditingTextAttributes = true
-        link.sizeToFit()
-        alert.accessoryView = link
-        return alert
-    }
     @objc private func goBack() {
         guard !migrating, let index = steps.firstIndex(of: progress.step), index > 0 else { return }
         guard signOut?.busy != true else { return }
@@ -779,10 +763,7 @@ struct OnboardingDiscovery {
         if progress.step == .install && !helperEnabled {
             guard window.attachedSheet == nil else { return }
             infoPopover.close()
-            Self.helperConfirmation().beginSheetModal(for: window) { [weak self] response in
-                guard response == .alertFirstButtonReturn, let self, !self.helperBusy, !self.helperChecking else { return }
-                self.enableHelper()
-            }
+            enableHelper()
             return
         }
         if progress.step == .homebrew && !showingResults { skipMigration() } else { advance() }
