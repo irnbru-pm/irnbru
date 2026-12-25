@@ -3172,7 +3172,7 @@
   "ghc": {
     "name": "ghc",
     "tap": "homebrew/core",
-    "tap_git_head": "75a60d437a00be38f1d8a311f8264a1ac5b5862e",
+    "tap_git_head": "e1cb15fa13437900c4d0cab594d01bace311da88",
     "ruby_source_path": "Formula/g/ghc.rb",
     "ruby_source_checksum": {
       "sha256": "ff55833d86c51f4e8f86a167c9cca356477ce35d5508836ce1f9d9c34aed79fc"
@@ -7539,10 +7539,10 @@
   "mysql": {
     "name": "mysql",
     "tap": "homebrew/core",
-    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
+    "tap_git_head": "e1cb15fa13437900c4d0cab594d01bace311da88",
     "ruby_source_path": "Formula/m/mysql.rb",
     "ruby_source_checksum": {
-      "sha256": "7e84bb2e025decb094ea5ef314def2756bcc604dcd6af119ad08e54350209d3d"
+      "sha256": "5c536be75bda94520e1f08e5bcd9eb6699b5878a0950ab2207efb33a0907fb51"
     },
     "disabled": false,
     "versions": {
@@ -7551,7 +7551,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 1,
+    "revision": 2,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -7715,8 +7715,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/blobs/sha256:84bceaca04e5ff563211305221126abd783b8e65e23974b7214988b3e90eeb38",
-            "sha256": "84bceaca04e5ff563211305221126abd783b8e65e23974b7214988b3e90eeb38"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/blobs/sha256:b2ce50c8508c8c06446398b3a3aee5bea2b98b2a32c5e39c166ef9dc082904fd",
+            "sha256": "b2ce50c8508c8c06446398b3a3aee5bea2b98b2a32c5e39c166ef9dc082904fd"
           }
         }
       }
@@ -8009,10 +8009,10 @@
   "mysql@9.7": {
     "name": "mysql@9.7",
     "tap": "homebrew/core",
-    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
+    "tap_git_head": "e1cb15fa13437900c4d0cab594d01bace311da88",
     "ruby_source_path": "Formula/m/mysql@9.7.rb",
     "ruby_source_checksum": {
-      "sha256": "112b603a1a643b69c9b048afd74ba299e7143d79b8e887ac79cd9d3f9901cce6"
+      "sha256": "86ae8be053c1f661644af880d157bddc1a4f39bb35599f9e75c2948c994de99d"
     },
     "disabled": false,
     "versions": {
@@ -8021,7 +8021,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 1,
+    "revision": 2,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -8196,8 +8196,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/mysql/9.7/blobs/sha256:5207856c58077f16893b3ebd9d9fa5758ddf7fba02dffc92f65fefa6731d8bd1",
-            "sha256": "5207856c58077f16893b3ebd9d9fa5758ddf7fba02dffc92f65fefa6731d8bd1"
+            "url": "https://ghcr.io/v2/homebrew/core/mysql/9.7/blobs/sha256:7ce44ec802f134fc2d816b365bd314418c8251b7e33c6c66e29224d9ffb901f6",
+            "sha256": "7ce44ec802f134fc2d816b365bd314418c8251b7e33c6c66e29224d9ffb901f6"
           }
         }
       }
@@ -8314,7 +8314,7 @@
   "nethack": {
     "name": "nethack",
     "tap": "homebrew/core",
-    "tap_git_head": "75a60d437a00be38f1d8a311f8264a1ac5b5862e",
+    "tap_git_head": "e1cb15fa13437900c4d0cab594d01bace311da88",
     "ruby_source_path": "Formula/n/nethack.rb",
     "ruby_source_checksum": {
       "sha256": "098919fe276e81263c2b04c81c7c60bc1ce3b625cc16c01b4bddfcb5b16ce6d1"
@@ -9125,10 +9125,10 @@
   "percona-server": {
     "name": "percona-server",
     "tap": "homebrew/core",
-    "tap_git_head": "280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head": "e1cb15fa13437900c4d0cab594d01bace311da88",
     "ruby_source_path": "Formula/p/percona-server.rb",
     "ruby_source_checksum": {
-      "sha256": "17ad22b22070fdba4a21d4a73c78003cebdd6b95f5f5a968713afe193ba98811"
+      "sha256": "33241c242527ff9cb8fb88d128070fbeebaf33392a85e84b2d0f5ead9d6cea73"
     },
     "disabled": false,
     "versions": {
@@ -9137,7 +9137,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 1,
+    "revision": 2,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -9247,8 +9247,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/percona-server/blobs/sha256:049d2ace764500d6cf6f0c9abb168c97b1e72278aef64e51277a7808c43000a5",
-            "sha256": "049d2ace764500d6cf6f0c9abb168c97b1e72278aef64e51277a7808c43000a5"
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/blobs/sha256:eca686fd96b901e3b36a7b3043b636e173059633ad87c135cdf4fa55ab89b48f",
+            "sha256": "eca686fd96b901e3b36a7b3043b636e173059633ad87c135cdf4fa55ab89b48f"
           }
         }
       }
@@ -9257,10 +9257,10 @@
   "percona-server@8.0": {
     "name": "percona-server@8.0",
     "tap": "homebrew/core",
-    "tap_git_head": "ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
+    "tap_git_head": "e1cb15fa13437900c4d0cab594d01bace311da88",
     "ruby_source_path": "Formula/p/percona-server@8.0.rb",
     "ruby_source_checksum": {
-      "sha256": "915e8299f12e010d462a074840b59a37079f014575dc91eb034ee8a37895109e"
+      "sha256": "f76ee10c8db9572b374017b5351f7231eff4771c3d7542da2a56d3aeaf5ccb0d"
     },
     "disabled": false,
     "versions": {
@@ -9269,7 +9269,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 3,
+    "revision": 4,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -9383,8 +9383,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.0/blobs/sha256:66a927b7e416e7815d2934ee526a5acee8585100739294e97b3d542f47b469d5",
-            "sha256": "66a927b7e416e7815d2934ee526a5acee8585100739294e97b3d542f47b469d5"
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.0/blobs/sha256:d0e59d49436c81d77c3979ebdd430d6714e2e2c015dfc4e2bbd2f92c7f9377a1",
+            "sha256": "d0e59d49436c81d77c3979ebdd430d6714e2e2c015dfc4e2bbd2f92c7f9377a1"
           }
         }
       }
@@ -9393,10 +9393,10 @@
   "percona-server@8.4": {
     "name": "percona-server@8.4",
     "tap": "homebrew/core",
-    "tap_git_head": "2b399960e18d8182aca47e1f74fb9b0d111a55ce",
+    "tap_git_head": "e1cb15fa13437900c4d0cab594d01bace311da88",
     "ruby_source_path": "Formula/p/percona-server@8.4.rb",
     "ruby_source_checksum": {
-      "sha256": "49cf3dbfc01aece03951daf0bcd6ee2a5eb0eb6a7021c5169d1c42ac28e1a815"
+      "sha256": "7f25ccdc42aaef23c52f31950cb8bf19e7b353827b8b51f308f4b2c1db56c0c9"
     },
     "disabled": false,
     "versions": {
@@ -9405,7 +9405,7 @@
       "bottle": true
     },
     "version_scheme": 0,
-    "revision": 1,
+    "revision": 2,
     "dependencies": [
       "abseil",
       "icu4c@79",
@@ -9516,8 +9516,8 @@
         "files": {
           "arm64_golden_gate": {
             "cellar": "/opt/homebrew/Cellar",
-            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.4/blobs/sha256:59d6159a6e147c2ba099647bd64b7411a9cc20126b463cff94dd93d23f85e870",
-            "sha256": "59d6159a6e147c2ba099647bd64b7411a9cc20126b463cff94dd93d23f85e870"
+            "url": "https://ghcr.io/v2/homebrew/core/percona-server/8.4/blobs/sha256:e0c9783f6fe4fdf81bda530002704d5ec4484b3b3ce18d3ec39bd116ba5866ae",
+            "sha256": "e0c9783f6fe4fdf81bda530002704d5ec4484b3b3ce18d3ec39bd116ba5866ae"
           }
         }
       }
