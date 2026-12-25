@@ -198,13 +198,24 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
 
 @Test(arguments: Paranoia.allCases)
 func onboardingCommandsFollowPreset(_ preset: Paranoia) {
-    let allowed = OnboardingCommand.allCases.filter { $0.automatic(for: preset) }.map(\.rawValue)
-    switch preset {
-    case .paranoid: #expect(allowed.isEmpty)
-    case .sensible: #expect(allowed == ["gh pr list"])
-    case .yolo: #expect(allowed == ["gh pr list", "gh pr create", "gh repo delete", "bru install node"])
+    for command in [OnboardingCommand.list, .buckets, .apps] {
+        #expect(command.automatic(for: preset) == (preset != .paranoid))
+    }
+    for command in [OnboardingCommand.create, .makeBucket, .deploy, .delete, .install] {
+        #expect(command.automatic(for: preset) == (preset == .yolo))
     }
     #expect(!OnboardingCommand.token.automatic(for: preset))
+}
+
+@Test func onboardingCloudExamplesMatchToolPolicies() throws {
+    let chain = try AWSProfileChain.parse("", selectedProfile: "default")
+    for command in [OnboardingCommand.buckets, .makeBucket, .apps, .deploy] {
+        let args = command.rawValue.split(separator: " ").dropFirst().map(String.init)
+        let classification = command.rawValue.hasPrefix("aws ")
+            ? AWSInvocation.classification(args, chain: chain)
+            : FlyContext(app: nil, command: command.rawValue).classify(args)
+        #expect(classification == (command == .buckets || command == .apps ? .readOnly : .mutating))
+    }
 }
 
 @Test @MainActor func onboardingInstallConfirmsHelperAndSkipsSetupWhenEnabled() async throws {

@@ -245,9 +245,13 @@ struct DoctorCommand: View {
     }
 }
 
-enum OnboardingCommand: String, CaseIterable {
+enum OnboardingCommand: String {
     case list = "gh pr list"
     case create = "gh pr create"
+    case buckets = "aws s3 ls"
+    case makeBucket = "aws s3 mb s3://demo"
+    case apps = "flyctl apps list"
+    case deploy = "flyctl deploy"
     case token = "gh auth token"
     case delete = "gh repo delete"
     case install = "bru install node"
@@ -256,10 +260,74 @@ enum OnboardingCommand: String, CaseIterable {
         switch self {
         case .install:
             return preset == .yolo
+        case .buckets, .makeBucket:
+            return preset.defaultAccess(for: .aws).allows(self == .buckets ? .readOnly : .mutating)
+        case .apps, .deploy:
+            return preset.defaultAccess(for: .fly).allows(self == .apps ? .readOnly : .mutating)
         case .list, .create, .token, .delete:
             let arguments = rawValue.split(separator: " ").dropFirst().map(String.init)
             return preset.defaultAccess(for: .gh).allows(ghRequestClassification(arguments))
         }
+    }
+}
+
+private struct CommandPreview: View {
+    let preset: Paranoia
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var hovering = false
+    @State private var index = 0
+
+    private static let rotation: [(read: OnboardingCommand, write: OnboardingCommand)] = [
+        (.list, .create), (.buckets, .makeBucket), (.list, .create), (.apps, .deploy)
+    ]
+
+    var body: some View {
+        let stationary = reduceMotion || voiceOver
+        let pair = Self.rotation[stationary ? 0 : index]
+        let paused = stationary || hovering
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                rule(pair.read)
+                Divider()
+                rule(pair.write)
+            }
+            .id(pair.read)
+            .transition(.opacity)
+            Divider()
+            rule(.token)
+            Divider()
+            rule(.delete)
+            Divider()
+            rule(.install)
+        }
+        .padding(.horizontal, 15).frame(width: 252)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18))
+        .onHover { hovering = $0 }
+        .task(id: paused) {
+            guard !paused else { return }
+            while !Task.isCancelled {
+                let github = Self.rotation[index].read == .list
+                do { try await Task.sleep(for: .seconds(github ? 6 : 4)) }
+                catch { return }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    index = (index + 1) % Self.rotation.count
+                }
+            }
+        }
+    }
+
+    private func rule(_ command: OnboardingCommand) -> some View {
+        let automatic = command.automatic(for: preset)
+        return HStack {
+            Text(command.rawValue).monospaced()
+            Spacer()
+            Text(automatic ? "Allow" : "Ask").bold()
+                .foregroundStyle(automatic ? (scheme == .dark ? Color.mint : Color(red: 0, green: 0.42, blue: 0.3)) : scheme.accentInk)
+        }
+        .font(.system(size: 14)).frame(height: 42)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -379,14 +447,7 @@ struct OnboardingTour: View {
                 Text("Configure your Paranoia").font(.system(size: 36, weight: .bold))
                 HStack(spacing: 6) {
                     ParanoiaDial(model: model)
-                    VStack(spacing: 0) {
-                        ForEach(OnboardingCommand.allCases, id: \.self) { command in
-                            if command != .list { Divider() }
-                            rule(command.rawValue, automatic: command.automatic(for: preset))
-                        }
-                    }
-                    .padding(.horizontal, 15).frame(width: 252)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18))
+                    CommandPreview(preset: preset)
                 }
                 VStack(spacing: 6) {
                     Text(preset.summary).font(.system(size: 19, weight: .bold))
@@ -424,17 +485,6 @@ struct OnboardingTour: View {
                 }
             }
         }
-    }
-
-    private func rule(_ name: String, automatic: Bool) -> some View {
-        HStack {
-            Text(name).monospaced()
-            Spacer()
-            Text(automatic ? "Allow" : "Ask").bold()
-                .foregroundStyle(automatic ? (scheme == .dark ? Color.mint : Color(red: 0, green: 0.42, blue: 0.3)) : scheme.accentInk)
-        }
-        .font(.system(size: 14)).frame(height: 42)
-        .accessibilityElement(children: .combine)
     }
 
     private var approvals: some View {
