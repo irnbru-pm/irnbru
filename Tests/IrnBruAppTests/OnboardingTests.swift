@@ -201,7 +201,7 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
     for command in [OnboardingCommand.list, .buckets, .apps] {
         #expect(command.automatic(for: preset) == (preset != .paranoid))
     }
-    for command in [OnboardingCommand.create, .makeBucket, .deploy, .delete, .install] {
+    for command in [OnboardingCommand.create, .makeBucket, .deploy, .delete, .removeBucket, .destroyApp, .install] {
         #expect(command.automatic(for: preset) == (preset == .yolo))
     }
     #expect(!OnboardingCommand.token.automatic(for: preset))
@@ -209,11 +209,11 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
 
 @Test func onboardingCloudExamplesMatchToolPolicies() throws {
     let chain = try AWSProfileChain.parse("", selectedProfile: "default")
-    for command in [OnboardingCommand.buckets, .makeBucket, .apps, .deploy] {
+    for command in [OnboardingCommand.buckets, .makeBucket, .removeBucket, .apps, .deploy, .destroyApp] {
         let args = command.rawValue.split(separator: " ").dropFirst().map(String.init)
         let classification = command.rawValue.hasPrefix("aws ")
             ? AWSInvocation.classification(args, chain: chain)
-            : FlyContext(app: nil, command: command.rawValue).classify(args)
+            : FlyContext(app: nil, command: command == .destroyApp ? "flyctl apps destroy" : command.rawValue).classify(args)
         #expect(classification == (command == .buckets || command == .apps ? .readOnly : .mutating))
     }
 }

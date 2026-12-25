@@ -250,8 +250,10 @@ enum OnboardingCommand: String {
     case create = "gh pr create"
     case buckets = "aws s3 ls"
     case makeBucket = "aws s3 mb s3://demo"
+    case removeBucket = "aws s3 rb s3://demo"
     case apps = "flyctl apps list"
     case deploy = "flyctl deploy"
+    case destroyApp = "flyctl apps destroy demo"
     case token = "gh auth token"
     case delete = "gh repo delete"
     case install = "bru install node"
@@ -260,9 +262,9 @@ enum OnboardingCommand: String {
         switch self {
         case .install:
             return preset == .yolo
-        case .buckets, .makeBucket:
+        case .buckets, .makeBucket, .removeBucket:
             return preset.defaultAccess(for: .aws).allows(self == .buckets ? .readOnly : .mutating)
-        case .apps, .deploy:
+        case .apps, .deploy, .destroyApp:
             return preset.defaultAccess(for: .fly).allows(self == .apps ? .readOnly : .mutating)
         case .list, .create, .token, .delete:
             let arguments = rawValue.split(separator: " ").dropFirst().map(String.init)
@@ -279,30 +281,30 @@ private struct CommandPreview: View {
     @State private var hovering = false
     @State private var index = 0
 
-    private static let rotation: [(read: OnboardingCommand, write: OnboardingCommand)] = [
-        (.list, .create), (.buckets, .makeBucket), (.list, .create), (.apps, .deploy)
+    private static let rotation: [(read: OnboardingCommand, write: OnboardingCommand, delete: OnboardingCommand)] = [
+        (.list, .create, .delete),
+        (.buckets, .makeBucket, .removeBucket),
+        (.list, .create, .delete),
+        (.apps, .deploy, .destroyApp)
     ]
 
+    private var stationary: Bool { reduceMotion || voiceOver }
+
     var body: some View {
-        let stationary = reduceMotion || voiceOver
-        let pair = Self.rotation[stationary ? 0 : index]
+        let commands = Self.rotation[stationary ? 0 : index]
         let paused = stationary || hovering
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                rule(pair.read)
-                Divider()
-                rule(pair.write)
-            }
-            .id(pair.read)
-            .transition(.opacity)
+            rule(commands.read)
+            Divider()
+            rule(commands.write, delay: 0.16)
             Divider()
             rule(.token)
             Divider()
-            rule(.delete)
+            rule(commands.delete, delay: 0.32)
             Divider()
             rule(.install)
         }
-        .padding(.horizontal, 15).frame(width: 252)
+        .padding(.horizontal, 15).frame(width: 292)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18))
         .onHover { hovering = $0 }
         .task(id: paused) {
@@ -311,18 +313,22 @@ private struct CommandPreview: View {
                 let github = Self.rotation[index].read == .list
                 do { try await Task.sleep(for: .seconds(github ? 6 : 4)) }
                 catch { return }
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    index = (index + 1) % Self.rotation.count
-                }
+                index = (index + 1) % Self.rotation.count
             }
         }
     }
 
-    private func rule(_ command: OnboardingCommand) -> some View {
+    private func rule(_ command: OnboardingCommand, delay: Double = 0) -> some View {
         let automatic = command.automatic(for: preset)
         return HStack {
-            Text(command.rawValue).monospaced()
-            Spacer()
+            ZStack(alignment: .leading) {
+                Text(command.rawValue).monospaced()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(command)
+                    .transition(.push(from: .trailing))
+            }
+            .clipped()
+            .animation(stationary ? nil : .easeInOut(duration: 0.36).delay(delay), value: command)
             Text(automatic ? "Allow" : "Ask").bold()
                 .foregroundStyle(automatic ? (scheme == .dark ? Color.mint : Color(red: 0, green: 0.42, blue: 0.3)) : scheme.accentInk)
         }
