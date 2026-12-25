@@ -2,10 +2,10 @@
   "IrnBruAWS": 19,
   "IrnBruGPG": 18,
   "IrnBruGPGKey": 8,
-  "IrnBruHelper": 24,
-  "IrnBruInstaller": 23,
+  "IrnBruHelper": 25,
+  "IrnBruInstaller": 24,
   "IrnBruSSHKey": 8,
-  "bru": 23,
-  "bru-prepare": 17,
+  "bru": 24,
+  "bru-prepare": 18,
   "FormulaRuby": 7
 }
