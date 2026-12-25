@@ -201,7 +201,7 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
     for command in [OnboardingCommand.list, .buckets, .apps] {
         #expect(command.automatic(for: preset) == (preset != .paranoid))
     }
-    for command in [OnboardingCommand.create, .makeBucket, .deploy, .delete, .removeBucket, .destroyApp, .install] {
+    for command in [OnboardingCommand.create, .makeBucket, .deploy, .delete, .removeBucket, .destroyApp, .install, .npm, .cargo] {
         #expect(command.automatic(for: preset) == (preset == .yolo))
     }
     #expect(!OnboardingCommand.token.automatic(for: preset))

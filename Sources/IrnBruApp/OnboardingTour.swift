@@ -257,10 +257,12 @@ enum OnboardingCommand: String {
     case token = "gh auth token"
     case delete = "gh repo delete"
     case install = "bru install node"
+    case npm = "npm install -g typescript"
+    case cargo = "cargo install ripgrep"
 
     func automatic(for preset: Paranoia) -> Bool {
         switch self {
-        case .install:
+        case .install, .npm, .cargo:
             return preset == .yolo
         case .buckets, .makeBucket, .removeBucket:
             return preset.defaultAccess(for: .aws).allows(self == .buckets ? .readOnly : .mutating)
@@ -281,11 +283,11 @@ private struct CommandPreview: View {
     @State private var hovering = false
     @State private var index = 0
 
-    private static let rotation: [(read: OnboardingCommand, write: OnboardingCommand, delete: OnboardingCommand)] = [
-        (.list, .create, .delete),
-        (.buckets, .makeBucket, .removeBucket),
-        (.list, .create, .delete),
-        (.apps, .deploy, .destroyApp)
+    private static let rotation: [(read: OnboardingCommand, write: OnboardingCommand, delete: OnboardingCommand, install: OnboardingCommand)] = [
+        (.list, .create, .delete, .install),
+        (.buckets, .makeBucket, .removeBucket, .npm),
+        (.list, .create, .delete, .install),
+        (.apps, .deploy, .destroyApp, .cargo)
     ]
 
     private var stationary: Bool { reduceMotion || voiceOver }
@@ -302,7 +304,7 @@ private struct CommandPreview: View {
             Divider()
             rule(commands.delete, delay: 0.32)
             Divider()
-            rule(.install)
+            rule(commands.install, delay: 0.48)
         }
         .padding(.horizontal, 15).frame(width: 292)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 18))
@@ -310,8 +312,7 @@ private struct CommandPreview: View {
         .task(id: paused) {
             guard !paused else { return }
             while !Task.isCancelled {
-                let github = Self.rotation[index].read == .list
-                do { try await Task.sleep(for: .seconds(github ? 6 : 4)) }
+                do { try await Task.sleep(for: .seconds(3.5)) }
                 catch { return }
                 index = (index + 1) % Self.rotation.count
             }
@@ -322,7 +323,7 @@ private struct CommandPreview: View {
         let automatic = command.automatic(for: preset)
         return HStack {
             ZStack(alignment: .leading) {
-                Text(command.rawValue).monospaced()
+                Text(command.rawValue).monospaced().lineLimit(1).minimumScaleFactor(0.9)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id(command)
                     .transition(.push(from: .trailing))
