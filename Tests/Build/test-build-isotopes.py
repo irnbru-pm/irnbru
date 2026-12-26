@@ -9,6 +9,7 @@ import tarfile
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[2] / "Scripts/build-isotopes.sh"
 PYTHON = SCRIPT.read_text().split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
@@ -24,6 +25,34 @@ class ReleaseTests(unittest.TestCase):
                             release_tag="v2.103.3+bru.1", upstream_sha="a" * 40)
         # Function globals must refer to this test's isolated namespace.
         exec(compile(PYTHON.split("parser = argparse.ArgumentParser", 1)[0], str(SCRIPT), "exec"), self.context)
+
+    def test_build_caches_are_scoped_to_the_build_volume(self):
+        c = self.context
+        with tempfile.TemporaryDirectory() as temp, patch.object(Path, "is_mount", return_value=True):
+            volume = Path(temp)
+            cache = c["build_cache"](volume)
+            self.assertEqual(cache, volume / "Library/Caches/IrnBru/Isotopes")
+            with patch.dict(os.environ, GOCACHE="/local-cache"):
+                env = c["build_environment"](cache)
+                self.assertEqual(os.environ["GOCACHE"], "/local-cache")
+                self.assertEqual(c["build_environment"](None), dict(os.environ))
+            for key in ("TMPDIR", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOLANGCI_LINT_CACHE",
+                        "CARGO_HOME", "pnpm_config_store_dir", "npm_config_cache", "BUN_INSTALL_CACHE_DIR",
+                        "PIP_CACHE_DIR", "UV_CACHE_DIR", "CLANG_MODULE_CACHE_PATH"):
+                with self.subTest(key=key):
+                    path = Path(env[key])
+                    self.assertEqual(path.parent, cache)
+                    self.assertTrue(path.is_dir())
+
+    def test_missing_tundra_stops_builds_on_pangolin_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            volume = Path(temp) / "Tundra"
+            with patch("platform.node", return_value="Pangolin.local"):
+                with self.assertRaisesRegex(RuntimeError, "Mount .*Tundra"):
+                    self.context["build_cache"](volume)
+            with patch("platform.node", return_value="other.local"):
+                self.assertIsNone(self.context["build_cache"](volume))
+            self.assertFalse(volume.exists())
 
     def test_manifest_binding_and_bytes(self):
         c = self.context

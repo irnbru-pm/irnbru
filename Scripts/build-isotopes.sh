@@ -96,11 +96,40 @@ def run(*args, cwd=None, env=None, check=True):
 def git(*args):
     return run("git", *args, cwd=source).stdout.strip()
 
+def build_cache(volume=Path("/Volumes/Tundra")):
+    if not volume.is_mount():
+        if platform.node().split(".")[0].lower() == "pangolin":
+            raise RuntimeError(f"Mount {volume} before building Isotopes on Pangolin.")
+        return None
+    cache = volume / "Library/Caches/IrnBru/Isotopes"
+    cache.mkdir(parents=True, exist_ok=True)
+    return cache
+
+def build_environment(cache):
+    env = os.environ.copy()
+    if cache is None:
+        return env
+    for variable, directory in {
+        "TMPDIR": "tmp", "XDG_CACHE_HOME": "xdg",
+        "GOCACHE": "go-build", "GOMODCACHE": "go-mod", "GOTMPDIR": "tmp",
+        "GOLANGCI_LINT_CACHE": "golangci-lint", "CARGO_HOME": "cargo",
+        "CLANG_MODULE_CACHE_PATH": "clang", "SWIFTPM_MODULECACHE_OVERRIDE": "swift",
+        "PIP_CACHE_DIR": "pip", "UV_CACHE_DIR": "uv",
+        "npm_config_cache": "npm", "pnpm_config_cache_dir": "pnpm",
+        "pnpm_config_store_dir": "pnpm-store",
+        "YARN_CACHE_FOLDER": "yarn", "BUN_INSTALL_CACHE_DIR": "bun",
+    }.items():
+        path = cache / directory
+        path.mkdir(exist_ok=True)
+        env[variable] = str(path)
+    return env
+
 def prepare_build_tree(work, commit):
     tree = work / "source"
     # Cloudflare's build locates the repo root, and Vercel's install runs Husky.
     if PACKAGE in ("cf", "vercel"):
-        run("git", "clone", "--local", "--no-checkout", str(source), str(tree))
+        # Let Git fall back to copies when the build is on another volume.
+        run("git", "clone", "--no-checkout", str(source), str(tree))
         run("git", "checkout", "--detach", commit, cwd=tree)
     else:
         archive = work / "source.tar"
@@ -454,18 +483,26 @@ def maintain(pending=None):
         # A partial local build is kept for inspection, never silently rebuilt.
         verify_pair(output, args.commit)
     else:
-        with tempfile.TemporaryDirectory(prefix="irnbru-gh-build-", dir=root) as temporary:
-            work = Path(temporary)
-            tree = prepare_build_tree(work, args.commit)
-            artifact_dir = work / "release"
+        cache = build_cache()
+        env = build_environment(cache)
+        # Keep node_modules and Cargo targets on the build volume. Stage the
+        # verified release beside its destination so rename stays atomic.
+        with tempfile.TemporaryDirectory(prefix="irnbru-build-", dir=cache or root) as work, \
+             tempfile.TemporaryDirectory(prefix="irnbru-stage-", dir=output.parent) as stage:
+            tree = prepare_build_tree(Path(work), args.commit)
+
+            def build(*command, **overrides):
+                return run(*command, cwd=tree, env={**env, **overrides})
+
+            artifact_dir = Path(stage) / "release"
             artifact_dir.mkdir()
             binary = artifact_dir / ARTIFACT
             if PACKAGE == "cf":
-                run("pnpm", "install", "--frozen-lockfile", cwd=tree)
+                build("pnpm", "install", "--frozen-lockfile")
                 script = "packages/cli/isotope/build.sh"
-                run("/bin/bash", script, cwd=tree)
-                run("/bin/bash", "packages/cli/isotope/tests/package.sh", cwd=tree)
-                run("python3", "packages/cli/isotope/tests/flows.py", cwd=tree)
+                build("/bin/bash", script)
+                build("/bin/bash", "packages/cli/isotope/tests/package.sh")
+                build("python3", "packages/cli/isotope/tests/flows.py")
                 release_dir = tree / ".irnbru-release"
                 shutil.copyfile(release_dir / ARTIFACT, binary)
                 node_archive, = release_dir.glob("node-v*-darwin-arm64.tar.gz")
@@ -474,22 +511,21 @@ def maintain(pending=None):
                     node_archive_sha256=digest(node_archive))
                 build_info = {"script": script}
             elif PACKAGE in ("az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"):
-                run("python3", "isotope/build.py", str(binary), release_tag[1:], cwd=tree)
+                build("python3", "isotope/build.py", str(binary), release_tag[1:])
                 build_info = {"script": "isotope/build.py"}
             elif PACKAGE == "flyctl":
-                run("go", "test", "-mod=readonly", "./internal/irnbru", "./internal/config", "./internal/command/status", cwd=tree)
-                run("/bin/bash", "isotope/build.sh", cwd=tree)
+                build("go", "test", "-mod=readonly", "./internal/irnbru", "./internal/config", "./internal/command/status")
+                build("/bin/bash", "isotope/build.sh")
                 shutil.copyfile(tree / ".irnbru-release" / ARTIFACT, binary)
                 build_info = {"script": "isotope/build.sh"}
             else:
                 for command in [("go", "test", "./..."), ("make", "lint"),
                                 ("python3", "script/test-vault-keyring.py")]:
-                    run(*command, cwd=tree)
-                env = dict(os.environ, GOOS="darwin", GOARCH="arm64", CGO_ENABLED="1",
-                           MACOSX_DEPLOYMENT_TARGET="27.0")
-                run("go", "build", "-trimpath", "-ldflags",
+                    build(*command)
+                build("go", "build", "-trimpath", "-ldflags",
                     f"-X github.com/cli/cli/v2/internal/build.Version={release_tag}",
-                    "-o", str(binary), "./cmd/gh", cwd=tree, env=env)
+                    "-o", str(binary), "./cmd/gh", GOOS="darwin", GOARCH="arm64",
+                    CGO_ENABLED="1", MACOSX_DEPLOYMENT_TARGET="27.0")
                 run("/usr/bin/codesign", "--force", "--sign", IDENTITY, "--options", "runtime",
                     "--timestamp", "--identifier", IDENTIFIER, str(binary))
                 build_info = {"trimpath": True, "cgo_enabled": "1", "deployment_target": "27.0",
@@ -507,7 +543,7 @@ def maintain(pending=None):
             elif PACKAGE in ("az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "keyring"):
                 metadata["cdhash"] = verify_bundle(binary)
             else:
-                metadata["go"] = run("go", "version", cwd=tree).stdout.strip()
+                metadata["go"] = build("go", "version").stdout.strip()
             (artifact_dir / MANIFEST).write_text(json.dumps(metadata, indent=2) + "\n")
             verify_pair(artifact_dir, args.commit)
             artifact_dir.rename(output)

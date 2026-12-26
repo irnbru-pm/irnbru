@@ -22,6 +22,12 @@ Use `--tool az` or `--tool doctl` for Azure and DigitalOcean. Both participate i
 
 The dedicated clones live under `Build/isotope-maintenance/<fork-repository-name>`. Use `--clone-root` for another maintenance directory.
 
+When Tundra is mounted, the builder puts tool caches and temporary build trees
+under `/Volumes/Tundra/Library/Caches/IrnBru/Isotopes`. Clones and verified
+release artifacts stay under the clone root. Pangolin requires Tundra for new
+builds. Other Macs use their normal cache locations when Tundra is absent.
+Discovery and dry runs do not require the volume.
+
 ## Review and resume
 
 Discovery finds the selected upstream’s latest stable release and prepares an upstream merge.
