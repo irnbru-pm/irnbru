@@ -330,3 +330,41 @@ func blessedRunNeedsBothTrustAndEndorsement(argument: String) throws {
     trusted.settings = blocked.settings
     #expect(endorsed.requiresRunApproval(trusted))
 }
+
+@Test func terminalEnrollmentOnlyAcceptsLiveAppleZshIdentityAsDefault() async throws {
+    let shell = Process(), input = Pipe(), ready = Pipe()
+    shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    shell.arguments = ["-f", "-c", "printf x; read line"]
+    shell.standardInput = input
+    shell.standardOutput = ready
+    try shell.run()
+    defer { try? input.fileHandleForWriting.close(); shell.waitUntilExit() }
+    try #require(try ready.fileHandleForReading.read(upToCount: 1) == Data("x".utf8))
+    let zsh = try #require(try ProcessExecution.capture(shell.processIdentifier).intermediaryIdentity())
+    #expect(zsh.appleSigned)
+    let terminal = try await LauncherScan.inspect(URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"))
+    let id = terminal.requirement
+    var enrolled = LauncherSettings()
+    var prefs = terminal.preferences.forStorage()
+    prefs.allowedIntermediaries = LauncherSettings.defaultIntermediaries(for: id)
+    #expect(prefs.allowedIntermediaries == [zsh.identity])
+    enrolled.launchers[id] = prefs
+    try enrolled.validateIntermediaryEdit(from: LauncherSettings())
+
+    var revoked = enrolled
+    revoked.launchers[id]?.allowedIntermediaries = nil
+    try revoked.validateIntermediaryEdit(from: enrolled)
+    #expect(throws: AuthorizationFailure.self) { try enrolled.validateIntermediaryEdit(from: revoked) }
+
+    var spoof = LauncherSettings()
+    spoof.launchers[id + " other signer"] = prefs
+    #expect(throws: AuthorizationFailure.self) { try spoof.validateIntermediaryEdit(from: LauncherSettings()) }
+    for extra in [IntermediaryIdentity.protectedPath("/opt/bru/bin/zsh"),
+                  .signed(requirement: "other signer", identifier: "com.apple.zsh", runtime: .hardened),
+                  .signed(requirement: #"identifier "com.apple.zsh" and anchor apple"#,
+                          identifier: "com.apple.zsh", runtime: .hardenedAllowingLibraryValidationDisabled)] {
+        var modified = enrolled
+        modified.launchers[id]?.allowedIntermediaries?.insert(extra)
+        #expect(throws: AuthorizationFailure.self) { try modified.validateIntermediaryEdit(from: LauncherSettings()) }
+    }
+}

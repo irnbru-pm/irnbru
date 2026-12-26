@@ -169,6 +169,7 @@ struct GitHubAPISetting: View {
                         if preferences.allowLibraryValidationDisabled == true {
                             guard await VerifiedLaunchersView.confirmLauncherException(preferences, in: window) else { return }
                         }
+                        preferences.allowedIntermediaries = LauncherSettings.defaultIntermediaries(for: id)
                         preferences.listedTools = []
                         next.launchers[id] = preferences.forStorage()
                     } else if let path = scan.preferences.protectedToolPath {

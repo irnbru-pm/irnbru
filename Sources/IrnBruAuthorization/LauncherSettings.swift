@@ -122,6 +122,11 @@ struct SignedLauncherIdentity {
         return Self.bundleKey(designated: designated, bundleID: bundleID, executable: executable)
     }
 
+    static func developerIDKey(_ identifier: String, team: String, executable: String) -> String {
+        let designated = #"identifier "\#(identifier)" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \#(team)"#
+        return bundleKey(designated: designated, bundleID: identifier, executable: executable)
+    }
+
     static func bundleKey(designated: String, bundleID: String, executable: String) -> String {
         // Length prefixes keep arbitrary signed strings unambiguous.
         return "bundle[\(bundleID.utf8.count):\(bundleID)\(executable.utf8.count):\(executable)] \(designated)"
@@ -194,8 +199,7 @@ public struct SelectedLauncherHelper: Codable, Equatable, Sendable {
 package enum ClaudeCodeHelper {
     private static let identifier = "com.anthropic.claude-code"
     private static let team = "Q6L2SF6YDW"
-    private static let designated = #"identifier "\#(identifier)" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = \#(team)"#
-    package static let key = SignedLauncherIdentity.bundleKey(designated: designated, bundleID: identifier, executable: "claude")
+    package static let key = SignedLauncherIdentity.developerIDKey(identifier, team: team, executable: "claude")
     package static let selection: SelectedLauncherHelper = {
         var helper = SelectedLauncherHelper(name: "Claude Code", signer: HelperSigner(identifier: identifier, team: team, executableName: "claude"))
         helper.allowOutsideBundle = true
@@ -627,11 +631,40 @@ package struct LauncherIntermediary: Equatable, Sendable {
 }
 
 extension LauncherSettings {
-    // Settings may revoke a rule. Only a reviewed live process chain can add one.
+    // Compare the same sealed identities used for live authorization. Display names
+    // and signer metadata supplied by the settings UI are not proof of identity.
+    private static let terminalKeys: Set<String> = [
+        SignedLauncherIdentity.bundleKey(designated: #"identifier "com.apple.Terminal" and anchor apple"#,
+                                         bundleID: "com.apple.Terminal", executable: "Terminal"),
+        SignedLauncherIdentity.developerIDKey("com.superlogical.rex", team: "AG92C3PT77", executable: "Rex"),
+        SignedLauncherIdentity.bundleKey(
+            designated: #"anchor apple generic and identifier "com.googlecode.iterm2" and (certificate leaf[field.1.2.840.113635.100.6.1.9] /* exists */ or certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = H7V7XYVQ7D)"#,
+            bundleID: "com.googlecode.iterm2", executable: "iTerm2"),
+        SignedLauncherIdentity.bundleKey(
+            designated: #"identifier "com.mitchellh.ghostty" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "24VZTF6M5V""#,
+            bundleID: "com.mitchellh.ghostty", executable: "ghostty"),
+    ]
+
+    package static func defaultIntermediaries(for id: String) -> Set<IntermediaryIdentity>? {
+        let prefix = ProtectedLauncher.key(for: "")
+        guard terminalKeys.contains(id) || (id.hasPrefix(prefix) &&
+            ProtectedLauncher.isInstalledTool(String(id.dropFirst(prefix.count)), formula: "herdr", executable: "herdr"))
+        else { return nil }
+        return [.signed(requirement: #"identifier "com.apple.zsh" and anchor apple"#,
+                        identifier: "com.apple.zsh", runtime: .hardened)]
+    }
+
+    // Once enrolled, only a reviewed live chain can add or restore a rule.
     package func validateIntermediaryEdit(from previous: Self) throws {
         for (id, prefs) in launchers {
-            let old = previous.launchers[id]?.allowedIntermediaries ?? []
-            for identity in prefs.allowedIntermediaries ?? [] where !old.contains(where: identity.matches) {
+            guard let requested = prefs.allowedIntermediaries, !requested.isEmpty else { continue }
+            let old: Set<IntermediaryIdentity>
+            if let saved = previous.launchers[id] {
+                old = saved.allowedIntermediaries ?? []
+            } else {
+                old = Self.defaultIntermediaries(for: id) ?? []
+            }
+            for identity in requested where !old.contains(where: identity.matches) {
                 throw AuthorizationFailure("Approve a new intermediary in the live request.")
             }
         }

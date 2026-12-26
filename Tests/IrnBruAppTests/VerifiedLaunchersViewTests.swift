@@ -374,6 +374,29 @@ import Testing
     let scan = try await VerifiedLaunchersView.scanLauncher(bin, preset: "herdr")
     #expect(scan.preferences.path == bin.resolvingSymlinksInPath().path)
     #expect(scan.preferences.parentSigner == nil)
+    #expect(LauncherSettings.defaultIntermediaries(for: scan.requirement)?.count == 1)
+}
+
+@Test @MainActor func terminalZshDefaultIsVisibleAndStaysRevokedAfterRescan() async throws {
+    _ = NSApplication.shared
+    let installed = ["/System/Applications/Utilities/Terminal.app", "/Applications/Rex.app",
+                     "/Applications/iTerm.app", "/Applications/Ghostty.app"]
+    let extra = ProcessInfo.processInfo.environment["IRNBRU_TEST_TERMINALS"]?.components(separatedBy: ":") ?? []
+    for path in installed.filter({ FileManager.default.fileExists(atPath: $0) }) + extra {
+        let scan = try await LauncherScan.inspect(URL(fileURLWithPath: path))
+        let row = LauncherSettingsRow(id: scan.requirement, preferences: .init(name: scan.preferences.name, path: ""),
+                                      references: [], legacy: false, observedPath: nil)
+        row.show(scan.preferences, preset: path.hasSuffix("/Rex.app") ? "Rex" : nil, adding: true)
+        let allowed = try #require(row.storageDraft.allowedIntermediaries, "Missing zsh default for \(path)")
+        #expect(allowed.map(\.label) == ["Signed · com.apple.zsh"])
+        func buttons(_ view: NSView) -> [NSButton] {
+            view.subviews.compactMap { $0 as? NSButton } + view.subviews.flatMap(buttons)
+        }
+        let revoke = try #require(buttons(row).first { $0.identifier?.rawValue == allowed.first?.key })
+        revoke.clickForTest()
+        row.show(scan.preferences)
+        #expect(row.storageDraft.allowedIntermediaries == nil)
+    }
 }
 
 @Test @MainActor func revokeOneIntermediaryPreservesOtherRules() throws {

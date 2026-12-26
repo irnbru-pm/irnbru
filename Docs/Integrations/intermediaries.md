@@ -1,6 +1,6 @@
 # Before you trust an intermediary
 
-**Any code the launcher runs through this executable can use the launcher's permissions.** Clear **Always Trust** to approve only this request. IrnBru preselects it when macOS verifies that Apple signed the running intermediary, such as zsh, bash or sh. Saving trust still requires a separate confirmation.
+**Any code the launcher runs through this executable can use the launcher's permissions.** Clear **Always Trust** to approve only this request. IrnBru preselects it when macOS verifies that Apple signed the running intermediary, such as zsh, bash or sh. Saving trust from a request requires a separate confirmation. Newly enrolled Rex, Terminal, iTerm2, Ghostty and IrnBru-installed herdr launchers already allow Apple-signed zsh. You can revoke that permission in **Verified Launchers**.
 
 Suppose ChatGPT runs Python to call gh. If you always allow that Python for ChatGPT, a Python project ChatGPT runs through the same executable can also call gh with ChatGPT’s access. The same applies to imported dependencies, startup files, tests and shell scripts. An agent can run code it did not write. A new project or chat does not isolate these permissions.
 

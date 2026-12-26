@@ -29,6 +29,15 @@ whether to allow it, deny it, or ask for approval.
 These defaults apply when you first add a preset. Rescanning a saved
 launcher preserves your choices.
 
+### Terminal shells
+
+When you first add Rex, Terminal, iTerm2, Ghostty or a protected IrnBru
+installation of herdr, IrnBru allows Apple-signed zsh as an intermediary.
+Scripts and startup files running through that shell can use the terminal’s
+permissions across projects and tools. Select **Revoke** beside
+**Signed · com.apple.zsh** and save to turn it off. Rescanning preserves
+that choice. Other shells need their own [approval](intermediaries.md).
+
 ## Which credential a rule covers
 
 Each AWS profile, GitHub account, Google Cloud account, Cloudflare profile,
@@ -71,7 +80,7 @@ new path and save again. Root can replace an executable at an enrolled path.
 
 Choose **herdr** and check that the path matches the executable behind
 `/opt/bru/bin/herdr`. A command launched directly by herdr can use its
-rules. A shell in a pane needs a separate [intermediary permission](intermediaries.md) to pass on those rules.
+rules. In a pane, Apple-signed zsh can pass on those rules by default.
 Check the recorded caller in the tool’s Authorization History.
 
 ## Approval window focus and keyboard shortcuts

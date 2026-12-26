@@ -531,6 +531,7 @@ import IrnBruUI
         draft.helperSigners = nil
         self.scanned = scanned
         let defaults = VerifiedLaunchersView.presetDefaults(preset, from: scanned)
+        if adding { draft.allowedIntermediaries = LauncherSettings.defaultIntermediaries(for: requirement) }
         if adding, defaults.allowLibraryValidationDisabled == true {
             draft.allowLibraryValidationDisabled = true
         }
