@@ -33,8 +33,13 @@ launcher preserves your choices.
 
 When you first add Rex, Terminal, iTerm2, Ghostty or a protected IrnBru
 installation of herdr, IrnBru allows Apple-signed zsh as an intermediary.
-Scripts and startup files running through that shell can use the terminal’s
-permissions across projects and tools. Select **Revoke** beside
+Commands in `.zshrc` or a script you run with `source` execute in that same
+shell and can use the terminal’s permissions. If zsh starts another shell
+or Python to run a script and both interpreters remain in the process chain,
+the command cannot inherit the terminal’s permissions. IrnBru counts live
+interpreters, so a process replaced by `exec` no longer counts.
+
+Select **Revoke** beside
 **Signed · com.apple.zsh** and save to turn it off. Rescanning preserves
 that choice. Other shells need their own [approval](intermediaries.md).
 
