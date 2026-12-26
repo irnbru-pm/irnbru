@@ -358,6 +358,10 @@ async fn download_response_internal(
 }
 
 pub(super) fn http_client(https_only: bool) -> reqwest::Client {
+    http_builder(https_only).build().expect("failed to build HTTP client")
+}
+
+pub(super) fn http_builder(https_only: bool) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .https_only(https_only)
         .user_agent("zerobrew/0.1")
@@ -371,8 +375,6 @@ pub(super) fn http_client(https_only: bool) -> reqwest::Client {
         .http2_adaptive_window(true)
         .http2_initial_stream_window_size(Some(2 * 1024 * 1024))
         .http2_initial_connection_window_size(Some(4 * 1024 * 1024))
-        .build()
-        .expect("failed to build HTTP client")
 }
 
 #[cfg(test)]

@@ -27,17 +27,24 @@ pub struct StreamingDownloader {
 impl Default for StreamingDownloader {
     fn default() -> Self {
         Self {
-            client: http_client(false),
+            // Keep backpressure from one extractor off other bottles’ connections.
+            client: super::single::http_builder(false)
+                .http1_only()
+                .build()
+                .expect("failed to build streaming HTTP client"),
             public_archive: false,
             tokens: Arc::new(RwLock::new(HashMap::new())),
             mirror: None,
             limits: None,
             cancelled: || false,
-            downloads: Arc::new(Semaphore::new(50)),
+            downloads: Arc::new(Semaphore::new(Self::MAX_IN_FLIGHT)),
         }
     }
 }
 impl StreamingDownloader {
+    /// Maximum simultaneous streaming downloads per shared registry client.
+    pub const MAX_IN_FLIGHT: usize = 50;
+
     /// Vendor archives use anonymous HTTPS, including redirects. A cask origin
     /// cannot initiate the container registry's bearer-token exchange.
     pub fn public_archive() -> Self {
@@ -345,6 +352,36 @@ mod tests {
     }
     fn progress() -> DownloadProgressCallback {
         Arc::new(|_| {})
+    }
+
+    #[tokio::test]
+    async fn a_slow_batch_fills_but_never_exceeds_the_streaming_window() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(30)))
+            .mount(&server)
+            .await;
+        let parent = tempfile::tempdir().unwrap();
+        let downloader = StreamingDownloader::default().with_bottle_limits();
+        let url = server.uri();
+        // Hold every response until the first 50 requests reach the server.
+        // Dropping the batch must release both running and queued work.
+        let jobs = futures_util::future::join_all((0..51).map(|_| {
+            downloader.extract(&url, "unused", "fixture", progress(), parent.path())
+        }));
+        tokio::select! {
+            _ = jobs => panic!("downloads finished before responses were sent"),
+            _ = tokio::time::sleep(Duration::from_secs(5)) => panic!("streaming window did not fill"),
+            _ = async {
+                while server.received_requests().await.unwrap().len() < 50 {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                assert_eq!(downloader.downloads.available_permits(), 0);
+                assert_eq!(server.received_requests().await.unwrap().len(), 50);
+            } => {}
+        }
+        assert_eq!(downloader.downloads.available_permits(), 50);
+        assert!(parent.path().read_dir().unwrap().next().is_none());
     }
 
     #[tokio::test]

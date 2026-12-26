@@ -510,6 +510,14 @@ fn reusable_manifest(installed: &Path, expected: &Identity, require_same_metadat
     Ok(Some(bytes))
 }
 
+// An older installed version cannot satisfy an upgrade. Only the target
+// generation needs the receipt check in stage() before deciding to download.
+fn can_prefetch(package: &crate::catalog::Package, installed: Option<&Path>, retained: &BTreeMap<String, Identity>) -> bool {
+    let name = &package.formula.name;
+    matches!(package.source, PackageSource::Homebrew) && !retained.contains_key(name)
+        && !installed.is_some_and(|store| store.join(name).join(package.formula.effective_version()).exists())
+}
+
 async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [crate::catalog::Package],
                               private: &std::collections::BTreeSet<String>, installed: Option<&Path>, retained: &BTreeMap<String, Identity>, current: &mut Option<&'a str>, commands: &mut crate::tap::homebrew::Jobs) -> Result<()> {
     fs::create_dir(output)?;
@@ -519,18 +527,17 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
     let output = output.as_path();
     let mut state = Staging::default();
     let mut failures = BTreeMap::new();
-    // Poll up to four independent, bounded streaming extractions concurrently.
+    // Fill the registry window. Ordered buffering also bounds completed scratch
+    // directories waiting behind a slow dependency.
     // Consume in dependency order. Never prefetch tap inputs or reusable kegs.
     let mut registry = StreamingDownloader::default().with_bottle_limits();
     registry.set_cancellation(crate::cancel::requested);
     let registry = &registry;
     let mut downloads = futures::stream::iter(packages.iter().map(|package| async move {
-        let name = &package.formula.name;
-        if matches!(package.source, PackageSource::Homebrew) && !retained.contains_key(name)
-            && !installed.is_some_and(|store| store.join(name).exists()) {
+        if can_prefetch(package, installed, retained) {
             extract_bottle(package, output, registry).await.map(Some)
         } else { Ok(None) }
-    })).buffered(4);
+    })).buffered(StreamingDownloader::MAX_IN_FLIGHT);
     for (index, package) in packages.iter().enumerate() {
         let name = &package.formula.name;
         *current = Some(name);
@@ -1218,6 +1225,19 @@ mod tests {
         assert!(!super::await_approval(&b"\x02[]\n"[..]).unwrap().0);
         assert!(super::await_approval(&b"\x03[]\n"[..]).unwrap().0);
         assert!(super::await_approval(&b"\x03"[..]).is_err());
+    }
+
+    #[tokio::test]
+    async fn prefetch_upgrades_but_leave_target_generations_for_receipt_checks() {
+        let store = tempfile::tempdir().unwrap();
+        let package = crate::catalog::Catalog::for_update_test(String::new()).fetch("fontconfig").await.unwrap();
+        let rack = store.path().join("fontconfig");
+        let retained = BTreeMap::new();
+        assert!(can_prefetch(&package, Some(store.path()), &retained));
+        fs::create_dir_all(rack.join("older")).unwrap();
+        assert!(can_prefetch(&package, Some(store.path()), &retained));
+        fs::create_dir(rack.join(package.formula.effective_version())).unwrap();
+        assert!(!can_prefetch(&package, Some(store.path()), &retained));
     }
 
     #[tokio::test]
