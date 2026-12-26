@@ -37,8 +37,8 @@ import IrnBruUI
         save.autovalidates = false; save.target = self; save.action = #selector(saveChanges)
         reload.target = self; reload.action = #selector(refreshLaunchers)
         choose.showsIndicator = false
-        Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: nil)
-        let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, Claude Code, herdr, or Rex.")
+        updateToolbarMenu(nil)
+        let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to choose a preset or add an application or executable.")
         let guidance = NSTextField(wrappingLabelWithString: "Add a helper to share its parent’s policies. To give it separate gate rules, add its executable as a launcher instead.\n\nTo remove a launcher, remove it from the gates and assignments listed in its row. Review allowed intermediaries here. Scripts run through them can use the launcher’s permissions across projects.")
         overview.textColor = .secondaryLabelColor
         guidance.textColor = .secondaryLabelColor
@@ -87,7 +87,7 @@ import IrnBruUI
     func present(_ next: LauncherSettingsSnapshot) {
         let previous = snapshot
         snapshot = next; reload.isEnabled = true; choose.isEnabled = true
-        Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: next)
+        updateToolbarMenu(next)
         let ids = Set(next.launcherNames.keys.filter { next.isListed($0) })
         for (id, row) in rows where !ids.contains(id) && (!row.hasEdits || previous?.isListed(id) == true) {
             row.removeFromSuperview(); rows[id] = nil
@@ -162,6 +162,16 @@ import IrnBruUI
         }
     }
 
+    private func updateToolbarMenu(_ snapshot: LauncherSettingsSnapshot?) {
+        Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: snapshot)
+        // The toolbar pull-down uses its first item as the button title.
+        choose.menu.insertItem(withTitle: choose.label, action: nil, keyEquivalent: "", at: 0).isHidden = true
+    }
+
+    struct Preset {
+        let name: String
+    }
+
     static func fillMenu(_ menu: NSMenu, target: AnyObject, action: Selector, snapshot: LauncherSettingsSnapshot?) {
         menu.removeAllItems()
         let saved = snapshot.map { state in state.settings.launchers.filter { state.isListed($0.key) } } ?? [:]
@@ -183,7 +193,13 @@ import IrnBruUI
             for id in others { add(saved[id]!.name, id: id) }
             menu.addItem(.separator())
         }
-        for title in ["ChatGPT", "Claude", "Claude Code", "herdr", "Rex", "Choose Application or Executable…"] { add(title) }
+        for (name, title) in [("ChatGPT", "ChatGPT / Codex"), ("Claude", "Claude / Claude Code"),
+                              ("Claude Code", "Claude Code Only"), ("herdr", "herdr"), ("Rex", "Rex")] {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = target
+            item.representedObject = Preset(name: name)
+        }
+        add("Choose Application or Executable…")
     }
 
     static func remember(_ ids: [String]) {
@@ -231,10 +247,11 @@ import IrnBruUI
             if let row = rows[id] { row.scrollToVisible(row.bounds) }
         } else {
             do {
-                if let url = try Self.presetURL(item.title) {
-                    inspect(url, expecting: nil, preset: item.title)
+                let preset = (item.representedObject as? Preset)?.name
+                if let preset, let url = try Self.presetURL(preset) {
+                    inspect(url, expecting: nil, preset: preset)
                 } else {
-                    chooseFile(expecting: nil, preset: item.title)
+                    chooseFile(expecting: nil, preset: preset)
                 }
             } catch { message(error.localizedDescription) }
         }

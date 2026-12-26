@@ -154,17 +154,18 @@ struct GitHubAPISetting: View {
                     id = savedID
                 } else {
                     let url: URL
-                    if let preset = try VerifiedLaunchersView.presetURL(item.title) { url = preset }
+                    let preset = (item.representedObject as? VerifiedLaunchersView.Preset)?.name
+                    if let preset, let located = try VerifiedLaunchersView.presetURL(preset) { url = located }
                     else {
                         let panel = NSOpenPanel()
                         panel.prompt = "Add Launcher"
                         guard await panel.beginSheetModal(for: window) == .OK, let selected = panel.url else { return }
                         url = selected
                     }
-                    let scan = try await VerifiedLaunchersView.scanLauncher(url, preset: item.title)
+                    let scan = try await VerifiedLaunchersView.scanLauncher(url, preset: preset)
                     id = scan.requirement
                     if next.launchers[id] == nil {
-                        var preferences = VerifiedLaunchersView.presetDefaults(item.title, from: scan.preferences)
+                        var preferences = VerifiedLaunchersView.presetDefaults(preset, from: scan.preferences)
                         if preferences.allowLibraryValidationDisabled == true {
                             guard await VerifiedLaunchersView.confirmLauncherException(preferences, in: window) else { return }
                         }

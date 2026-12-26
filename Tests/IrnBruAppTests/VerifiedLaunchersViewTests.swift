@@ -10,7 +10,12 @@ import Testing
     #expect(page.toolbarItems.map(\.label) == ["Refresh Launchers", "Add Launcher", "Save Changes"])
     let add = try #require(page.toolbarItems.compactMap { $0 as? NSMenuToolbarItem }.first)
     #expect(!add.showsIndicator && add.menu.items.map(\.title).contains("herdr"))
-    #expect(add.menu.items.contains { $0.title == "Claude Code" })
+    #expect(add.menu.items.first?.isHidden == true)
+    let presets = add.menu.items.dropFirst().filter { !$0.isHidden }
+    #expect(presets.map(\.title) == ["ChatGPT / Codex", "Claude / Claude Code", "Claude Code Only",
+                                    "herdr", "Rex", "Choose Application or Executable…"])
+    #expect(presets.compactMap { ($0.representedObject as? VerifiedLaunchersView.Preset)?.name }
+            == ["ChatGPT", "Claude", "Claude Code", "herdr", "Rex"])
     #expect(add.menu.items.contains { $0.title == "Rex" })
     var snapshot = LauncherSettingsSnapshot(settings: LauncherSettings(), known: [:], legacyDetached: [])
     for name in ["Safari", "Terminal"] {
