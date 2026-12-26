@@ -3,9 +3,12 @@
 Suppose you let your agent run `npm install`. Did you also mean to let a
 dependency’s `postinstall` script print your GitHub token?
 
-Your agent can check the command you gave it. IrnBru’s copy of
-[`gh`](Isotopes/gh.md) checks the request for the token, even when another
-script calls it.
+Whether Terminal or an agent starts [a local install](Integrations/node.md#project-local-installs),
+the script runs as you. IrnBru’s copy of [`gh`](Isotopes/gh.md) checks the
+request when the script asks for the token. If the script inherits the
+launcher’s permissions, it can use whatever you’ve allowed that launcher
+to do. That’s why reading pull requests and revealing the token have
+separate rules.
 
 ## What can I let my agent do?
 

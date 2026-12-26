@@ -46,6 +46,11 @@ agent can do. Your Terminal can have different rules.
 > IrnBru protects the login you just created. A token you’ve exported as
 > `GH_TOKEN` or `GITHUB_TOKEN` is still available to anything you launch
 > from that shell.
+>
+> A project’s [`npm install`](Docs/Integrations/node.md#project-local-installs)
+> can run dependency scripts as you, whether you start it in Terminal or ask
+> an agent to run it. A script can inherit the launcher’s permissions through
+> a trusted shell.
 
 ## Why replace `brew`?
 

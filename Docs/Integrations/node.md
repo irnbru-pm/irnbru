@@ -56,12 +56,26 @@ require an install script to build or download their CLI may be unusable.
 
 ## Project-local installs
 
-A local `npm install` runs npm directly. Its lifecycle scripts can run
-commands as you. Starting npm opens no credential prompt. If a script calls
-a managed tool such as `gh`, IrnBru evaluates the credential request when it
-arrives. A lifecycle shell blocks inheritance by default. If you
-[always allow that shell](intermediaries.md) for a verified launcher,
-lifecycle scripts run through it can use that launcher’s permissions.
+**IrnBru doesn’t sandbox a project’s `npm install`.** Whether you run it in
+Terminal or ask an agent to run it, npm can run a dependency’s `postinstall`
+script as you. It can read files and environment variables available to it,
+including an exported `GH_TOKEN`. Starting npm alone opens no credential
+prompt. The sandbox and `--ignore-scripts` described above apply to managed
+global installs.
+
+Suppose you let your agent read pull requests but deny it access to the raw
+token. If a dependency calls IrnBru’s `gh`, the helper checks the request
+when it arrives. If the script inherits the agent’s permissions, it can run
+`gh pr list` without asking, but `gh auth token` is still denied.
+
+An untrusted shell in the live process chain blocks inheritance. Choosing
+**Always Trust** for that shell can let scripts use the launcher’s permissions
+across projects. Some launchers, including newly enrolled Terminal, already
+trust Apple-signed zsh. Check the shell npm actually uses. Trusting zsh
+doesn’t grant the same permission to sh. To remove an exception, open
+**Verified Launchers**, choose **Revoke** beside the executable and save.
+See [how IrnBru checks intermediaries](intermediaries.md) for the limits
+on nested shells and what happens when a shell replaces itself.
 
 IrnBru does not yet verify the npm entry script as a distinct nested launcher.
 A verified Node executable alone does not identify which script it runs.
