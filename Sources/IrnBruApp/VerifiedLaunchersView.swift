@@ -194,11 +194,12 @@ import IrnBruUI
             menu.addItem(.separator())
         }
         for (name, title) in [("ChatGPT", "ChatGPT / Codex"), ("Claude", "Claude / Claude Code"),
-                              ("Claude Code", "Claude Code Only"), ("herdr", "herdr"), ("Rex", "Rex")] {
+                              ("herdr", "herdr"), ("Rex", "Rex")] {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
             item.target = target
             item.representedObject = Preset(name: name)
         }
+        menu.addItem(.separator())
         add("Choose Application or Executable…")
     }
 
@@ -208,34 +209,12 @@ import IrnBruUI
         defaults.set(Array((ids + old.filter { !ids.contains($0) }).prefix(10)), forKey: "recentVerifiedLauncherIDs")
     }
 
-    static func claudeCodeDownload(in directory: URL) throws -> URL {
-        let files = FileManager.default
-        func children(of folder: URL) throws -> [URL] {
-            do {
-                return try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
-            } catch CocoaError.fileReadNoSuchFile {
-                return []
-            }
-        }
-        let versions = try children(of: directory).filter {
-            $0.lastPathComponent.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil
-        }.sorted { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedDescending }
-        for version in versions where version.hasDirectoryPath {
-            for build in try children(of: version).sorted(by: { $0.path < $1.path }) where build.hasDirectoryPath {
-                let app = build.appendingPathComponent("claude.app")
-                if files.isExecutableFile(atPath: app.appendingPathComponent("Contents/MacOS/claude").path) { return app }
-            }
-        }
-        throw AuthorizationFailure("Run Claude Code once in Claude to download it, then try again.")
-    }
-
-    static func presetURL(_ name: String) throws -> URL? {
+    static func presetURL(_ name: String) -> URL? {
         switch name {
         case "ChatGPT": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex")
             ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.chat")
         case "Rex": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.superlogical.rex")
         case "Claude": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")
-        case "Claude Code": return try claudeCodeDownload(in: URL.applicationSupportDirectory.appendingPathComponent("Claude/claude-code"))
         case "herdr": return ["/Applications/herdr.app", "/opt/bru/bin/herdr", "/opt/homebrew/bin/herdr", "/usr/local/bin/herdr"]
             .first(where: { FileManager.default.fileExists(atPath: $0) }).map { URL(fileURLWithPath: $0) }
         default: return nil
@@ -246,14 +225,12 @@ import IrnBruUI
         if let id = item.representedObject as? String {
             if let row = rows[id] { row.scrollToVisible(row.bounds) }
         } else {
-            do {
-                let preset = (item.representedObject as? Preset)?.name
-                if let preset, let url = try Self.presetURL(preset) {
-                    inspect(url, expecting: nil, preset: preset)
-                } else {
-                    chooseFile(expecting: nil, preset: preset)
-                }
-            } catch { message(error.localizedDescription) }
+            let preset = (item.representedObject as? Preset)?.name
+            if let preset, let url = Self.presetURL(preset) {
+                inspect(url, expecting: nil, preset: preset)
+            } else {
+                chooseFile(expecting: nil, preset: preset)
+            }
         }
     }
 
@@ -274,8 +251,6 @@ import IrnBruUI
             guard isRex(result.preferences) else { throw AuthorizationFailure("Choose the signed Rex application.") }
         case "Claude":
             guard isClaudeDesktop(result.preferences) else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
-        case "Claude Code":
-            guard isClaudeCode(result.preferences.parentSigner) else { throw AuthorizationFailure("Choose the Anthropic-signed Claude Code application.") }
         case "herdr":
             guard result.preferences.name.lowercased() == "herdr" else { throw AuthorizationFailure("Choose the herdr executable or signed app.") }
         default: break
@@ -332,7 +307,7 @@ import IrnBruUI
         if preset == "Claude" && isClaudeDesktop(scanned) {
             defaults.selectedHelpers = [ClaudeCodeHelper.key: ClaudeCodeHelper.selection]
         }
-        if preset == "Claude Code" && isClaudeCode(scanned.parentSigner) {
+        if preset == nil && isClaudeCode(scanned.parentSigner) {
             defaults.name = "Claude Code"
             defaults.allowLibraryValidationDisabled = true
         }
@@ -362,16 +337,17 @@ import IrnBruUI
                 guard id == nil || result.requirement == id else { throw AuthorizationFailure("The launcher’s identity changed.") }
                 let key = result.requirement
                 let preferences = snapshot?.settings.launchers[key] ?? LauncherPreferences(name: result.preferences.name, path: "")
-                let newPreset = rows[key] == nil && snapshot?.settings.launchers[key] == nil && !pickHelper ? preset : nil
+                let isNew = rows[key] == nil && snapshot?.settings.launchers[key] == nil && !pickHelper
+                let newPreset = isNew ? preset : nil
                 let defaults = Self.presetDefaults(newPreset, from: result.preferences)
-                if defaults.allowLibraryValidationDisabled == true {
+                if isNew, defaults.allowLibraryValidationDisabled == true {
                     guard let window = view.window,
                           await Self.confirmLauncherException(defaults, in: window)
                     else { message(""); return }
                     try Task.checkCancellation()
                 }
                 let row = rows[key] ?? install(key, preferences)
-                row.show(result.preferences, preset: newPreset)
+                row.show(result.preferences, preset: newPreset, adding: isNew)
                 row.scrollToVisible(row.bounds)
                 message("")
                 if pickHelper { row.presentPicker() }
@@ -538,7 +514,7 @@ import IrnBruUI
         }
     }
 
-    func show(_ scanned: LauncherPreferences, preset: String? = nil) {
+    func show(_ scanned: LauncherPreferences, preset: String? = nil, adding: Bool = false) {
         draft.name = VerifiedLaunchersView.isClaudeCode(scanned.parentSigner) ? "Claude Code" : scanned.name
         if let path = scanned.protectedToolPath { draft.protectedToolPath = path }
         draft.path = scanned.path
@@ -555,7 +531,7 @@ import IrnBruUI
         draft.helperSigners = nil
         self.scanned = scanned
         let defaults = VerifiedLaunchersView.presetDefaults(preset, from: scanned)
-        if defaults.allowLibraryValidationDisabled == true {
+        if adding, defaults.allowLibraryValidationDisabled == true {
             draft.allowLibraryValidationDisabled = true
         }
         if let value = defaults.detached {

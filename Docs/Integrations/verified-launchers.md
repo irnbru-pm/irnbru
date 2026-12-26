@@ -19,7 +19,8 @@ whether to allow it, deny it, or ask for approval.
   Only Aperitif gets an exception for disabled library validation. The GPU
   and renderer helpers remain unselected.
 - **Claude / Claude Code** lets Claude Code share Claude’s policies. Choose
-  **Claude Code Only** to give the CLI independent permissions.
+  **Choose Application or Executable…** and select the CLI directly to give
+  it independent permissions.
 - **Rex** endorses the signed `rex` daemon, including the copy Rex runs from
   Application Support. **Allow detached processes** starts enabled for both
   **Rex** and **herdr**. Detached processes still need a previously verified

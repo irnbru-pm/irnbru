@@ -155,7 +155,7 @@ struct GitHubAPISetting: View {
                 } else {
                     let url: URL
                     let preset = (item.representedObject as? VerifiedLaunchersView.Preset)?.name
-                    if let preset, let located = try VerifiedLaunchersView.presetURL(preset) { url = located }
+                    if let preset, let located = VerifiedLaunchersView.presetURL(preset) { url = located }
                     else {
                         let panel = NSOpenPanel()
                         panel.prompt = "Add Launcher"
