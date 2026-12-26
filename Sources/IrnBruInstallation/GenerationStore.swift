@@ -56,6 +56,36 @@ extension InstallationStore {
         return try BottlePlan(requested: plan.requested, manifests: manifests, upgrading: plan.upgrading)
     }
 
+    // Keep one parent per tree for adjacent siblings only. A miss walks every
+    // component with the original no-follow and ownership checks. Each pass
+    // starts fresh, including the verification after the journal commit.
+    private struct GenerationParent: ~Copyable {
+        private var path: ArraySlice<String> = []
+        private var fd: Int32 = -1
+        let root: Int32
+        let protected: Bool
+
+        init(root: Int32, protected: Bool) {
+            self.root = root
+            self.protected = protected
+        }
+
+        mutating func parent(of parts: [String], in store: InstallationStore) throws -> Int32 {
+            let next = parts.dropLast()
+            if fd < 0 || !path.elementsEqual(next, by: { $0.utf8.elementsEqual($1.utf8) }) {
+                let opened = try store.treeParent(parts, root: root, create: false, protected: protected)
+                if fd >= 0 { close(fd) }
+                fd = opened
+                path = next
+            }
+            return fd
+        }
+
+        deinit {
+            if fd >= 0 { close(fd) }
+        }
+    }
+
     // Internal preparation/publication primitive, deliberately absent from IPC.
     // Enabling it requires independently authenticated preparation and Approval.
     func sealPreparedGeneration(source: URL, manifest data: Data) throws -> (directory: URL, receipt: Data) {
@@ -88,12 +118,12 @@ extension InstallationStore {
             // Every source ancestor is no-follow, not merely the generation leaf.
             let input = try treeParent(Array(source.pathComponents.dropFirst()) + ["unused"], root: filesystem, create: false, protected: false)
             defer { close(input) }
+            var sourceParent = GenerationParent(root: input, protected: false)
+            var destinationParent = GenerationParent(root: output, protected: true)
             for entry in manifest.entries.sorted(by: { $0.path < $1.path }) {
                 let parts = entry.path.components(separatedBy: "/"), name = parts.last!
-                let from = try treeParent(parts, root: input, create: false, protected: false)
-                defer { close(from) }
-                let to = try treeParent(parts, root: output, create: false, protected: true)
-                defer { close(to) }
+                let from = try sourceParent.parent(of: parts, in: self)
+                let to = try destinationParent.parent(of: parts, in: self)
                 switch entry.kind {
                 case "directory":
                     let sourceDirectory = openat(from, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -127,10 +157,10 @@ extension InstallationStore {
         guard receipt == data else { throw InstallError.message("Installed generation receipt changed.") }
         let identity = try manifest.descriptor()
         let isSoftnet = identity.recipe == "homebrew-formula-v1" && identity.name == "formula.openai.tools.softnet"
+        var parents = GenerationParent(root: root, protected: true)
         for entry in manifest.entries {
             let parts = entry.path.components(separatedBy: "/"), name = parts.last!
-            let parent = try treeParent(parts, root: root, create: false, protected: true)
-            defer { close(parent) }
+            let parent = try parents.parent(of: parts, in: self)
             switch entry.kind {
             case "file":
                 // An administrator may have enabled setuid for Tart networking.
@@ -179,7 +209,14 @@ extension InstallationStore {
             remaining -= chunk.count
         }
         guard remaining == 0 else { throw InstallError.message("File changed during verification.") }
-        return digest.finalize().map { String(format: "%02x", $0) }.joined()
+        let digits = Array("0123456789abcdef".utf8)
+        var hex = [UInt8]()
+        hex.reserveCapacity(64)
+        for byte in digest.finalize() {
+            hex.append(digits[Int(byte >> 4)])
+            hex.append(digits[Int(byte & 15)])
+        }
+        return String(decoding: hex, as: UTF8.self)
     }
     private func generationLink(_ name: String, parent: Int32, protected: Bool) throws -> String {
         var info = stat(), bytes = [UInt8](repeating: 0, count: 1025)

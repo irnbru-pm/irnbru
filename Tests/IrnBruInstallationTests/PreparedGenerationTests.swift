@@ -108,6 +108,34 @@ private func generationFixture(_ action: (URL, InstallationStore, URL, Data) thr
         #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: data) }
     }
 }
+@Test func generationChecksSiblingsAcrossDistinctParentsAndVerificationPasses() throws {
+    try generationFixture { _, store, source, _ in
+        let paths = ["bin/sub/a", "bin/sub/b", "share/sub/a", "share/sub/b"]
+        let data = try preparedData { entries in
+            for folder in ["bin/sub", "share/sub"] {
+                entries.append(["path": folder, "kind": "directory"])
+            }
+            for path in paths {
+                let bytes = Data(path.utf8)
+                entries.append(["path": path, "kind": "file", "digest": TreeManifest.hash(bytes),
+                                "size": bytes.count, "executable": false])
+            }
+        }
+        for path in paths {
+            let file = source.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(path.utf8).write(to: file)
+        }
+        let result = try store.sealPreparedGeneration(source: source, manifest: data).directory
+        #expect(try store.sealPreparedGeneration(source: source, manifest: data).directory == result)
+        let last = result.appendingPathComponent("share/sub/b")
+        try FileManager.default.removeItem(at: last)
+        try Data("share/sub/a".utf8).write(to: last)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: last.path)
+        #expect(throws: (any Error).self) { try store.sealPreparedGeneration(source: source, manifest: data) }
+    }
+}
+
 @Test func generationSealingChecksTheLastChunkBeforePublishing() throws {
     try generationFixture { _, store, source, _ in
         let file = source.appendingPathComponent("bin/tool")
