@@ -13,6 +13,19 @@ whether to allow it, deny it, or ask for approval.
    use **+** under **Execution Control** to add the saved launcher. Review
    its access levels and save any changes.
 
+### Preset defaults
+
+- **ChatGPT** endorses the signed Codex CLI and Codex (Aperitif) helpers.
+  Only Aperitif gets an exception for disabled library validation. The GPU
+  and renderer helpers remain unselected.
+- **Rex** endorses the signed `rex` daemon, including the copy Rex runs from
+  Application Support. **Allow detached processes** starts enabled for both
+  **Rex** and **herdr**. Detached processes still need a previously verified
+  launch chain. SSH always requires a live launcher.
+
+These defaults apply when you first add a preset. Rescanning a saved
+launcher preserves your choices.
+
 ## Which credential a rule covers
 
 Each AWS profile, GitHub account, Google Cloud account, Cloudflare profile,

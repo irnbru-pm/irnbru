@@ -11,6 +11,7 @@ import Testing
     let add = try #require(page.toolbarItems.compactMap { $0 as? NSMenuToolbarItem }.first)
     #expect(!add.showsIndicator && add.menu.items.map(\.title).contains("herdr"))
     #expect(add.menu.items.contains { $0.title == "Claude Code" })
+    #expect(add.menu.items.contains { $0.title == "Rex" })
     var snapshot = LauncherSettingsSnapshot(settings: LauncherSettings(), known: [:], legacyDetached: [])
     for name in ["Safari", "Terminal"] {
         let path = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple." + name)?.path)
@@ -126,7 +127,7 @@ import Testing
     }
 }
 
-@Test @MainActor func chatGPTPresetLeavesExceptionHelpersForIndividualReview() {
+@Test @MainActor func chatGPTPresetEndorsesOnlyCodexAndAperitif() throws {
     let codex = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
     let helpers = "Contents/Frameworks/Codex Framework.framework/Versions/123/Helpers/"
     let aperitif = helpers + "Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)"
@@ -135,15 +136,74 @@ import Testing
     var gpuSigner = helperSigner
     gpuSigner.executableName = "Codex (Aperitif GPU)"
     var scan = LauncherPreferences(name: "ChatGPT", path: "/Applications/ChatGPT.app")
+    scan.parentSigner = HelperSigner(identifier: "com.openai.codex", team: "2DC432GLL2")
     scan.helpers = [codex: "cli", aperitif: "helper", gpu: "gpu", "other": "other"]
     scan.helperSigners = [codex: HelperSigner(identifier: "codex", team: "2DC432GLL2"),
                           aperitif: helperSigner, gpu: gpuSigner,
                           "other": HelperSigner(identifier: "codex", team: "OTHER")]
     scan.scannedExceptions = [aperitif: .hardenedWithLibraryValidationDisabled]
-    let preset = VerifiedLaunchersView.chatGPTDefaults(from: scan)
-    #expect(preset.helpers == [codex: "cli"])
-    #expect(preset.helperSigners == scan.helperSigners?.filter { preset.helpers[$0.key] != nil })
+    let preset = VerifiedLaunchersView.presetDefaults("ChatGPT", from: scan).forStorage()
+    let selected = try #require(preset.selectedHelpers)
+    #expect(Set(selected.keys) == ["cli", "helper"])
+    #expect(selected["helper"]?.approvedException == .hardenedWithLibraryValidationDisabled)
+    #expect(selected["cli"]?.approvedException == nil)
     #expect(preset.allowLibraryValidationDisabled != true)
+    scan.scannedExceptions?[aperitif] = .hardenedRuntimeMissing
+    #expect(VerifiedLaunchersView.presetDefaults("ChatGPT", from: scan).selectedHelpers?["helper"] == nil)
+}
+
+@Test @MainActor func rexPresetEndorsesOnlyTheSignedServer() {
+    var scan = LauncherPreferences(name: "Rex", path: "/Applications/Rex.app")
+    scan.bundleIdentifier = "com.superlogical.rex"
+    scan.parentSigner = HelperSigner(identifier: "com.superlogical.rex", team: "AG92C3PT77")
+    let server = HelperSigner(identifier: "com.superlogical.rex.server", team: "AG92C3PT77", executableName: "rex")
+    var other = server
+    other.team = "OTHER"
+    scan.helpers = ["Contents/Helpers/rex": "server", "other/rex": "other"]
+    scan.helperSigners = ["Contents/Helpers/rex": server, "other/rex": other]
+    let preset = VerifiedLaunchersView.presetDefaults("Rex", from: scan).forStorage()
+    #expect(preset.selectedHelpers?.count == 1)
+    #expect(preset.selectedHelpers?["server"]?.allowOutsideBundle == true)
+    #expect(preset.selectedHelpers?["server"]?.approvedException == nil)
+    scan.parentSigner?.team = "OTHER"
+    #expect(!VerifiedLaunchersView.isRex(scan))
+    #expect(VerifiedLaunchersView.presetDefaults("Rex", from: scan).selectedHelpers == nil)
+}
+
+@Test @MainActor func detachedPresetsRespectSubsequentEdits() throws {
+    _ = NSApplication.shared
+    var rex = LauncherPreferences(name: "Rex", path: "/Applications/Rex.app")
+    rex.bundleIdentifier = "com.superlogical.rex"
+    rex.parentSigner = HelperSigner(identifier: "com.superlogical.rex", team: "AG92C3PT77")
+    for scan in [rex, LauncherPreferences(name: "herdr", path: "/opt/bru/bin/herdr")] {
+        let preset = VerifiedLaunchersView.presetDefaults(scan.name, from: scan).forStorage()
+        #expect(preset.detached == true)
+        let row = LauncherSettingsRow(id: scan.name, preferences: .init(name: scan.name, path: ""),
+                                      references: ["gh"], legacy: false, observedPath: nil)
+        row.show(scan, preset: scan.name)
+        #expect(row.storageDraft.detached == true)
+        func checkbox(in view: NSView) -> NSButton? {
+            if let button = view as? NSButton, button.title == "Allow detached processes" { return button }
+            return view.subviews.lazy.compactMap { checkbox(in: $0) }.first
+        }
+        let toggle = try #require(checkbox(in: row))
+        #expect(toggle.state == .on)
+        toggle.clickForTest()
+        row.show(scan)
+        #expect(row.storageDraft.detached == false)
+    }
+}
+
+@Test @MainActor func installedLauncherPresetsRecognizeLiveHelpers() async throws {
+    for (name, variable) in [("Rex", "IRNBRU_TEST_REX_PID"), ("ChatGPT", "IRNBRU_TEST_APERITIF_PID")] {
+        guard let value = ProcessInfo.processInfo.environment[variable] else { continue }
+        let execution = try ProcessExecution.capture(try #require(Int32(value)))
+        let url = URL(fileURLWithPath: "/Applications/\(name).app")
+        let scan = try await VerifiedLaunchersView.scanLauncher(url, preset: name)
+        var settings = LauncherSettings()
+        settings.launchers[scan.requirement] = VerifiedLaunchersView.presetDefaults(name, from: scan.preferences).forStorage()
+        #expect(try verifiedLaunchers(execution, settings: settings).first?.requirement == scan.requirement, "\(name)")
+    }
 }
 
 @Test @MainActor func launcherSettingsHaveNoInterpreterExceptions() throws {

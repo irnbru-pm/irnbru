@@ -38,7 +38,7 @@ import IrnBruUI
         reload.target = self; reload.action = #selector(refreshLaunchers)
         choose.showsIndicator = false
         Self.fillMenu(choose.menu, target: self, action: #selector(selectPreset(_:)), snapshot: nil)
-        let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, Claude Code, or herdr.")
+        let overview = NSTextField(wrappingLabelWithString: "IrnBru verifies launchers by code signature. You can also select a root-protected executable installed under /opt/bru. Use + to add one or start with a preconfigured profile for ChatGPT, Claude, Claude Code, herdr, or Rex.")
         let guidance = NSTextField(wrappingLabelWithString: "Add a helper to share its parent’s policies. To give it separate gate rules, add its executable as a launcher instead.\n\nTo remove a launcher, remove it from the gates and assignments listed in its row. Review allowed intermediaries here. Scripts run through them can use the launcher’s permissions across projects.")
         overview.textColor = .secondaryLabelColor
         guidance.textColor = .secondaryLabelColor
@@ -183,7 +183,7 @@ import IrnBruUI
             for id in others { add(saved[id]!.name, id: id) }
             menu.addItem(.separator())
         }
-        for title in ["ChatGPT", "Claude", "Claude Code", "herdr", "Choose Application or Executable…"] { add(title) }
+        for title in ["ChatGPT", "Claude", "Claude Code", "herdr", "Rex", "Choose Application or Executable…"] { add(title) }
     }
 
     static func remember(_ ids: [String]) {
@@ -217,6 +217,7 @@ import IrnBruUI
         switch name {
         case "ChatGPT": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex")
             ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.chat")
+        case "Rex": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.superlogical.rex")
         case "Claude": return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")
         case "Claude Code": return try claudeCodeDownload(in: URL.applicationSupportDirectory.appendingPathComponent("Claude/claude-code"))
         case "herdr": return ["/Applications/herdr.app", "/opt/bru/bin/herdr", "/opt/homebrew/bin/herdr", "/usr/local/bin/herdr"]
@@ -252,6 +253,8 @@ import IrnBruUI
         switch preset {
         case "ChatGPT":
             guard result.preferences.isChatGPT else { throw AuthorizationFailure("Choose the OpenAI-signed ChatGPT application.") }
+        case "Rex":
+            guard isRex(result.preferences) else { throw AuthorizationFailure("Choose the signed Rex application.") }
         case "Claude":
             guard isClaudeDesktop(result.preferences) else { throw AuthorizationFailure("Choose the Anthropic-signed Claude application.") }
         case "Claude Code":
@@ -261,6 +264,12 @@ import IrnBruUI
         default: break
         }
         return result
+    }
+
+    static func isRex(_ preferences: LauncherPreferences) -> Bool {
+        preferences.bundleIdentifier == "com.superlogical.rex"
+            && preferences.parentSigner?.identifier == preferences.bundleIdentifier
+            && preferences.parentSigner?.team == "AG92C3PT77"
     }
 
     static func isClaudeDesktop(_ preferences: LauncherPreferences) -> Bool {
@@ -274,11 +283,35 @@ import IrnBruUI
     }
 
     static func presetDefaults(_ preset: String?, from scanned: LauncherPreferences) -> LauncherPreferences {
-        if preset == "ChatGPT" { return chatGPTDefaults(from: scanned) }
         var defaults = LauncherPreferences(name: scanned.name, path: scanned.path)
         defaults.protectedToolPath = scanned.protectedToolPath
         defaults.parentSigner = scanned.parentSigner
         defaults.bundleIdentifier = scanned.bundleIdentifier
+        let rex = preset == "Rex" && isRex(scanned)
+        if rex || preset == "herdr" { defaults.detached = true }
+        if rex || (preset == "ChatGPT" && scanned.isChatGPT) {
+            var selected: [String: SelectedLauncherHelper] = [:]
+            for (path, key) in scanned.helpers {
+                guard let signer = scanned.helperSigners?[path], signer.team == scanned.parentSigner?.team else { continue }
+                let exception = scanned.scannedExceptions?[path]
+                switch (preset, signer.identifier) {
+                case ("ChatGPT", "codex"):
+                    guard exception == nil else { continue }
+                case ("ChatGPT", "com.openai.codex.helper"):
+                    guard signer.executableName == "Codex (Aperitif)",
+                          exception == nil || exception == .hardenedWithLibraryValidationDisabled else { continue }
+                case ("Rex", "com.superlogical.rex.server"):
+                    guard signer.executableName == "rex", exception == nil else { continue }
+                default: continue
+                }
+                var helper = SelectedLauncherHelper(name: (path as NSString).lastPathComponent, signer: signer)
+                // Rex installs its signed server in Application Support before launching it.
+                if rex { helper.allowOutsideBundle = true }
+                helper.approvedException = exception
+                selected[key] = helper
+            }
+            defaults.selectedHelpers = selected
+        }
         if preset == "Claude" && isClaudeDesktop(scanned) {
             defaults.selectedHelpers = [ClaudeCodeHelper.key: ClaudeCodeHelper.selection]
         }
@@ -286,20 +319,6 @@ import IrnBruUI
             defaults.name = "Claude Code"
             defaults.allowLibraryValidationDisabled = true
         }
-        return defaults
-    }
-
-    static func chatGPTDefaults(from scanned: LauncherPreferences) -> LauncherPreferences {
-        var defaults = LauncherPreferences(name: scanned.name, path: scanned.path)
-        defaults.parentSigner = scanned.parentSigner
-        defaults.bundleIdentifier = scanned.bundleIdentifier
-        let selected = (scanned.helperSigners ?? [:]).filter { path, signer in
-            guard scanned.scannedExceptions?[path] == nil, signer.team == "2DC432GLL2" else { return false }
-            return signer.identifier == "codex" || (signer.identifier == "com.openai.codex.helper"
-                && signer.executableName == "Codex (Aperitif)")
-        }
-        defaults.helpers = scanned.helpers.filter { selected[$0.key] != nil }
-        defaults.helperSigners = selected
         return defaults
     }
 
@@ -522,13 +541,17 @@ import IrnBruUI
         if defaults.allowLibraryValidationDisabled == true {
             draft.allowLibraryValidationDisabled = true
         }
+        if let value = defaults.detached {
+            draft.detached = value
+            detached.state = value ? .on : .off
+        }
         if let helpers = defaults.selectedHelpers {
             draft.selectedHelpers?.merge(helpers) { existing, _ in existing }
         }
         for (path, key) in scanned.helpers where draft.selectedHelpers?[key] == nil {
             let signer = scanned.helperSigners?[path]
             if scanned.scannedExceptions?[path] == nil,
-               defaults.helpers[path] != nil || (preset == "Claude" && VerifiedLaunchersView.isClaudeCode(signer)) {
+               preset == "Claude", VerifiedLaunchersView.isClaudeCode(signer) {
                 draft.selectedHelpers?[key] = .init(name: (path as NSString).lastPathComponent, signer: signer)
             }
         }
