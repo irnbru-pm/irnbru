@@ -224,7 +224,7 @@ extension InstallationStore {
         }
     }
     private func bottleSnapshot(_ plan: BottlePlan) throws -> String { try bottleTransition(plan).state }
-    private func bottleTransition(_ plan: BottlePlan) throws -> Transition {
+    private func bottleTransition(_ plan: BottlePlan, verifyingNext: [String: Data] = [:]) throws -> Transition {
         var previous: [BottlePlan.Generation] = []
         do {
             for item in plan.generations where plan.upgrading || BottlePlan.managesVariantCommands(item.identity.name) || !plan.requestedNames.contains(item.identity.name) {
@@ -243,7 +243,9 @@ extension InstallationStore {
                 guard try manifest.directory == parts[3], identity.name == name, ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "uv-python-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) else {
                     throw InstallError.message("Legacy package layout requires an explicit migration before upgrading.")
                 }
-                try verifyPreparedGeneration(fd, data: data, manifest: manifest)
+                if verifyingNext[name] != data {
+                    try verifyPreparedGeneration(fd, data: data, manifest: manifest)
+                }
                 previous.append(.init(data: data, manifest: manifest, identity: identity))
             }
         }
@@ -350,9 +352,13 @@ extension InstallationStore {
         let result: String = try locked {
             try recoverBottles()
             // Check the full approved snapshot even when only a subset can activate.
-            let approved = try bottleTransition(plan)
+            // An exact receipt binds the name, directory and every file. Verify shared
+            // generations once, in the incoming pass below, under this same lock.
+            // Only defer survivors, so skipped roots still get their full state check.
+            let incoming = Dictionary(uniqueKeysWithValues: installed.generations.map { ($0.identity.name, $0.data) })
+            let approved = try bottleTransition(plan, verifyingNext: incoming)
             guard connected(), approved.state == expectedState else { throw InstallError.message("Installation state changed; approval expired.") }
-            let transition = blocked.isEmpty ? approved : try bottleTransition(installed)
+            let transition = blocked.isEmpty ? approved : try bottleTransition(installed, verifyingNext: incoming)
             // Dropping a root must never select a different command provider or
             // remove a public link that the original plan intended to keep.
             guard installed.links.allSatisfy({ plan.links[$0.key] == $0.value }),
@@ -430,13 +436,18 @@ extension InstallationStore {
               (journal.format == 3) == !(journal.selections ?? []).isEmpty,
               journal.format >= 2 || (journal.previous == nil && journal.upgrading == nil) else { throw BottlePlan.invalid() }
         let selections = try CommandSelection.restoring(journal.selections, legacy: journal.magick)
+        // Rebuild from this journal, never from a prior verification. The incoming
+        // pass below must still read every retained generation after a restart.
+        let incoming = Dictionary(uniqueKeysWithValues: plan.generations.map { ($0.identity.name, $0.data) })
         let previous = try (journal.previous ?? []).map { data -> BottlePlan.Generation in
             let manifest = try PreparedGeneration.decode(data), identity = try manifest.descriptor()
-            guard (plan.upgrading || !plan.requestedNames.contains(identity.name) || selections.contains(where: { $0.family.variants.contains(identity.name) })), plan.generations.contains(where: { $0.identity.name == identity.name }),
+            guard (plan.upgrading || !plan.requestedNames.contains(identity.name) || selections.contains(where: { $0.family.variants.contains(identity.name) })), let next = incoming[identity.name],
                   ["full-bottle-v2", "full-bottle-v3", "full-bottle-v4", "full-bottle-v5", "full-bottle-v6", "full-bottle-v7", "binary-cask-v1", "homebrew-formula-v1", "uv-python-v1", "npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(identity.recipe) else { throw BottlePlan.invalid() }
-            let fd = try treeParent(["pkg", identity.name, try manifest.directory, "unused"], root: root, create: false, protected: true)
-            defer { close(fd) }
-            try verifyPreparedGeneration(fd, data: data, manifest: manifest)
+            if next != data {
+                let fd = try treeParent(["pkg", identity.name, try manifest.directory, "unused"], root: root, create: false, protected: true)
+                defer { close(fd) }
+                try verifyPreparedGeneration(fd, data: data, manifest: manifest)
+            }
             return .init(data: data, manifest: manifest, identity: identity)
         }
         let explicit = try explicitPackages(after: plan)

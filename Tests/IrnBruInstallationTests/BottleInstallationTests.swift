@@ -671,6 +671,73 @@ private func clientPlan(dependency: BottlePlan.Generation, source: URL) throws -
     return plan
 }
 
+@Test func activationRechecksRetainedDependencyAfterSealing() throws {
+    try fixture { root, store, source, old in
+        _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+        let dependency = old.generations[0]
+        let plan = try clientPlan(dependency: dependency, source: source)
+        let review = try store.bottleReview(plan, job: UUID())
+        let file = root.appendingPathComponent("store/pkg/example/\(dependency.manifest.generation)/bin/example")
+        let client = root.appendingPathComponent("store/pkg/client/\(plan.generations.last!.manifest.generation)")
+        var changed = false
+        #expect(throws: (any Error).self) {
+            try store.publishBottle(plan, source: source, expectedState: review.state) {
+                if !changed && FileManager.default.fileExists(atPath: client.path) {
+                    do {
+                        try corruptInstalledFile(file)
+                        changed = true
+                    } catch { Issue.record(error) }
+                }
+                return true
+            }
+        }
+        #expect(changed)
+        #expect(try store.publicLink("opt/client") == nil)
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/.bottle-activation.json").path))
+    }
+}
+
+private func corruptInstalledFile(_ file: URL) throws {
+    // Restore the sealed mode and retain the file size so only hashing detects this change.
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+    try Data("wrong".utf8).write(to: file)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: file.path)
+}
+
+@Test(arguments: [false, true])
+func recoveryRechecksPreviousDependencyEvenWhenRetained(replacing: Bool) throws {
+    try fixture { root, store, source, old in
+        _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+        let dependency = replacing ? try upgradeFixture(old, source: source).generations[0] : old.generations[0]
+        let plan = try clientPlan(dependency: dependency, source: source)
+        for item in plan.generations {
+            let directory = source.appendingPathComponent("pkg/\(item.identity.name)/\(item.manifest.generation)")
+            _ = try store.sealPreparedGeneration(source: directory, manifest: item.data)
+        }
+        struct Journal: Encodable {
+            let format = 2, requested = "client"
+            let manifests: [Data], previous: [Data], links: [String: String]
+        }
+        let record = Journal(manifests: plan.generations.map(\.data), previous: old.generations.map(\.data), links: plan.links)
+        try store.treeWrite(".bottle-activation.json", parent: store.root, bytes: JSONEncoder().encode(record), mode: 0o400)
+        let base = root.appendingPathComponent("store")
+        let file = base.appendingPathComponent("pkg/example/\(old.generations[0].manifest.generation)/bin/example")
+        try corruptInstalledFile(file)
+        let reopened = try InstallationStore(base: base, owner: getuid(), catalog: .current, verify: { _ in })
+        #expect(throws: (any Error).self) { try reopened.bottleInventory() }
+        #expect(try reopened.publicLink("opt/client") == nil)
+        #expect(try reopened.publicLink("opt/example") == old.links["opt/example"])
+        #expect(FileManager.default.fileExists(atPath: base.appendingPathComponent(".bottle-activation.json").path))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        try Data("hello".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: file.path)
+        _ = try reopened.bottleInventory()
+        #expect(try reopened.publicLink("opt/client") == plan.links["opt/client"])
+        #expect(try reopened.publicLink("opt/example") == plan.links["opt/example"])
+    }
+}
+
 @Test(arguments: [false, true])
 func dependencyStartedAfterApproval(replacing: Bool) throws {
     try fixture(content: Data(contentsOf: URL(fileURLWithPath: "/bin/sleep"))) { root, store, source, old in
