@@ -12,7 +12,7 @@ bru bless "$PWD/Scripts/build-isotopes.sh"
 ./Scripts/build-isotopes.sh --all
 ```
 
-The local Codex automation runs `--all` daily. For each tracked fork the builder selects the latest upstream release and the highest matching integration revision from published releases, drafts and the app’s pin. A new upstream version starts at revision one. Exit 0 completes the sweep. Exit 75 hands one pinned checkout to the agent. After review and continuation, rerun `--all` to process the remaining forks. An interrupted handoff is stored at `Build/isotope-maintenance/pending-review.json` until the builder verifies its published release.
+Daily maintenance runs locally from the primary checkout. For each tracked fork the builder selects the latest upstream release and the highest matching integration revision from published releases, drafts and the app’s pin. A new upstream version starts at revision one. Exit 0 completes the sweep. Exit 75 hands one pinned checkout to the agent. After review and continuation, rerun `--all` to process the remaining forks. An interrupted handoff is stored at `Build/isotope-maintenance/pending-review.json` until the builder verifies its published release.
 
 The helper verifies the live script blessing and launcher authority. Re-bless a changed builder through IrnBru before running it.
 
@@ -100,6 +100,16 @@ GitHub assets do not preserve POSIX mode bits. It then verifies the signature,
 runtime, architecture and version.
 
 The builder also accepts `--tool vercel`, `firebase`, `supabase` and `railway` and includes all four in `--all`. Vercel discovery selects the highest stable CLI tag in its monorepo. [Cloud CLI builds and verification](cloud-deployment-isotopes.md)
+
+## Homebrew core review
+
+Run `Scripts/check-core-post-install` on the local Mac. It downloads the current
+Homebrew metadata once, checks recipe and bottle pin drift, resolves core
+installs, compares the sandbox's Portable Ruby with Homebrew's pin, and verifies
+the reviewed catalog signature and expiry. The audit exits nonzero if any check
+fails. Reports and the catalog snapshot are saved under
+`Build/core-post-install` by default. Pass a report directory to retain separate
+runs for comparison.
 
 ## PostHog CLI
 

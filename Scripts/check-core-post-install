@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $# -gt 1 ]]; then
+  printf 'Usage: %s [REPORT_DIRECTORY]\n' "$0" >&2
+  exit 2
+fi
+
+repo="$(cd "$(dirname "$0")/.." && pwd -P)"
+output="${1:-$repo/Build/core-post-install}"
+mkdir -p "$output"
+output="$(cd "$output" && pwd -P)"
+cd "$repo"
+
+catalog="$(mktemp "$output/formula.XXXXXX")"
+trap 'rm -f "$catalog"' EXIT
+curl -q -fsS --compressed --retry 2 --max-time 60 --max-filesize 67108864 \
+  https://formulae.brew.sh/api/formula.json -o "$catalog"
+mv "$catalog" "$output/formula.json"
+trap - EXIT
+
+cargo build --locked --bin bru-prepare
+status=0
+"${CARGO_TARGET_DIR:-$repo/Build/Cargo}/debug/bru-prepare" \
+  --check-core-post-install "$output/formula.json" > "$output/core-post-install.json" || status=1
+FORMULA_INDEX="$output/formula.json" CORE_REPORT="$output/core-installs.json" \
+  cargo test --locked -p bru --lib audit_core_installs -- --ignored --nocapture || status=1
+python3 Scripts/internal/check-portable-ruby.py || status=1
+Scripts/sign-core-catalog --check || status=1
+
+printf 'Core post-install audit reports: %s\n' "$output"
+exit "$status"
