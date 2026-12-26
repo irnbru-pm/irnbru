@@ -107,3 +107,23 @@ journal, partial batches, stale approval and new same-size tampering tests.
 The latter alter a sealed dependency after sealing and on reopening a
 pending journal, check that publication fails, and exercise recovery after
 repair for retained and replaced dependencies.
+
+## Go 1.27.5 final installation
+
+For a fresh `bru install go`, measure from the CLI’s “Installing packages
+under /opt/bru” message to successful exit. This excludes approval,
+network transfer and preparation. A separate profile of the signed
+installer showed frequent `openat` and `fsync` calls. Reusing the parent
+directory descriptor for consecutive siblings avoids repeated walks.
+SHA-256 formatting now uses direct hex conversion. File syncs and
+independent verification passes remain in place.
+
+| Order in Tart | Before (6cf2e8b5) | After (43f895e0) |
+| --- | ---: | ---: |
+| Before then after | 8.719 s | 4.981 s |
+| After then before | 9.705 s | 5.240 s |
+
+Each run used a fresh clone of the same macOS 27.2 guest with a signed
+release build. All four installs produced the same 17,326-entry receipt
+(SHA-256 `5d7c4b634b0c1477b644aa13d77f948019b289da7afba7c2139e1e81a774705b`).
+Each toolchain reported Go 1.27.5 and compiled and ran a small program.
