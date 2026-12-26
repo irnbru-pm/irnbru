@@ -67,6 +67,9 @@ func run(_ count: Int) throws {
         let job = UUID(), connection = UUID()
         Profile.label = "\(count),\(upgrade ? "upgrade" : "install")"
         Profile.begin("review")
+        if !upgrade {
+            guard try store.missingBottles(names, keepingInstalledListed: false) == names else { fatalError() }
+        }
         let inventory = try store.bottleInventory(forApproval: true)
         let resolved = try ResolvedBottlePlan(data: resolution)
         guard try store.bottleInventory(forApproval: true) == inventory else { fatalError() }
@@ -85,6 +88,14 @@ func run(_ count: Int) throws {
         precondition(!review.current)
         _ = try store.publishBottle(plan, source: source, expectedState: review.state, batch: true) { true }
         Profile.begin("")
+        func validate(_ store: InstallationStore) throws {
+            for (path, target) in plan.links {
+                guard try store.publicLink(path) == target else { fatalError("Wrong link: " + path) }
+            }
+            guard try store.explicitPackages() == Set(names + deps),
+                  !fm.fileExists(atPath: base.appendingPathComponent(".bottle-activation.json").path) else { fatalError() }
+        }
+        try validate(store)
         try store.treeWrite(".bottle-activation.json", parent: store.root, bytes: Profile.journal, mode: 0o400)
         Profile.begin("recovery")
         let reopened = try openStore()
@@ -98,7 +109,7 @@ func run(_ count: Int) throws {
             precondition(bytes == Data(repeating: deps.contains(name) ? 1 : UInt8(version),
                                        count: deps.contains(name) ? 32 << 20 : 256 << 10))
         }
-        precondition(!fm.fileExists(atPath: base.appendingPathComponent(".bottle-activation.json").path))
+        try validate(reopened)
     }
     for row in Profile.rows { print(row) }
 }
