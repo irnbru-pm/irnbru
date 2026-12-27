@@ -37,6 +37,26 @@ pub fn version(value: &str) -> bool {
         && crate::component(value).is_ok()
 }
 
+fn toolchain_directory(name: &str) -> bool {
+    // Older toolchains used the generation digest as the directory name.
+    if name.len() == 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return true;
+    }
+    match name.split_once('_') {
+        None => version(name),
+        Some((release, suffix)) => {
+            version(release)
+                && suffix.parse::<u32>().is_ok_and(|revision| {
+                    (2..=10_000).contains(&revision) && revision.to_string() == suffix
+                })
+        }
+    }
+}
+
 impl Request {
     pub fn validate(&self) -> Result<()> {
         if !crate_name(&self.name)
@@ -60,21 +80,21 @@ impl Request {
             return Err("Bru’s rustup must be installed.".into());
         }
         let root = rustup::root(&self.channel).canonicalize()?;
+        self.validate_toolchain_root(&root)?;
+        Ok(root)
+    }
+
+    fn validate_toolchain_root(&self, root: &Path) -> Result<()> {
         if root.parent()
             != Some(&Path::new("/opt/bru/pkg").join(format!("rustup.{}", self.channel)))
             || !root
                 .file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| {
-                    name.len() == 64
-                        && name
-                            .bytes()
-                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                })
+                .is_some_and(toolchain_directory)
         {
             return Err("unexpected Bru Rust toolchain location".into());
         }
-        Ok(root)
+        Ok(())
     }
 
     pub fn binstall_binary(&self) -> Result<PathBuf> {
@@ -92,5 +112,41 @@ impl Request {
             return Err("invalid cargo-binstall location".into());
         }
         Ok(program)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn binstall_toolchain_location() -> Result<()> {
+        let request = Request {
+            channel: "1.100".into(),
+            name: "hyperfine".into(),
+            version: None,
+            binstall: true,
+            locked: false,
+            signed: false,
+        };
+        let rack = Path::new("/opt/bru/pkg/rustup.1.100");
+        for name in ["1.100.1", "1.100.1_2", &"a".repeat(64)] {
+            request.validate_toolchain_root(&rack.join(name))?;
+        }
+        for name in [
+            "1.100.1_1",
+            "1.100.1_02",
+            "1.100.1_bad",
+            "1.100.1/bin",
+            "other",
+        ] {
+            assert!(request.validate_toolchain_root(&rack.join(name)).is_err());
+        }
+        assert!(
+            request
+                .validate_toolchain_root(Path::new("/opt/bru/pkg/rustup.stable/1.100.1"))
+                .is_err()
+        );
+        Ok(())
     }
 }
