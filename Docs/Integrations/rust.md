@@ -37,9 +37,13 @@ distribution mirrors are outside this workflow.
 
 ## Cargo tools
 
-When Bru’s Cargo is on PATH, `cargo install` downloads the crate and its
-dependencies, builds offline, and asks for approval before installing the
-executables under `/opt/bru/bin`.
+With Bru’s Cargo on PATH, `cargo install` uses `cargo binstall` by default
+when Bru’s `cargo-binstall` is installed. Turn this off in **General → Cargo**
+to build from source. The setting is disabled while Binstall is missing.
+
+Use `--locked` to build from source for one install. Bru downloads the crate
+and its dependencies, builds offline, and asks for approval before installing
+the executables under `/opt/bru/bin`.
 
 ```sh
 cargo install --locked ripgrep
@@ -56,7 +60,8 @@ cargo binstall ripgrep
 
 The review shows the download host. Use `cargo binstall --only-signed ripgrep`
 to require a publisher signature. Managed binary installs require a prebuilt
-release for your architecture.
+release for your architecture. If none is available, retry with
+`cargo install --locked` and the crate name.
 
 Managed installs accept one crate at a time, optionally with an exact version.
 Local paths, custom registries and explicit install destinations use Cargo or

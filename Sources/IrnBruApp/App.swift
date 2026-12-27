@@ -21,6 +21,8 @@ import ServiceManagement
     private let status = NSTextField(wrappingLabelWithString: "Starting helper…")
     private let login = NSButton(checkboxWithTitle: "Start menu helper at login", target: nil, action: nil)
     private let flash = NSButton(checkboxWithTitle: OnboardingSettingsView.flashTitle, target: nil, action: nil)
+    private let preferBinstall = NSButton(checkboxWithTitle: "Use cargo binstall for cargo install", target: nil, action: nil)
+    private let binstallNote = NSTextField(wrappingLabelWithString: "")
     private let deferMajors = NSButton(checkboxWithTitle: "Defer major upgrades for two weeks or until a patch release", target: nil, action: nil)
     private var packagesView: PackagesView!
     private var updateView: UpdateView!
@@ -62,6 +64,10 @@ import ServiceManagement
         flash.state = AppPreferences.flashAutomaticApprovals ? .on : .off
         flash.target = self; flash.action = #selector(changeFlash)
         let approvalSettings = NSHostingView(rootView: ApprovalSettings(peer: { [weak self] in self?.managementPeer() }))
+        preferBinstall.target = self
+        preferBinstall.action = #selector(changeBinstallPreference)
+        binstallNote.textColor = .secondaryLabelColor
+        refreshBinstallPreference()
         deferMajors.state = MajorUpgradePolicy.enabled ? .on : .off
         deferMajors.target = self
         deferMajors.action = #selector(changeMajorUpgradePreference)
@@ -196,14 +202,24 @@ import ServiceManagement
             ("GPG Signing", "signature", [gpgView.view]),
             ("SETTINGS", "", []),
             ("Verified Launchers", "checkmark.shield", [verifiedLaunchers.view]),
-            ("General", "gearshape", [ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.approvalSettings, flash, approvalSettings]), ToolLayout.section("New credentials", [keychainSettings.view]), ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]), ToolLayout.section("Menu bar helper", [status, reconnect, note])]),
+            ("General", "gearshape", [
+                ToolLayout.section("On this Mac", [login, githubView.touchID, keychainSettings.approvalSettings, flash, approvalSettings]),
+                ToolLayout.section("New credentials", [keychainSettings.view]),
+                ToolLayout.section("Cargo", [preferBinstall, binstallNote]),
+                ToolLayout.section("Tool updates", [updateView.defaultAuto, deferMajors]),
+                ToolLayout.section("Menu bar helper", [status, reconnect, note]),
+            ]),
         ])
         packagesView.navigationWindow = window
-        packagesView.installedPackagesChanged = navigation.setInstalledPackages
+        packagesView.installedPackagesChanged = { [weak self] names in
+            self?.navigation.setInstalledPackages(names)
+            self?.refreshBinstallPreference()
+        }
         packagesView.outdatedCountChanged = navigation.setOutdatedCount
         navigation.revealLauncher = verifiedLaunchers.reveal
         navigation.didSelectPage = { [weak self] page in
             self?.services.visible = page == "Services"
+            if page == "General" { self?.refreshBinstallPreference() }
             if page == "Verified Launchers" { self?.verifiedLaunchers.refresh() }
         }
         let hasSavedSidebar = UserDefaults.standard.object(forKey: "NSSplitView Subview Frames MainSidebar") != nil
@@ -231,6 +247,7 @@ import ServiceManagement
         presentAppUpdateIfRequested()
     }
     func applicationDidBecomeActive(_ notification: Notification) {
+        refreshBinstallPreference()
         onboarding?.updateHelperStatus("")
         if connection == nil { start(recover: false) }
         else {
@@ -412,6 +429,19 @@ import ServiceManagement
     @objc private func reportIssue() { NSWorkspace.shared.open(URL(string: "https://github.com/irnbru-pm/irnbru/issues")!) }
 
     @objc private func showSettings() { navigation.selectGeneral(); window.makeKeyAndOrderFront(nil) }
+    private func refreshBinstallPreference() {
+        let installed = FileManager.default.isExecutableFile(atPath: "/opt/bru/opt/cargo-binstall/bin/cargo-binstall")
+        preferBinstall.isEnabled = installed
+        preferBinstall.state = installed && AppPreferences.preferCargoBinstall ? .on : .off
+        binstallNote.stringValue = installed
+            ? "Use prebuilt releases for supported crates. Pass --locked to build from source."
+            : "Run bru install cargo-binstall to enable prebuilt releases."
+    }
+
+    @objc private func changeBinstallPreference() {
+        AppPreferences.preferCargoBinstall = preferBinstall.state == .on
+    }
+
     @objc private func changeFlash() { AppPreferences.flashAutomaticApprovals = flash.state == .on }
     @objc private func changeMajorUpgradePreference() {
         MajorUpgradePolicy.enabled = deferMajors.state == .on

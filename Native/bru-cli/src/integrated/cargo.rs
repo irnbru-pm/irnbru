@@ -141,12 +141,33 @@ fn custom_install_environment(binstall: bool) -> bool {
         })
 }
 
+unsafe extern "C" {
+    fn bru_prefer_cargo_binstall() -> bool;
+}
+
+fn select_install_mode(
+    req: &mut Request,
+    prefer_binary: bool,
+    available: impl FnOnce(&Request) -> bool,
+) {
+    if !req.binstall && !req.locked && prefer_binary && available(req) {
+        req.binstall = true;
+    }
+}
+
 pub(super) fn dispatch(channel: &str, args: &[OsString]) -> Result<bool> {
-    let Some(req) =
+    let Some(mut req) =
         install_request(channel, args).filter(|req| !custom_install_environment(req.binstall))
     else {
         return Ok(false);
     };
+    select_install_mode(&mut req, unsafe { bru_prefer_cargo_binstall() }, |req| {
+        use std::os::unix::fs::PermissionsExt;
+        req.binstall_binary().is_ok_and(|path| {
+            path.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        }) && !custom_install_environment(true)
+    });
     let reply = super::request(
         "bottle-install",
         &format!("cargo:{}", serde_json::to_string(&req)?),
@@ -163,6 +184,41 @@ pub(super) fn dispatch(channel: &str, args: &[OsString]) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prefers_installed_binstall_only_for_compatible_source_requests() {
+        for (prefer, available, expected) in [
+            (true, true, true),
+            (true, false, false),
+            (false, true, false),
+            (false, false, false),
+        ] {
+            let mut req =
+                install_request("stable", &["install".into(), "hyperfine@2.0.0".into()]).unwrap();
+            select_install_mode(&mut req, prefer, |_| available);
+            assert_eq!(req.binstall, expected);
+            assert_eq!(req.version.as_deref(), Some("2.0.0"));
+            req.validate().unwrap();
+        }
+        let mut locked = install_request(
+            "stable",
+            &["install".into(), "--locked".into(), "hyperfine".into()],
+        )
+        .unwrap();
+        select_install_mode(&mut locked, true, |_| true);
+        assert!(!locked.binstall);
+        let mut explicit = install_request(
+            "stable",
+            &[
+                "binstall".into(),
+                "--only-signed".into(),
+                "hyperfine".into(),
+            ],
+        )
+        .unwrap();
+        select_install_mode(&mut explicit, false, |_| false);
+        assert!(explicit.binstall && explicit.signed);
+    }
 
     #[test]
     fn intercepts_registry_installs_and_preserves_overrides() {

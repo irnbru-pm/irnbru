@@ -3,6 +3,13 @@
 #include <string.h>
 #include <stdio.h>
 
+// Shared with AppPreferences.preferCargoBinstall in the main app.
+bool bru_prefer_cargo_binstall(void) {
+    Boolean present = false;
+    Boolean enabled = CFPreferencesGetAppBooleanValue(CFSTR("preferCargoBinstall"), CFSTR("dev.mxcl.irnbru"), &present);
+    return !present || enabled;
+}
+
 @protocol PackageProgress
 - (void)installationProgress:(NSString *)message;
 - (void)preparationStarted;

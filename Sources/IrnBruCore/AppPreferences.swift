@@ -42,6 +42,11 @@ package struct FocusAssociation: Codable, Hashable, Sendable {
 }
 
 public enum AppPreferences {
+    package static var preferCargoBinstall: Bool {
+        get { defaults.object(forKey: "preferCargoBinstall") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "preferCargoBinstall") }
+    }
+
     package static var useGitHubCLI: Bool {
         get { defaults.object(forKey: "useGitHubCLI") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "useGitHubCLI") }
