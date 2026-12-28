@@ -272,9 +272,16 @@ fn run_with_shim(mut child: Command, shim: &Path) -> Result<(std::process::Outpu
     child.env("CARGO", shim).env("IRNBRU_CARGO_SHIM", "1");
     let fd = writer.as_raw_fd();
     // SAFETY: the writer stays alive through spawn. Only async-signal-safe
-    // descriptor operations run between fork and exec.
+    // descriptor and signal operations run between fork and exec.
     unsafe {
         child.pre_exec(move || {
+            // The installer can inherit a blocked SIGCHLD. Binstall needs it
+            // to wake its async waiter when the fallback shim exits.
+            let mut mask = 0;
+            libc::sigaddset(&mut mask, libc::SIGCHLD);
+            if libc::sigprocmask(libc::SIG_UNBLOCK, &mask, std::ptr::null_mut()) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
             if libc::dup2(fd, HANDOFF_FD) == -1 || libc::fcntl(HANDOFF_FD, libc::F_SETFD, 0) == -1 {
                 return Err(std::io::Error::last_os_error());
             }
@@ -474,6 +481,43 @@ fn installed_crate<'a>(metadata: &'a Value, request: &Request) -> Result<(&'a st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binstall_can_reap_the_shim() -> Result<()> {
+        // Re-enter this test as the subprocess to inspect the mask after exec.
+        if std::env::var_os("IRNBRU_CARGO_SHIM").is_some() {
+            let mut mask = 0;
+            unsafe {
+                assert_eq!(
+                    libc::pthread_sigmask(libc::SIG_BLOCK, std::ptr::null(), &mut mask),
+                    0
+                );
+                assert_eq!(libc::sigismember(&mask, libc::SIGCHLD), 0);
+            }
+            return Ok(());
+        }
+        let exe = std::env::current_exe()?;
+        let mut child = Command::new(&exe);
+        child.arg("binstall_can_reap_the_shim");
+        // Simulate the installer thread without changing the test runner's mask.
+        unsafe {
+            child.pre_exec(|| {
+                let mut mask = 0;
+                libc::sigaddset(&mut mask, libc::SIGCHLD);
+                if libc::sigprocmask(libc::SIG_BLOCK, &mask, std::ptr::null_mut()) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let (result, _) = run_with_shim(child, &exe)?;
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stdout)
+        );
+        Ok(())
+    }
 
     #[test]
     fn validates_binstall_handoff_before_fetching_source() -> Result<()> {
