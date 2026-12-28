@@ -127,3 +127,39 @@ Each run used a fresh clone of the same macOS 27.2 guest with a signed
 release build. All four installs produced the same 17,326-entry receipt
 (SHA-256 `5d7c4b634b0c1477b644aa13d77f948019b289da7afba7c2139e1e81a774705b`).
 Each toolchain reported Go 1.27.5 and compiled and ran a small program.
+
+## Onboarding migration baseline, 50 formulae
+
+One fresh macOS 27.2 Tart guest, signed IrnBru 1.0.0-rc.15 build,
+Homebrew 7.0.23. Install these roots with Homebrew on an empty prefix.
+They resolved to 50 formulae on Dec 28, 2026.
+
+```sh
+brew install tree sl figlet fd fzf hyperfine tokei zoxide just dust duf bottom btop \
+  xh yq shfmt sd hexyl starship gum p7zip mcfly fnm ninja scc hello lazygit watchexec \
+  gitleaks gdu glow imagemagick
+```
+
+Use Sensible defaults, choose all 48 selectable packages (m4 and libde265
+were indirect), enable removal and Trash, then click Migrate. Measure until
+Migration Results, excluding the initial wizard, helper setup and selection.
+Sample the guest's accessibility progress messages, process list, Cellar
+and /opt/bru/opt about every 0.1–0.2 seconds.
+
+| Interval | Seconds |
+| --- | ---: |
+| Migrate to approval window | 4.4 |
+| Approval window open | 11.9 |
+| Approval to “Installing packages” including downloads and preparation | 14.1 |
+| Final installation to cleanup message | 3.3 |
+| Cleanup message to Migration Results | 24.2 |
+
+Elapsed time was 57.9 seconds, or 46.0 seconds excluding approval.
+Cleanup occupied 53% of that working time. The UI showed one unchanged
+uninstall message while Homebrew ran 50 separate uninstall processes.
+The median interval between process starts was 0.44 seconds. The empty
+Cellar and prefix removal were observed about 0.1 seconds apart.
+
+All 50 IrnBru receipts matched the original names and versions. The
+trashed Cellar was empty. Hello, fd and ImageMagick ran successfully.
+This sample covers core formulae only. It excludes Isotopes and casks.
