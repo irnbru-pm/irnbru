@@ -318,7 +318,6 @@ struct OnboardingDiscovery {
         window.autorecalculatesKeyViewLoop = true
         let root = NSView(); window.contentView = root
         model.choices = progress.choices
-        model.toolsOnly = model.choices.preset == .yolo
         trashRequested = model.choices.preset == .paranoid
         model.touchIDAvailable = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         scroll.verticalScrollElasticity = .none
@@ -626,34 +625,30 @@ struct OnboardingDiscovery {
     }
     @objc private func reviewRemaining() {
         goBack()
-        chooseMigration(credentialToolsOnly: false)
+        chooseMigration()
     }
 
-    private func chooseMigration(credentialToolsOnly: Bool) {
+    private func chooseMigration() {
         guard !migrating, window.attachedSheet == nil else { return }
         let alert = NSAlert()
-        alert.messageText = credentialToolsOnly ? "Choose hardened tools to install" : "Choose packages to migrate"
-        alert.informativeText = credentialToolsOnly
-            ? "Select hardened tools to install. You can sign out with the original tools before installation."
-            : "Includes requested packages, linked commands and standalone command-line tools. IrnBru installs their dependencies automatically. Google Cloud CLI is the only supported cask."
+        alert.messageText = "Choose packages to migrate"
+        alert.informativeText = "Includes requested packages, linked commands and standalone command-line tools. IrnBru installs their dependencies automatically. Google Cloud CLI is the only supported cask."
         let tools = remainingPackages.map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = model.excluded.contains($0) ? .off : .on
             return box
         }
-        let boxes = credentialToolsOnly ? tools : packageCheckboxes + tools
+        let boxes = packageCheckboxes + tools
         let originalSelection = boxes.map(\.state)
         let footer = NSStackView(views: [selectPackages, NSView()])
         selectPackages.controlSize = .small
-        if !credentialToolsOnly {
-            if discovery.indirectDependencyCount > 0 {
-                let count = NSTextField(labelWithString: "\(discovery.indirectDependencyCount) other Homebrew dependencies")
-                count.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-                count.textColor = .secondaryLabelColor
-                footer.addArrangedSubview(count)
-            }
-            footer.addArrangedSubview(makePackageInfo())
+        if discovery.indirectDependencyCount > 0 {
+            let count = NSTextField(labelWithString: "\(discovery.indirectDependencyCount) other Homebrew dependencies")
+            count.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            count.textColor = .secondaryLabelColor
+            footer.addArrangedSubview(count)
         }
+        footer.addArrangedSubview(makePackageInfo())
         let table = MigrationPackageTable(boxes: boxes, footer: footer)
         let uninstall = NSButton(checkboxWithTitle: "Uninstall migrated packages with brew rm", target: nil, action: nil)
         if !discovery.brewPrefixes.isEmpty, !homebrewTrashed {
@@ -664,14 +659,14 @@ struct OnboardingDiscovery {
             }
             table.addCleanupOption(uninstall, explanation)
         }
-        if !credentialToolsOnly, discovery.homebrewInode != nil, !homebrewTrashed {
+        if !packageCheckboxes.isEmpty, discovery.homebrewInode != nil, !homebrewTrashed {
             let checkbox = NSButton(checkboxWithTitle: "Move /opt/homebrew to Trash", target: self, action: #selector(changeTrashPreference(_:)))
             trashCheckbox = checkbox
             checkbox.isEnabled = discovery.canTrashPrefix
             table.addCleanupOption(checkbox, discovery.retentionReason ?? "Only after all packages migrate and requested uninstalls succeed. If you keep Homebrew, put /opt/bru/bin first in PATH.")
         }
         alert.accessoryView = table
-        let action = alert.addButton(withTitle: credentialToolsOnly ? "Review Selected Tools" : "Migrate")
+        let action = alert.addButton(withTitle: "Migrate")
         alert.addButton(withTitle: "Cancel")
         pickerAction = action
         pickerBoxes = boxes
@@ -690,7 +685,7 @@ struct OnboardingDiscovery {
             self.confirmSelection(names) { [weak self] selected in
                 guard let self else { return }
                 self.model.excluded = Set(self.remainingPackages).subtracting(selected)
-                self.reviewSignOut(selected, hardenedToolsOnly: credentialToolsOnly, moveToTrash: moveToTrash)
+                self.reviewSignOut(selected, hardenedToolsOnly: Set(selected).isSubset(of: self.remainingPackages), moveToTrash: moveToTrash)
             }
         }
     }
@@ -775,7 +770,6 @@ struct OnboardingDiscovery {
         if progress.step == .paranoia {
             let preset = model.choices.preset
             for box in packageCheckboxes { box.state = preset.recommends(box.title) ? .on : .off }
-            model.toolsOnly = preset == .yolo
             trashRequested = preset == .paranoid
         }
         if progress.step == .tools {
@@ -800,7 +794,7 @@ struct OnboardingDiscovery {
             return
         }
         if progress.step == .homebrew && !showingResults && canReviewMigration {
-            chooseMigration(credentialToolsOnly: model.reviewToolsOnly)
+            chooseMigration()
         } else {
             advance()
         }
@@ -834,7 +828,7 @@ struct OnboardingDiscovery {
         trashCheckbox?.state = trashRequested && canTrash ? .on : .off
         trashCheckbox?.isEnabled = canTrash
         pickerAction?.isEnabled = selected > 0
-        if let action = pickerAction, action.title.hasPrefix("Migrate") {
+        if let action = pickerAction {
             action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
         }
         selectPackages.title = selected == pickerBoxes.count ? "Deselect All" : "Select All"

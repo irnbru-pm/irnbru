@@ -67,8 +67,6 @@ struct SetupChoices: Codable {
     var busy = false
     var showingDetails = false
     var tools: [String] = []
-    var toolsOnly = false
-    var reviewToolsOnly: Bool { !tools.isEmpty && (toolsOnly || packageCount == 0) }
     var excluded = Set<String>()
     var packageCount = 0
     var selectedPackages = 0
@@ -629,17 +627,10 @@ struct OnboardingTour: View {
                                  : "You can add packages from the sidebar later.")
                     .font(.title3).foregroundStyle(scheme.supportingInk)
             }
-            if hasTools && hasPackages {
-                Picker("Migration scope", selection: $model.toolsOnly) {
-                    Text("Hardened Tools Only").tag(true)
-                    Text("All Packages").tag(false)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
             if hasTools || hasPackages {
                 let tools = "\(model.tools.count - model.excluded.count) of \(model.tools.count) hardened " + (model.tools.count == 1 ? "tool" : "tools")
                 let packages = "\(model.selectedPackages) of \(model.packageCount) " + (model.packageCount == 1 ? "package" : "packages")
-                let counts = [hasTools ? tools : nil, model.reviewToolsOnly ? nil : packages].compactMap { $0 }
+                let counts = [hasTools ? tools : nil, hasPackages ? packages : nil].compactMap { $0 }
                 Text(counts.joined(separator: " · ") + " selected")
                     .foregroundStyle(scheme.supportingInk)
             }

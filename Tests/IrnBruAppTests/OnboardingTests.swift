@@ -380,18 +380,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let choices = migrationButtons(packages.contentView!)
     #expect(choices.first { $0.title == "poppler" }?.state == .off)
     #expect(choices.first { $0.title == "ripgrep" }?.state == .on)
+    #expect(choices.contains { $0.title == "gh" && $0.state == .on })
+    #expect(choices.contains { $0.title == "gcloud" && $0.state == .on })
+    try #require(choices.first { $0.title == "ripgrep" }).clickForTest()
+    #expect(choices.contains { $0.title == "Migrate 2 Packages" && $0.isEnabled })
     wizard.window.endSheet(packages, returnCode: .alertSecondButtonReturn)
-    try await Task.sleep(for: .milliseconds(100))
-    let host = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
-    host.rootView.model.toolsOnly = true
-    try #require(buttons.first { $0.title == "Review Migration…" }).clickForTest()
-    let tools = try #require(wizard.window.attachedSheet)
-    let entries = migrationButtons(tools.contentView!)
-    #expect(entries.contains { $0.title == "Review Selected Tools" && $0.isEnabled })
-    #expect(entries.contains { $0.title == "gh" && $0.state == .on })
-    #expect(entries.contains { $0.title == "gcloud" && $0.state == .on })
-    #expect(!entries.contains { $0.title == "ripgrep" || $0.title == "Move /opt/homebrew to Trash" })
-    wizard.window.endSheet(tools, returnCode: .alertSecondButtonReturn)
     #expect(progress.step == .homebrew)
 }
 
@@ -856,12 +849,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         let root = try #require(wizard.window.contentView)
         let buttons = migrationButtons(root)
         #expect(!buttons.contains { $0.title.contains("Review Installed") })
-        let host = try #require(root.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
-        host.rootView.model.toolsOnly = choice == "tools"
         try #require(buttons.first { $0.title == (choice == "Skip" ? "Skip" : "Review Migration…") }).clickForTest()
         if choice != "Skip" {
             let picker = try #require(wizard.window.attachedSheet)
             let boxes = migrationButtons(picker.contentView!)
+            if choice == "packages" { try #require(boxes.first { $0.title == "tree" }).clickForTest() }
             for name in ["awscli", "flyctl"] {
                 try #require(boxes.first { $0.title == name }).clickForTest()
             }
@@ -1068,7 +1060,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(!Paranoia.yolo.recommends("python"))
 }
 
-@Test @MainActor func onboardingYOLOOffersOnlyHardenedToolsAndCleansUpSuccessfulInstalls() async throws {
+@Test @MainActor func onboardingYOLOPreselectsOnlyHardenedToolsAndCleansUpSuccessfulInstalls() async throws {
     _ = NSApplication.shared
     let suite = "onboarding-yolo-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -1093,7 +1085,12 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let picker = try #require(wizard.window.attachedSheet)
     let controls = migrationButtons(picker.contentView!)
     #expect(controls.contains { $0.title.contains("brew rm") && $0.state == .on })
-    #expect(!controls.contains { $0.title == "git" || $0.title.contains("Trash") })
+    let git = try #require(controls.first { $0.title == "git" })
+    #expect(git.state == .off && git.isEnabled)
+    #expect(controls.contains { $0.title.contains("Trash") && $0.state == .off && !$0.isEnabled })
+    git.clickForTest()
+    #expect(controls.contains { $0.title == "Migrate 3 Packages" })
+    git.clickForTest()
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     for _ in 0..<100 where progress.step != .tools { try await Task.sleep(for: .milliseconds(10)) }
     #expect(progress.step == .tools)
