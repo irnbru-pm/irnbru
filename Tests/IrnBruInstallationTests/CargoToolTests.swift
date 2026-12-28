@@ -4,8 +4,8 @@ import Testing
 
 @Test(arguments: [false, true])
 func approvedCargoToolPublicationAndRemoval(binstall: Bool) throws {
-    func request(_ binary: Bool) throws -> PreparedPackage {
-        let wire = #"cargo:{"channel":"stable","name":"example","version":"1.2.3","locked":false,"signed":false,"binstall":\#(binary)}"#
+    func request(_ binary: Bool, fallback: Bool = false, signed: Bool = false) throws -> PreparedPackage {
+        let wire = #"cargo:{"channel":"stable","name":"example","version":"1.2.3","locked":false,"signed":\#(signed),"fallback":\#(fallback),"binstall":\#(binary)}"#
         return try #require(try PreparedPackage(wire: wire))
     }
     let requestForMode = try request(binstall)
@@ -24,6 +24,10 @@ func approvedCargoToolPublicationAndRemoval(binstall: Bool) throws {
     })
     let plan = try BottlePlan(requested: name, manifests: [JSONEncoder().encode(receipt)])
     try requestForMode.validate(plan)
+    let automatic = try request(true, fallback: true)
+    try automatic.validate(plan)
+    #expect(throws: (any Error).self) { try request(true, fallback: true, signed: true) }
+    #expect(throws: (any Error).self) { try request(false, fallback: true) }
     let wrongMode = try request(!binstall)
     #expect(throws: (any Error).self) { try wrongMode.validate(plan) }
 

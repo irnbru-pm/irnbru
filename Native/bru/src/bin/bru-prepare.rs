@@ -8,6 +8,9 @@ fn main() {
 fn run() -> bru::Result<()> {
     let parent = unsafe { libc::getppid() };
     let mut args = std::env::args().skip(1);
+    if std::env::var_os("IRNBRU_CARGO_SHIM").is_some() {
+        return bru::preparation::cargo_shim(&args.collect::<Vec<_>>());
+    }
     let mut output = args
         .next()
         .ok_or("usage: bru-prepare NEW-DIRECTORY FORMULA...")?;

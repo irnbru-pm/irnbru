@@ -63,11 +63,16 @@ fn enter_with_network(job: &Path, network: bool) -> std::io::Result<()> {
         let root = serde_json::to_string(&req.toolchain().map_err(|error| std::io::Error::other(error.to_string()))?)?;
         let mut rules = format!(r#"(allow file-read* file-map-executable (subpath {root}) (literal "/opt/bru/etc/ca-certificates/cert.pem"))
 (allow process-exec (subpath {root}))"#);
-        if req.binstall {
+        if req.binstall && network {
             let binstall = serde_json::to_string(&req.binstall_binary().map_err(|error| std::io::Error::other(error.to_string()))?)?;
             rules.push_str(&format!(r#"
 (allow file-read* file-map-executable process-exec (literal {binstall}))"#));
-        } else if !network {
+            if req.fallback {
+                let shim = serde_json::to_string(&std::env::current_exe()?)?;
+                rules.push_str(&format!(r#"
+(allow file-read* file-map-executable process-exec (literal {shim}))"#));
+            }
+        } else if !network && (!req.binstall || req.fallback) {
             rules.push_str(&format!(r#"
 (allow file-read* file-map-executable (subpath "/Library/Developer/CommandLineTools"))
 (allow process-exec (subpath "/Library/Developer/CommandLineTools/usr/bin") (subpath "/Library/Developer/CommandLineTools/usr/libexec")

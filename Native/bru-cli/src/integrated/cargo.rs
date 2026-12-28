@@ -53,6 +53,7 @@ fn install_request(channel: &str, args: &[OsString]) -> Option<Request> {
         name: name?.into(),
         version: requested_version.map(str::to_owned),
         binstall,
+        fallback: false,
         locked,
         signed,
     })
@@ -152,6 +153,7 @@ fn select_install_mode(
 ) {
     if !req.binstall && !req.locked && prefer_binary && available(req) {
         req.binstall = true;
+        req.fallback = true;
     }
 }
 
@@ -197,6 +199,7 @@ mod tests {
                 install_request("stable", &["install".into(), "hyperfine@2.0.0".into()]).unwrap();
             select_install_mode(&mut req, prefer, |_| available);
             assert_eq!(req.binstall, expected);
+            assert_eq!(req.fallback, expected);
             assert_eq!(req.version.as_deref(), Some("2.0.0"));
             req.validate().unwrap();
         }
@@ -217,7 +220,11 @@ mod tests {
         )
         .unwrap();
         select_install_mode(&mut explicit, false, |_| false);
-        assert!(explicit.binstall && explicit.signed);
+        assert!(explicit.binstall && explicit.signed && !explicit.fallback);
+        let mut binary =
+            install_request("stable", &["binstall".into(), "hyperfine".into()]).unwrap();
+        select_install_mode(&mut binary, true, |_| true);
+        assert!(binary.binstall && !binary.fallback);
     }
 
     #[test]

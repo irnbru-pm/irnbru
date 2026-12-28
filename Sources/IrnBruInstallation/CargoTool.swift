@@ -5,6 +5,7 @@ public struct CargoTool: Codable, Sendable {
     let name: String
     let version: String?
     let binstall: Bool
+    let fallback: Bool?
     let locked: Bool
     let signed: Bool
     var storeName: String { "cargo." + name }
@@ -14,6 +15,7 @@ public struct CargoTool: Codable, Sendable {
         self = try JSONDecoder().decode(Self.self, from: Data(request.utf8))
         guard Self.validName(name), version.map(Self.validVersion) != false,
               channel.utf8.count <= 80, channel.range(of: RustToolchain.channelPattern, options: .regularExpression) != nil,
+              fallback != true || (binstall && !signed),
               !(binstall && locked), !(!binstall && signed) else { throw BottlePlan.invalid() }
     }
 
@@ -45,7 +47,8 @@ public struct CargoTool: Codable, Sendable {
     func validate(_ plan: BottlePlan) throws {
         guard plan.generations.count == 1, let item = plan.generations.first,
               item.identity.recipe == "cargo-tool-v1", item.identity.name == storeName,
-              item.identity.bottle_tag == (binstall ? "binstall" : "cargo"),
+              item.identity.bottle_tag == (binstall ? "binstall" : "cargo") ||
+                (fallback == true && item.identity.bottle_tag == "cargo"),
               version.map({ $0 == item.identity.version }) != false else { throw BottlePlan.invalid() }
     }
 }

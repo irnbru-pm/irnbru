@@ -11,6 +11,8 @@ pub struct Request {
     pub name: String,
     pub version: Option<String>,
     pub binstall: bool,
+    #[serde(default)]
+    pub fallback: bool,
     pub locked: bool,
     pub signed: bool,
 }
@@ -62,6 +64,7 @@ impl Request {
         if !crate_name(&self.name)
             || self.version.as_deref().is_some_and(|v| !version(v))
             || rustup::channel(&self.channel)? != self.channel
+            || (self.fallback && (!self.binstall || self.signed))
             || (self.binstall && self.locked)
             || (!self.binstall && self.signed)
         {
@@ -126,6 +129,7 @@ mod tests {
             name: "hyperfine".into(),
             version: None,
             binstall: true,
+            fallback: false,
             locked: false,
             signed: false,
         };
