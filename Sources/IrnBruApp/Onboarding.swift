@@ -274,6 +274,7 @@ struct OnboardingDiscovery {
     private var helperChecking = false
     private var helperBusy = false
     private var helperProgress: NSWindow?
+    private var advanceAfterHelperApproval = false
     private let configure = NSButton(title: "Configure…", target: nil, action: nil)
     private var currentTouchID = false
     private var settingsBusy = false
@@ -432,8 +433,7 @@ struct OnboardingDiscovery {
     }
     func setHelperChecking(_ checking: Bool) {
         helperChecking = checking
-        finishHelperProgressIfIdle()
-        updateMigrationControls()
+        updateHelperProgress()
     }
     func setHelperBusy(_ busy: Bool) {
         helperBusy = busy
@@ -445,21 +445,28 @@ struct OnboardingDiscovery {
             helperProgress = sheet
             window.beginSheet(sheet)
         }
-        finishHelperProgressIfIdle()
-        updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
+        updateHelperStatus("")
     }
     // Registration can hand off to System Settings before the app rechecks approval.
-    private func finishHelperProgressIfIdle() {
-        guard !helperBusy, !helperChecking, let sheet = helperProgress else { return }
-        helperProgress = nil
-        window.endSheet(sheet)
+    private func updateHelperProgress() {
+        if !helperBusy && !helperChecking {
+            if let sheet = helperProgress {
+                helperProgress = nil
+                window.endSheet(sheet)
+            }
+            if advanceAfterHelperApproval && helperEnabled && progress.step == .install {
+                advance()
+                return
+            }
+        }
+        updateMigrationControls()
     }
     func updateHelperControls(status: SMAppService.Status, setupComplete: Bool = InstallerUpdate.setupComplete) {
         helperEnabled = status == .enabled && setupComplete
         if status == .requiresApproval { model.helperMessage = "Approve the helper in System Settings, then return here." }
         else if helperBusy { model.helperMessage = "Enabling helper…" }
         else { model.helperMessage = "" }
-        updateMigrationControls()
+        updateHelperProgress()
     }
 
     private func add(_ view: NSView) {
@@ -503,6 +510,7 @@ struct OnboardingDiscovery {
             for view in stack.arrangedSubviews { stack.removeArrangedSubview(view); view.removeFromSuperview() }
         }
         let step = progress.step
+        if step != .install { advanceAfterHelperApproval = false }
         if step == .finish, model.step != .finish {
             checkShell()
         } else if step != .finish {
@@ -783,6 +791,7 @@ struct OnboardingDiscovery {
         if progress.step == .install && !helperEnabled {
             guard window.attachedSheet == nil else { return }
             infoPopover.close()
+            advanceAfterHelperApproval = true
             enableHelper()
             return
         }

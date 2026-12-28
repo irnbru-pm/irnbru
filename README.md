@@ -72,8 +72,11 @@ prepares them. A restricted macOS helper installs the approved files as
 root so a process running as you can’t overwrite them. No `sudo`.
 
 > [!TIP]
-> We also patch tools like [`gh`][gh-keychain], [`flyctl`](Docs/Isotopes/fly.md)
-> etc. to keep that `postinstall` script from reading your tokens.
+> We also patch tools like [`gh`][gh-keychain],
+> [`flyctl`](Docs/Isotopes/fly.md), [`aws`](Docs/Isotopes/aws.md), etc. so they
+> stop storing credentials in *plaintext files* or with misconfigured Keychain
+> profiles—it is unnervingly common for CLIs to store their keys in the keychain
+> but allow *anything* to just ask for them—**we patch that too**.
 
 The tradeoff? No building Homebrew formulae from source, limited cask
 support and [some packages won’t install][compatibility].
