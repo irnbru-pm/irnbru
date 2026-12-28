@@ -4,6 +4,10 @@ import IrnBruInstallation
 enum ToolArtifact {
     case github, aws, bundle(SignedCLIPackage)
 
+    init?(package: ManagedPackage) {
+        self.init(operation: package == .gh ? "install" : package.rawValue + "-install")
+    }
+
     init?(operation: String) {
         if operation == "install" || operation == "update" { self = .github; return }
         let parts = operation.split(separator: "-")

@@ -721,6 +721,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 approvalRevision = revision
                 var manualReview = false
                 var reviewed = false
+                var downloads: [ManagedPackage: Task<Void, Never>] = [:]
+                defer { for download in downloads.values { download.cancel() } }
                 var ticket: ToolApprovals.ReviewWindow?
                 var matchedWindow: UUID?
                 var batchApproval: BatchApproval?
@@ -806,6 +808,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     }
                     try caller.accept()
                     reviewed = true
+                    // Only warm the existing verified download cache after combined approval.
+                    // Publication still checks the reviewed catalog and retries a failed fetch.
+                    if batch && (pending != nil || pendingTools.count > 1) {
+                        for tool in pendingTools {
+                            guard let catalog = catalogs[tool], let artifact = ToolArtifact(package: tool) else { continue }
+                            downloads[tool] = Task {
+                                guard !Task.isCancelled, (try? tool.validate(catalog)) != nil else { return }
+                                _ = try? await ToolDownload.shared.fetch(artifact, reviewed: catalog)
+                            }
+                        }
+                    }
                     var skipped: [String: String] = [:]
                     func recordPartial(_ outcome: PartialInstallation) {
                         completed.formUnion(outcome.succeeded)
@@ -880,6 +893,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 if !reviewed && !candidates.isEmpty { try await attempt([]) }
 
                 for package in candidates {
+                    if let download = downloads.removeValue(forKey: package) {
+                        operation.progress("Waiting for \(package.name) download…")
+                        await download.value
+                    }
+                    guard !operation.canceled else { throw InstallError.canceled }
                     if !manualReview { try await requester?.revalidate() }
                     guard packageRevision == approvals.packagePolicyRevision else { throw InstallError.canceled }
                     guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {

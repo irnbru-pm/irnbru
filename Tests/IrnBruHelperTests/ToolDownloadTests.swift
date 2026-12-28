@@ -51,3 +51,20 @@ func pinnedToolsDownloadAndReuseVerifiedCache() async throws {
         #expect(repaired == data)
     }
 }
+
+@Test func toolDownloadBatchUsesReviewedArtifacts() throws {
+    for package in ManagedPackage.allCases {
+        guard let catalog = package.candidate else {
+            #expect(ToolArtifact(package: package) == nil)
+            continue
+        }
+        let artifact = try #require(ToolArtifact(package: package))
+        try package.validate(catalog)
+        if package == .aws {
+            #expect(artifact.download.digest == AWSCatalog.packageDigest)
+        } else {
+            #expect(artifact.isotope == package)
+            #expect(artifact.download.digest == catalog.digest)
+        }
+    }
+}
