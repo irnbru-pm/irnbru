@@ -587,11 +587,11 @@ struct OnboardingTour: View {
                     }.labelsHidden().fixedSize()
                 }
                 Divider()
-                LabeledContent("Sync new credentials with iCloud Keychain") {
-                    Toggle("Sync credentials", isOn: $model.choices.settings.syncEnabled).labelsHidden()
+                Toggle(isOn: $model.choices.settings.syncEnabled) {
+                    Text("Sync new credentials with iCloud Keychain").frame(maxWidth: .infinity, alignment: .leading)
                 }
-                LabeledContent("Let approved tools use new credentials while locked") {
-                    Toggle("Access while locked", isOn: $model.choices.settings.accessibleAfterFirstUnlock).labelsHidden()
+                Toggle(isOn: $model.choices.settings.accessibleAfterFirstUnlock) {
+                    Text("Let approved tools use new credentials while locked").frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .toggleStyle(.switch).font(.system(size: 15, weight: .medium))
