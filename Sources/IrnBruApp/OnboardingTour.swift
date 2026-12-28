@@ -132,10 +132,23 @@ private struct Marquee: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let names: [String]
     let reverse: Bool
-    @State private var moving = false
 
     var body: some View {
+        // A repeatForever offset is retimed to the page animation when SwiftUI
+        // removes the view. Keep both rows on the same independent clock.
+        let tiles = row
         let width = CGFloat(names.count) * 64
+        TimelineView(.animation(paused: reduceMotion)) { _ in
+            let phase = reduceMotion ? 0.5 : CACurrentMediaTime().truncatingRemainder(dividingBy: 48) / 48
+            tiles.offset(x: (reverse ? -96 : -192) + (0.5 - phase) * width * (reverse ? -1 : 1))
+                .transaction { $0.animation = nil }
+        }
+        .frame(width: reverse ? 680 : 560)
+        .mask(LinearGradient(colors: [.clear, .white, .white, .white, .clear], startPoint: .leading, endPoint: .trailing))
+        .accessibilityHidden(true)
+    }
+
+    private var row: some View {
         HStack(spacing: 10) {
             ForEach(0..<(names.count * 3), id: \.self) { index in
                 ToolMark(name: names[index % names.count])
@@ -147,12 +160,6 @@ private struct Marquee: View {
             }
         }
         .fixedSize()
-        .offset(x: (reverse ? -96 : -192) + (moving ? -0.5 : 0.5) * width * (reverse ? -1 : 1))
-        .animation(reduceMotion ? nil : .linear(duration: 48).repeatForever(autoreverses: false), value: moving)
-        .onAppear { moving = true }
-        .frame(width: reverse ? 680 : 560)
-        .mask(LinearGradient(colors: [.clear, .white, .white, .white, .clear], startPoint: .leading, endPoint: .trailing))
-        .accessibilityHidden(true)
     }
 }
 
