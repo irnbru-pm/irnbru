@@ -145,20 +145,22 @@ exit $?</code></pre>
       </div>
       <p>Once you run the CLI, it has your user permissions. It can still edit your project. It can’t overwrite IrnBru’s root-owned copy of <code>node</code>.</p>
     </section>
-    <section id="brew">
-      <h2>Why replace Homebrew?</h2>
+    <section id="secrets" aria-labelledby="secrets-title">
+      <h2 id="secrets-title">But doesn’t <code>gh</code> use Keychain?</h2>
+      <p>Yep. Guess who else can ask for your GitHub token.</p>
       <div class="pair">
         <div>
-          <h3>Protect your stack.</h3>
-          <p>I’d like the <code>git</code> I run tomorrow to be the one I installed today.</p>
-          <p>IrnBru uses Homebrew’s prebuilt packages. A restricted helper installs them under <code>/opt/bru</code> as root. You still don’t need <code>sudo</code>.</p>
+          <h3>GitHub’s <code>gh</code></h3>
+          <p>On macOS, the official CLI runs <code>/usr/bin/security</code> to read your token. Once Keychain lets that program read the item without asking, another process running as you can use it to read the same token.</p>
+          <p>That includes a malicious dependency’s <code>postinstall</code> script. <a href="https://github.com/cli/cli/blob/trunk/docs/macos-keyring.md">GitHub documents the catch.</a></p>
         </div>
         <div>
-          <h3>Protect your credentials.</h3>
-          <p>Give Terminal and ChatGPT different rules for the same GitHub account. Let one open pull requests while the other can only read.</p>
-          <p>We patch <a href="https://github.com/irnbru-pm/irnbru/tree/main/Docs/Isotopes">the tools themselves</a> to check your rules. Works even if your agent didn’t read <code>AGENTS.md</code>.</p>
+          <h3>IrnBru’s <code>gh</code></h3>
+          <p>We <a href="https://github.com/irnbru-pm/irnbru/blob/main/Docs/Isotopes/gh.md">patch <code>gh</code></a> to protect your secrets. Our helper keeps your token in a private Keychain access group. Calling <code>security</code> directly won’t get it.</p>
+          <p>What if the script tries <code>gh auth token</code>? IrnBru checks your rules. You can let your agent read pull requests and forbid it from printing your token.</p>
         </div>
       </div>
+      <p>We protect credentials for <a href="https://github.com/irnbru-pm/irnbru/tree/main/Docs/Isotopes">12 other CLIs</a> too. We patch Railway to keep your login out of its config file. For AWS, we use Amazon’s credential interface to supply temporary credentials.</p>
       <div class="marks">
         <img src="marks/gh.svg" alt="GitHub" title="GitHub" width="38" height="38">
         <img src="marks/aws.svg" alt="AWS" title="AWS" width="38" height="38">
@@ -172,6 +174,21 @@ exit $?</code></pre>
         <img src="marks/supabase.svg" alt="Supabase" title="Supabase" width="38" height="38">
         <img src="marks/vercel.svg" alt="Vercel" title="Vercel" width="38" height="38">
         <img src="marks/hog.svg" alt="PostHog" title="PostHog" width="38" height="38">
+      </div>
+    </section>
+    <section id="brew">
+      <h2>Why replace Homebrew?</h2>
+      <div class="pair">
+        <div>
+          <h3>Protect your stack.</h3>
+          <p>I’d like the <code>git</code> I run tomorrow to be the one I installed today.</p>
+          <p>IrnBru uses Homebrew’s prebuilt packages. A restricted helper installs them under <code>/opt/bru</code> as root. You still don’t need <code>sudo</code>.</p>
+        </div>
+        <div>
+          <h3>Protect your credentials.</h3>
+          <p>Sign in with <code>/opt/bru/bin/gh auth login</code> to protect your GitHub login. Give Terminal and ChatGPT different rules for the same account.</p>
+          <p>Already exported <code>GH_TOKEN</code>? Anything you launch from that shell can still inherit it.</p>
+        </div>
       </div>
     </section>
     <section class="packages" id="packages">

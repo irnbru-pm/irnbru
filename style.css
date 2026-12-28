@@ -257,6 +257,13 @@ footer a:first-child { margin-right:auto }
   .hint { text-wrap:balance }
 }
 
+#secrets { padding:clamp(50px,6vw,80px) 0; border-bottom:1px solid var(--line) }
+#secrets > p { max-width:720px; margin:20px auto 0; text-align:center; text-wrap:balance }
+#secrets .pair { margin-block:40px }
+#secrets .pair > div { border-top:2px solid var(--line); padding-top:22px }
+#secrets .pair > div:last-child { border-color:var(--purple) }
+#secrets .marks { margin-top:38px }
+#secrets code { white-space:nowrap }
 #supply-chain { border-block:1px solid var(--line); padding:clamp(50px,6vw,80px) 0; text-align:center }
 #supply-chain p { max-width:660px; margin:20px auto 0; text-wrap:balance }
 .install-example { max-width:680px; margin:32px auto; padding:28px 6%; background:var(--wash); border-radius:20px }
