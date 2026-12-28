@@ -66,6 +66,8 @@ struct SetupChoices: Codable {
 
 @MainActor @Observable final class SetupModel {
     var step = OnboardingProgress.Step.welcome
+    var goingBack = false
+    var pageTravel: CGFloat { goingBack ? -48 : 48 }
     var choices = SetupChoices(.sensible)
     var touchIDAvailable = false
     var helperMessage = ""
@@ -393,6 +395,23 @@ private struct BlessingDemo: View {
 }
 
 struct OnboardingTour: View {
+    static let pageDuration = 0.28
+    private static let pageMotion = Animation.smooth(duration: pageDuration)
+
+    private struct PageChange: Transition {
+        // Both pages need the direction of the current navigation, even on reversal.
+        let model: SetupModel
+
+        func body(content: Content, phase: TransitionPhase) -> some View {
+            let x: CGFloat = switch phase {
+            case .willAppear: model.pageTravel
+            case .didDisappear: -model.pageTravel
+            default: 0
+            }
+            content.opacity(phase.isIdentity ? 1 : 0).offset(x: x)
+        }
+    }
+
     @Environment(\.colorScheme) private var scheme
     @Bindable var model: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -403,10 +422,13 @@ struct OnboardingTour: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                if !model.showingDetails { page.id(model.step).transition(.opacity) }
+                if !model.showingDetails {
+                    page.id(model.step).transition(PageChange(model: model))
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.step)
+            .animation(reduceMotion ? nil : Self.pageMotion, value: model.step)
+            .animation(reduceMotion ? nil : Self.pageMotion, value: model.showingDetails)
             Divider()
             let pages = OnboardingProgress.steps(hasTools: false)
             let current = model.step == .tools ? OnboardingProgress.Step.homebrew : model.step
@@ -418,6 +440,7 @@ struct OnboardingTour: View {
                 }
             }
             .frame(height: 70)
+            .animation(reduceMotion ? nil : Self.pageMotion, value: current)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Step \((pages.firstIndex(of: current) ?? 0) + 1) of \(pages.count)")
         }

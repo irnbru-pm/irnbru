@@ -504,12 +504,18 @@ struct OnboardingDiscovery {
         render()
     }
 
-    private func render() {
+    private func render(goingBack: Bool = false) {
+        let step = progress.step
+        let details = migrating || showingResults || step == .tools
+        let changingPage = model.step != step || model.showingDetails != details
+        let animate = changingPage && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let oldWidth = next.frame.width
+        let appearing = [back, configure, helperInfo, skipShell, migrationActions, heading, scroll].filter(\.isHidden)
+        if changingPage { model.goingBack = goingBack }
         infoPopover.close()
         for stack in [actions, content, migrationActions] {
             for view in stack.arrangedSubviews { stack.removeArrangedSubview(view); view.removeFromSuperview() }
         }
-        let step = progress.step
         if step != .install { advanceAfterHelperApproval = false }
         if step == .finish, model.step != .finish {
             checkShell()
@@ -528,7 +534,7 @@ struct OnboardingDiscovery {
                 }
             }
         }
-        model.showingDetails = migrating || showingResults || step == .tools
+        model.showingDetails = details
         heading.isHidden = !model.showingDetails
         scroll.isHidden = !model.showingDetails
         migrationActions.isHidden = step != .homebrew || migrationPhase != .choosing
@@ -576,8 +582,6 @@ struct OnboardingDiscovery {
                 add(actions)
             }
         }
-        window.contentView?.layoutSubtreeIfNeeded()
-        scroll.contentView.scroll(to: .zero)
         window.recalculateKeyViewLoop()
         next.keyEquivalent = primary === next ? "\r" : ""
         next.imagePosition = primary === next ? .imageTrailing : .noImage
@@ -592,7 +596,38 @@ struct OnboardingDiscovery {
             next.keyEquivalent = ""
             next.imagePosition = .noImage
         }
+        window.contentView?.layoutSubtreeIfNeeded()
+        scroll.contentView.scroll(to: .zero)
+        guard animate else { return }
+
+        // AppKit lays out the new title immediately. Animate its presentation
+        // from the old width so the trailing edge stays pinned throughout.
+        if next.frame.width != oldWidth, oldWidth > 0, next.frame.width > 0 {
+            let scale = oldWidth / next.frame.width
+            let transform = CATransform3DMakeTranslation(next.frame.width - oldWidth, 0, 0)
+            animateEntrance(next, from: CATransform3DScale(transform, scale, 1, 1))
+        }
+        for view in appearing where !view.isHidden {
+            let travel = view is NSButton ? 0 : model.pageTravel
+            animateEntrance(view, from: CATransform3DMakeTranslation(travel, 0, 0))
+        }
     }
+
+    private func animateEntrance(_ view: NSView, from transform: CATransform3D) {
+        view.wantsLayer = true
+        let slide = CABasicAnimation(keyPath: "transform")
+        slide.fromValue = transform
+        slide.toValue = CATransform3DIdentity
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = view === next ? 0.65 : 0
+        fade.toValue = 1
+        for animation in [slide, fade] {
+            animation.duration = OnboardingTour.pageDuration
+            animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.3, 1)
+            view.layer?.add(animation, forKey: animation.keyPath)
+        }
+    }
+
     private func showMigrationResults() {
         heading.stringValue = "Migration Results"
         let remaining = Set(discovery.formulae + discovery.credentialPackages).subtracting(migratedPackages)
@@ -764,7 +799,7 @@ struct OnboardingDiscovery {
         }
         pendingMigration = nil
         signOut = nil
-        render()
+        render(goingBack: true)
     }
     @objc private func goNext() {
         guard !migrating, !settingsBusy, progress.step != .install || (!helperBusy && !helperChecking) else { return }
