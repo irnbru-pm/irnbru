@@ -508,7 +508,7 @@ struct OnboardingDiscovery {
         let step = progress.step
         let details = migrating || showingResults || step == .tools
         let changingPage = model.step != step || model.showingDetails != details
-        let animate = changingPage && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let animate = (changingPage || step == .finish) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let oldWidth = next.frame.width
         let appearing = [back, configure, helperInfo, skipShell, migrationActions, heading, scroll].filter(\.isHidden)
         if changingPage { model.goingBack = goingBack }
@@ -879,6 +879,7 @@ struct OnboardingDiscovery {
         case .homebrew where showingResults: title = "Continue"
         case .homebrew: title = "Skip"
         case .tools: title = signOut?.reviewed == true ? "Continue" : "Skip"
+        case .finish where model.shell == .updating: title = "Updating…"
         case .finish:
             if case .offer(let edit) = model.shell {
                 title = "Update " + (edit.path as NSString).lastPathComponent

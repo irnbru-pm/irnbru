@@ -415,7 +415,6 @@ struct OnboardingTour: View {
     @Environment(\.colorScheme) private var scheme
     @Bindable var model: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var scripts = false
     @State private var disclosure = false
     private var preset: Paranoia { model.choices.preset }
 
@@ -513,12 +512,44 @@ struct OnboardingTour: View {
         case .keychain: approvals
         case .homebrew: migration
         case .tools: EmptyView()
-        case .finish:
+        case .finish: FinishPage(state: model.shell)
+        }
+    }
+
+    private struct FinishPage: View {
+        let state: OnboardingShell.State
+        @Environment(\.colorScheme) private var scheme
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var displayed: OnboardingShell.State?
+        @State private var scripts = false
+
+        var body: some View {
             VStack(spacing: 18) {
                 artwork("Icon").frame(width: 90, height: 90).clipShape(RoundedRectangle(cornerRadius: 20))
-                switch model.shell {
+                ZStack(alignment: .top) {
+                    if let displayed {
+                        message(displayed).transition(.opacity)
+                    }
+                }
+                // Reserve the full command panel while the shell probe runs.
+                .frame(height: 260, alignment: .top)
+                .animation(reduceMotion ? nil : OnboardingTour.pageMotion, value: displayed)
+            }
+            .task(id: state) {
+                // Fast probes skip the spinner. Keep the offer visible during a quick edit.
+                if state == .checking || state == .updating {
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+                guard !Task.isCancelled else { return }
+                displayed = state
+            }
+        }
+
+        @ViewBuilder private func message(_ displayed: OnboardingShell.State) -> some View {
+            VStack(spacing: 18) {
+                switch displayed {
                 case .checking, .updating:
-                    ProgressView(model.shell == .checking ? "Checking your shell…" : "Updating and checking your shell…")
+                    ProgressView(displayed == .checking ? "Checking your shell…" : "Updating and checking your shell…")
                 case .offer(let edit):
                     Text("One last thing").font(.system(size: 36, weight: .bold))
                     Text(edit.homebrewFirst
@@ -530,7 +561,7 @@ struct OnboardingTour: View {
                 default:
                     Text("Ready when you are").font(.system(size: 36, weight: .bold))
                     Text("Check your setup in Terminal.").font(.title3).foregroundStyle(scheme.supportingInk)
-                    DoctorCommand(state: model.shell)
+                    DoctorCommand(state: displayed)
                     Button("Try Blessed Scripts") { scripts.toggle() }
                         .popover(isPresented: $scripts) { BlessingDemo() }
                 }
