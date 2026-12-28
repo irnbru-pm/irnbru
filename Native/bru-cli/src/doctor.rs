@@ -114,20 +114,46 @@ fn check(out: &mut impl Write, label: impl std::fmt::Display, healthy: bool) -> 
 
 fn paths(
     out: &mut impl Write,
+    current: &str,
     path: &str,
     names: &[String],
     resolved: &[String],
 ) -> io::Result<bool> {
+    writeln!(out, "\nCurrent shell")?;
+    let current_ok = check(out, format_args!("PATH = {current}"), ordered(current))?;
     writeln!(out, "\nFresh login shell")?;
-    let mut ok = check(out, format_args!("PATH = {path}"), ordered(path))?;
+    let login_ok = check(out, format_args!("PATH = {path}"), ordered(path))?;
+    let mut commands_ok = true;
     for (name, found) in names.iter().zip(resolved) {
-        ok &= check(
+        commands_ok &= check(
             out,
             format_args!("{name} → {found}"),
             Path::new(found) == Path::new(BIN).join(name),
         )?;
     }
-    Ok(ok)
+    if !login_ok {
+        writeln!(
+            out,
+            "  Put /opt/bru/bin before Homebrew in your shell startup and open a new Terminal session."
+        )?;
+    } else if !current_ok {
+        writeln!(
+            out,
+            "  Your current PATH is stale. Open a new login shell or Terminal window."
+        )?;
+    } else if commands_ok {
+        writeln!(
+            out,
+            "  If you still get Homebrew binaries, run `hash -r` in bash or zsh to clear cached command paths."
+        )?;
+    }
+    if login_ok && !commands_ok {
+        writeln!(
+            out,
+            "  Check your shell startup for aliases or other commands that override /opt/bru/bin."
+        )?;
+    }
+    Ok(current_ok && login_ok && commands_ok)
 }
 
 async fn login(names: &[String]) -> Result<(String, Vec<String>)> {
@@ -237,8 +263,12 @@ fn print_signing_settings(out: &mut impl Write, config: &str) -> io::Result<()> 
 
 pub fn run() -> Result<()> {
     use std::io::IsTerminal;
-    console::set_colors_enabled(io::stdout().is_terminal() && !console::is_dumb()
-        && env::var_os("NO_COLOR").is_none() && console::colors_enabled());
+    console::set_colors_enabled(
+        io::stdout().is_terminal()
+            && !console::is_dumb()
+            && env::var_os("NO_COLOR").is_none()
+            && console::colors_enabled(),
+    );
     let report = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -296,13 +326,8 @@ async fn diagnose(out: &mut impl Write) -> io::Result<bool> {
     }
     match login(&names).await {
         Ok((path, resolved)) => {
-            if !paths(out, &path, &names, &resolved)? {
-                ok = false;
-                writeln!(
-                    out,
-                    "  Put /opt/bru/bin before Homebrew in your shell startup and open a new Terminal session."
-                )?;
-            }
+            let current = env::var_os("PATH").unwrap_or_default();
+            ok &= paths(out, &current.to_string_lossy(), &path, &names, &resolved)?;
         }
         Err(e) => {
             ok &= check(
@@ -332,6 +357,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shell_advice_depends_on_bru_precedence() {
+        let brew_first = "/opt/homebrew/bin:/opt/bru/bin";
+        for (current, login, healthy, advice) in [
+            (brew_first, BIN, false, "PATH is stale"),
+            ("/usr/bin:/bin", BIN, false, "PATH is stale"),
+            (brew_first, brew_first, false, "shell startup"),
+            (BIN, brew_first, false, "shell startup"),
+            (
+                "/usr/bin:/opt/bru/bin:/opt/homebrew/bin",
+                BIN,
+                true,
+                "hash -r",
+            ),
+        ] {
+            let mut out = Vec::new();
+            let result = paths(
+                &mut out,
+                current,
+                login,
+                &["bru".into()],
+                &["/opt/bru/bin/bru".into()],
+            )
+            .unwrap();
+            let report = String::from_utf8(out).unwrap();
+            assert_eq!(result, healthy, "{report}");
+            for hint in ["PATH is stale", "shell startup", "hash -r"] {
+                assert_eq!(report.contains(hint), hint == advice, "{report}");
+            }
+        }
+    }
+
+    #[test]
     fn login_shell_must_resolve_installed_commands_from_bru() {
         let names = ["bru".into()];
         for (path, found, expected) in [
@@ -342,12 +399,13 @@ mod tests {
         ] {
             let mut out = Vec::new();
             assert_eq!(
-                paths(&mut out, path, &names, &[found.into()]).unwrap(),
+                paths(&mut out, BIN, path, &names, &[found.into()]).unwrap(),
                 expected
             );
             let report = String::from_utf8(out).unwrap();
             let plain = console::strip_ansi_codes(&report);
             assert!(plain.contains("Fresh login shell"));
+            assert_eq!(plain.contains("hash -r"), expected);
             assert_eq!(plain.contains("  fail  "), !expected);
         }
     }

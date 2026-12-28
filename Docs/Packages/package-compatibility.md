@@ -474,8 +474,11 @@ The results page lets you review remaining packages after a partial migration.
 
 Open a new Terminal window and run `/opt/bru/bin/bru doctor`. It checks helper
 registration and connectivity, the installed CLI, and the system path entry.
-It prints the paths for a sample of installed commands in a fresh login shell
-and a newly launched IrnBru app. Other apps may set their own PATH. Run doctor
+It checks whether `/opt/bru/bin` comes before Homebrew in both the current
+`PATH` and a fresh login shell, then checks a sample of commands in that shell.
+If only the current `PATH` is stale, open a new Terminal window. If both checks
+pass but Bash or Zsh still runs Homebrew binaries, run `hash -r` to clear cached
+command paths. Other apps may set their own `PATH`. Run doctor
 inside a Git repository to include its local signing settings.
 
 Doctor reports findings without changing your configuration. Exit status 1 means
