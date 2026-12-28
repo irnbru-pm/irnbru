@@ -1931,7 +1931,7 @@ func smallClientReusesMoreThanFourGiBWithoutRestaging() throws {
         let handle = try FileHandle(forUpdating: file)
         try handle.truncate(atOffset: UInt64(length))
         try handle.seek(toOffset: 0)
-        let digest = try store.treeDigest(handle, length: length)
+        let digest = try InstallationStore.treeDigest(handle, length: length)
         try handle.close()
         var manifest = try #require(JSONSerialization.jsonObject(with: item.data) as? [String: Any])
         var entries = try #require(manifest["entries"] as? [[String: Any]])
@@ -2098,4 +2098,34 @@ func oversizedUpgradeJournalIsRejectedBeforeActivation() throws {
     _ = try plan("/opt/bru/opt/openssl@4/lib/libssl.4.dylib")
     #expect(throws: InstallError.self) { try plan("../" + link) }
     #expect(throws: InstallError.self) { try plan(link, library: "libcrypto.4.dylib") }
+}
+
+@Test func siblingFileFailurePreventsPublicationAndAllowsRetry() throws {
+    try fixture { root, store, source, original in
+        let item = original.generations[0]
+        var receipt = try #require(JSONSerialization.jsonObject(with: item.data) as? [String: Any])
+        var entries = try #require(receipt["entries"] as? [[String: Any]])
+        let bin = source.appendingPathComponent("pkg/example/\(item.manifest.generation)/bin")
+        let bytes = try Data(contentsOf: bin.appendingPathComponent("example"))
+        for index in 1...6 {
+            var sibling = entries[1]
+            sibling["path"] = "bin/tool\(index)"
+            entries.append(sibling)
+            try bytes.write(to: bin.appendingPathComponent("tool\(index)"))
+        }
+        receipt["entries"] = entries
+        let plan = try BottlePlan(requested: "example", manifests: [JSONSerialization.data(withJSONObject: receipt)])
+        let state = try store.bottleState(for: plan)
+        let damaged = bin.appendingPathComponent("tool2")
+        try Data(repeating: 0, count: bytes.count).write(to: damaged)
+        #expect(throws: (any Error).self) {
+            try store.publishBottle(plan, source: source, expectedState: state) { true }
+        }
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("store/bin/example").path))
+        try bytes.write(to: damaged)
+        _ = try store.publishBottle(plan, source: source, expectedState: state) { true }
+        for index in 1...6 {
+            #expect(try Data(contentsOf: root.appendingPathComponent("store/bin/tool\(index)")) == bytes)
+        }
+    }
 }

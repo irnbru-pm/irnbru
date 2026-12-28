@@ -123,8 +123,8 @@ extension InstallationStore {
             try validateDirectory(fd)
             return "directory"
         case S_IFREG:
-            let (file, length) = try openTreeFile(name, parent: parent, size: nil, mode: nil, limit: Int(IRNBRU_MAX_BOTTLE_FILE_BYTES))
-            return try treeDigest(file, length: length)
+            let (file, length) = try Self.openTreeFile(owner: owner, name, parent: parent, size: nil, mode: nil, limit: Int(IRNBRU_MAX_BOTTLE_FILE_BYTES))
+            return try Self.treeDigest(file, length: length)
         case S_IFLNK:
             var buffer = [UInt8](repeating: 0, count: 4096)
             let count = readlinkat(parent, name, &buffer, buffer.count)
@@ -193,11 +193,11 @@ extension InstallationStore {
             } else {
                 let source = try treeParent(file.source, root: root, create: false, protected: true)
                 defer { close(source) }
-                let (input, length) = try openTreeFile(file.source.last!, parent: source, size: file.size, mode: nil)
+                let (input, length) = try Self.openTreeFile(owner: owner, file.source.last!, parent: source, size: file.size, mode: nil)
                 let fd = openat(parent, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
                 guard fd >= 0 else { throw Self.failure() }
                 let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-                guard try treeDigest(input, length: length, copyingTo: output) == file.digest else { throw BottlePlan.invalid() }
+                guard try Self.treeDigest(input, length: length, copyingTo: output) == file.digest else { throw BottlePlan.invalid() }
                 guard fchmod(fd, file.executable ? 0o755 : 0o644) == 0 else { throw Self.failure() }
                 try output.synchronize()
             }

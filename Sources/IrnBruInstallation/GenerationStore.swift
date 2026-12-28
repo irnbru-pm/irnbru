@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import CryptoKit
+import Synchronization
 
 extension InstallationStore {
     // Select under the store lock. A sealed directory is reusable only for the same receipt.
@@ -120,7 +121,8 @@ extension InstallationStore {
             defer { close(input) }
             var sourceParent = GenerationParent(root: input, protected: false)
             var destinationParent = GenerationParent(root: output, protected: true)
-            for entry in manifest.entries.sorted(by: { $0.path < $1.path }) {
+            var remaining = manifest.entries.sorted(by: { $0.path < $1.path })[...]
+            while let entry = remaining.popFirst() {
                 let parts = entry.path.components(separatedBy: "/"), name = parts.last!
                 let from = try sourceParent.parent(of: parts, in: self)
                 let to = try destinationParent.parent(of: parts, in: self)
@@ -130,7 +132,15 @@ extension InstallationStore {
                     guard sourceDirectory >= 0 else { throw Self.failure() }; close(sourceDirectory)
                     let directory = try directory(name, at: to); close(directory)
                 case "file":
-                    try verifyGenerationFile(entry, name: name, source: from, destination: to)
+                    // Borrow both parent descriptors only until the synchronous join.
+                    // Never cross a directory boundary or reorder links and directories.
+                    var files = [(entry, name)]
+                    while files.count < 4, let next = remaining.first, next.kind == "file" {
+                        let path = next.path.components(separatedBy: "/")
+                        guard path.dropLast().elementsEqual(parts.dropLast(), by: { $0.utf8.elementsEqual($1.utf8) }) else { break }
+                        files.append((remaining.removeFirst(), path.last!))
+                    }
+                    try Self.sealFiles(files, owner: owner, source: from, destination: to)
                 case "symlink":
                     guard try generationLink(name, parent: from, protected: false) == entry.target else { throw InstallError.message("Prepared symlink changed.") }
                     guard symlinkat(entry.target!, to, name) == 0 else { throw Self.failure() }
@@ -165,7 +175,7 @@ extension InstallationStore {
             case "file":
                 // An administrator may have enabled setuid for Tart networking.
                 // Accept it only on the installed helper. Sealing never grants or copies it.
-                try verifyGenerationFile(entry, name: name, source: parent, destination: nil,
+                try Self.verifyGenerationFile(owner: owner, entry, name: name, source: parent, destination: nil,
                                          allowSetUID: isSoftnet && entry.path == "bin/softnet")
             case "directory":
                 let directory = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -177,9 +187,23 @@ extension InstallationStore {
             }
         }
     }
+    private static func sealFiles(_ files: [(PreparedGeneration.Entry, String)], owner: uid_t,
+                                  source: Int32, destination: Int32) throws {
+        let failure = Mutex<(Int, Error)?>(nil)
+        DispatchQueue.concurrentPerform(iterations: files.count) { index in
+            let (entry, name) = files[index]
+            do {
+                try verifyGenerationFile(owner: owner, entry, name: name, source: source, destination: destination)
+            } catch {
+                failure.withLock { if index < ($0?.0 ?? Int.max) { $0 = (index, error) } }
+            }
+        }
+        if let error = failure.withLock({ $0?.1 }) { throw error }
+    }
+
     // Hash exactly the bytes copied into the private stage, or re-read the sealed file.
-    private func verifyGenerationFile(_ entry: PreparedGeneration.Entry, name: String, source: Int32, destination: Int32?, allowSetUID: Bool = false) throws {
-        let (input, length) = try openTreeFile(name, parent: source, size: entry.size!,
+    private static func verifyGenerationFile(owner: uid_t, _ entry: PreparedGeneration.Entry, name: String, source: Int32, destination: Int32?, allowSetUID: Bool = false) throws {
+        let (input, length) = try Self.openTreeFile(owner: owner, name, parent: source, size: entry.size!,
                                               mode: destination == nil ? entry.sealedMode : nil, allowSetUID: allowSetUID)
         var output: FileHandle?
         if let destination {
@@ -191,7 +215,7 @@ extension InstallationStore {
         defer {
             if !verified, output != nil, let destination { _ = unlinkat(destination, name, 0) }
         }
-        guard try treeDigest(input, length: length, copyingTo: output) == entry.digest else {
+        guard try Self.treeDigest(input, length: length, copyingTo: output) == entry.digest else {
             throw InstallError.message("Generation file changed: " + entry.path)
         }
         if let output {
@@ -200,7 +224,7 @@ extension InstallationStore {
         }
         verified = true
     }
-    func treeDigest(_ input: FileHandle, length: Int, copyingTo output: FileHandle? = nil) throws -> String {
+    static func treeDigest(_ input: FileHandle, length: Int, copyingTo output: FileHandle? = nil) throws -> String {
         var digest = SHA256(), remaining = length
         while let chunk = try input.read(upToCount: min(1 << 20, remaining + 1)), !chunk.isEmpty {
             guard chunk.count <= remaining else { throw InstallError.message("File grew during verification.") }

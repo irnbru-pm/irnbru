@@ -316,12 +316,12 @@ extension InstallationStore {
         } catch { close(fd); throw error }
     }
     func treeRead(_ name: String, parent: Int32, size: Int?, mode: mode_t?, limit: Int = 4 * 1024 * 1024) throws -> Data {
-        let (file, length) = try openTreeFile(name, parent: parent, size: size, mode: mode, limit: limit)
+        let (file, length) = try Self.openTreeFile(owner: owner, name, parent: parent, size: size, mode: mode, limit: limit)
         let data = try file.read(upToCount: length + 1) ?? Data()
         guard data.count == length else { throw InstallError.message("Distribution file changed during read.") }
         return data
     }
-    func openTreeFile(_ name: String, parent: Int32, size: Int?, mode: mode_t?, allowSetUID: Bool = false, limit: Int = 4 * 1024 * 1024) throws -> (FileHandle, Int) {
+    static func openTreeFile(owner: uid_t, _ name: String, parent: Int32, size: Int?, mode: mode_t?, allowSetUID: Bool = false, limit: Int = 4 * 1024 * 1024) throws -> (FileHandle, Int) {
         let fd = openat(parent, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard fd >= 0 else { throw Self.failure() }
         let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)

@@ -262,3 +262,39 @@ them with the formula batch in this run. The 35 formula receipts alone
 contained 51,892 entries versus 6,054 across the 200-formula set. Go alone
 accounted for 17,326. Entry counts describe workload size. The progress
 samples cannot attribute individual filesystem costs.
+
+### Repeating the Pangolin benchmark
+
+Use this workload for onboarding performance changes alongside the
+200-formula throughput test. Start each run from a new `pangolin-ready`
+clone with a signed release-mode app. Keep the original image unchanged.
+
+1. Choose Sensible, enable the helper and leave the package selection at
+   its defaults. Disable uninstall and Trash, and skip sign-out.
+2. Check the review shows 12 requested, 26 dependencies and 357.1 MB
+   of primary downloads. The requested tools are `awscli`, `gcloud-cli`,
+   `gh`, `git-lfs`, `go`, `jq`, `node`, `pnpm`, `python@3.13`,
+   `python@3.14`, `python@3.15` and `uv`. Record any drift.
+3. Time approval to Migration Results. Split at “Installing packages under
+   /opt/bru” and the first managed tool status after that. Record when
+   verified downloads appear in the helper’s cache. All three should
+   ordinarily finish during formula preparation on this workload.
+4. Compare all 38 names and versions from `bru list`, check Homebrew still
+   lists 120 formulae and discard the clone. Keep profiling separate from
+   timing when comparing small differences.
+
+| Pangolin run | Through preparation and verification | Formula install | Managed tail | Total |
+| --- | ---: | ---: | ---: | ---: |
+| RC16 | 61.4 s | 28.7 s | 25.3 s | 115.4 s |
+| Overlap downloads, sampled installer | 57.3 s | 33.2 s | 13.7 s | 104.2 s |
+| Overlap plus four sibling files at a time | 50.8 s | 18.1 s | 12.2 s | 81.0 s |
+
+Use the first observed post-approval progress message as time zero.
+The final run first showed abseil, one progress message later than
+the other runs. Sampling may affect the middle run. Its busiest installer
+calls were read, fsync and openat. The first to last formula directories
+appeared 18.7 s apart during profiling and 9.1 s apart in the final run.
+Both new runs completed all three managed downloads before formula install.
+All 38 inventory entries matched. Go, Node and Python with OpenSSL ran
+in the final clone. Each row is one live run, so the improvement in
+preparation time may include network variation.
