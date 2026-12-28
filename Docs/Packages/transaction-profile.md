@@ -163,3 +163,54 @@ Cellar and prefix removal were observed about 0.1 seconds apart.
 All 50 IrnBru receipts matched the original names and versions. The
 trashed Cellar was empty. Hello, fd and ImageMagick ran successfully.
 This sample covers core formulae only. It excludes Isotopes and casks.
+
+## Batched Homebrew cleanup
+
+Using the same onboarding options and timing boundaries, test the signed
+release build of `3087f3e0` in separate clones. The 50-package inventory
+matched the baseline by name and version. For 100 and 200, add the
+standalone tools listed below. Times in seconds exclude the interval
+while the installation approval window was open.
+
+| Formulae | To approval | Preparation | Final install | Cleanup | Total | brew rm calls |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 (baseline) | 4.4 | 14.1 | 3.3 | 24.2 | 46.0 | 50 |
+| 50 | 4.5 | 11.4 | 2.8 | 3.0 | 21.8 | 5 |
+| 100 | 5.1 | 42.7 | 4.8 | 4.8 | 57.4 | 6 |
+| 200 | 6.3 | 81.6 | 13.8 | 8.3 | 110.0 | 8 |
+
+Cleanup starts at the first observed cleanup message and ends at
+Migration Results. Each batch contains at most 32 formulae with no
+remaining dependents. The 50-formula run removed groups of 32, 4, 6, 3
+and 5. Each run showed progress between batches. All names and versions
+matched the original inventory, the trashed Cellar was empty, and
+`hello`, `fd` and a small ImageMagick render worked. These are single
+runs. Preparation includes live downloads and varies with network speed.
+
+<details>
+<summary>Additional Homebrew formulae for the larger trials</summary>
+
+Add these to the original 50 for the 100-formula guest.
+
+```text
+asciinema b3sum biome cargo-binstall chroma cksfv cloc cmatrix corkscrew
+croc curlie dasel doggo dotenv-linter entr fzy ghq gitbatch gomplate gotop
+gron hey jless jnv kustomize lazydocker lf loc micro mkcert oh-my-posh peco
+pet procs pstree pwgen ruff sops stylua terraform-docs vivid yj abduco
+abnfgen abpoa abtop addlicense agedu aha ansifilter
+```
+
+Add these to the 100 for the 200-formula guest.
+
+```text
+ascii asmfmt astyle avra bwm-ng byacc cabextract catimg ccd2iso cconv chars
+asar atasm bas55 bbe bcal bgrep cbfmt cidr clac clzip cmark cocot cppi cppp
+cpuid crabz ctop dcp ddh dhex di diffr dipc dpic dssim dtach duff dysk empty
+ent eva fblog fend flake flock fst gat gaze gibo goawk gojq lndir lr lstr
+lzfse lzip lzsa mawk mbw mdcat mdp mdq mksh mpck nom noti nyan oksh ondir
+otree ouch pcal pcalc pgdbf pixd prips pup qbe ragel redir redu retry rgxg
+riff sad scdoc shc sic since sleek slurm smenu smu somo spoa srgn stu tere
+tgrep
+```
+
+</details>
