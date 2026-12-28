@@ -284,7 +284,7 @@ struct OnboardingDiscovery {
     private let packageInfo = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Manual migration details")!, target: nil, action: nil)
     private let infoPopover = NSPopover()
     private var packageCheckboxes: [NSButton] = []
-    private let uninstallHomebrew: (OnboardingDiscovery, Set<String>) async -> HomebrewCleanup.Report
+    private let uninstallHomebrew: (OnboardingDiscovery, Set<String>, HomebrewCleanup.Progress) async -> HomebrewCleanup.Report
     private var uninstallRequested = true
     private var uninstallFailed = false
     private let trashHomebrew: (UInt64, [String]) async throws -> Bool
@@ -305,7 +305,7 @@ struct OnboardingDiscovery {
     init(peer: @escaping () -> EngineService?, install: @escaping (String, @escaping InstallReply) -> Void, enableHelper: @escaping () -> Void,
          shell: OnboardingShell? = nil, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(),
          hasLogin: @escaping (ManagedPackage) -> Bool = { MigrationLogin().contains($0) },
-         uninstallHomebrew: @escaping (OnboardingDiscovery, Set<String>) async -> HomebrewCleanup.Report = HomebrewCleanup.uninstall,
+         uninstallHomebrew: @escaping (OnboardingDiscovery, Set<String>, HomebrewCleanup.Progress) async -> HomebrewCleanup.Report = HomebrewCleanup.uninstall,
          trashHomebrew: @escaping (UInt64, [String]) async throws -> Bool = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
         self.shell = shell
         self.peer = peer; self.install = install; self.enableHelper = enableHelper; self.finished = finished
@@ -1033,7 +1033,12 @@ struct OnboardingDiscovery {
         migratedPackages.formUnion(installed)
         if !installed.isEmpty, uninstallRequested {
             reportMigrationProgress("Uninstalling migrated packages with Homebrew…")
-            let report = await uninstallHomebrew(discovery, installed)
+            let report = await uninstallHomebrew(discovery, installed) { [weak self] message in
+                Task { @MainActor in
+                    guard let self, self.migrationID == id, self.migrating else { return }
+                    self.reportMigrationProgress(message)
+                }
+            }
             guard migrationID == id else { return }
             cleanupNotes += report.notes
             removedPackages.formUnion(report.removed)

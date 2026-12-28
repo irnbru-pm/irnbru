@@ -581,7 +581,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     var moves: [UInt64] = []
     let wizard = Onboarding(peer: { nil }, install: { _, reply in respond = reply }, enableHelper: {},
                             defaults: defaults, discovery: .init(tools: [], formulae: ["jq", "tree"], notes: [], homebrewInode: 42),
-                            uninstallHomebrew: { _, _ in Issue.record("Uninstall was off"); return .init() },
+                            uninstallHomebrew: { _, _, _ in Issue.record("Uninstall was off"); return .init() },
                             trashHomebrew: { inode, _ in moves.append(inode); return true }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
@@ -659,7 +659,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let wizard = Onboarding(peer: { nil }, install: { names, reply in
         #expect(names == "jq\nformula.openai.tools.tart-guest-agent\nwget")
         reply("jq\nformula.openai.tools.tart-guest-agent", "Skipped wget — Download failed")
-    }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { _, names in
+    }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { _, names, _ in
         cleaned = names.sorted()
         return .init(removed: ["jq", "tart-guest-agent"])
     }, trashHomebrew: { _, _ in Issue.record("Partial migration trashed Homebrew"); return false }, finished: {})
@@ -709,7 +709,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     var removed = Set<String>()
     let wizard = Onboarding(peer: { nil }, install: { names, reply in reply(names, nil) }, enableHelper: {},
         defaults: defaults, discovery: .init(tools: [], formulae: ["tree"], notes: [], homebrewInode: 42),
-        uninstallHomebrew: { _, names in
+        uninstallHomebrew: { _, names, _ in
             removed = names
             return .init(notes: ["Couldn’t uninstall tree."], failed: true)
         }, trashHomebrew: { _, _ in Issue.record("Uninstall failure must preserve Homebrew"); return false }, finished: {})
@@ -741,7 +741,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         requests.append(name)
         replies.append(reply)
     }, enableHelper: {}, defaults: defaults, discovery: .init(tools: [], formulae: names, notes: [], homebrewInode: 42),
-        uninstallHomebrew: { _, installed in cleaned = installed; return .init() },
+        uninstallHomebrew: { _, installed, _ in cleaned = installed; return .init() },
         trashHomebrew: { _, _ in Issue.record("Skipped packages must keep Homebrew"); return false }, finished: {})
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
@@ -980,7 +980,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         Skipped formula.mxcl.made.swift-sh — sandboxed formula failed: expected an installed executable
         from /private/var/lib/irnbru/jobs
         """)
-    }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { source, successful in
+    }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { source, successful, _ in
         #expect(source.gcloudCasks["/opt/homebrew"] == ["gcloud-cli"])
         #expect(successful == Set(installed))
         return .init(removed: successful.union(["python@3.14"]))
@@ -1078,7 +1078,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         reply("gh", "Skipped awscli — Download failed")
     }, enableHelper: {}, defaults: defaults,
         discovery: .init(tools: [], formulae: ["git"], notes: [], credentialPackages: ["gh", "awscli"], homebrewInode: 42),
-        hasLogin: { _ in false }, uninstallHomebrew: { _, installed in
+        hasLogin: { _ in false }, uninstallHomebrew: { _, installed, _ in
             cleaned = installed
             return .init(removed: installed)
         }, trashHomebrew: { _, _ in Issue.record("YOLO should keep Homebrew"); return false }, finished: {})

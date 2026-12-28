@@ -2,6 +2,49 @@ import Foundation
 import Testing
 @testable import IrnBruApp
 
+private func recordingBrew(_ root: URL) throws {
+    let brew = root.appendingPathComponent("bin/brew")
+    try FileManager.default.createDirectory(at: brew.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(#"""
+    #!/bin/sh
+    set -eu
+    cd "$(dirname "$0")/.."
+    test "$1" = rm && test "$2" = --formula || exit 1
+    shift 2
+    echo "$*" >> calls
+    for name in "$@"; do mv "Cellar/$name" "removed-$name"; done
+    """#.utf8).write(to: brew)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
+}
+
+private func calls(_ root: URL) throws -> [String] {
+    try String(contentsOf: root.appendingPathComponent("calls"), encoding: .utf8).split(separator: "\n").map(String.init)
+}
+
+@Test func cleanupBatchesIndependentLeavesBeforeTheirDependencies() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    try recordingBrew(root)
+    let names = Set((0..<35).map { "tool\($0)" })
+    for name in names.union(["shared"]) {
+        let dir = root.appendingPathComponent("Cellar/\(name)/1")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let deps = name == "shared" ? [] : [["full_name": "shared"]]
+        try JSONSerialization.data(withJSONObject: ["runtime_dependencies": deps])
+            .write(to: dir.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    var messages: [String] = []
+    let result = try HomebrewCleanup(prefix: root).removeFormulae(names, indirect: ["shared"]) { messages.append($0) }
+    #expect(result.removed == names.union(["shared"]))
+    #expect(!result.failed)
+    let batches = try calls(root)
+    #expect(batches.map { $0.split(separator: " ").count } == [32, 3, 1])
+    #expect(batches.last == "shared")
+    #expect(messages.contains { $0.contains("32 of 36") })
+    #expect(messages.last?.contains("shared") == true)
+}
+
 @Test func partialCleanupKeepsSharedDependenciesAndRemovesOnlyMigratedFormulae() throws {
     let fm = FileManager.default
     let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
@@ -24,11 +67,9 @@ import Testing
     try receipt("Cellar/caskdep/1", [])
     try receipt("Cellar/tree/1", [])
     try receipt("Caskroom/unsupported/.metadata", ["caskdep"], cask: true)
-    var removed: [String] = []
-    let report = try HomebrewCleanup(prefix: root).removeFormulae(["tree", "middle", "shared", "caskdep"]) {
-        removed.append($0)
-    }
-    #expect(removed == ["tree"])
+    try recordingBrew(root)
+    let report = try HomebrewCleanup(prefix: root).removeFormulae(["tree", "middle", "shared", "caskdep"])
+    #expect(try calls(root) == ["tree"])
     #expect(!report.failed)
     let notes = report.notes
     #expect(notes.contains("Kept caskdep for unsupported."))
@@ -46,7 +87,12 @@ import Testing
     #!/bin/sh
     set -eu
     cd "$(dirname "$0")/.."
-    test "$1" = rm && test "$2" = --formula && test "$#" = 3 || exit 5
+    test "$1" = rm && test "$2" = --formula || exit 5
+    if test "$#" -gt 3; then
+      echo "$*" >> batches
+      mv Cellar/tool removed
+      exit 1
+    fi
     test "$HOMEBREW_NO_AUTOREMOVE" = 1 || exit 6
     echo "$3" >> calls
     case "$3" in
@@ -66,12 +112,12 @@ import Testing
             .write(to: path.appendingPathComponent("INSTALL_RECEIPT.json"))
     }
     let cleanup = HomebrewCleanup(prefix: root)
-    let report = try cleanup.removeFormulae(packages) { try cleanup.brewRemove($0) }
+    let report = try cleanup.removeFormulae(packages)
     #expect(report.failed)
     #expect(report.notes.contains { $0.contains("formula is pinned") })
     #expect(report.notes.contains { $0.contains("uninstall failed") })
     #expect(report.removed == ["tool"])
-    #expect(try String(contentsOf: root.appendingPathComponent("calls"), encoding: .utf8) == "broken\npinned\ntool\n")
+    #expect(try String(contentsOf: root.appendingPathComponent("calls"), encoding: .utf8) == "broken\npinned\n")
 }
 
 @Test func brewCleanupOnlyRemovesNewlyUnusedTransitiveDependencies() throws {
@@ -95,11 +141,9 @@ import Testing
     try receipt("av", [], tap: "automic-vault/isotopes")
     try receipt("unrelated", [])
     let discovery = OnboardingDiscovery.scan(prefixes: [root.path], paths: [])
-    var removed: [String] = []
-    let report = try HomebrewCleanup(prefix: root).removeFormulae(["tool"], indirect: discovery.indirectDependencies) {
-        removed.append($0)
-    }
-    #expect(removed == ["tool", "middle", "leaf"])
+    try recordingBrew(root)
+    let report = try HomebrewCleanup(prefix: root).removeFormulae(["tool"], indirect: discovery.indirectDependencies)
+    #expect(try calls(root) == ["tool", "middle", "leaf"])
     #expect(!report.failed)
 }
 
@@ -201,7 +245,7 @@ func migratedGoogleCloudCaskReleasesOnlyUnusedDependencies(token: String) throws
     """#.utf8).write(to: brew)
     try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
     let cleanup = HomebrewCleanup(prefix: root)
-    let report = try cleanup.removeFormulae(["go", "sqlite"]) { try cleanup.brewRemove($0) }
+    let report = try cleanup.removeFormulae(["go", "sqlite"])
     #expect(report.removed == ["sqlite"])
     #expect(report.notes == ["Kept go to build cig."])
     #expect(!report.failed)

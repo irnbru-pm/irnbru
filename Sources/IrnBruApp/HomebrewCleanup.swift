@@ -50,7 +50,9 @@ struct HomebrewCleanup {
         var failed = false
     }
 
-    @concurrent static func uninstall(discovery: OnboardingDiscovery, installed: Set<String>) async -> Report {
+    typealias Progress = @Sendable (String) -> Void
+
+    @concurrent static func uninstall(discovery: OnboardingDiscovery, installed: Set<String>, progress: Progress) async -> Report {
         let prefixes = discovery.brewPrefixes
         var report = Report()
         for path in prefixes.keys.sorted() {
@@ -63,7 +65,7 @@ struct HomebrewCleanup {
 
             let cleanup = Self(prefix: URL(fileURLWithPath: path))
             do {
-                let result = try cleanup.removeMigrated(installed, discovery: discovery, current: current)
+                let result = try cleanup.removeMigrated(installed, discovery: discovery, current: current, progress: progress)
                 report.notes += result.notes
                 report.removed.formUnion(result.removed)
                 report.failed = report.failed || result.failed
@@ -75,16 +77,14 @@ struct HomebrewCleanup {
         return report
     }
 
-    func removeMigrated(_ installed: Set<String>, discovery: OnboardingDiscovery, current: OnboardingDiscovery) throws -> Report {
+    func removeMigrated(_ installed: Set<String>, discovery: OnboardingDiscovery, current: OnboardingDiscovery, progress: (String) -> Void = { _ in }) throws -> Report {
         let selected = current.migratedRacks(in: installed).intersection(discovery.migratedRacks(in: installed))
         let casks = installed.contains(ManagedPackage.gcloud.packageName) ? discovery.gcloudCasks[prefix.path] ?? [] : []
         guard !selected.isEmpty || !casks.isEmpty else { return Report() }
         guard casks.isSubset(of: current.gcloudCasks[prefix.path] ?? []) else {
             throw InstallError.message("The Google Cloud cask changed during migration.")
         }
-        return try removeFormulae(selected, indirect: current.indirectDependencies, migratedCasks: casks) {
-            try brewRemove($0)
-        }
+        return try removeFormulae(selected, indirect: current.indirectDependencies, migratedCasks: casks, progress: progress)
     }
 
     // Let Homebrew unlink its own files. Never force removal or implicitly remove
@@ -92,11 +92,11 @@ struct HomebrewCleanup {
     private struct BuildDependency: Error { let dependent: String }
 
     func brewRemove(_ name: String, cask: Bool = false) throws {
-        if cask { return try removeVersion(name, cask: true) }
+        if cask { return try removeVersion([name], cask: true) }
         let rack = prefix.appendingPathComponent("Cellar/" + name)
         var versions = Set(try directories(rack))
         while !versions.isEmpty {
-            try removeVersion(name, cask: false)
+            try removeVersion([name], cask: false)
             let remaining = Set(try directories(rack))
             // Homebrew may remove just the linked keg. Never loop on a pin,
             // an ambiguous result, or a newly installed version.
@@ -107,10 +107,10 @@ struct HomebrewCleanup {
         }
     }
 
-    private func removeVersion(_ name: String, cask: Bool) throws {
+    private func removeVersion(_ names: [String], cask: Bool) throws {
         let task = Process()
         task.executableURL = prefix.appendingPathComponent("bin/brew")
-        task.arguments = ["rm", cask ? "--cask" : "--formula", name]
+        task.arguments = ["rm", cask ? "--cask" : "--formula"] + names
         task.environment = [
             "HOME": fm.homeDirectoryForCurrentUser.path,
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
@@ -125,6 +125,10 @@ struct HomebrewCleanup {
         task.standardError = errors
         try task.run()
         task.waitUntilExit()
+        // A batch can partially succeed even when brew exits nonzero. The caller
+        // checks each rack and gets individual diagnostics for survivors.
+        if names.count > 1 { return }
+        let name = names[0]
         // Some brew versions report a pinned formula on stderr and still exit zero.
         let retained = fm.fileExists(atPath: prefix.appendingPathComponent((cask ? "Caskroom/" : "Cellar/") + name).path)
         guard task.terminationStatus != 0 || retained else { return }
@@ -142,7 +146,7 @@ struct HomebrewCleanup {
         throw InstallError.message(reason.map { String($0.prefix(300)) } ?? fallback)
     }
 
-    func removeFormulae(_ migrated: Set<String>, indirect: Set<String> = [], migratedCasks: Set<String> = [], remove: (String) throws -> Void) throws -> Report {
+    func removeFormulae(_ migrated: Set<String>, indirect: Set<String> = [], migratedCasks: Set<String> = [], progress: (String) -> Void = { _ in }) throws -> Report {
         let cellar = prefix.appendingPathComponent("Cellar")
         var graph: [String: Set<String>] = [:]
         for rack in try directories(cellar) {
@@ -164,6 +168,7 @@ struct HomebrewCleanup {
                 throw InstallError.message("Missing Google Cloud cask receipt.")
             }
             do {
+                progress("Uninstalling \(token) with Homebrew…")
                 try brewRemove(token, cask: true)
                 report.removed.insert(token)
                 released.formUnion(dependencies)
@@ -201,6 +206,7 @@ struct HomebrewCleanup {
             "Kept \($0) for \(requiredBy[$0]!)."
         }
         var pending = candidates.subtracting(requiredBy.keys)
+        let total = pending.count
         // Remove dependents first. If an uninstall fails, keep its entire dependency chain.
         while !pending.isEmpty {
             let needed = Set(graph.values.joined())
@@ -209,10 +215,34 @@ struct HomebrewCleanup {
                 report.notes.append("Kept dependencies still in use: " + pending.sorted().joined(separator: ", "))
                 break
             }
-            for name in ready.sorted() {
+            // Only batch independent leaves. A failed leaf must keep its entire
+            // dependency tree, even if other members of this batch succeeded.
+            let batch = Array(ready.sorted().prefix(32))
+            let completed = total - pending.count
+            let label = batch.count == 1 ? batch[0] : "\(batch.count) packages"
+            progress("Homebrew cleanup (\(completed) of \(total) processed) · Uninstalling \(label)…")
+            var before: [String: Set<URL>] = [:]
+            if batch.count > 1 {
+                for name in batch {
+                    before[name] = Set(try directories(cellar.appendingPathComponent(name)))
+                }
+                try removeVersion(batch, cask: false)
+            }
+            for name in batch {
                 pending.remove(name)
                 do {
-                    try remove(name)
+                    if let versions = before[name] {
+                        let remaining = Set(try directories(cellar.appendingPathComponent(name)))
+                        guard remaining.isSubset(of: versions) else {
+                            throw InstallError.message("Homebrew versions changed during cleanup.")
+                        }
+                        if !remaining.isEmpty {
+                            progress("Retrying \(name) with Homebrew…")
+                            try brewRemove(name)
+                        }
+                    } else {
+                        try brewRemove(name)
+                    }
                     graph.removeValue(forKey: name)
                     report.removed.insert(name)
                 } catch let requirement as BuildDependency {
