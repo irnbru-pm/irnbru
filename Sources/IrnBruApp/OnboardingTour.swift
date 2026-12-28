@@ -631,8 +631,8 @@ struct OnboardingTour: View {
             }
             if hasTools && hasPackages {
                 Picker("Migration scope", selection: $model.toolsOnly) {
-                    Text("Hardened tools only").tag(true)
-                    Text("Tools & packages").tag(false)
+                    Text("Hardened Tools Only").tag(true)
+                    Text("All Packages").tag(false)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
@@ -676,7 +676,7 @@ struct OnboardingTour: View {
                                 .offset(x: 4, y: -4)
                         }
                     }
-                Text(tool?.name.replacingOccurrences(of: " CLI", with: "") ?? name)
+                Text(tool?.rawValue ?? name)
                     .font(.system(size: 12, weight: .medium)).lineLimit(1)
             }.foregroundStyle(selected ? scheme.accentInk : .secondary)
         }.buttonStyle(.plain).help(name).accessibilityLabel(tool?.name ?? name)
