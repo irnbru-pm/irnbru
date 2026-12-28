@@ -128,6 +128,8 @@ fn enter_with_network(job: &Path, network: bool) -> std::io::Result<()> {
 (allow file-write* (subpath "{path}") (literal "/dev/null"))
 (deny file-write-setugid)
 (allow process-fork)
+; Reap prestarted interpreters when a formula fails before receiving its reply.
+(allow signal (target children))
 (allow process-exec (literal "/usr/bin/codesign") (literal "/Library/Developer/CommandLineTools/usr/bin/install_name_tool") (literal "/usr/bin/security") {script_executables})
 {network_rules}
 (allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo")

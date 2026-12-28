@@ -46,8 +46,7 @@ struct Interpreter {
 }
 impl Drop for Interpreter {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        super::stop_child(&mut self.child)
     }
 }
 impl Interpreter {

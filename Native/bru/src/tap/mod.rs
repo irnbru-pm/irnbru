@@ -14,6 +14,17 @@ pub mod homebrew;
 pub mod invocation;
 mod runtime;
 
+fn stop_child(child: &mut std::process::Child) {
+    drop(child.stdin.take());
+    // An interpreter may be waiting for a build reply that will never arrive.
+    // If termination is denied, only reap an already exited child.
+    if child.kill().is_ok() {
+        let _ = child.wait();
+    } else {
+        let _ = child.try_wait();
+    }
+}
+
 pub fn canonical_qualified(name: &str) -> &str {
     match name {
         "steipete/tap/gogcli" => "openclaw/tap/gogcli",

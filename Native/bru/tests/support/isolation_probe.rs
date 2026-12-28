@@ -5,7 +5,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sentinel = std::path::Path::new(&args[2]);
     // Prove ordinary filesystem permissions permit these before confinement.
     assert_eq!(std::fs::read(sentinel)?, b"isolation sentinel");
+    // Formula interpreters start before the worker enters its own sandbox.
+    // A failed build can leave Ruby waiting for a reply that will never arrive.
+    let mut interpreter = std::process::Command::new("/bin/sleep").arg("10").spawn()?;
     bru::preparation_sandbox::enter(job)?;
+    interpreter.kill().expect("worker cannot terminate its waiting child");
+    interpreter.wait()?;
+    // Signal zero checks permission without delivering a signal to the parent.
+    assert_eq!(unsafe { libc::kill(libc::getppid(), 0) }, -1);
+    println!("PASS: worker can terminate a prestarted child but cannot signal its parent.");
     std::fs::write(job.join("allowed"), b"job write")?;
     assert!(
         std::fs::read(sentinel).is_err(),

@@ -18,9 +18,7 @@ pub(super) struct Runner {
 
 impl Drop for Runner {
     fn drop(&mut self) {
-        drop(self.child.stdin.take());
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        super::stop_child(&mut self.child)
     }
 }
 

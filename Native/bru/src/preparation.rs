@@ -543,7 +543,11 @@ async fn prepare_packages<'a>(names: &[String], output: &Path, packages: &'a [cr
         *current = Some(name);
         crate::cancel::check()?;
         let position = format!("{} of {}", index + 1, packages.len());
-        progress(output, &format!("Downloading and verifying {name} ({position})…"));
+        if matches!(package.source, PackageSource::Formula(_)) {
+            progress(output, &format!("Preparing tap formula {name} ({position})…"));
+        } else {
+            progress(output, &format!("Downloading and verifying {name} ({position})…"));
+        }
         let archive = downloads.next().await.expect("one result per package");
         let result = match archive {
             Err(error) => Err(error),
