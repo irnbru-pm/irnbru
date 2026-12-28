@@ -214,3 +214,51 @@ tgrep
 ```
 
 </details>
+
+## Cold install comparison, 200 formulae
+
+On a disposable Golden Gate Tart guest, run Homebrew 7.0.23 first, then
+IrnBru 1.0.0-rc.16 in its separate empty prefix. Request the same 198
+roots from the 200-formula migration above. Both installers pulled in
+`m4` and `libde265` as dependencies. Start with empty bottle caches,
+update Homebrew before timing, and disable automatic updates and cleanup
+for the Homebrew run. Time each install command through exit, including
+IrnBru’s automated approval (0.32 s). Exclude inventory checks and removal.
+
+| Command | Wall time | Guest network receive, 1–99% |
+| --- | ---: | ---: |
+| `brew install` | 149.4 s | 45.4 s |
+| `bru install` | 86.0 s | 68.1 s |
+
+All 200 versions and SHA-256 bottle digests matched (481 MB compressed).
+Both prefixes passed `hello`, `fd --version` and a 2×2 ImageMagick render.
+IrnBru spent 68.9 s downloading and preparing and 10.9 s on final install.
+Homebrew first reported pouring at 88.9 s. The network interval measures
+guest interface traffic, overlaps other work and includes metadata.
+This single pair measures end-to-end time under live network conditions.
+
+## Pangolin onboarding defaults
+
+In a fresh clone of `pangolin-ready`, use the same signed RC16 build and
+Sensible defaults. Keep only the preselected 12 packages and leave Homebrew
+in place. Sample the visible progress about every quarter second from
+approval to Migration Results. This excludes initial resolution, user
+interaction, sign-out and cleanup. All 38 packages appeared in `bru list`,
+including 26 dependencies. Homebrew retained all 120 formulae.
+
+| Observed stage | Seconds |
+| --- | ---: |
+| Download and prepare 35 formulae | 59.8 |
+| Verify and install formulae through first managed download | 30.3 |
+| AWS CLI | 10.3 |
+| Google Cloud CLI | 10.5 |
+| GitHub CLI through results | 4.4 |
+| Total | 115.4 |
+
+The helper awaits the formula batch, then awaits each managed installation
+in turn. These last three intervals include download, verification and
+publication. They total 25.3 s, an upper bound on savings from overlapping
+them with the formula batch in this run. The 35 formula receipts alone
+contained 51,892 entries versus 6,054 across the 200-formula set. Go alone
+accounted for 17,326. Entry counts describe workload size. The progress
+samples cannot attribute individual filesystem costs.
