@@ -71,8 +71,9 @@ IrnBru uses Homebrew’s prebuilt packages and dependencies. A sandboxed worker
 prepares them. A restricted macOS helper installs the approved files as
 root so a process running as you can’t overwrite them. No `sudo`.
 
-We also patch tools like [`gh`][gh-keychain], [`flyctl`](Docs/Isotopes/fly.md)
-etc. to keep that `postinstall` script from reading your tokens.
+> [!TIP]
+> We also patch tools like [`gh`][gh-keychain], [`flyctl`](Docs/Isotopes/fly.md)
+> etc. to keep that `postinstall` script from reading your tokens.
 
 The tradeoff? No building Homebrew formulae from source, limited cask
 support and [some packages won’t install][compatibility].
