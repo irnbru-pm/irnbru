@@ -15,8 +15,8 @@ $ gh pr create    # ask me
 $ gh auth token   # absolutely not
 ```
 
-You set the rules per app and per tool. We patch [`gh`][gh] and [other CLIs] to
-enforce them. Works even if your agent didn’t read `AGENTS.md`.
+You set the rules per app and per tool. We patch [`gh`][gh] and [other CLIs]
+to protect your secrets. Works even if your agent didn’t read `AGENTS.md`.
 
 ## Try it
 
@@ -51,6 +51,25 @@ agent can do. Your Terminal can have different rules.
 > can run dependency scripts as you, whether you start it in Terminal or ask
 > an agent to run it. A script can inherit the launcher’s permissions through
 > a trusted shell.
+
+## But doesn’t `gh` use Keychain?
+
+Yep. [GitHub’s own docs][gh-keychain] explain the catch. On macOS the
+official `gh` uses `/usr/bin/security` to read your token. Once Keychain
+lets `security` read that item without asking, a malicious dependency’s
+`postinstall` script running as you can call the same program and **read
+your token**.
+
+We [patch `gh`][gh] so our helper keeps your token in a private Keychain
+access group. Calling `security` directly won’t get you that token. And if
+the script tries `gh auth token` instead, IrnBru checks your disclosure rule.
+Permission to list pull requests doesn’t include permission to print the token.
+
+That particular supply chain attack can go suck it.
+
+We protect credentials for [12 other CLIs][other CLIs] too. For example,
+we [patch Railway][railway] to keep its login out of its config file and
+[give the AWS CLI temporary credentials][aws] through Amazon’s own interface.
 
 ## Why replace `brew`?
 
@@ -96,5 +115,8 @@ support and [some packages won’t install][compatibility].
 > THERE IS NO CRYPTOCURRENCY OR TOKEN. IF YOU SEE ONE IT IS A SCAM.
 
 [gh]: Docs/Isotopes/gh.md
+[gh-keychain]: https://github.com/cli/cli/blob/trunk/docs/macos-keyring.md
+[railway]: Docs/Isotopes/railway.md
+[aws]: Docs/Isotopes/aws.md
 [other CLIs]: Docs/Isotopes/README.md
 [compatibility]: Docs/Packages/package-compatibility.md
