@@ -300,9 +300,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: names, notes: ["custom: migrate manually."], homebrewInode: 42), finished: {})
     let buttons = migrationButtons(wizard.window.contentView!)
-    let choose = try #require(buttons.first { $0.title == "Choose Packages…" })
-    #expect(choose.isEnabled == (count > 0))
-    #expect(buttons.first { $0.title == "Choose Tools…" }?.isEnabled == false)
+    let choose = try #require(buttons.first { $0.keyEquivalent == "\r" })
+    #expect(choose.title == (count > 0 ? "Review Migration…" : "Continue"))
+    #expect(buttons.contains { $0.title == "Skip" && !$0.isHidden && $0.keyEquivalent.isEmpty } == (count > 0))
     if count > 0 {
         choose.clickForTest()
         let sheet = try #require(wizard.window.attachedSheet)
@@ -323,8 +323,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         #expect(controls.first { $0.title == "Migrate 0 Packages" }?.isEnabled == false)
         wizard.window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
     }
-    let skip = try #require(buttons.first { $0.title == "Skip" })
-    skip.clickForTest()
+    let proceed = try #require(buttons.first { $0.title == (count > 0 ? "Skip" : "Continue") })
+    proceed.clickForTest()
     #expect(progress.step == .finish)
 }
 
@@ -375,14 +375,16 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     wizard.window.endSheet(failure, returnCode: .alertSecondButtonReturn)
     try await Task.sleep(for: .milliseconds(100))
     let buttons = migrationButtons(wizard.window.contentView!)
-    try #require(buttons.first { $0.title == "Choose Packages…" }).clickForTest()
+    try #require(buttons.first { $0.title == "Review Migration…" }).clickForTest()
     let packages = try #require(wizard.window.attachedSheet)
     let choices = migrationButtons(packages.contentView!)
     #expect(choices.first { $0.title == "poppler" }?.state == .off)
     #expect(choices.first { $0.title == "ripgrep" }?.state == .on)
     wizard.window.endSheet(packages, returnCode: .alertSecondButtonReturn)
     try await Task.sleep(for: .milliseconds(100))
-    try #require(buttons.first { $0.title == "Choose Tools…" }).clickForTest()
+    let host = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
+    host.rootView.model.toolsOnly = true
+    try #require(buttons.first { $0.title == "Review Migration…" }).clickForTest()
     let tools = try #require(wizard.window.attachedSheet)
     let entries = migrationButtons(tools.contentView!)
     #expect(entries.contains { $0.title == "Review Selected Tools" && $0.isEnabled })
@@ -405,7 +407,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
                             defaults: defaults, discovery: .init(tools: [], formulae: ["jq"], notes: [], homebrewInode: 42),
                             trashHomebrew: { _, _ in Issue.record("Canceled migration moved Homebrew"); return false }, finished: {})
     let root = try #require(wizard.window.contentView)
-    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
+    try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     try await Task.sleep(for: .milliseconds(100))
@@ -415,8 +417,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     await Task.yield()
     #expect(wizard.migrationProgress.superview == nil)
     #expect(wizard.window.attachedSheet == nil)
-    #expect(migrationButtons(root).contains { $0.title == "Choose Packages…" && $0.isEnabled })
-    try #require(migrationButtons(root).first { $0.title == "Skip" }).clickForTest()
+    #expect(migrationButtons(root).contains { $0.title == "Review Migration…" && $0.isEnabled })
+    try #require(migrationButtons(root).first { $0.title == "Skip" && !$0.isHidden }).clickForTest()
     #expect(progress.step == .finish)
 }
 
@@ -584,7 +586,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
                             uninstallHomebrew: { _, _, _ in Issue.record("Uninstall was off"); return .init() },
                             trashHomebrew: { inode, _ in moves.append(inode); return true }, finished: {})
     let root = try #require(wizard.window.contentView)
-    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
+    try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
     let controls = migrationButtons(picker.contentView!)
     try #require(controls.first { $0.title.contains("brew rm") }).state = .off
@@ -626,7 +628,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     back.clickForTest()
     #expect(progress.step == .homebrew)
     #expect(!wizard.showingResults)
-    #expect(next.title == "Skip")
+    #expect(next.title == "Continue")
     #expect(moves == [42])
 }
 
@@ -664,7 +666,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         return .init(removed: ["jq", "tart-guest-agent"])
     }, trashHomebrew: { _, _ in Issue.record("Partial migration trashed Homebrew"); return false }, finished: {})
     let root = try #require(wizard.window.contentView)
-    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
+    try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
     let uninstall = try #require(migrationButtons(picker.contentView!).first { $0.title.contains("brew rm") })
     #expect(uninstall.state == .on)
@@ -714,7 +716,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
             return .init(notes: ["Couldn’t uninstall tree."], failed: true)
         }, trashHomebrew: { _, _ in Issue.record("Uninstall failure must preserve Homebrew"); return false }, finished: {})
     let root = try #require(wizard.window.contentView)
-    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
+    try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
     let controls = migrationButtons(picker.contentView!)
     try #require(controls.first { $0.title.contains("brew rm") }).state = .on
@@ -744,7 +746,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         uninstallHomebrew: { _, installed, _ in cleaned = installed; return .init() },
         trashHomebrew: { _, _ in Issue.record("Skipped packages must keep Homebrew"); return false }, finished: {})
     let root = try #require(wizard.window.contentView)
-    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
+    try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     for _ in 0..<100 where replies.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
@@ -842,19 +844,21 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 
 @Test @MainActor func migrationConfirmsOnlyOmittedLogins() async throws {
     _ = NSApplication.shared
-    for choice in ["Choose Packages…", "Choose Tools…", "Skip"] {
+    for choice in ["packages", "tools", "Skip"] {
         let suite = "migration-login-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let progress = OnboardingProgress(defaults: defaults)
         progress.step = .homebrew
         let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
-                                discovery: .init(tools: [], formulae: [], notes: [], credentialPackages: ["gh", "awscli", "flyctl"]),
+                                discovery: .init(tools: [], formulae: ["tree"], notes: [], credentialPackages: ["gh", "awscli", "flyctl"]),
                                 hasLogin: { $0 == .aws }, finished: {})
         let root = try #require(wizard.window.contentView)
         let buttons = migrationButtons(root)
         #expect(!buttons.contains { $0.title.contains("Review Installed") })
-        try #require(buttons.first { $0.title == choice }).clickForTest()
+        let host = try #require(root.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
+        host.rootView.model.toolsOnly = choice == "tools"
+        try #require(buttons.first { $0.title == (choice == "Skip" ? "Skip" : "Review Migration…") }).clickForTest()
         if choice != "Skip" {
             let picker = try #require(wizard.window.attachedSheet)
             let boxes = migrationButtons(picker.contentView!)
@@ -867,12 +871,12 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         let warning = try #require(wizard.window.attachedSheet)
         #expect(migrationButtons(warning.contentView!).contains { $0.title == "Include awscli" })
         #expect(progress.step == .homebrew)
-        wizard.window.endSheet(warning, returnCode: choice == "Choose Packages…" ? .alertSecondButtonReturn : .alertFirstButtonReturn)
+        wizard.window.endSheet(warning, returnCode: choice == "packages" ? .alertSecondButtonReturn : .alertFirstButtonReturn)
         try await Task.sleep(for: .milliseconds(150))
         #expect(progress.step == .tools)
         let review = migrationButtons(root).map(\.title)
         #expect(review.contains("GitHub CLI") == (choice != "Skip"))
-        #expect(review.contains("AWS CLI") == (choice != "Choose Packages…"))
+        #expect(review.contains("AWS CLI") == (choice != "packages"))
         #expect(!review.contains("flyctl"))
     }
 }
@@ -888,7 +892,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
                             discovery: .init(tools: ["gh"], formulae: [], notes: [], credentialPackages: ["gh"]),
                             hasLogin: { _ in false }, finished: {})
     let buttons = migrationButtons(wizard.window.contentView!)
-    try #require(buttons.first { $0.title == "Skip" }).clickForTest()
+    try #require(buttons.first { $0.title == "Skip" && !$0.isHidden }).clickForTest()
     #expect(wizard.window.attachedSheet == nil)
     #expect(progress.step == .finish)
 }
@@ -986,11 +990,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         return .init(removed: successful.union(["python@3.14"]))
     }, finished: {})
     let root = try #require(wizard.window.contentView)
-    try #require(migrationButtons(root).first { $0.title == "Choose Packages…" }).clickForTest()
+    try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     wizard.window.endSheet(try #require(wizard.window.attachedSheet), returnCode: .alertFirstButtonReturn)
     for _ in 0..<100 where progress.step != .tools { try await Task.sleep(for: .milliseconds(10)) }
     try #require(progress.step == .tools)
-    try #require(migrationButtons(root).first { $0.title == "Skip" }).clickForTest()
+    try #require(migrationButtons(root).first { $0.title == "Skip" && !$0.isHidden }).clickForTest()
     for _ in 0..<100 where !wizard.showingResults { try await Task.sleep(for: .milliseconds(10)) }
     root.layoutSubtreeIfNeeded()
     let scroll = try #require(root.subviews.compactMap { $0 as? NSScrollView }.first)
@@ -1083,7 +1087,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
             return .init(removed: installed)
         }, trashHomebrew: { _, _ in Issue.record("YOLO should keep Homebrew"); return false }, finished: {})
     let root = try #require(wizard.window.contentView)
-    let primary = try #require(migrationButtons(root).first { $0.title == "Choose Tools…" })
+    let primary = try #require(migrationButtons(root).first { $0.title == "Review Migration…" })
     #expect(primary.keyEquivalent == "\r")
     primary.clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
@@ -1093,7 +1097,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     for _ in 0..<100 where progress.step != .tools { try await Task.sleep(for: .milliseconds(10)) }
     #expect(progress.step == .tools)
-    try #require(migrationButtons(root).first { $0.title == "Skip" }).clickForTest()
+    try #require(migrationButtons(root).first { $0.title == "Skip" && !$0.isHidden }).clickForTest()
     for _ in 0..<100 where !wizard.showingResults { try await Task.sleep(for: .milliseconds(10)) }
     #expect(wizard.showingResults)
     #expect(cleaned == ["gh"])

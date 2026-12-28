@@ -84,7 +84,7 @@ import AppKit
             print(name, view.bounds, "install calls", installs)
         }
         try await capture("migration")
-        try click("Choose Tools…")
+        try click("Review Migration…")
         try await Task.sleep(for: .milliseconds(450))
         guard let sheet = window.attachedSheet else { throw CocoaError(.userCancelled) }
         window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
@@ -133,14 +133,14 @@ import AppKit
         parent.beginSheet(other, completionHandler: nil)
         try await Task.sleep(for: .milliseconds(500))
         func controls() -> [NSButton] { views(other.contentView!).compactMap { $0 as? NSButton } }
-        controls().first { $0.title == "Choose Tools…" }?.performClick(nil)
+        controls().first { $0.title == "Review Migration…" }?.performClick(nil)
         try await Task.sleep(for: .milliseconds(450))
         guard let picker = other.attachedSheet else { throw CocoaError(.userCancelled) }
         other.endSheet(picker, returnCode: .alertFirstButtonReturn)
         try await Task.sleep(for: .milliseconds(450))
         guard progress.step == .tools, installs == 1, controls().contains(where: { $0.title == "Railway CLI" && !$0.isEnabled }),
               controls().contains(where: { $0.title == "Run in Terminal" && !$0.isEnabled }) else { throw CocoaError(.userCancelled) }
-        controls().first { $0.title == "Skip" }?.performClick(nil)
+        controls().first { $0.title == "Skip" && !$0.isHidden }?.performClick(nil)
         guard installs == 2, try String(contentsOf: log, encoding: .utf8) == calls else { throw CocoaError(.userCancelled) }
         print("Missing CLI disabled, skip resumed migration without running commands")
     }

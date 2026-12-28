@@ -250,14 +250,15 @@ struct OnboardingDiscovery {
     private let enableHelper: () -> Void
     private let shell: OnboardingShell?
     private var shellTask: Task<Void, Never>?
-    private let skipShell = NSButton(title: "", target: nil, action: nil)
+    private let skip = NSButton(title: "Skip", target: nil, action: nil)
     private let finished: () -> Void
     private let content = NSStackView()
     private let model = SetupModel()
     private lazy var tour = NSHostingView(rootView: OnboardingTour(model: model))
-    private let migrationActions = NSStackView()
+    private lazy var manualInfo = makePackageInfo()
     private let heading = NSTextField(wrappingLabelWithString: "")
     private let scroll = NSScrollView()
+    private var canReviewMigration: Bool { !packageCheckboxes.isEmpty || !remainingPackages.isEmpty }
     private var remainingPackages: [String] {
         discovery.credentialPackages.filter { !migratedPackages.contains($0) }
     }
@@ -281,7 +282,6 @@ struct OnboardingDiscovery {
     private var settingsRequest = UUID()
     let migrationProgress = MigrationProgressView()
     private let selectPackages = NSButton(title: "", target: nil, action: nil)
-    private let packageInfo = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Manual migration details")!, target: nil, action: nil)
     private let infoPopover = NSPopover()
     private var packageCheckboxes: [NSButton] = []
     private let uninstallHomebrew: (OnboardingDiscovery, Set<String>, HomebrewCleanup.Progress) async -> HomebrewCleanup.Report
@@ -318,6 +318,7 @@ struct OnboardingDiscovery {
         window.autorecalculatesKeyViewLoop = true
         let root = NSView(); window.contentView = root
         model.choices = progress.choices
+        model.toolsOnly = model.choices.preset == .yolo
         trashRequested = model.choices.preset == .paranoid
         model.touchIDAvailable = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         scroll.verticalScrollElasticity = .none
@@ -333,8 +334,8 @@ struct OnboardingDiscovery {
         back.title = "Back"; back.imagePosition = .imageLeading
         back.toolTip = "Back"; back.setAccessibilityLabel("Back")
         next.imagePosition = .imageTrailing
-        skipShell.target = self; skipShell.action = #selector(skipShellEdit)
-        for button in [back, next, configure, skipShell] {
+        skip.target = self
+        for button in [back, next, configure, skip] {
             button.controlSize = .large
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
             button.font = .systemFont(ofSize: 14, weight: .semibold)
@@ -350,10 +351,6 @@ struct OnboardingDiscovery {
             checkbox.state = model.choices.preset.recommends(name) ? .on : .off
             return checkbox
         }
-        packageInfo.isBordered = false; packageInfo.controlSize = .small
-        packageInfo.toolTip = "Manual migration details"
-        packageInfo.setAccessibilityLabel("Manual migration details")
-        packageInfo.target = self; packageInfo.action = #selector(showManualMigrationDetails)
         helperInfo.isBordered = false
         helperInfo.contentTintColor = .secondaryLabelColor
         helperInfo.toolTip = "About the helper"
@@ -362,10 +359,9 @@ struct OnboardingDiscovery {
         helperInfo.action = #selector(showHelperInfo)
         infoPopover.behavior = .transient
         tour.sizingOptions = []
-        let footer = NSStackView(views: [back, NSView(), configure, helperInfo, skipShell, next])
+        let footer = NSStackView(views: [back, NSView(), configure, helperInfo, manualInfo, skip, next])
         footer.spacing = 12
-        migrationActions.spacing = 14
-        for view in [tour, closeButton, heading, scroll, footer, migrationActions] {
+        for view in [tour, closeButton, heading, scroll, footer] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -375,8 +371,6 @@ struct OnboardingDiscovery {
             tour.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             tour.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             tour.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            migrationActions.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            migrationActions.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -48),
             closeButton.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
             closeButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
             heading.centerXAnchor.constraint(equalTo: root.centerXAnchor),
@@ -510,10 +504,10 @@ struct OnboardingDiscovery {
         let changingPage = model.step != step || model.showingDetails != details
         let animate = (changingPage || step == .finish) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let oldWidth = next.frame.width
-        let appearing = [back, configure, helperInfo, skipShell, migrationActions, heading, scroll].filter(\.isHidden)
+        let appearing = [back, configure, helperInfo, skip, manualInfo, heading, scroll].filter(\.isHidden)
         if changingPage { model.goingBack = goingBack }
         infoPopover.close()
-        for stack in [actions, content, migrationActions] {
+        for stack in [actions, content] {
             for view in stack.arrangedSubviews { stack.removeArrangedSubview(view); view.removeFromSuperview() }
         }
         if step != .install { advanceAfterHelperApproval = false }
@@ -537,12 +531,10 @@ struct OnboardingDiscovery {
         model.showingDetails = details
         heading.isHidden = !model.showingDetails
         scroll.isHidden = !model.showingDetails
-        migrationActions.isHidden = step != .homebrew || migrationPhase != .choosing
         actions.isHidden = step != .tools
         back.isHidden = step == .welcome
         heading.stringValue = migrating ? "Migrating Packages" : step.title
         updateMigrationControls()
-        var primary = next
         switch step {
         case .welcome, .paranoia, .install, .keychain, .finish: break
         case .homebrew where showingResults:
@@ -556,24 +548,6 @@ struct OnboardingDiscovery {
             model.excluded.formIntersection(remainingPackages)
             model.packageCount = packageCheckboxes.count
             model.selectedPackages = packageCheckboxes.filter { $0.state == .on }.count
-            let tools = NSButton(title: "Choose Tools…", target: self, action: #selector(chooseCredentialTools))
-            let all = NSButton(title: "Choose Packages…", target: self, action: #selector(choosePackages))
-            tools.isEnabled = !remainingPackages.isEmpty
-            all.isEnabled = !packageCheckboxes.isEmpty || tools.isEnabled
-            let recommended = model.choices.preset == .yolo && tools.isEnabled ? tools : all
-            tools.isHidden = !tools.isEnabled
-            all.isHidden = packageCheckboxes.isEmpty
-            if recommended.isEnabled {
-                primary = all.isHidden ? tools : recommended
-                primary.font = .boldSystemFont(ofSize: 14)
-            }
-            for button in [all, tools] {
-                button.controlSize = .large
-                migrationActions.addArrangedSubview(button)
-            }
-            if all.isHidden && tools.isHidden && !discovery.notes.isEmpty {
-                migrationActions.addArrangedSubview(packageInfo)
-            }
         case .tools:
             if let signOut {
                 add(signOut.views)
@@ -583,14 +557,10 @@ struct OnboardingDiscovery {
             }
         }
         window.recalculateKeyViewLoop()
-        next.keyEquivalent = primary === next ? "\r" : ""
-        next.imagePosition = primary === next ? .imageTrailing : .noImage
-        next.bezelColor = nil
-        next.tintProminence = .automatic
-        primary.bezelColor = .systemOrange
-        primary.tintProminence = .primary
-        // Return activates the primary action without moving keyboard focus to it.
-        primary.keyEquivalent = "\r"
+        next.imagePosition = .imageTrailing
+        next.bezelColor = .systemOrange
+        next.tintProminence = .primary
+        next.keyEquivalent = "\r"
         if case .offer = model.shell {
             // Editing a startup file requires a deliberate click or keyboard selection.
             next.keyEquivalent = ""
@@ -656,10 +626,8 @@ struct OnboardingDiscovery {
     }
     @objc private func reviewRemaining() {
         goBack()
-        choosePackages()
+        chooseMigration(credentialToolsOnly: false)
     }
-    @objc private func choosePackages() { chooseMigration(credentialToolsOnly: false) }
-    @objc private func chooseCredentialTools() { chooseMigration(credentialToolsOnly: true) }
 
     private func chooseMigration(credentialToolsOnly: Bool) {
         guard !migrating, window.attachedSheet == nil else { return }
@@ -684,7 +652,7 @@ struct OnboardingDiscovery {
                 count.textColor = .secondaryLabelColor
                 footer.addArrangedSubview(count)
             }
-            footer.addArrangedSubview(packageInfo)
+            footer.addArrangedSubview(makePackageInfo())
         }
         let table = MigrationPackageTable(boxes: boxes, footer: footer)
         let uninstall = NSButton(checkboxWithTitle: "Uninstall migrated packages with brew rm", target: nil, action: nil)
@@ -807,6 +775,7 @@ struct OnboardingDiscovery {
         if progress.step == .paranoia {
             let preset = model.choices.preset
             for box in packageCheckboxes { box.state = preset.recommends(box.title) ? .on : .off }
+            model.toolsOnly = preset == .yolo
             trashRequested = preset == .paranoid
         }
         if progress.step == .tools {
@@ -830,7 +799,11 @@ struct OnboardingDiscovery {
             enableHelper()
             return
         }
-        if progress.step == .homebrew && !showingResults { skipMigration() } else { advance() }
+        if progress.step == .homebrew && !showingResults && canReviewMigration {
+            chooseMigration(credentialToolsOnly: model.reviewToolsOnly)
+        } else {
+            advance()
+        }
     }
     private func advance() {
         guard !migrating, let index = steps.firstIndex(of: progress.step) else { return }
@@ -865,7 +838,8 @@ struct OnboardingDiscovery {
             action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
         }
         selectPackages.title = selected == pickerBoxes.count ? "Deselect All" : "Select All"
-        skipShell.isHidden = true
+        skip.isHidden = true
+        manualInfo.isHidden = true
         let title: String
         switch progress.step {
         case .welcome: title = "Next"
@@ -877,14 +851,18 @@ struct OnboardingDiscovery {
         case .keychain: title = settingsBusy ? "Saving…" : "Save & Continue"
         case .homebrew where migrating: title = "Migrating…"
         case .homebrew where showingResults: title = "Continue"
-        case .homebrew: title = "Skip"
+        case .homebrew:
+            title = canReviewMigration ? "Review Migration…" : "Continue"
+            skip.action = #selector(skipMigration)
+            skip.isHidden = !canReviewMigration
+            manualInfo.isHidden = canReviewMigration || discovery.notes.isEmpty
         case .tools: title = signOut?.reviewed == true ? "Continue" : "Skip"
         case .finish where model.shell == .updating: title = "Updating…"
         case .finish:
             if case .offer(let edit) = model.shell {
                 title = "Update " + (edit.path as NSString).lastPathComponent
-                skipShell.title = "Skip"
-                skipShell.isHidden = false
+                skip.action = #selector(skipShellEdit)
+                skip.isHidden = false
             } else { title = "Finish" }
         }
         if next.title != title { next.title = title }
@@ -960,7 +938,18 @@ struct OnboardingDiscovery {
             }
         }
     }
-    @objc private func showManualMigrationDetails() {
+    private func makePackageInfo() -> NSButton {
+        let title = "Manual migration details"
+        let button = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: title)!,
+                              target: self, action: #selector(showManualMigrationDetails))
+        button.isBordered = false
+        button.controlSize = .small
+        button.toolTip = title
+        button.setAccessibilityLabel(title)
+        return button
+    }
+
+    @objc private func showManualMigrationDetails(_ packageInfo: NSButton) {
         if infoPopover.isShown { infoPopover.close(); return }
         let controller = NSViewController()
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 340, height: 320))

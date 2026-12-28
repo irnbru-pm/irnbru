@@ -31,14 +31,6 @@ extension Paranoia {
         }
     }
 
-    var recommendation: String {
-        switch self {
-        case .yolo: "Start with hardened tools. Keep Homebrew for the rest."
-        case .sensible: "Start with hardened tools and selected packages."
-        case .paranoid: "Review everything IrnBru can migrate from Homebrew."
-        }
-    }
-
     func recommends(_ name: String) -> Bool {
         switch self {
         case .yolo: false
@@ -75,6 +67,8 @@ struct SetupChoices: Codable {
     var busy = false
     var showingDetails = false
     var tools: [String] = []
+    var toolsOnly = false
+    var reviewToolsOnly: Bool { !tools.isEmpty && (toolsOnly || packageCount == 0) }
     var excluded = Set<String>()
     var packageCount = 0
     var selectedPackages = 0
@@ -607,37 +601,78 @@ struct OnboardingTour: View {
     }
 
     private var migration: some View {
-        VStack(spacing: 12) {
-            artwork(preset.rawValue).scaledToFit().frame(height: 140).shadow(color: .black.opacity(scheme == .dark ? 0.33 : 0.16), radius: 12, y: 6)
-            Text(model.tools.isEmpty && model.packageCount == 0 ? "Nothing to migrate" : "Bring your tools along")
+        let hasTools = !model.tools.isEmpty
+        let hasPackages = model.packageCount > 0
+        let compact = model.tools.count > 7
+        return VStack(spacing: compact ? 10 : 16) {
+            artwork(preset.rawValue).scaledToFit().frame(height: compact ? 80 : 132)
+                .shadow(color: .black.opacity(scheme == .dark ? 0.33 : 0.16), radius: 12, y: 6)
+            Text(hasTools || hasPackages ? "Bring your tools along" : "Nothing to migrate")
                 .font(.system(size: 32, weight: .bold))
-            Text(model.tools.isEmpty && model.packageCount == 0 ? "You can add packages from the sidebar later." : preset.recommendation)
-                .font(.title3).foregroundStyle(scheme.supportingInk)
-            if !model.tools.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(41)), count: min(12, model.tools.count)), spacing: 10) {
-                    ForEach(model.tools, id: \.self) { name in
-                        let selected = !model.excluded.contains(name)
-                        Button {
-                            if selected { model.excluded.insert(name) } else { model.excluded.remove(name) }
-                        } label: {
-                            let tool = ManagedPackage(installName: name)
-                            ToolMark(name: tool == .keyring ? "key.fill" : tool?.rawValue ?? "shippingbox")
-                                .frame(width: 23, height: 23).padding(9)
-                                .foregroundStyle(selected ? scheme.accentInk : .secondary)
-                                .background(scheme.tile, in: RoundedRectangle(cornerRadius: 10))
-                                .overlay(alignment: .topTrailing) {
-                                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(scheme == .dark ? Color.black : Color.white, scheme.accentInk).offset(x: 4, y: -4) }
-                                }
-                        }.buttonStyle(.plain).help(name).accessibilityLabel(name)
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
-                }.padding(.vertical, 8)
+            if hasTools {
+                Text("Choose which tools to replace with versions that protect your credentials.")
+                    .font(.title3).foregroundStyle(scheme.supportingInk)
+                if model.tools.count > 14 {
+                    ScrollView { toolChoices }.frame(height: 146)
+                } else {
+                    toolChoices
+                }
+            } else {
+                Text(hasPackages ? "Review your Homebrew packages and choose which ones to bring over."
+                                 : "You can add packages from the sidebar later.")
+                    .font(.title3).foregroundStyle(scheme.supportingInk)
             }
-            if !model.tools.isEmpty || model.packageCount > 0 {
-                let count = model.tools.count - model.excluded.count
-                Text("\(count) of \(model.tools.count) hardened tools · \(model.selectedPackages) of \(model.packageCount) other packages selected")
+            if hasTools && hasPackages {
+                Picker("Migration scope", selection: $model.toolsOnly) {
+                    Text("Hardened tools only").tag(true)
+                    Text("Tools & packages").tag(false)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            if hasTools || hasPackages {
+                let tools = "\(model.tools.count - model.excluded.count) of \(model.tools.count) hardened " + (model.tools.count == 1 ? "tool" : "tools")
+                let packages = "\(model.selectedPackages) of \(model.packageCount) " + (model.packageCount == 1 ? "package" : "packages")
+                let counts = [hasTools ? tools : nil, model.reviewToolsOnly ? nil : packages].compactMap { $0 }
+                Text(counts.joined(separator: " · ") + " selected")
                     .foregroundStyle(scheme.supportingInk)
             }
-        }.padding(.bottom, 56)
+        }
+    }
+
+    private var toolChoices: some View {
+        let columns = model.tools.count > 7 ? min(7, (model.tools.count + 1) / 2) : 7
+        return VStack(spacing: 12) {
+            ForEach(Array(stride(from: 0, to: model.tools.count, by: columns)), id: \.self) { start in
+                HStack(spacing: 8) {
+                    ForEach(model.tools.dropFirst(start).prefix(columns), id: \.self) { name in
+                        toolChoice(name).frame(width: 90)
+                    }
+                }
+            }
+        }.padding(.top, 4)
+    }
+
+    private func toolChoice(_ name: String) -> some View {
+        let selected = !model.excluded.contains(name)
+        let tool = ManagedPackage(installName: name)
+        return Button {
+            if selected { model.excluded.insert(name) } else { model.excluded.remove(name) }
+        } label: {
+            VStack(spacing: 6) {
+                ToolMark(name: tool == .keyring ? "key.fill" : tool?.rawValue ?? "shippingbox")
+                    .frame(width: 23, height: 23).padding(9)
+                    .background(scheme.tile, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(scheme == .dark ? Color.black : Color.white, scheme.accentInk)
+                                .offset(x: 4, y: -4)
+                        }
+                    }
+                Text(tool?.name.replacingOccurrences(of: " CLI", with: "") ?? name)
+                    .font(.system(size: 12, weight: .medium)).lineLimit(1)
+            }.foregroundStyle(selected ? scheme.accentInk : .secondary)
+        }.buttonStyle(.plain).help(name).accessibilityLabel(tool?.name ?? name)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
