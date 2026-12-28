@@ -22,6 +22,18 @@ For subsequent commands, check that `command -v gh` points to
 `/opt/bru/bin/gh`. For a Keychain-backed login, clear any token override for
 your host, such as `GH_TOKEN` or `GITHUB_TOKEN`.
 
+## Why we patch gh
+
+The official GitHub CLI uses [`/usr/bin/security` to read your token](https://github.com/cli/cli/blob/trunk/docs/macos-keyring.md)
+on macOS. If Keychain lets `security` read that item without prompting,
+a dependency’s `postinstall` script running as you can call the same program
+and get the same token.
+
+When you sign in with IrnBru’s patched `gh`, the helper stores your token
+in a private Keychain access group that `security` can’t read. If the script
+tries `gh auth token` instead, IrnBru checks your disclosure rule. You can
+allow `gh pr list` and deny `gh auth token` for the same launcher.
+
 ## Expiring tokens
 
 The pinned 2.103.3 build supports `gh auth login --expiring`. Starting with
