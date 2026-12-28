@@ -186,7 +186,7 @@ identity in Keychain. The signature covers the exact payload, format identifier,
 issue time and a 30-day expiry. The daily workflow verifies the signature and
 compares the contents against the source. It fails with a week left to renew.
 Re-sign before expiry even if the pins have not changed. Changes to preparation
-code or allowed script contents still need an app release.
+code still need an app release.
 [Isotope releases](../../Isotopes/README.md) are separate.
 
 The menu helper downloads [pins.cms](../../Native/bru/preparation/core-post-install/pins.cms)
@@ -213,6 +213,33 @@ reviewed and upstream bottles are available. A maintainer reviews the upstream f
 scripts and repeats the relevant staging and runtime checks before advancing
 the pin. Adding a pin requires committing the reviewed metadata and the SHA-256
 of any bundled post-install script the handling depends on.
+
+### Reviewing a new ca-certificates script
+
+Keep the previous pin until the new bottle and its `libexec/post-install`
+script pass review. The script inherits the preparation job’s network access
+and can write throughout that job. Review the full script and test the generated
+trust bundle. A change to the invocation, arguments or allowed executables
+requires a new worker. A change to the script alone can ship in the signed catalog.
+
+Before the first script change, save the last compatible pin while it is still
+in `pins.json` and commit the resulting file alongside the updated catalog.
+
+```sh
+cd Native/bru/preparation/core-post-install
+jq '.["ca-certificates"]' pins.json > legacy-ca-certificates.json
+```
+
+Update the CA pin in `pins.json`, including the reviewed SHA-256 under
+`irnbru_reviewed_scripts["libexec/post-install"]`. From the repo root, run
+`Scripts/sign-core-catalog`. Before signing, it downloads each required CA
+bottle and verifies the bottle and script digests against the reviewed records.
+The offline `--check` verifies the signed records against the checkout.
+
+Older workers read the compatible pin in `pins`. Updated workers prefer the
+complete `caCertificates` record when present. Both receive the same updates
+for other packages. Refreshing the catalog does not replace an installed trust
+bundle. That happens during package installation or upgrade.
 
 ## Third-party formulae
 

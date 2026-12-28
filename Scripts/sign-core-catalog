@@ -6,6 +6,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+import tarfile
+from internal.ca_catalog import catalog_fields, download
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--check', action='store_true', help='verify the committed catalog and expiry')
@@ -14,13 +16,17 @@ root = Path(__file__).resolve().parents[1]
 directory = root / 'Native/bru/preparation/core-post-install'
 source = directory / 'pins.json'
 target = directory / 'pins.cms'
+try:
+    pins = json.loads(source.read_bytes())
+    fields = catalog_fields(pins, directory, None if args.check else download)
+except (ValueError, KeyError, TypeError, OSError, EOFError, tarfile.TarError, subprocess.CalledProcessError) as error:
+    raise SystemExit(f"Cannot verify ca-certificates pin: {error}") from error
 if args.check:
     cms = target.read_bytes()
 else:
-    pins = json.loads(source.read_bytes())
     issued = int(time.time())
     body = json.dumps(dict(format='dev.mxcl.irnbru.core-pins.v1', issued=issued,
-                           expires=issued + 30 * 86400, pins=pins), separators=(',', ':')).encode()
+                           expires=issued + 30 * 86400, **fields), separators=(',', ':')).encode()
     cms = subprocess.run(['security', 'cms', '-S', '-N', 'Developer ID Application: Max Howell (ZU76A67LGU)',
                           '-H', 'SHA256'], input=body, stdout=subprocess.PIPE, check=True).stdout
 
@@ -28,6 +34,8 @@ with tempfile.TemporaryDirectory() as build:
     verifier = Path(build) / 'verify'
     subprocess.run(['xcrun', 'swiftc', root / 'Sources/IrnBruCore/ReviewedCatalog.swift',
                     root / 'Scripts/internal/VerifyCoreCatalog.swift', '-o', verifier], check=True)
-    subprocess.run([verifier, source], input=cms, check=True)
+    expected = Path(build) / 'expected.json'
+    expected.write_text(json.dumps(fields))
+    subprocess.run([verifier, expected], input=cms, check=True)
 if not args.check:
     target.write_bytes(cms)

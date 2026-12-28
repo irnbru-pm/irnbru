@@ -10,7 +10,13 @@ private func fixture() throws -> (Data, Date) {
     let catalog = try ReviewedCatalog(cms)
     let envelope = try #require(try JSONSerialization.jsonObject(with: catalog.payload) as? NSDictionary)
     let source = try Data(contentsOf: directory.appendingPathComponent("pins.json"))
-    #expect(envelope["pins"] as? NSDictionary == (try JSONSerialization.jsonObject(with: source) as? NSDictionary))
+    var pins = try #require(envelope["pins"] as? [String: Any])
+    if let current = envelope["caCertificates"] {
+        let legacy = try Data(contentsOf: directory.appendingPathComponent("legacy-ca-certificates.json"))
+        #expect(pins["ca-certificates"] as? NSDictionary == (try JSONSerialization.jsonObject(with: legacy) as? NSDictionary))
+        pins["ca-certificates"] = current
+    }
+    #expect(pins as NSDictionary == (try JSONSerialization.jsonObject(with: source) as? NSDictionary))
     return (cms, Date(timeIntervalSince1970: Double(catalog.issued)))
 }
 

@@ -71,6 +71,7 @@ def check(base, candidate, review=None, version=None):
     paths = [p for p in paths if p not in {
         "Native/bru/preparation/core-post-install/pins.json",
         "Native/bru/preparation/core-post-install/pins.cms",
+        "Native/bru/preparation/core-post-install/legacy-ca-certificates.json",
     }]
     requested = set()
     if review is not None:

@@ -17,12 +17,31 @@ fn verify(cms: &[u8]) -> Result<Snapshot, String> {
     if !(1..=output.len()).contains(&size) {
         return Err("Invalid or expired IrnBru catalog signature. Refresh the menu helper.".into());
     }
+    signed_snapshot(&output[..size])
+}
+
+// Older workers deserialize only "pins". When the reviewed CA script changes,
+// its complete replacement pin travels inside the same authenticated envelope.
+fn signed_snapshot(payload: &[u8]) -> Result<Snapshot, String> {
     #[derive(serde::Deserialize)]
     struct Envelope {
         pins: BTreeMap<String, Value>,
+        #[serde(default, rename = "caCertificates")]
+        ca_certificates: Option<Value>,
     }
-    let envelope: Envelope = serde_json::from_slice(&output[..size]).map_err(|e| e.to_string())?;
-    Snapshot::checked(envelope.pins)
+    let mut envelope: Envelope = serde_json::from_slice(payload).map_err(|e| e.to_string())?;
+    let ca = envelope.pins.get_mut("ca-certificates").ok_or("Missing CA pin")?;
+    if let Some(updated) = envelope.ca_certificates {
+        *ca = updated;
+    }
+    let snapshot = Snapshot::checked(envelope.pins)?;
+    #[cfg(feature = "integrated")]
+    {
+        let package = snapshot.find("ca-certificates")?.ok_or("Missing CA pin")?;
+        crate::preparation::script_exemptions::approved_digest(&package)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(snapshot)
 }
 
 pub fn receive_catalog(mut reader: impl Read) -> crate::Result<()> {
@@ -142,6 +161,57 @@ mod tests {
         Mock, MockServer, ResponseTemplate,
         matchers::{method, path},
     };
+
+    #[cfg(feature = "integrated")]
+    #[test]
+    fn only_authenticated_ca_overrides_can_authorize_changed_scripts() {
+        // Exercise the payload after CMS authentication. The production parser
+        // only reaches this point after verification by the Swift bridge.
+        use crate::preparation::script_exemptions::approved_digest;
+        let old = &fixture().entries["ca-certificates"];
+        let mut candidate = old.clone();
+        let script = b"printf '%s\\n' \"$1\" \"$2\" > observed\n";
+        candidate["irnbru_reviewed_scripts"]["libexec/post-install"] =
+            crate::preparation::hash(script).into();
+        candidate["versions"]["stable"] = "2099-01-01".into();
+        let mut envelope = serde_json::json!({
+            "pins": {"ca-certificates": old}, "caCertificates": candidate
+        });
+        let parse = |body: &Value| signed_snapshot(&serde_json::to_vec(body).unwrap());
+        let pins = parse(&envelope).unwrap();
+        let package = pins.find("ca-certificates").unwrap().unwrap();
+        assert_eq!(package.metadata, candidate);
+        // Legacy clients select only the original pins object.
+        let legacy = Snapshot::parse(&envelope["pins"].to_string()).unwrap();
+        assert_eq!(legacy.entries["ca-certificates"], *old);
+        let live = parse_metadata(candidate.clone()).unwrap();
+        assert!(approved_digest(&live).is_err());
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("libexec")).unwrap();
+        let path = root.join("libexec/post-install");
+        std::fs::write(&path, script).unwrap();
+        let run = |p: &Package| crate::preparation::script_exemptions::run_fixture(p, &root);
+        assert!(run(&legacy.find("ca-certificates").unwrap().unwrap()).is_err());
+        assert!(!root.join("observed").exists());
+        run(&package).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("observed")).unwrap(),
+            format!("{0}/share/ca-certificates/cacert.pem\n{0}/etc/ca-certificates/cert.pem\n", root.display()));
+        std::fs::write(&path, b"touch unexpected").unwrap();
+        assert!(run(&package).is_err());
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(root.join("other"), script).unwrap();
+        std::os::unix::fs::symlink("../other", path).unwrap();
+        assert!(run(&package).is_err());
+        for bad in [Value::Null, serde_json::json!({"libexec/post-install":"invalid"})] {
+            envelope["caCertificates"]["irnbru_reviewed_scripts"] = bad;
+            assert!(parse(&envelope).is_err());
+        }
+        envelope["caCertificates"] = candidate;
+        envelope["caCertificates"]["post_install_steps"][0]["args"][0] = "other".into();
+        assert!(parse(&envelope).is_err());
+        assert!(parse(&serde_json::json!({"pins":{}})).is_err());
+    }
 
     #[tokio::test]
     async fn direct_upgrade_and_dependency_resolution_share_the_reviewed_bottle() {

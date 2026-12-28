@@ -788,6 +788,7 @@ impl Staging {
                     &package.formula.effective_version(),
                     &staged,
                     &package.formula.post_install_steps,
+                    script_exemptions::approved_digest(package)?,
                 )?;
                 if identity.name == "ruby" {
                     hooks::prepare_ruby_dylib(&package.metadata, &staged)?;

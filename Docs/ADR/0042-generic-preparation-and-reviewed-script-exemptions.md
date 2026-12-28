@@ -26,7 +26,11 @@ Changed bytes or invocation fail closed until reviewed; no fallback execution.
 
 The initial exemption is the ca-certificates script whose SHA-256 is
 `da9391b40cabf30802bab7f27cfbdd4292bbc79155a4731e671526351ee24825`.
-The [reviewed scripts](../../Native/bru/preparation/script-exemptions) live with the preparation worker.
+The [original script](../../Native/bru/preparation/script-exemptions/ca-certificates.sh)
+is a compatibility fixture. The worker now takes the exact script SHA-256 from
+the [signed CA pin](../Packages/package-compatibility.md#reviewing-a-new-ca-certificates-script)
+and passes the verified bytes directly to Bash. The worker still defines the
+invocation and allowed executables.
 The reviewed script’s macOS
 branch reads system trust and the supplied Mozilla bundle and writes the merged
 bundle beside its destination. It does not access user Keychains or make network requests.

@@ -13,7 +13,6 @@ pub(crate) struct Exemption {
     package: &'static str,
     recipe: &'static str,
     script: &'static str,
-    contents: &'static str,
     arguments: &'static [&'static str],
     executables: &'static [&'static str],
 }
@@ -21,7 +20,6 @@ const EXEMPTIONS: &[Exemption] = &[Exemption {
     package: "ca-certificates",
     recipe: include_str!("../../preparation/ca-certificates.json"),
     script: "libexec/post-install",
-    contents: include_str!("../../preparation/script-exemptions/ca-certificates.sh"),
     arguments: &[
         "share/ca-certificates/cacert.pem",
         "etc/ca-certificates/cert.pem",
@@ -64,19 +62,41 @@ pub(super) fn find(name: &str, step: &PostInstallStep) -> Result<&'static Exempt
     Err(format!("{name}: unsupported run step; an exact script and invocation exemption must be reviewed before installation").into())
 }
 
+// Only Snapshot::find marks a package reviewed. Never take script authority
+// from live Homebrew records, tap metadata, or a matching filename alone.
+pub(crate) fn approved_digest(package: &crate::catalog::Package) -> Result<Option<&str>> {
+    let Some(exemption) = EXEMPTIONS.iter().find(|e| e.package == package.formula.name) else {
+        return Ok(None);
+    };
+    let metadata = &package.metadata;
+    let recipe: serde_json::Value = serde_json::from_str(exemption.recipe)?;
+    if !package.has_reviewed_core_pin()
+        || package.source != crate::catalog::PackageSource::Homebrew
+        || metadata["post_install_steps"] != recipe
+    {
+        return Err("Expected a signed core pin with the supported CA invocation".into());
+    }
+    let scripts = metadata["irnbru_reviewed_scripts"].as_object();
+    let digest = scripts.filter(|s| s.len() == 1)
+        .and_then(|s| s.get(exemption.script)?.as_str())
+        .filter(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
+        .ok_or("Missing or invalid reviewed CA script SHA-256")?;
+    Ok(Some(digest))
+}
+
 impl Exemption {
-    pub(super) fn verify(&self, root: &Path) -> Result<()> {
+    pub(super) fn verify(&self, root: &Path, expected: &str) -> Result<String> {
         let script = root.join(self.script);
-        if script.canonicalize()? != script
-            || !fs::symlink_metadata(&script)?.is_file()
-            || fs::read(&script)? != self.contents.as_bytes()
-        {
+        let info = fs::symlink_metadata(&script)?;
+        if script.canonicalize()? != script || !info.is_file() || info.len() > 65536 {
+            return Err("Invalid reviewed script path or size".into());
+        }
+        let contents = fs::read_to_string(&script)?;
+        if contents.is_empty() || contents.contains('\0') || hash(contents.as_bytes()) != expected {
             return Err(format!(
                 "{}: exempted script changed; review required (expected SHA-256 {})",
-                self.package,
-                hash(self.contents.as_bytes())
-            )
-            .into());
+                self.package, expected
+            ).into());
         }
         for argument in self.arguments {
             let mut path = root.to_path_buf();
@@ -87,10 +107,10 @@ impl Exemption {
                 }
             }
         }
-        Ok(())
+        Ok(contents)
     }
-    pub(super) fn run(&self, root: &Path) -> Result<()> {
-        self.verify(root)?;
+    pub(super) fn run(&self, root: &Path, expected: &str) -> Result<()> {
+        let contents = self.verify(root, expected)?;
         let root_string = root.to_str().ok_or("non-UTF8 preparation path")?;
         if root_string.contains(['"', '\\']) || root_string.chars().any(char::is_control) {
             return Err("invalid sandbox path".into());
@@ -125,7 +145,9 @@ impl Exemption {
             command
         };
         command
-            .args(["--noprofile", "--norc"])
+            // Execute the bytes just verified, without reopening the staged path.
+            // Bash uses the following path as $0 and keeps the two fixed arguments.
+            .args(["--noprofile", "--norc", "-c", &contents])
             .arg(root.join(self.script))
             .args(self.arguments.iter().map(|a| root.join(a)))
             .env_clear()
@@ -175,6 +197,14 @@ impl Exemption {
 }
 
 #[cfg(test)]
+pub(crate) fn run_fixture(package: &crate::catalog::Package, root: &Path) -> Result<()> {
+    let name = &package.formula.name;
+    let steps = super::hooks::validate(name, &package.metadata)?;
+    super::hooks::prepare_files(name, &package.formula.effective_version(), root, &steps, approved_digest(package)?)?;
+    Ok(())
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
@@ -190,12 +220,11 @@ mod tests {
             package: "fixture",
             recipe: "[]",
             script: "script",
-            contents,
             arguments: &[],
             executables: &["/bin/bash"],
         };
         fs::write(root.join("script"), contents).unwrap();
-        exemption.run(&root).unwrap();
+        exemption.run(&root, &hash(contents.as_bytes())).unwrap();
         assert_eq!(
             fs::read_to_string(outer.join("outside")).unwrap(),
             "untouched"
@@ -216,12 +245,11 @@ mod tests {
             package: "fixture",
             recipe: "[]",
             script: "script",
-            contents,
             arguments: &[],
             executables: &["/bin/bash", "/usr/bin/curl"],
         };
         fs::write(root.join("script"), contents).unwrap();
-        network.run(&root).unwrap();
+        network.run(&root, &hash(contents.as_bytes())).unwrap();
         assert_eq!(
             listener.accept().unwrap_err().kind(),
             std::io::ErrorKind::WouldBlock
@@ -237,7 +265,7 @@ mod tests {
             assert_eq!(package.metadata["post_install_steps"], recipe);
             assert_eq!(
                 package.metadata["irnbru_reviewed_scripts"][exemption.script],
-                hash(exemption.contents.as_bytes())
+                approved_digest(&package).unwrap().unwrap()
             );
         }
     }
@@ -254,9 +282,11 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
         fs::create_dir(root.join("libexec")).unwrap();
-        fs::write(root.join(EXEMPTIONS[0].script), EXEMPTIONS[0].contents).unwrap();
-        EXEMPTIONS[0].verify(&root).unwrap();
+        let contents = b"echo reviewed";
+        let digest = hash(contents);
+        fs::write(root.join(EXEMPTIONS[0].script), contents).unwrap();
+        EXEMPTIONS[0].verify(&root, &digest).unwrap();
         fs::write(root.join(EXEMPTIONS[0].script), "#!/bin/bash\ntrue\n").unwrap();
-        assert!(EXEMPTIONS[0].verify(&root).is_err());
+        assert!(EXEMPTIONS[0].verify(&root, &digest).is_err());
     }
 }

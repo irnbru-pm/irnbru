@@ -294,13 +294,14 @@ pub(super) fn prepare_files(
     version: &str,
     root: &Path,
     steps: &[PostInstallStep],
+    script_digest: Option<&str>,
 ) -> Result<std::collections::HashSet<(u64, u64)>> {
     let mut writable = std::collections::HashSet::new();
     let ctx = context(name, version, root);
     // Check every exemption's bytes before any step executes.
     for step in steps {
         if matches!(step.action, StepAction::Run { .. }) {
-            super::script_exemptions::find(name, step)?.verify(root)?;
+            super::script_exemptions::find(name, step)?.verify(root, script_digest.ok_or("Unsigned run step")?)?;
         }
     }
     // Keep each declarative block together so shared existence guards are cached.
@@ -309,7 +310,7 @@ pub(super) fn prepare_files(
         if matches!(step.action, StepAction::Run { .. }) {
             zb_io::installer::post_install::run_isolated_steps_tracking_modes(&ctx, &steps[start..index], &mut writable)
                 .map_err(|e| e.to_string())?;
-            super::script_exemptions::find(name, step)?.run(root)?;
+            super::script_exemptions::find(name, step)?.run(root, script_digest.ok_or("Unsigned run step")?)?;
             start = index + 1;
         }
     }
@@ -586,7 +587,7 @@ mod tests {
         let steps = validate("fontconfig", &recipe).unwrap();
         assert_eq!(notices(&steps).unwrap().len(), 1);
         let root = tempfile::tempdir().unwrap();
-        prepare_files("fontconfig", "2.18.4", root.path(), &steps).unwrap();
+        prepare_files("fontconfig", "2.18.4", root.path(), &steps, None).unwrap();
     }
     #[test]
     fn real_node_file_recipe_uses_the_generic_runner() {
@@ -596,7 +597,7 @@ mod tests {
         let root = Path::new(&source);
         let steps: Vec<PostInstallStep> =
             serde_json::from_str(include_str!("../../tests/fixtures/preparation/node.json")).unwrap();
-        prepare_files("node", "1", root, &steps).unwrap();
+        prepare_files("node", "1", root, &steps, None).unwrap();
         assert!(root.join("bin/npm").is_file());
         assert!(root.join("bin/npx").is_file());
     }

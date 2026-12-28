@@ -68,7 +68,7 @@ mod tests {
 
         assert!(detach_clang_config_link(&root, &recipe).unwrap());
         stage_defaults(&root).unwrap();
-        hooks::prepare_files("llvm@22", "22.1.8", &root, &recipe).unwrap();
+        hooks::prepare_files("llvm@22", "22.1.8", &root, &recipe, None).unwrap();
         restore_clang_config_link(&root).unwrap();
         let defaults = root.join("etc.example/clang");
         assert_eq!(
