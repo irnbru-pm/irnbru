@@ -35,7 +35,10 @@ extension Paranoia {
         switch self {
         case .yolo: false
         case .sensible:
-            ["git", "git-lfs", "node", "python", "go", "rust", "ruby", "jq", "npm", "pnpm", "yarn", "uv", "bun", "deno"]
+            ["bash", "zsh", "dash", "fish", "ksh", "mksh", "nushell", "powershell", "tcsh",
+             "python", "pypy", "pypy3", "ruby", "perl", "php", "lua", "luajit", "tcl-tk", "openjdk",
+             "node", "go", "rust", "jq", "npm", "pnpm", "yarn", "uv", "bun", "deno",
+             "git", "git-lfs", "openssh", "make", "just", "direnv", "mise", "asdf", "tmux"]
                 .contains(String(name.prefix { $0 != "@" }))
         case .paranoid: true
         }

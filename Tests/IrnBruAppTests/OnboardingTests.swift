@@ -41,22 +41,22 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
         try data.write(to: dir.appendingPathComponent("INSTALL_RECEIPT.json"))
     }
     try receipt("Cellar/jq/1", "homebrew/core")
-    #expect(scan().canTrashPrefix)
+    #expect(!scan().hasTrashCaveats)
     try receipt("Cellar/gh/1", "automic-vault/isotopes")
     try receipt("Cellar/gh/2", "homebrew/core")
     let found = scan()
     #expect(found.formulae == ["jq"])
     #expect(found.credentialPackages.isEmpty)
     #expect(found.notes.isEmpty)
-    #expect(!found.canTrashPrefix)
+    #expect(found.hasTrashCaveats)
     #expect(found.migratedRacks(in: ["gh", "jq"]) == ["jq"])
     try fm.removeItem(at: root.appendingPathComponent("Cellar/gh"))
     try receipt("Caskroom/automic-vault/.metadata", "automic-vault/isotopes")
     #expect(scan().notes.isEmpty)
-    #expect(!scan().canTrashPrefix)
+    #expect(scan().hasTrashCaveats)
     try fm.removeItem(at: root.appendingPathComponent("Caskroom"))
     try fm.createDirectory(at: root.appendingPathComponent("Library/Taps/automic-vault/homebrew-isotopes"), withIntermediateDirectories: true)
-    #expect(!scan().canTrashPrefix)
+    #expect(scan().hasTrashCaveats)
 }
 
 @Test func onboardingDiscoveryPreservesCustomTapIdentity() throws {
@@ -307,7 +307,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         choose.clickForTest()
         let sheet = try #require(wizard.window.attachedSheet)
         let controls = migrationButtons(sheet.contentView!)
-        #expect(controls.contains { $0.title == "Move /opt/homebrew to Trash" && !$0.isEnabled && $0.state == .off })
+        #expect(controls.contains { $0.title == "Move /opt/homebrew to Trash" && $0.isEnabled && $0.state == .off })
         let boxes = controls.filter { names.contains($0.title) }
         let table = try #require(migrationTable(sheet.contentView!))
         #expect(table.tableColumns.map(\.title) == ["Package", "Description"])
@@ -591,7 +591,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     }
     let tree = try #require(controls.first { $0.title == "tree" })
     toggle(tree)
-    #expect(!trash.isEnabled && trash.state == .off)
+    #expect(trash.isEnabled && trash.state == .off)
     toggle(tree)
     #expect(trash.isEnabled && trash.state == .on)
     toggle(trash)
@@ -637,7 +637,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     report.tabs.selectedSegment = 1
     report.tabs.sendAction(report.tabs.action, to: report.tabs.target)
     #expect(report.rows.map(\.name) == ["tree", "ollama-app", "visual-studio-code"])
-    #expect(report.rows.last?.detail == "Unsupported cask. Kept in Homebrew.")
+    #expect(report.rows.last?.detail == "Unsupported cask. Not migrated.")
 }
 
 @Test @MainActor func partialMigrationReportsSkippedFailedAndUnsupportedPackages() async throws {
@@ -951,7 +951,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let scan = OnboardingDiscovery.scan(prefixes: [root.path], paths: [])
     #expect(scan.formulae == ["admin", "libheif"])
     #expect(scan.indirectDependencies == ["libtiff", "webp", "caskdep", "simdjson"])
-    #expect(!scan.canTrashPrefix)
+    #expect(scan.hasTrashCaveats)
 }
 
 @Test @MainActor func migrationResultsFitLongListsAndSummarizeBuildFailures() async throws {
@@ -1044,7 +1044,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let model = SetupModel()
     #expect(model.choices.preset == .sensible)
     #expect(model.choices.touchID && model.choices.settings.approvalDuration == .five)
-    #expect(Paranoia.sensible.recommends("python@3.13"))
+    for name in ["bash", "zsh", "fish", "python@3.13", "perl", "lua", "php@8.3", "make", "tmux", "direnv"] {
+        #expect(Paranoia.sensible.recommends(name))
+        #expect(!Paranoia.yolo.recommends(name))
+    }
+    #expect(!Paranoia.sensible.recommends("custom/tap/bash"))
     #expect(!Paranoia.sensible.recommends("tree"))
     model.choices.settings.syncEnabled = false
     model.select(.sensible)
@@ -1087,7 +1091,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(controls.contains { $0.title.contains("brew rm") && $0.state == .on })
     let git = try #require(controls.first { $0.title == "git" })
     #expect(git.state == .off && git.isEnabled)
-    #expect(controls.contains { $0.title.contains("Trash") && $0.state == .off && !$0.isEnabled })
+    #expect(controls.contains { $0.title.contains("Trash") && $0.state == .off && $0.isEnabled })
     git.clickForTest()
     #expect(controls.contains { $0.title == "Migrate 3 Packages" })
     git.clickForTest()
@@ -1112,4 +1116,56 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     var expected = choices.settings
     expected.gatePreset = .paranoid
     #expect(settings.configuration == expected)
+}
+
+@Test func onboardingTrashReviewRejectsNewCaveatsAndPackages() {
+    let reviewed = OnboardingDiscovery(tools: [], formulae: ["bash", "tree"], notes: ["editor — unsupported cask"], homebrewInode: 42)
+    let warning = reviewed.trashWarning(migrated: ["bash"], loginShell: "/opt/homebrew/bin/bash")
+    #expect(warning?.contains("tree") == true)
+    #expect(warning?.contains("editor") == true)
+    #expect(warning?.contains("login shell") == true)
+    #expect(reviewed.coversTrashReview(.init(tools: [], formulae: ["tree"], notes: [], homebrewInode: 42)))
+    #expect(!reviewed.coversTrashReview(.init(tools: [], formulae: ["git"], notes: [], homebrewInode: 42)))
+    #expect(!reviewed.coversTrashReview(.init(tools: [], formulae: [], notes: ["new — unsupported cask"], homebrewInode: 42)))
+    #expect(!reviewed.coversTrashReview(.init(tools: [], formulae: [], notes: [], homebrewInode: 43)))
+}
+
+@Test(arguments: [false, true]) @MainActor
+func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
+    _ = NSApplication.shared
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    OnboardingProgress(defaults: defaults).step = .homebrew
+    var moved = false
+    let wizard = Onboarding(peer: { nil }, install: { names, reply in
+        #expect(names == "bash")
+        reply(names, nil)
+    }, enableHelper: {}, defaults: defaults, discovery: .init(tools: [], formulae: ["bash", "tree"],
+        notes: ["editor — unsupported cask"], homebrewInode: 42),
+        uninstallHomebrew: { _, _, _ in .init() },
+        trashHomebrew: { inode, _ in
+            #expect(inode == 42)
+            moved = true
+            return true
+        }, finished: {})
+    let window = wizard.window
+    try #require(migrationButtons(window.contentView!).first { $0.title == "Review Migration…" }).clickForTest()
+    let picker = try #require(window.attachedSheet)
+    let trash = try #require(migrationButtons(picker.contentView!).first { $0.title == "Move /opt/homebrew to Trash" })
+    #expect(trash.isEnabled && trash.state == .off)
+    trash.clickForTest()
+    window.endSheet(picker, returnCode: .alertFirstButtonReturn)
+    for _ in 0..<100 where window.attachedSheet == nil || window.attachedSheet === picker {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    let warning = try #require(window.attachedSheet)
+    #expect(!moved)
+    let buttons = migrationButtons(warning.contentView!)
+    #expect(warning.defaultButtonCell?.title == "Keep Homebrew")
+    #expect(buttons.contains { $0.title == "Move to Trash" && $0.keyEquivalent.isEmpty })
+    window.endSheet(warning, returnCode: approve ? .alertSecondButtonReturn : .alertFirstButtonReturn)
+    for _ in 0..<100 where !wizard.showingResults { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(wizard.showingResults)
+    #expect(moved == approve)
 }

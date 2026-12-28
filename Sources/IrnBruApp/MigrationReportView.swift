@@ -26,7 +26,7 @@ import IrnBruInstallation
             let cask = parts.count == 2 && parts[1].hasSuffix("cask")
             let kind = parts.last == "unsupported .pkg cask" ? ".pkg cask" : "cask"
             return Row(name: cask ? parts[0] : note,
-                       detail: cask ? "Unsupported \(kind). Kept in Homebrew." : "",
+                       detail: cask ? "Unsupported \(kind). Not migrated." : "",
                        symbol: "minus.circle", color: .secondaryLabelColor)
         }
         if !failed.isEmpty { sections.append(("Needs attention (\(failed.count))", failed)) }

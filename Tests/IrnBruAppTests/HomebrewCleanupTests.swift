@@ -250,3 +250,24 @@ func migratedGoogleCloudCaskReleasesOnlyUnusedDependencies(token: String) throws
     #expect(report.notes == ["Kept go to build cig."])
     #expect(!report.failed)
 }
+
+@Test func cleanupKeepsLoginShellAndItsDependencies() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    try recordingBrew(root)
+    for name in ["bash", "readline", "tree"] {
+        let dir = root.appendingPathComponent("Cellar/\(name)/1")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let deps = name == "bash" ? [["full_name": "readline"]] : []
+        try JSONSerialization.data(withJSONObject: ["runtime_dependencies": deps])
+            .write(to: dir.appendingPathComponent("INSTALL_RECEIPT.json"))
+    }
+    let shell = root.appendingPathComponent("bin/bash")
+    try Data().write(to: root.appendingPathComponent("Cellar/bash/1/bash"))
+    try fm.createSymbolicLink(atPath: shell.path, withDestinationPath: "../Cellar/bash/1/bash")
+    let result = try HomebrewCleanup(prefix: root).removeFormulae(["bash", "tree"], indirect: ["readline"], loginShell: shell.path)
+    #expect(result.removed == ["tree"])
+    #expect(result.notes.contains { $0.contains("login shell") })
+    #expect(try calls(root) == ["tree"])
+}

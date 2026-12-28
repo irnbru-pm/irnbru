@@ -146,7 +146,7 @@ struct HomebrewCleanup {
         throw InstallError.message(reason.map { String($0.prefix(300)) } ?? fallback)
     }
 
-    func removeFormulae(_ migrated: Set<String>, indirect: Set<String> = [], migratedCasks: Set<String> = [], progress: (String) -> Void = { _ in }) throws -> Report {
+    func removeFormulae(_ migrated: Set<String>, indirect: Set<String> = [], migratedCasks: Set<String> = [], loginShell: String? = OnboardingShell.current?.executable, progress: (String) -> Void = { _ in }) throws -> Report {
         let cellar = prefix.appendingPathComponent("Cellar")
         var graph: [String: Set<String>] = [:]
         for rack in try directories(cellar) {
@@ -179,6 +179,14 @@ struct HomebrewCleanup {
             }
         }
         var requiredBy: [String: String] = [:]
+        // Installing a protected shell does not change the account’s login shell.
+        if let loginShell {
+            let path = URL(fileURLWithPath: loginShell).resolvingSymlinksInPath().path
+            let base = cellar.resolvingSymlinksInPath().path + "/"
+            if path.hasPrefix(base), let rack = path.dropFirst(base.count).split(separator: "/").first {
+                requiredBy[String(rack)] = "your login shell (\(loginShell))"
+            }
+        }
         for (token, dependencies) in caskDependencies {
             for dependency in dependencies { requiredBy[dependency] = token }
         }

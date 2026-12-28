@@ -59,15 +59,38 @@ struct OnboardingDiscovery {
     var hasAutomicVaultTap = false
     var originals: [ManagedPackage: String] = [:]
 
-    var canTrashPrefix: Bool { !hasAutomicVaultTap && notes.isEmpty }
+    var hasTrashCaveats: Bool { hasAutomicVaultTap || !notes.isEmpty }
 
-    var retentionReason: String? {
-        if !notes.isEmpty {
-            let examples = notes.prefix(2).joined(separator: " · ")
-            return "Homebrew will stay in place. Some items need manual migration, including \(examples)."
+    func coversTrashReview(_ current: Self) -> Bool {
+        current.homebrewInode == homebrewInode &&
+        (!current.hasAutomicVaultTap || hasAutomicVaultTap) &&
+        Set(current.notes).isSubset(of: notes) &&
+        Set(current.formulae + current.credentialPackages).isSubset(of: formulae + credentialPackages) &&
+        current.indirectDependencies.isSubset(of: indirectDependencies)
+    }
+
+    func trashWarning(migrated: Set<String>, loginShell: String?) -> String? {
+        var warnings: [String] = []
+        let skipped = Set(formulae + credentialPackages).subtracting(migrated).sorted()
+        if !skipped.isEmpty {
+            let examples = skipped.prefix(5).joined(separator: ", ")
+            warnings.append("You’ll lose access to skipped packages under /opt/homebrew, including " + examples + (skipped.count > 5 ? " and \(skipped.count - 5) more." : "."))
         }
-        if hasAutomicVaultTap { return "Homebrew will stay in place to preserve the existing Automic Vault setup." }
-        return nil
+        if !notes.isEmpty {
+            warnings.append("These items need manual migration.\n" + notes.prefix(4).joined(separator: "\n") +
+                            (notes.count > 4 ? "\n… and \(notes.count - 4) more." : ""))
+        }
+        if notes.contains(where: { $0.hasSuffix("cask") }) {
+            warnings.append("Many apps installed through Homebrew Cask update themselves. Others will need manual updates. Apps that depend on Homebrew may stop working.")
+        }
+        if hasAutomicVaultTap { warnings.append("Moving Homebrew can break your Automic Vault setup.") }
+        if let loginShell, loginShell.hasPrefix("/opt/homebrew/") ||
+            URL(fileURLWithPath: loginShell).resolvingSymlinksInPath().path.hasPrefix("/opt/homebrew/") {
+            warnings.insert("Your login shell is \(loginShell). Change it before moving Homebrew or new terminal sessions may fail.", at: 0)
+        }
+        guard !warnings.isEmpty else { return nil }
+        warnings.append("The entire /opt/homebrew folder, including configuration and data, will move to the Trash.")
+        return warnings.joined(separator: "\n\n")
     }
 
     private static func isAutomicVault(_ receipt: [String: Any]) -> Bool {
@@ -287,14 +310,13 @@ struct OnboardingDiscovery {
     private let uninstallHomebrew: (OnboardingDiscovery, Set<String>, HomebrewCleanup.Progress) async -> HomebrewCleanup.Report
     private var uninstallRequested = true
     private var uninstallFailed = false
-    private let trashHomebrew: (UInt64, [String]) async throws -> Bool
+    private let trashHomebrew: (UInt64, OnboardingDiscovery) async throws -> Bool
     private var migrationFailures: [String: String] = [:]
     private var removedPackages = Set<String>()
     private var cleanupNotes: [String] = []
     private var migratedPackages = Set<String>()
-    private var cleanupApproved = Set<String>()
     private var homebrewTrashed = false
-    private var trashRequested = false
+    private var trashRequested: Bool?
     private weak var trashCheckbox: NSButton?
     private enum MigrationPhase { case choosing, migrating, results }
     private var migrationPhase: MigrationPhase = .choosing
@@ -306,7 +328,7 @@ struct OnboardingDiscovery {
          shell: OnboardingShell? = nil, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(),
          hasLogin: @escaping (ManagedPackage) -> Bool = { MigrationLogin().contains($0) },
          uninstallHomebrew: @escaping (OnboardingDiscovery, Set<String>, HomebrewCleanup.Progress) async -> HomebrewCleanup.Report = HomebrewCleanup.uninstall,
-         trashHomebrew: @escaping (UInt64, [String]) async throws -> Bool = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
+         trashHomebrew: @escaping (UInt64, OnboardingDiscovery) async throws -> Bool = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
         self.shell = shell
         self.peer = peer; self.install = install; self.enableHelper = enableHelper; self.finished = finished
         self.hasLogin = hasLogin
@@ -318,7 +340,6 @@ struct OnboardingDiscovery {
         window.autorecalculatesKeyViewLoop = true
         let root = NSView(); window.contentView = root
         model.choices = progress.choices
-        trashRequested = model.choices.preset == .paranoid
         model.touchIDAvailable = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         scroll.verticalScrollElasticity = .none
         scroll.horizontalScrollElasticity = .none
@@ -659,11 +680,10 @@ struct OnboardingDiscovery {
             }
             table.addCleanupOption(uninstall, explanation)
         }
-        if !packageCheckboxes.isEmpty, discovery.homebrewInode != nil, !homebrewTrashed {
+        if discovery.homebrewInode != nil, !homebrewTrashed {
             let checkbox = NSButton(checkboxWithTitle: "Move /opt/homebrew to Trash", target: self, action: #selector(changeTrashPreference(_:)))
             trashCheckbox = checkbox
-            checkbox.isEnabled = discovery.canTrashPrefix
-            table.addCleanupOption(checkbox, discovery.retentionReason ?? "Only after all packages migrate and requested uninstalls succeed. If you keep Homebrew, put /opt/bru/bin first in PATH.")
+            table.addCleanupOption(checkbox, "Only after the selected packages migrate and requested uninstalls succeed. You’ll confirm separately if anything needs manual migration or is skipped.")
         }
         alert.accessoryView = table
         let action = alert.addButton(withTitle: "Migrate")
@@ -673,7 +693,7 @@ struct OnboardingDiscovery {
         updateMigrationControls()
         alert.beginSheetModal(for: window) { [weak self] result in
             guard let self else { return }
-            let moveToTrash = self.trashCheckbox?.state == .on && self.trashCheckbox?.isEnabled == true
+            let moveToTrash = self.trashCheckbox?.state == .on
             self.trashCheckbox = nil
             self.pickerBoxes = []; self.pickerAction = nil
             guard result == .alertFirstButtonReturn else {
@@ -770,7 +790,7 @@ struct OnboardingDiscovery {
         if progress.step == .paranoia {
             let preset = model.choices.preset
             for box in packageCheckboxes { box.state = preset.recommends(box.title) ? .on : .off }
-            trashRequested = preset == .paranoid
+            trashRequested = nil
         }
         if progress.step == .tools {
             guard signOut?.busy != true, let proceed = pendingMigration else { return }
@@ -824,9 +844,8 @@ struct OnboardingDiscovery {
         next.isHidden = false
         model.busy = settingsBusy || helperBusy && progress.step == .install
         let selected = pickerBoxes.filter { $0.state == .on }.count
-        let canTrash = discovery.canTrashPrefix && selected == pickerBoxes.count
-        trashCheckbox?.state = trashRequested && canTrash ? .on : .off
-        trashCheckbox?.isEnabled = canTrash
+        let defaultTrash = model.choices.preset == .paranoid && !discovery.hasTrashCaveats && selected == pickerBoxes.count
+        trashCheckbox?.state = (trashRequested ?? defaultTrash) ? .on : .off
         pickerAction?.isEnabled = selected > 0
         if let action = pickerAction {
             action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
@@ -973,15 +992,26 @@ struct OnboardingDiscovery {
         guard migrating else { return }
         migrationProgress.report(message)
     }
-    @concurrent private static func moveHomebrewToTrash(_ inode: UInt64, names: [String]) async throws -> Bool {
+    @concurrent private static func moveHomebrewToTrash(_ inode: UInt64, reviewed: OnboardingDiscovery) async throws -> Bool {
         let current = OnboardingDiscovery.scan(paths: [])
-        guard current.homebrewInode == inode else { throw InstallError.message("Homebrew changed during migration.") }
-        let remaining = Set(current.formulae + current.credentialPackages).subtracting(names)
-        if current.canTrashPrefix, remaining.isEmpty {
-            try await LifecycleConnection.trashHomebrew(inode)
-            return true
+        guard reviewed.coversTrashReview(current), current.homebrewInode == inode else {
+            throw InstallError.message("Homebrew changed during migration. Review it again before moving it to the Trash.")
         }
-        return false
+        try await LifecycleConnection.trashHomebrew(inode)
+        return true
+    }
+
+    private func confirmHomebrewTrash() async -> Bool {
+        guard let warning = discovery.trashWarning(migrated: migratedPackages, loginShell: shell?.executable) else { return true }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Move Homebrew to the Trash anyway?"
+        alert.informativeText = warning
+        alert.addButton(withTitle: "Keep Homebrew").keyEquivalent = "\r"
+        let move = alert.addButton(withTitle: "Move to Trash")
+        move.hasDestructiveAction = true
+        move.keyEquivalent = ""
+        return await alert.beginSheetModal(for: window) == .alertSecondButtonReturn
     }
 
     private func migratePackages(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
@@ -1004,13 +1034,13 @@ struct OnboardingDiscovery {
                     self.migrationFailures[name] = installed.contains(name) ? nil :
                         failures?[name] ?? MigrationCheck.reason(for: name, failure: failure)
                 }
-                await self.finishMigration(installed, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash,
+                await self.finishMigration(installed, moveToTrash: moveToTrash,
                                            failed: failure != nil || installed.count != names.count)
             }
         }
     }
 
-    private func finishMigration(_ installed: Set<String>, hardenedToolsOnly: Bool, moveToTrash: Bool, failed: Bool) async {
+    private func finishMigration(_ installed: Set<String>, moveToTrash: Bool, failed: Bool) async {
         migrationID = UUID()
         let id = migrationID
         migratedPackages.formUnion(installed)
@@ -1027,18 +1057,17 @@ struct OnboardingDiscovery {
             removedPackages.formUnion(report.removed)
             uninstallFailed = uninstallFailed || report.failed
         }
-        if moveToTrash, !hardenedToolsOnly, let inode = discovery.homebrewInode {
-            cleanupApproved.formUnion(installed)
-            let complete = !failed && !uninstallFailed && discovery.canTrashPrefix &&
-                Set(discovery.formulae + discovery.credentialPackages).isSubset(of: cleanupApproved)
-            if complete {
+        if moveToTrash, let inode = discovery.homebrewInode {
+            if !failed, !uninstallFailed, await confirmHomebrewTrash() {
+                guard migrationID == id else { return }
                 reportMigrationProgress("Moving Homebrew to the Trash…")
                 do {
-                    homebrewTrashed = try await trashHomebrew(inode, cleanupApproved.sorted())
+                    homebrewTrashed = try await trashHomebrew(inode, discovery)
                     if !homebrewTrashed { cleanupNotes.append("Homebrew stayed in place.") }
                 } catch { cleanupNotes.append("Homebrew cleanup failed: " + error.localizedDescription) }
                 guard migrationID == id else { return }
             } else {
+                guard migrationID == id else { return }
                 cleanupNotes.append("Homebrew stayed in place.")
             }
         }
