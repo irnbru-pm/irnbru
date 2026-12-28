@@ -273,6 +273,7 @@ struct OnboardingDiscovery {
     private var helperEnabled = false
     private var helperChecking = false
     private var helperBusy = false
+    private var helperProgress: NSWindow?
     private let configure = NSButton(title: "Configure…", target: nil, action: nil)
     private var currentTouchID = false
     private var settingsBusy = false
@@ -431,11 +432,27 @@ struct OnboardingDiscovery {
     }
     func setHelperChecking(_ checking: Bool) {
         helperChecking = checking
+        finishHelperProgressIfIdle()
         updateMigrationControls()
     }
     func setHelperBusy(_ busy: Bool) {
         helperBusy = busy
+        if busy, progress.step == .install, window.attachedSheet == nil, helperProgress == nil {
+            let sheet = NSWindow(contentViewController: NSHostingController(rootView: HelperProgressView()))
+            sheet.styleMask = [.titled]
+            sheet.title = "Checking the IrnBru helper"
+            sheet.titleVisibility = .hidden
+            helperProgress = sheet
+            window.beginSheet(sheet)
+        }
+        finishHelperProgressIfIdle()
         updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
+    }
+    // Registration can hand off to System Settings before the app rechecks approval.
+    private func finishHelperProgressIfIdle() {
+        guard !helperBusy, !helperChecking, let sheet = helperProgress else { return }
+        helperProgress = nil
+        window.endSheet(sheet)
     }
     func updateHelperControls(status: SMAppService.Status, setupComplete: Bool = InstallerUpdate.setupComplete) {
         helperEnabled = status == .enabled && setupComplete
@@ -719,7 +736,10 @@ struct OnboardingDiscovery {
 
     @objc private func showHelperInfo() {
         if infoPopover.isShown { infoPopover.close(); return }
-        let controller = NSHostingController(rootView: Text(Self.helperExplanation)
+        let controller = NSHostingController(rootView: VStack(alignment: .leading, spacing: 10) {
+            Text(Self.helperExplanation)
+            Link("Read more in the GitHub README", destination: URL(string: "https://github.com/irnbru-pm/irnbru#readme")!)
+        }
             .frame(width: 310, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding())
         infoPopover.contentViewController = controller
         infoPopover.contentSize = controller.view.fittingSize

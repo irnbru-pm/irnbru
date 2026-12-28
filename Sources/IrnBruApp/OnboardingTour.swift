@@ -97,6 +97,27 @@ private func artwork(_ name: String) -> Image {
         .resizable()
 }
 
+struct HelperProgressView: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Checking the IrnBru helper…").font(.title3.bold())
+            }
+            Text("In System Settings, open **Login Items** and turn on **IrnBru** under **Background App Activity**. Then return to IrnBru.")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            artwork("HelperApproval")
+                .scaledToFit()
+                .frame(height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .accessibilityLabel("The IrnBru switch is on the right side of the row.")
+        }
+        .frame(width: 396)
+        .padding(24)
+    }
+}
+
 private struct ToolMark: View {
     let name: String
     var body: some View {
