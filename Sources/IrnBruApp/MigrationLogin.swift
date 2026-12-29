@@ -10,7 +10,8 @@ struct MigrationLogin {
     private var config: String { environment["XDG_CONFIG_HOME"] ?? home + "/.config" }
 
     func ssoSignIns() -> [AWSProfiles.SignIn] {
-        let path = environment["AWS_CONFIG_FILE"] ?? home + "/.aws/config"
+        guard environment["AWS_CONFIG_FILE"] == nil else { return [] }
+        let path = home + "/.aws/config"
         guard let config = try? AWSProfiles.read(path),
               let profiles = try? AWSProfiles(config: config, credentials: "") else { return [] }
         return profiles.ssoSignIns
@@ -19,8 +20,7 @@ struct MigrationLogin {
     func canImport(_ package: ManagedPackage) -> Bool {
         switch package {
         case .aws:
-            // SSO and console caches are login evidence only. The importer uses
-            // the standard profile files and accepts long-lived key pairs.
+            // Named SSO sessions are reviewed separately from access keys.
             guard environment["AWS_SHARED_CREDENTIALS_FILE"] == nil, environment["AWS_CONFIG_FILE"] == nil,
                   let profiles = try? AWSProfiles.load(directory: home + "/.aws") else { return false }
             return profiles.rows(stored: []).contains { $0.importDigest != nil }

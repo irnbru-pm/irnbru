@@ -55,10 +55,7 @@ extension ManagedPackage {
 }
 
 @MainActor final class CredentialMigrationReview: NSObject {
-    typealias Import = (ManagedPackage, @escaping @Sendable (Bool, String?) -> Void) -> Void
-    typealias CancelLogin = @MainActor () -> Void
-    typealias Login = @MainActor (String, @escaping @Sendable (String?) -> Void) -> CancelLogin
-    private let login: Login
+    typealias Import = (ManagedPackage, String?, @escaping @Sendable (Bool, String?) -> Void) -> Void
     private let importer: Import
     let views = NSStackView()
     private let details = NSPopover()
@@ -69,7 +66,7 @@ extension ManagedPackage {
         var help: String {
             guard let signIn else { return tool.migrationHelp }
             let names = ([signIn.profile] + signIn.sharedProfiles).joined(separator: ", ")
-            return "Profiles using \(signIn.session): \(names)\n\nSign in through AWS to save a new session in IrnBru’s protected Keychain. Your original AWS CLI session stays in place."
+            return "Profiles using \(signIn.session): \(names)\n\nChoose an active AWS session file to import into Keychain. Your profiles stay in place. If you skip this, AWS can ask you to sign in when you first use the profile."
         }
         let box: NSButton?
         let status: NSTextField
@@ -78,8 +75,6 @@ extension ManagedPackage {
     }
     private var rows: [Row] = []
     private var request: UUID?
-    private var activeSignIn: (index: Int, cancel: CancelLogin)?
-    var canCancelSignIn: Bool { activeSignIn != nil }
     var changed: () -> Void = {}
     var busy: Bool { request != nil }
     private var selectedIndices: [Int] { rows.indices.filter { !rows[$0].imported && rows[$0].box?.state == .on } }
@@ -87,9 +82,8 @@ extension ManagedPackage {
     var retrying: Bool { rows.contains { $0.error != nil && $0.box?.state == .on } }
 
     init(tools: [ManagedPackage], canImport: (ManagedPackage) -> Bool,
-         signIns: [AWSProfiles.SignIn] = [], login: @escaping Login = CredentialMigrationReview.signIn,
+         signIns: [AWSProfiles.SignIn] = [],
          importer: @escaping Import) {
-        self.login = login
         self.importer = importer
         super.init()
         views.orientation = .vertical
@@ -101,7 +95,7 @@ extension ManagedPackage {
         }
         let candidates = Set(tools.filter { $0.importScope != nil && canImport($0) })
         let intro = NSTextField(wrappingLabelWithString: !signIns.isEmpty
-            ? "Sign in through your browser once per AWS SSO session. IrnBru saves new sessions in Keychain and leaves your existing logins in place. You’ll review other imports separately."
+            ? "Import active AWS SSO sessions from files or sign in on first use. You’ll review each import and decide separately whether to remove local copies."
             : !candidates.isEmpty
             ? "Keep your accounts in IrnBru’s protected Keychain. You’ll review each import and decide separately whether to remove local copies."
             : "Sign in with your new tools to protect your credentials in IrnBru’s Keychain. Your existing logins stay in place.")
@@ -138,7 +132,7 @@ extension ManagedPackage {
             box.state = available ? .on : .off
             let mark = NSHostingView(rootView: ToolMark(name: tool == .keyring ? "key.fill" : tool.rawValue)
                 .frame(width: 21, height: 21).foregroundStyle(.orange).accessibilityHidden(true))
-            let status = NSTextField(labelWithString: signIn.map { "Sign in · " + $0.session } ?? (available ? (tool.importScope ?? tool.signIn) : tool.signIn))
+            let status = NSTextField(labelWithString: signIn.map { "Import · " + $0.session } ?? (available ? (tool.importScope ?? tool.signIn) : tool.signIn))
             status.lineBreakMode = .byTruncatingTail
             status.toolTip = signIn?.session
             status.textColor = .secondaryLabelColor
@@ -235,12 +229,11 @@ extension ManagedPackage {
         let signIn = rows[index].signIn
         let id = UUID()
         request = id
-        summary.stringValue = signIn.map { "Complete AWS sign-in for \($0.session) in your browser." }
-            ?? "Review the import for \(tool.name) in IrnBru Helper."
-        let complete: @Sendable (Bool, String?) -> Void = { [weak self] removed, error in
+        summary.stringValue = "Review the import for \(signIn?.session ?? tool.name) in IrnBru Helper."
+        update()
+        importer(tool, signIn?.profile) { [weak self] removed, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
-                self.activeSignIn = nil
                 self.rows[index].error = error
                 if let error {
                     self.request = nil
@@ -253,59 +246,17 @@ extension ManagedPackage {
                 self.rows[index].imported = true
                 self.rows[index].box?.state = .off
                 let cleanup = tool == .gh ? "Plaintext removed · Keychain kept" : "Local copies removed"
-                self.rows[index].status.stringValue = signIn.map { "Signed in · " + $0.session }
+                self.rows[index].status.stringValue = signIn.map { (removed ? "Imported, file removed · " : "Imported, file kept · ") + $0.session }
                     ?? (removed ? "Imported · " + cleanup : "Imported · Originals kept")
                 self.rows[index].status.textColor = .secondaryLabelColor
                 self.run(remaining.dropFirst())
             }
         }
-        if let signIn {
-            let cancel = login(signIn.profile) { complete(false, $0) }
-            activeSignIn = (index, cancel)
-            update()
-        } else {
-            update()
-            importer(tool, complete)
-        }
-    }
-
-    func cancelSignIn() {
-        guard let activeSignIn else { return }
-        let index = activeSignIn.index
-        stopRequest()
-        rows[index].box?.state = .off
-        rows[index].error = nil
-        rows[index].status.textColor = .secondaryLabelColor
-        rows[index].status.stringValue = "Canceled · " + (rows[index].signIn?.session ?? "")
-        summary.stringValue = "AWS sign-in canceled. Select the session again to retry."
-        update()
-    }
-
-    private static func signIn(profile: String, reply: @escaping @Sendable (String?) -> Void) -> CancelLogin {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: ManagedPackage.aws.command)
-        process.arguments = ["sso", "login", "--profile", profile]
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        process.terminationHandler = { child in
-            reply(child.terminationStatus == 0 ? nil : "AWS sign-in for \(profile) didn’t finish. Retry or skip this session.")
-        }
-        do { try process.run() }
-        catch { reply("Couldn’t open IrnBru’s AWS CLI. Check the installation and retry.") }
-        return { if process.isRunning { process.terminate() } }
-    }
-
-    private func stopRequest() {
-        // Invalidate the reply before terminating the launcher, even if a retry starts immediately.
-        request = nil
-        activeSignIn?.cancel()
-        activeSignIn = nil
     }
 
     func disconnected() {
         guard busy else { return }
-        stopRequest()
+        request = nil
         summary.stringValue = "Connection lost. Check your accounts before retrying."
         update()
     }

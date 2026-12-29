@@ -78,7 +78,7 @@ public struct VaultStore: Sendable {
             throw AuthorizationFailure("IrnBru already has a different Google credential for this account. The source record was kept.")
         }
     }
-    private func insertIfAbsent(_ data: Data, account: String) throws {
+    func insertIfAbsent(_ data: Data, account: String) throws {
         guard try existingQuery(account) == nil else { return }
         var attributes = query(account)
         attributes.merge(try KeychainDefaults.load().creationAttributes) { _, new in new }

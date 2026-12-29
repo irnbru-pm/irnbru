@@ -4,7 +4,7 @@ After package installation, **Migrate Credentials** lists the hardened tools Irn
 
 | Tool | What you can bring along |
 | --- | --- |
-| AWS CLI | Long-lived key pairs from the standard AWS config and credentials files. Sign in once per [named SSO session](aws-sso.md) during migration. Renew console sessions separately. |
+| AWS CLI | Long-lived key pairs from the standard AWS config and credentials files. Import an active [named SSO session](aws-sso.md) from a file or sign in on first use. Renew console sessions separately. |
 | GitHub CLI | Accounts configured in `hosts.yml`. macOS may ask for permission to read GitHub CLI’s Keychain items. Those original items stay in place. |
 | Google Cloud CLI | Supported user logins in the default CLI database. Service accounts and application default credentials are separate. |
 

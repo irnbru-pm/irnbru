@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import IrnBruCore
 import IrnBruAuthorization
 import IrnBruInstallation
@@ -319,22 +320,37 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
-    // The app supplies a tool identifier only. Source paths, destination and
+    // The app supplies tool and profile identifiers only. Source paths, destination and
     // both approval decisions belong to the helper. No credentials cross XPC.
-    func migrateToolCredentials(_ tool: String, reply: @escaping @Sendable (Bool, String?) -> Void) {
+    func migrateToolCredentials(_ tool: String, ssoProfile: String?, reply: @escaping @Sendable (Bool, String?) -> Void) {
         guard let package = ManagedPackage(rawValue: tool), let process = try? scriptRequester() else {
             reply(false, "Open IrnBru to migrate credentials.")
             return
         }
         Task { @MainActor in do {
             let source: String
-            switch package {
-            case .aws: source = "all supported access key pairs in ~/.aws/config and ~/.aws/credentials"
-            case .gh: source = "the configured GitHub CLI accounts in hosts.yml and macOS Keychain. macOS may ask for access"
-            case .gcloud:
-                _ = try SignedCLIPackage.gcloud.executable
-                source = "all supported Google Cloud user logins in ~/.config/gcloud/credentials.db"
-            default: throw IPCError.invalidSnapshot
+            let sso: AWSSSOProfile?
+            let title: String
+            if let ssoProfile {
+                guard package == .aws else { throw IPCError.invalidSnapshot }
+                let config = try AWSProfiles.read(NSHomeDirectory() + "/.aws/config")
+                guard let profile = try AWSProfileChain.parse(config, selectedProfile: ssoProfile).sso else {
+                    throw AuthorizationFailure("AWS SSO profile changed. Review your AWS configuration.")
+                }
+                sso = profile
+                title = "AWS SSO"
+                source = "the session file you select for ‘\(profile.sessionName)’ (\(profile.startURL), \(profile.region))"
+            } else {
+                sso = nil
+                title = package.name
+                switch package {
+                case .aws: source = "all supported access key pairs in ~/.aws/config and ~/.aws/credentials"
+                case .gh: source = "the configured GitHub CLI accounts in hosts.yml and macOS Keychain. macOS may ask for access"
+                case .gcloud:
+                    _ = try SignedCLIPackage.gcloud.executable
+                    source = "all supported Google Cloud user logins in ~/.config/gcloud/credentials.db"
+                default: throw IPCError.invalidSnapshot
+                }
             }
             let requester = try await Self.inspectRequester(process)
             let revision = approvals.currentRevision
@@ -344,7 +360,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             guard current(), !PackageReview.reviewing else { throw AuthorizationFailure("Finish the current approval and retry.") }
             PackageReview.reviewing = true
             defer { PackageReview.reviewing = false }
-            let window = ApprovalConfirmation(title: "Import \(package.name) Credentials?",
+            let window = ApprovalConfirmation(title: "Import \(title) Credentials?",
                 details: "Copy \(source). Existing IrnBru credentials will never be replaced. Removing local copies is a separate choice.",
                 confirm: "Import", defaultToCancel: true,
                 context: ApprovalLayout.packageRequester(requester.evidence, width: ApprovalLayout.compactWidth))
@@ -356,13 +372,31 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             var removed = false
             let cleanup = { @MainActor in
                 guard current() else { return false }
-                let panel = ApprovalConfirmation(title: "Remove Local Copies for \(package.name)?",
-                    details: "IrnBru verified the imported credentials in Keychain. Removing the matching local copies can sign other tools out. Original Keychain items and remote accounts stay unchanged.",
+                let panel = ApprovalConfirmation(title: "Remove Local Copies for \(title)?",
+                    details: sso != nil ? "IrnBru verified the session in Keychain. Removing the selected file may sign other AWS tools out. Your profiles will stay in place." : "IrnBru verified the imported credentials in Keychain. Removing the matching local copies can sign other tools out. Original Keychain items and remote accounts stay unchanged.",
                     confirm: "Remove Local Copies", cancel: "Keep Originals", defaultToCancel: true, destructive: true)
                 NSApp.activate()
                 defer { panel.orderOut(nil) }
                 removed = NSApp.runModal(for: panel) == .alertFirstButtonReturn && current()
                 return removed
+            }
+            if let sso {
+                let panel = NSOpenPanel()
+                panel.title = "Import AWS SSO Session"
+                let filename = AWSSessionImport.filename(for: sso)
+                panel.message = "For ‘\(sso.sessionName)’, choose the JSON file beginning with \(filename.prefix(10)). You can also cancel and sign in on first use."
+                panel.allowedContentTypes = [.json]
+                panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".aws/sso/cache")
+                panel.resolvesAliases = false
+                panel.prompt = "Import"
+                NSApp.activate()
+                guard panel.runModal() == .OK, let url = panel.url, current() else {
+                    reply(false, "Import canceled. Deselect the session to sign in on first use.")
+                    return
+                }
+                let deleted = try AWSSessionImport.migrate(selection: url, profile: sso, confirmCleanup: cleanup)
+                reply(deleted, nil)
+                return
             }
             switch package {
             case .aws: try HomebrewCredentialMigration.moveAWS(confirmCleanup: cleanup)

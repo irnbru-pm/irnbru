@@ -9,8 +9,8 @@ public struct AWSSSOServiceError: Error, LocalizedError, Sendable {
     }
 }
 
-// The only persistent copy lives behind the helper's Keychain entitlement.
-struct AWSSSOSession: Codable {
+// The managed session lives behind the helper's Keychain entitlement.
+struct AWSSSOSession: Codable, Equatable {
     var accessToken: String
     var refreshToken: String?
     var expiration: Date
@@ -92,7 +92,7 @@ struct AWSSSOSession: Codable {
         if !forceLogin, let data = try read(profile.sessionKey) {
             guard data.count <= 128 * 1024 else { throw AuthorizationFailure("Oversized SSO session.") }
             var session = try JSONDecoder().decode(AWSSSOSession.self, from: data)
-            if session.expiration.timeIntervalSince(now()) > 300 { return session.accessToken }
+            if session.expiration > now(), session.refreshToken == nil || session.clientSecretExpiresAt <= now() || session.expiration.timeIntervalSince(now()) > 300 { return session.accessToken }
             if let refresh = session.refreshToken, session.clientSecretExpiresAt > now() {
                 do {
                     let token: Token = try await post(profile, path: "token", operation: "token refresh", body: ["grantType": "refresh_token", "clientId": session.clientId, "clientSecret": session.clientSecret, "refreshToken": refresh])

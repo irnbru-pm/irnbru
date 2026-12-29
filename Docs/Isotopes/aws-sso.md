@@ -1,9 +1,16 @@
 # IAM Identity Center profiles
 
-Already have named SSO sessions? **Migrate Credentials** offers one browser
-sign-in per supported session. Select ⓘ to see which profiles share it.
-IrnBru keeps your existing profile settings and saves the new session in
-Keychain. The original AWS CLI cache stays in place.
+**Migrate Credentials** lists named SSO sessions from `~/.aws/config`.
+Select ⓘ to see which profiles share a session. To import an active session,
+approve the import in IrnBru Helper and choose the JSON file matching the
+filename prefix in the picker. The helper checks the portal, region and
+expiry locally, then verifies the saved Keychain entry before offering to
+remove the file. Removing it can sign other AWS tools out.
+
+You can leave a session unchecked. IrnBru keeps your profiles and asks
+you to sign in when an approved command needs a session. No browser sign-in
+is required during onboarding. AWS can still reject a revoked session on
+first use.
 
 Run `aws configure sso` to create a profile. Choose a named SSO session
 and accept the default `sso:account:access` scope. The AWS wizard signs
@@ -67,8 +74,9 @@ out your browser or alter the stock AWS CLI’s cache.
 ## Storage and supported configuration
 
 Only the helper can read the SSO session from its protected Keychain access
-group. The session stays on this device and includes the access token, refresh
-token, and client registration. IrnBru does not read or write `~/.aws/sso/cache`.
+group. Imported sessions follow your Keychain settings and include refresh
+information when available. Normal managed commands use Keychain independently
+of the original AWS CLI cache.
 Every credential request still passes through the AWS gate. A session login
 does not authorize later commands on its own.
 

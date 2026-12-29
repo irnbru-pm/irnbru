@@ -330,3 +330,50 @@ sso_registration_scopes = sso:account:access
         #expect(!AWSInvocation.isSSOSetup(args))
     }
 }
+
+@Test func awsSSOImportChecksAuthorityExpiryAndCleanup() throws {
+    let profile = try #require(AWSProfileChain.parse(ssoConfig, selectedProfile: "work").sso)
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let fixture = """
+    {"startUrl":"https://example.awsapps.com/start","region":"us-east-1","accessToken":"fixture",
+     "expiresAt":"2029-01-01T12:00:00UTC","refreshToken":"example","clientId":"client",
+     "clientSecret":"example","registrationExpiresAt":"2030-01-01T12:00:00Z"}
+    """
+    for (field, invalid) in [("example.awsapps.com", "other.awsapps.com"), ("us-east-1", "eu-west-1"),
+                              ("2029", "2020"), ("2030", "2020"), ("clientId", "missing")] {
+        let data = Data(fixture.replacingOccurrences(of: field, with: invalid).utf8)
+        #expect(throws: AuthorizationFailure.self) { try AWSSessionImport.validated(data, for: profile, now: now) }
+    }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent(AWSSessionImport.filename(for: profile))
+    #expect(throws: AuthorizationFailure.self) {
+        try AWSSessionImport.migrate(selection: directory.appendingPathComponent("wrong.json"), profile: profile, now: now,
+                                     insert: { _, _ in Issue.record("Wrong session") }, read: { _ in nil }, confirmCleanup: { false })
+    }
+    try fixture.write(to: url, atomically: true, encoding: .utf8)
+    var saved: Data?
+    func migrate(_ cleanup: () -> Bool) throws -> Bool {
+        try AWSSessionImport.migrate(selection: url, profile: profile, now: now, insert: { data, key in
+            #expect(key == profile.sessionKey)
+            if saved == nil { saved = data }
+        }, read: { _ in saved }, confirmCleanup: cleanup)
+    }
+    #expect(try !migrate { false })
+    #expect(try String(contentsOf: url, encoding: .utf8) == fixture)
+    let original = try #require(saved)
+    saved = Data("{}".utf8)
+    #expect(throws: (any Error).self) { try migrate { Issue.record("Unverified copy"); return true } }
+    saved = original
+    #expect(throws: AuthorizationFailure.self) {
+        try migrate {
+            try? "changed".write(to: url, atomically: true, encoding: .utf8)
+            return true
+        }
+    }
+    #expect(try String(contentsOf: url, encoding: .utf8) == "changed")
+    try fixture.write(to: url, atomically: true, encoding: .utf8)
+    #expect(try migrate { true })
+    #expect(!FileManager.default.fileExists(atPath: url.path))
+}

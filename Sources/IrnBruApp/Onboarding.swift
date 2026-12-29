@@ -767,9 +767,9 @@ struct OnboardingDiscovery {
         let tools = Set(installed.compactMap(ManagedPackage.init(installName:))).subtracting([.jq])
         guard !tools.isEmpty else { return }
         let signIns = tools.contains(.aws) ? ssoSignIns() : []
-        let review = CredentialMigrationReview(tools: tools.sorted { $0.name < $1.name }, canImport: canImport, signIns: signIns) { [weak self] tool, reply in
+        let review = CredentialMigrationReview(tools: tools.sorted { $0.name < $1.name }, canImport: canImport, signIns: signIns) { [weak self] tool, profile, reply in
             guard let helper = self?.peer() else { reply(false, "Reconnect to IrnBru Helper and retry."); return }
-            helper.migrateToolCredentials(tool.rawValue, reply: reply)
+            helper.migrateToolCredentials(tool.rawValue, ssoProfile: profile, reply: reply)
         }
         review.changed = { [weak self] in self?.updateMigrationControls() }
         credentials = review
@@ -801,10 +801,6 @@ struct OnboardingDiscovery {
         }
         credentials = nil
         render(goingBack: true)
-    }
-
-    @objc private func cancelSignIn() {
-        credentials?.cancelSignIn()
     }
 
     @objc private func finishCredentials() {
@@ -888,14 +884,8 @@ struct OnboardingDiscovery {
             manualInfo.isHidden = canReviewMigration || discovery.notes.isEmpty
         case .tools:
             guard let credentials else { return }
-            if credentials.canCancelSignIn {
-                skip.title = "Cancel Sign-In"
-                skip.action = #selector(cancelSignIn)
-                skip.isHidden = false
-            } else {
-                skip.action = #selector(finishCredentials)
-                skip.isHidden = credentials.busy || credentials.selected.isEmpty
-            }
+            skip.action = #selector(finishCredentials)
+            skip.isHidden = credentials.busy || credentials.selected.isEmpty
             if credentials.busy { title = "Migrating…" }
             else if credentials.selected.isEmpty { title = "Continue" }
             else { title = credentials.retrying ? "Retry Import" : "Migrate Credentials" }
