@@ -137,12 +137,12 @@ struct HelperProgressView: View {
     var body: some View {
         VStack(spacing: 16) {
             if case .failed(let message) = model.phase {
-                Text("Couldn’t enable IrnBru").font(.title3.bold())
+                Text("Couldn’t Enable IrnBru").font(.title3.bold())
                 Text(message).multilineTextAlignment(.center).textSelection(.enabled)
             } else {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text(model.phase == .waiting ? "Waiting for macOS approval…" : "Checking the IrnBru helper…")
+                    Text(model.phase == .waiting ? "Waiting for macOS Approval…" : "Checking the IrnBru Helper…")
                         .font(.title3.bold())
                 }
             }
