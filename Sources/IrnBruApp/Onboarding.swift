@@ -302,7 +302,6 @@ struct OnboardingDiscovery {
     private let hasLogin: (ManagedPackage) -> Bool
     private var signOut: SignOutReview?
     private var pendingMigration: (() -> Void)?
-    private let actions = NSStackView()
     private let back = NSButton(image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back")!, target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
     private let closeButton = NSWindow.standardWindowButton(.closeButton, for: [.titled, .closable])!
@@ -535,8 +534,9 @@ struct OnboardingDiscovery {
         let appearing = [back, skip, manualInfo, heading, scroll].filter(\.isHidden)
         if changingPage { model.goingBack = goingBack }
         infoPopover.close()
-        for stack in [actions, content] {
-            for view in stack.arrangedSubviews { stack.removeArrangedSubview(view); view.removeFromSuperview() }
+        for view in content.arrangedSubviews {
+            content.removeArrangedSubview(view)
+            view.removeFromSuperview()
         }
         if step == .finish, model.step != .finish {
             checkShell()
@@ -558,7 +558,6 @@ struct OnboardingDiscovery {
         model.showingDetails = details
         heading.isHidden = !model.showingDetails
         scroll.isHidden = !model.showingDetails
-        actions.isHidden = step != .tools
         back.isHidden = step == .welcome
         heading.stringValue = migrating ? "Migrating Packages" : step.title
         updateMigrationControls()
@@ -576,18 +575,15 @@ struct OnboardingDiscovery {
             model.packageCount = packageCheckboxes.count
             model.selectedPackages = packageCheckboxes.filter { $0.state == .on }.count
         case .tools:
-            if let signOut {
-                add(signOut.views)
-                actions.addArrangedSubview(signOut.copy)
-                actions.addArrangedSubview(signOut.run)
-                add(actions)
-            }
+            if let signOut { add(signOut.views) }
         }
         window.recalculateKeyViewLoop()
-        next.imagePosition = .imageTrailing
         next.bezelColor = .systemOrange
         next.tintProminence = .primary
-        next.keyEquivalent = "\r"
+        if step != .tools {
+            next.imagePosition = .imageTrailing
+            next.keyEquivalent = "\r"
+        }
         if case .offer = model.shell {
             // Editing a startup file requires a deliberate click or keyboard selection.
             next.keyEquivalent = ""
@@ -765,7 +761,7 @@ struct OnboardingDiscovery {
         let tools = packages.sorted { $0.name < $1.name }.map {
             SignOutTool(package: $0, executable: discovery.originals[$0])
         }
-        let review = SignOutReview(tools: tools)
+        let review = SignOutReview(tools: tools, hasLogin: hasLogin)
         review.changed = { [weak self] in self?.updateMigrationControls() }
         signOut = review
         pendingMigration = proceed
@@ -800,6 +796,21 @@ struct OnboardingDiscovery {
         signOut = nil
         render(goingBack: true)
     }
+    @objc private func signOutSecondary() {
+        guard let signOut else { return }
+        if signOut.busy { signOut.stop() }
+        else if signOut.reviewed { signOut.launch() }
+        else { proceedAfterSignOut() }
+    }
+
+    private func proceedAfterSignOut() {
+        guard let proceed = pendingMigration else { return }
+        progress.step = .homebrew
+        pendingMigration = nil
+        signOut = nil
+        proceed()
+    }
+
     @objc private func goNext() {
         guard !migrating, !settingsBusy, window.attachedSheet == nil, !waitingForInstaller else { return }
         progress.choices = model.choices
@@ -811,11 +822,8 @@ struct OnboardingDiscovery {
             return
         }
         if progress.step == .tools {
-            guard signOut?.busy != true, let proceed = pendingMigration else { return }
-            progress.step = .homebrew
-            pendingMigration = nil
-            signOut = nil
-            proceed()
+            guard let signOut, !signOut.busy else { return }
+            if signOut.reviewed { proceedAfterSignOut() } else { signOut.launch() }
             return
         }
         if progress.step == .finish, case .offer(let edit) = model.shell {
@@ -866,6 +874,7 @@ struct OnboardingDiscovery {
             action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
         }
         selectPackages.title = selected == pickerBoxes.count ? "Deselect All" : "Select All"
+        skip.title = "Skip"
         skip.isHidden = true
         manualInfo.isHidden = true
         let title: String
@@ -880,7 +889,20 @@ struct OnboardingDiscovery {
             skip.action = #selector(skipMigration)
             skip.isHidden = !canReviewMigration
             manualInfo.isHidden = canReviewMigration || discovery.notes.isEmpty
-        case .tools: title = signOut?.reviewed == true ? "Continue" : "Skip"
+        case .tools:
+            guard let signOut else { return }
+            skip.action = #selector(signOutSecondary)
+            skip.isHidden = false
+            if signOut.busy {
+                title = "Running…"
+                skip.title = signOut.stopping ? "Stop Tracking" : "Stop Remaining"
+            } else if signOut.reviewed {
+                title = "Continue"
+                skip.title = signOut.retrying ? "Retry Selected" : "Run Selected"
+                skip.isHidden = signOut.selected.isEmpty
+            } else {
+                title = "Run in Terminal"
+            }
         case .finish where model.shell == .updating: title = "Updating…"
         case .finish:
             if case .offer(let edit) = model.shell {
@@ -892,6 +914,11 @@ struct OnboardingDiscovery {
         if next.title != title { next.title = title }
         next.isEnabled = !migrating && !settingsBusy && !waitingForInstaller
         skip.isEnabled = !waitingForInstaller
+        if progress.step == .tools, let signOut {
+            next.isEnabled = !signOut.busy && (signOut.reviewed || !signOut.selected.isEmpty)
+            next.keyEquivalent = next.isEnabled ? "\r" : ""
+            next.imagePosition = next.isEnabled ? .imageTrailing : .noImage
+        }
         if model.shell == .checking || model.shell == .updating { next.isEnabled = false; back.isEnabled = false }
         if settingsBusy || signOut?.busy == true { back.isEnabled = false; closeButton.isEnabled = false; next.isEnabled = false }
     }

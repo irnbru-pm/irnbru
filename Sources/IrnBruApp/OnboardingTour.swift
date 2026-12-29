@@ -176,7 +176,7 @@ struct HelperProgressView: View {
     }
 }
 
-private struct ToolMark: View {
+struct ToolMark: View {
     let name: String
     var body: some View {
         if let url = Bundle.module.url(forResource: name, withExtension: "svg", subdirectory: "SidebarMarks")

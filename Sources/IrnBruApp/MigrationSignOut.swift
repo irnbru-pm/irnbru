@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import IrnBruInstallation
 
 struct SignOutTool: Sendable {
@@ -111,17 +112,20 @@ struct SignOutRun {
     let tools: [SignOutTool]
     let views = NSStackView()
     let copy = NSButton(title: "Copy Commands", target: nil, action: nil)
-    let run = NSButton(title: "Run in Terminal", target: nil, action: nil)
+    private(set) var stopping = false
+    private let details = NSPopover()
     private let summary = NSTextField(wrappingLabelWithString: "")
     private var rows: [(tool: SignOutTool, box: NSButton, status: NSTextField)] = []
     private var current: SignOutRun?
     var changed: () -> Void = {}
     var busy: Bool { current != nil }
-    var reviewed = false
+    private(set) var reviewed = false
+    private var failed: Set<ManagedPackage> = []
+    var retrying: Bool { !selected.isEmpty && selected.allSatisfy { failed.contains($0.package) } }
     var selected: [SignOutTool] { rows.filter { $0.box.state == .on }.map(\.tool) }
     var preview: String { selected.compactMap(\.command).joined(separator: "\n") }
 
-    init(tools: [SignOutTool]) {
+    init(tools: [SignOutTool], hasLogin: (ManagedPackage) -> Bool) {
         self.tools = tools
         super.init()
         views.orientation = .vertical
@@ -135,59 +139,112 @@ struct SignOutRun {
             let field = NSTextField(wrappingLabelWithString: text)
             field.textColor = .secondaryLabelColor
             field.font = .systemFont(ofSize: 12)
-            field.preferredMaxLayoutWidth = 425
+            field.preferredMaxLayoutWidth = 660
             field.setContentCompressionResistancePriority(.required, for: .vertical)
             return field
         }
-        add(NSTextField(wrappingLabelWithString: "Choose which tools to sign out of before installation. Skip to migrate without signing out."))
-        for tool in tools {
+        let intro = NSTextField(labelWithString: "Sign out of your old tools, then sign back in with IrnBru after migration.")
+        intro.alignment = .center
+        intro.font = .systemFont(ofSize: 15)
+        add(intro)
+
+        let list = NSStackView()
+        list.orientation = .vertical
+        list.spacing = 0
+        let height: CGFloat = 54
+        for (index, tool) in tools.enumerated() {
+            if index > 0 {
+                let divider = NSBox()
+                divider.boxType = .separator
+                list.addArrangedSubview(divider)
+                divider.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -32).isActive = true
+            }
             let box = NSButton(checkboxWithTitle: tool.package.name, target: self, action: #selector(update))
-            box.font = .systemFont(ofSize: 13, weight: .semibold)
-            let status = label(tool.command != nil ? "" : tool.executable == nil ? "Original CLI not found" : "Manual steps")
-            let heading = NSStackView(views: [box, NSView(), status])
-            let card = NSBox()
-            card.boxType = .custom
-            card.cornerRadius = 10
-            card.borderWidth = 1
-            card.borderColor = .separatorColor
-            card.fillColor = .controlBackgroundColor
-            let body = NSStackView()
-            body.orientation = .vertical
-            body.alignment = .leading
-            body.spacing = 5
-            body.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
-            func line(_ item: NSView) {
-                body.addArrangedSubview(item)
-                item.widthAnchor.constraint(equalTo: body.widthAnchor, constant: -24).isActive = true
+            box.font = .systemFont(ofSize: 14, weight: .semibold)
+            box.state = tool.command != nil && hasLogin(tool.package) ? .on : .off
+            let mark = NSHostingView(rootView: ToolMark(name: tool.package == .keyring ? "key.fill" : tool.package.rawValue)
+                .frame(width: 21, height: 21).foregroundStyle(.orange).accessibilityHidden(true))
+            let status = NSTextField(labelWithString: tool.command == nil ? (tool.guidance.arguments == nil ? "Manual steps" : "Original CLI not found") : "")
+            status.textColor = .secondaryLabelColor
+            if let path = tool.executable, let arguments = tool.guidance.arguments {
+                status.stringValue = (path as NSString).lastPathComponent + " " + arguments
+                status.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
             }
-            line(heading)
-            if let command = tool.command {
-                let code = label(command)
-                code.lineBreakMode = .byCharWrapping
-                code.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
-                code.textColor = .labelColor
-                code.isSelectable = true
-                line(code)
-            }
-            line(label(tool.guidance.detail))
-            if tool.package == .aws {
-                let link = NSButton(title: "Manage access keys in IAM ↗", target: self, action: #selector(iam))
-                link.isBordered = false
-                link.contentTintColor = .linkColor
-                link.controlSize = .small
-                body.addArrangedSubview(link)
-            }
-            card.contentViewMargins = .zero
-            card.contentView = body
-            add(card)
+            let info = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Details for \(tool.package.name)")!,
+                                target: self, action: #selector(showDetails))
+            info.tag = index
+            info.isBordered = false
+            info.contentTintColor = .secondaryLabelColor
+            let row = NSStackView(views: [mark, box, NSView(), status, info])
+            row.spacing = 12
+            list.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -32).isActive = true
+            row.heightAnchor.constraint(equalToConstant: height).isActive = true
             rows.append((tool, box, status))
         }
-        add(label("Check the provider for revocation, even if the command succeeds. After migration, sign in again with each IrnBru CLI."))
+        let card = NSBox()
+        card.boxType = .custom
+        card.cornerRadius = 12
+        card.borderWidth = 0
+        card.fillColor = .labelColor.withAlphaComponent(0.05)
+        card.contentViewMargins = .zero
+        if tools.count > 4 {
+            let scroll = NSScrollView()
+            scroll.drawsBackground = false
+            scroll.hasVerticalScroller = true
+            list.translatesAutoresizingMaskIntoConstraints = false
+            scroll.documentView = list
+            list.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true
+            list.topAnchor.constraint(equalTo: scroll.contentView.topAnchor).isActive = true
+            scroll.heightAnchor.constraint(equalToConstant: height * 4 + 6).isActive = true
+            card.contentView = scroll
+        } else {
+            card.contentView = list
+        }
+        add(card)
         summary.font = .systemFont(ofSize: 12, weight: .medium)
-        add(summary)
-        copy.target = self; copy.action = #selector(copyCommands)
-        run.target = self; run.action = #selector(launch)
+        copy.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: "Copy Commands")
+        copy.imagePosition = .imageOnly
+        copy.isBordered = false
+        copy.toolTip = "Copy Commands"
+        copy.target = self
+        copy.action = #selector(copyCommands)
+        add(NSStackView(views: [summary, NSView(), copy]))
+        let warning = label("Signing out can affect other sessions. Check each provider for tokens or keys you still need to revoke.")
+        warning.alignment = .center
+        add(warning)
+        details.behavior = .transient
         update()
+    }
+
+    @objc private func showDetails(_ sender: NSButton) {
+        let tool = tools[sender.tag]
+        let body = NSStackView()
+        body.orientation = .vertical
+        body.alignment = .leading
+        body.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        if let command = tool.command {
+            let code = NSTextField(wrappingLabelWithString: command)
+            code.lineBreakMode = .byCharWrapping
+            code.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            code.isSelectable = true
+            code.preferredMaxLayoutWidth = 340
+            body.addArrangedSubview(code)
+        }
+        let detail = NSTextField(wrappingLabelWithString: tool.guidance.detail)
+        detail.preferredMaxLayoutWidth = 340
+        body.addArrangedSubview(detail)
+        if tool.package == .aws {
+            let link = NSButton(title: "Manage access keys in IAM ↗", target: self, action: #selector(iam))
+            link.isBordered = false
+            link.contentTintColor = .linkColor
+            body.addArrangedSubview(link)
+        }
+        let controller = NSViewController()
+        controller.view = body
+        body.setFrameSize(body.fittingSize)
+        details.contentViewController = controller
+        details.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxX)
     }
 
     @objc private func iam() {
@@ -199,8 +256,6 @@ struct SignOutRun {
             row.box.setAccessibilityHelp(row.status.stringValue + " " + row.tool.guidance.detail)
         }
         copy.isEnabled = !busy && !selected.isEmpty
-        run.isEnabled = busy || !selected.isEmpty
-        run.title = busy ? "Stop Remaining" : "Run in Terminal"
         summary.stringValue = busy ? "Finish the prompts in Terminal before continuing." : "\(selected.count) of \(tools.count) selected"
         changed()
     }
@@ -213,19 +268,21 @@ struct SignOutRun {
             summary.stringValue = "Copied. Run in Terminal and check the results before continuing."
         }
     }
-    @objc private func launch() {
+    func stop() {
+        if stopping { stopTracking(); return }
         if let current {
             do {
                 try current.stop()
                 if current.exists("started") && !current.exists("done") {
                     summary.stringValue = "Finish or cancel the active command in Terminal."
-                    run.title = "Stop Tracking"
-                    run.action = #selector(stopTracking)
+                    stopping = true
+                    changed()
                 } else { finish(current, stopped: true) }
             } catch { summary.stringValue = "Couldn’t stop the queue. Check Terminal." }
-            return
         }
-        guard !selected.isEmpty else { return }
+    }
+    func launch() {
+        guard !busy, !selected.isEmpty else { return }
         do {
             guard selected.allSatisfy({ item in
                 guard let path = item.executable, let actual = realpath(path, nil) else { return false }
@@ -252,7 +309,7 @@ struct SignOutRun {
             }
         } catch { summary.stringValue = "Couldn’t prepare Terminal. Copy the commands or skip." }
     }
-    @objc private func stopTracking() {
+    private func stopTracking() {
         guard let current else { return }
         finish(current, stopped: true)
         summary.stringValue = "Check Terminal before continuing. A command may still be running."
@@ -260,13 +317,18 @@ struct SignOutRun {
     private func finish(_ job: SignOutRun, stopped: Bool) {
         guard current?.directory == job.directory else { return }
         current = nil
-        run.action = #selector(launch)
+        stopping = false
         reviewed = true
         for row in rows where row.box.state == .on {
             let ok = job.completed(row.tool)
             row.status.stringValue = ok ? "Command succeeded" : "Needs attention"
             row.status.textColor = ok ? .secondaryLabelColor : .systemOrange
-            if ok { row.box.state = .off }
+            if ok {
+                failed.remove(row.tool.package)
+                row.box.state = .off
+            } else {
+                failed.insert(row.tool.package)
+            }
         }
         job.clean()
         update()

@@ -800,14 +800,14 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         SignOutTool(package: .aws, executable: "/original cli/aws"),
         SignOutTool(package: .gh, executable: "/original cli/gh"),
         SignOutTool(package: .gcloud, executable: nil)
-    ])
+    ], hasLogin: { _ in false })
     #expect(review.preview.isEmpty)
-    #expect(!review.copy.isEnabled && !review.run.isEnabled)
+    #expect(!review.copy.isEnabled)
     let buttons = migrationButtons(review.views)
     let aws = try #require(buttons.first { $0.title == "AWS CLI" })
     aws.clickForTest()
     #expect(review.preview == "'/original cli/aws' sso logout")
-    #expect(review.copy.isEnabled && review.run.isEnabled)
+    #expect(review.copy.isEnabled)
     #expect(buttons.contains { $0.title == "Google Cloud CLI" && !$0.isEnabled })
     aws.clickForTest()
     #expect(review.preview.isEmpty)
@@ -845,7 +845,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         let progress = OnboardingProgress(defaults: defaults)
         progress.step = .homebrew
         let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
-                                discovery: .init(tools: [], formulae: ["tree"], notes: [], credentialPackages: ["gh", "awscli", "flyctl"]),
+                                discovery: .init(tools: [], formulae: ["tree"], notes: [], credentialPackages: ["gh", "awscli", "flyctl"], originals: [.aws: "/fixture/aws", .gh: "/fixture/gh"]),
                                 hasLogin: { $0 == .aws }, finished: {})
         wizard.updateHelperControls(status: .enabled, setupComplete: true)
         let root = try #require(wizard.window.contentView)
@@ -868,7 +868,17 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         wizard.window.endSheet(warning, returnCode: choice == "packages" ? .alertSecondButtonReturn : .alertFirstButtonReturn)
         try await Task.sleep(for: .milliseconds(150))
         #expect(progress.step == .tools)
-        let review = migrationButtons(root).map(\.title)
+        root.layoutSubtreeIfNeeded()
+        let controls = migrationButtons(root)
+        let run = try #require(controls.first { $0.title == "Run in Terminal" })
+        #expect(run.enclosingScrollView == nil)
+        #expect(run.keyEquivalent == (choice == "packages" ? "" : "\r"))
+        if let aws = controls.first(where: { $0.title == "AWS CLI" }) {
+            #expect(aws.state == .on)
+            aws.clickForTest()
+            #expect(!run.isEnabled && run.keyEquivalent.isEmpty)
+        }
+        let review = controls.map(\.title)
         #expect(review.contains("GitHub CLI") == (choice != "Skip"))
         #expect(review.contains("AWS CLI") == (choice != "packages"))
         #expect(!review.contains("flyctl"))
@@ -1164,4 +1174,25 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     for _ in 0..<100 where !wizard.showingResults { try await Task.sleep(for: .milliseconds(10)) }
     #expect(wizard.showingResults)
     #expect(moved == approve)
+}
+
+@Test(arguments: [3, 7]) @MainActor func signOutListFitsReview(count: Int) throws {
+    _ = NSApplication.shared
+    let packages: [ManagedPackage] = [.aws, .gh, .gcloud, .fly, .doctl, .az, .cf]
+    let tools = packages.prefix(count).map {
+        SignOutTool(package: $0, executable: $0 == .gcloud ? nil : "/fixture/" + $0.rawValue)
+    }
+    let review = SignOutReview(tools: tools, hasLogin: { _ in true })
+    #expect(review.selected.map(\.package) == tools.filter { $0.command != nil }.map(\.package))
+    let view = review.views
+    view.widthAnchor.constraint(equalToConstant: 692).isActive = true
+    view.setFrameSize(view.fittingSize)
+    view.layoutSubtreeIfNeeded()
+    #expect(view.frame.height < 350)
+    let first = try #require(migrationButtons(view).first { $0.title == "AWS CLI" })
+    #expect((first.enclosingScrollView != nil) == (count > 4))
+    #expect(first.visibleRect.height > 10)
+    if let scroll = first.enclosingScrollView {
+        #expect(scroll.documentView!.frame.height > scroll.contentSize.height)
+    }
 }
