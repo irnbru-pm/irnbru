@@ -772,7 +772,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     var calls: [ManagedPackage] = []
     let review = CredentialMigrationReview(tools: [.aws, .gh, .gcloud, .fly], canImport: { $0 != .gcloud }) { tool, _, reply in
         calls.append(tool)
-        reply(false, calls.count == 2 ? "Canceled" : nil)
+        reply(false, nil, calls.count == 2 ? "Canceled" : nil)
     }
     #expect(review.selected == [.aws, .gh])
     #expect(calls.isEmpty)
@@ -1222,7 +1222,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     var calls: [String] = []
     let review = CredentialMigrationReview(tools: [.aws], canImport: { _ in true }, signIns: sessions) { tool, profile, reply in
         calls.append(profile ?? tool.rawValue)
-        reply(false, calls.count == 3 ? "Canceled" : nil)
+        reply(false, nil, calls.count == 3 ? "Canceled" : nil)
     }
     #expect(calls.isEmpty)
     review.start()
@@ -1232,4 +1232,21 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
     #expect(calls == ["aws", "admin", "staging", "staging"])
     #expect(!review.busy && review.selected.isEmpty)
+}
+
+@Test @MainActor func credentialMigrationCleanupWarningKeepsImportAndContinues() async throws {
+    startTestApplication()
+    var calls: [ManagedPackage] = []
+    let review = CredentialMigrationReview(tools: [.gh, .gcloud], canImport: { _ in true }) { tool, _, reply in
+        calls.append(tool)
+        reply(true, tool == .gh ? "Original Keychain items remain." : nil, nil)
+    }
+    review.start()
+    for _ in 0..<100 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(calls == [.gh, .gcloud])
+    #expect(!review.busy && !review.retrying && review.selected.isEmpty)
+    let github = try #require(migrationButtons(review.views).first { $0.title == "GitHub CLI" })
+    #expect(github.accessibilityHelp()?.contains("Original Keychain items remain.") == true)
+    let summary = try #require(review.views.arrangedSubviews.last as? NSTextField)
+    #expect(summary.stringValue.contains("review what remains"))
 }

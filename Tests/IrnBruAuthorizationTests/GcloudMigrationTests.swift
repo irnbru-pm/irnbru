@@ -73,3 +73,25 @@ import Testing
     #expect(try JSONDecoder().decode([String].self, from: Data(contentsOf: index)) == ["other", account])
     #expect(!FileManager.default.fileExists(atPath: adc.path))
 }
+
+@Test func gcloudMigrationRedactsTokensOnlyWithConsentAndSkipsLinkedFiles() throws {
+    let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    let logs = root.appendingPathComponent("logs/2026.12.28")
+    try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = logs.appendingPathComponent("login.log")
+    let other = root.appendingPathComponent("outside")
+    let link = logs.appendingPathComponent("linked.log")
+    let input = "☁️ access ya29.abcdefghijklmnopqrst\nrefresh 1//abcdefghijklmnopqrst\nunchanged"
+    try input.write(to: file, atomically: true, encoding: .utf8)
+    try input.write(to: other, atomically: true, encoding: .utf8)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: other)
+    #expect(HomebrewCredentialMigration.googleLogAudit(directory: root, redact: false) != nil)
+    #expect(try String(contentsOf: file, encoding: .utf8) == input)
+    #expect(HomebrewCredentialMigration.googleLogAudit(directory: root, redact: true) != nil)
+    #expect(try String(contentsOf: other, encoding: .utf8) == input)
+    let result = try String(contentsOf: file, encoding: .utf8)
+    #expect(result == "☁️ access " + String(repeating: "*", count: 25) + "\nrefresh " + String(repeating: "*", count: 23) + "\nunchanged")
+    try FileManager.default.removeItem(at: link)
+    #expect(HomebrewCredentialMigration.googleLogAudit(directory: root, redact: false) == nil)
+}

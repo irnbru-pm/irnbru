@@ -90,3 +90,72 @@ package enum AWSSessionImport {
         return true
     }
 }
+
+extension AWSSessionImport {
+    /// Clean up a duplicate client registration only after removing its selected
+    /// session. Never infer that unrelated registrations are safe to delete.
+    package static func audit(selection: URL, profile: AWSSSOProfile, removed: Bool,
+                              confirmRegistration: () -> Bool) -> String? {
+        guard removed else { return "The original AWS SSO session file was kept." }
+        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".aws/sso/cache")
+        guard selection.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path else {
+            return "Review the original AWS CLI cache separately. The selected file came from another folder."
+        }
+        let store = VaultStore.CredentialService.awsSSO.store
+        return auditCache(directory: directory, profile: profile, read: store.read, confirmRegistration: confirmRegistration)
+    }
+
+    static func auditCache(directory: URL, profile: AWSSSOProfile, read: (String) throws -> Data?,
+                           confirmRegistration: () -> Bool) -> String? {
+        let incomplete = "Couldn’t verify AWS cache cleanup. Review ~/.aws/sso/cache."
+        let retained = "An AWS client registration remains in ~/.aws/sso/cache."
+        let fm = FileManager.default
+        do {
+            guard directory.resolvingSymlinksInPath().path == directory.path,
+                  let data = try read(profile.sessionKey) else { return incomplete }
+            let protected = try JSONDecoder().decode(AWSSSOSession.self, from: data)
+            func inventory() throws -> [String] {
+                try fm.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".json") }.sorted()
+            }
+            let files = try inventory()
+            if files.contains(filename(for: profile)) { return "The original AWS SSO session file is still present." }
+            guard !files.isEmpty else { return nil }
+            guard files.count <= 128 else { return incomplete }
+            var duplicate: (path: String, original: String)?
+            var shared = false
+            var snapshots: [String: SHA256.Digest] = [:]
+            var otherSessions = false
+            for file in files {
+                let path = directory.appendingPathComponent(file).path
+                let text = try AWSProfiles.read(path)
+                snapshots[path] = SHA256.hash(data: Data(text.utf8))
+                guard let fields = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return incomplete }
+                let sameClient = !protected.clientId.isEmpty && fields["clientId"] as? String == protected.clientId
+                if fields["accessToken"] != nil || fields["refreshToken"] != nil {
+                    otherSessions = true
+                    if sameClient { shared = true }
+                    continue
+                }
+                guard fields["clientSecret"] != nil else { continue }
+                let registrationFields: Set<String> = ["clientId", "clientSecret", "expiresAt", "registrationExpiresAt",
+                    "clientSecretExpiresAt", "clientIdIssuedAt", "scopes", "grantTypes", "issuerUrl", "region",
+                    "authorizationEndpoint", "tokenEndpoint"]
+                guard sameClient, !protected.clientSecret.isEmpty,
+                      fields["clientSecret"] as? String == protected.clientSecret,
+                      Set(fields.keys).isSubset(of: registrationFields), duplicate == nil else { return retained }
+                duplicate = (path, text)
+            }
+            if shared { return "Another cached AWS session uses this registration. Both were kept." }
+            if let duplicate {
+                guard confirmRegistration() else { return retained }
+                for (path, digest) in snapshots {
+                    guard try SHA256.hash(data: Data(AWSProfiles.read(path).utf8)) == digest else { return incomplete }
+                }
+                guard try read(profile.sessionKey) == data, try inventory() == files,
+                      try AWSProfiles.read(duplicate.path) == duplicate.original,
+                      unlink(duplicate.path) == 0, !fm.fileExists(atPath: duplicate.path) else { return incomplete }
+            }
+            return otherSessions ? "Other AWS SSO session files remain in ~/.aws/sso/cache." : nil
+        } catch { return incomplete }
+    }
+}

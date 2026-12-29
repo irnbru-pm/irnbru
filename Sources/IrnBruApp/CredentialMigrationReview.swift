@@ -26,7 +26,7 @@ extension ManagedPackage {
     var migrationHelp: String {
         let details = switch self {
         case .aws: "Import supported access key pairs from ~/.aws/credentials and ~/.aws/config. Named SSO sessions appear separately. Renew console sessions in AWS CLI."
-        case .gh: "Import configured accounts from hosts.yml and Keychain. macOS may request access. Existing Keychain entries stay in place."
+        case .gh: "Import configured accounts from hosts.yml and Keychain. macOS may request access. After verification, you can remove the original GitHub CLI Keychain entries."
         case .gcloud: "Import standard user logins from the default configuration. Service accounts and application default credentials stay separate."
         case .keyring: "Add the entries you need in IrnBru’s Keyring."
         default: "Sign in again with the protected tool. Your original login stays in place."
@@ -55,7 +55,7 @@ extension ManagedPackage {
 }
 
 @MainActor final class CredentialMigrationReview: NSObject {
-    typealias Import = (ManagedPackage, String?, @escaping @Sendable (Bool, String?) -> Void) -> Void
+    typealias Import = (ManagedPackage, String?, @escaping @Sendable (Bool, String?, String?) -> Void) -> Void
     private let importer: Import
     let views = NSStackView()
     private let details = NSPopover()
@@ -71,6 +71,7 @@ extension ManagedPackage {
         let box: NSButton?
         let status: NSTextField
         var imported = false
+        var warning: String?
         var error: String?
     }
     private var rows: [Row] = []
@@ -189,7 +190,7 @@ extension ManagedPackage {
         body.orientation = .vertical
         body.alignment = .leading
         body.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
-        let detail = NSTextField(wrappingLabelWithString: [row.error, row.help].compactMap { $0 }.joined(separator: "\n\n"))
+        let detail = NSTextField(wrappingLabelWithString: [row.error, row.warning, row.help].compactMap { $0 }.joined(separator: "\n\n"))
         detail.preferredMaxLayoutWidth = 340
         body.addArrangedSubview(detail)
         if row.tool != .keyring, row.tool != .aws {
@@ -208,7 +209,7 @@ extension ManagedPackage {
     @objc private func update() {
         for row in rows {
             row.box?.isEnabled = !busy && !row.imported
-            row.box?.setAccessibilityHelp(row.status.stringValue + " " + row.help)
+            row.box?.setAccessibilityHelp(row.status.stringValue + " " + (row.warning ?? row.help))
         }
         changed()
     }
@@ -221,7 +222,9 @@ extension ManagedPackage {
     private func run(_ remaining: ArraySlice<Int>) {
         guard let index = remaining.first else {
             request = nil
-            summary.stringValue = "Selected credentials are now in Keychain. Check each account before relying on it."
+            summary.stringValue = rows.contains { $0.warning != nil }
+                ? "Imported into Keychain. Select ⓘ beside each highlighted item to review what remains."
+                : "Selected credentials are now in Keychain. Check each account before relying on it."
             update()
             return
         }
@@ -231,7 +234,7 @@ extension ManagedPackage {
         request = id
         summary.stringValue = "Review the import for \(signIn?.session ?? tool.name) in IrnBru Helper."
         update()
-        importer(tool, signIn?.profile) { [weak self] removed, error in
+        importer(tool, signIn?.profile) { [weak self] removed, warning, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 self.rows[index].error = error
@@ -245,10 +248,17 @@ extension ManagedPackage {
                 }
                 self.rows[index].imported = true
                 self.rows[index].box?.state = .off
-                let cleanup = tool == .gh ? "Plaintext removed · Keychain kept" : "Local copies removed"
-                self.rows[index].status.stringValue = signIn.map { (removed ? "Imported, file removed · " : "Imported, file kept · ") + $0.session }
-                    ?? (removed ? "Imported · " + cleanup : "Imported · Originals kept")
-                self.rows[index].status.textColor = .secondaryLabelColor
+                self.rows[index].warning = warning
+                let status = self.rows[index].status
+                let suffix = signIn.map { " · " + $0.session } ?? ""
+                if let warning {
+                    status.stringValue = "Imported · Review cleanup" + suffix
+                    status.toolTip = warning
+                    status.textColor = .systemOrange
+                } else {
+                    status.stringValue = (removed ? "Imported · Local copies removed" : "Imported · Originals kept") + suffix
+                    status.textColor = .secondaryLabelColor
+                }
                 self.run(remaining.dropFirst())
             }
         }

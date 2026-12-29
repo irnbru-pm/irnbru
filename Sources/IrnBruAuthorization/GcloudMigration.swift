@@ -2,12 +2,13 @@ import Foundation
 import SQLite3
 
 extension HomebrewCredentialMigration {
-    package static func moveGcloud(confirmCleanup: () -> Bool) throws {
+    package static func moveGcloud(confirmCleanup: () -> Bool) throws -> String? {
         try moveGcloud(directory: URL(fileURLWithPath: NSHomeDirectory() + "/.config/gcloud"),
                        confirmCleanup: confirmCleanup, save: VaultStore.CredentialService.gcloud.store.insertGoogleCredential)
     }
 
-    static func moveGcloud(directory: URL, confirmCleanup: () -> Bool, save: (Data, String) throws -> Void) throws {
+    @discardableResult
+    static func moveGcloud(directory: URL, confirmCleanup: () -> Bool, save: (Data, String) throws -> Void) throws -> String? {
         guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("credentials.db").path) else { throw AuthorizationFailure("No Google Cloud login database. Sign in again.") }
         let directory = try resolvedPath(directory)
         let source = directory.appendingPathComponent("credentials.db")
@@ -59,14 +60,29 @@ extension HomebrewCredentialMigration {
         guard encoded.count <= 65536 else { throw AuthorizationFailure("Google Cloud account index is too large.") }
         for record in records { try save(record.data, GcloudContext.key(for: record.account)) }
         try encoded.write(to: index, options: .atomic)
-        guard confirmCleanup() else { return }
-        for record in records {
-            try cleanGoogleLegacyFiles(directory: directory, account: record.account, credential: record.fields)
-            try cache?.statement("DELETE FROM access_tokens WHERE account_id = ? COLLATE BINARY", argument: record.account)
-            try db.statement("DELETE FROM credentials WHERE account_id = ? COLLATE BINARY", argument: record.account)
+        let cleanup = confirmCleanup()
+        if cleanup {
+            for record in records {
+                try cleanGoogleLegacyFiles(directory: directory, account: record.account, credential: record.fields)
+                try cache?.statement("DELETE FROM access_tokens WHERE account_id = ? COLLATE BINARY", argument: record.account)
+                try db.statement("DELETE FROM credentials WHERE account_id = ? COLLATE BINARY", argument: record.account)
+            }
+            try cache?.statement("COMMIT")
+            try db.statement("COMMIT")
         }
-        try cache?.statement("COMMIT")
-        try db.statement("COMMIT")
+        var warnings: [String] = []
+        do {
+            for (database, table) in [(db, "credentials"), (cache, "access_tokens")] {
+                try database?.statement("SELECT 1 FROM \(table) LIMIT 1") { _ in
+                    warnings.append("Google Cloud records remain in \(table).db.")
+                }
+            }
+        } catch { warnings.append("Couldn’t verify the Google Cloud databases.") }
+        if FileManager.default.fileExists(atPath: directory.appendingPathComponent("application_default_credentials.json").path) {
+            warnings.append("Application Default Credentials remain separate.")
+        }
+        if let warning = googleLogAudit(directory: directory, redact: cleanup) { warnings.append(warning) }
+        return warnings.isEmpty ? nil : warnings.joined(separator: " ")
     }
 
     // Foundation abbreviates /private/var back to /var. SQLite's NOFOLLOW also checks ancestors.

@@ -394,3 +394,31 @@ func awsSSOImportedExpiredSessionRenewsOnFirstUse(validRegistration: Bool) async
     #expect(try migrate { true })
     #expect(!FileManager.default.fileExists(atPath: url.path))
 }
+
+@Test func awsSSOCleanupProtectsSharedOrChangedRegistrations() throws {
+    let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let profile = try #require(AWSProfileChain.parse(ssoConfig, selectedProfile: "work").sso)
+    let protected = try JSONEncoder().encode(AWSSSOSession(accessToken: "fixture", refreshToken: nil, expiration: Date(),
+        clientId: "client", clientSecret: "fixture", clientSecretExpiresAt: Date()))
+    let registration = root.appendingPathComponent("registration.json")
+    let other = root.appendingPathComponent("other.json")
+    let original = #"{"clientId":"client","clientSecret":"fixture","expiresAt":"2030"}"#
+    try original.write(to: registration, atomically: true, encoding: .utf8)
+    func audit(_ confirm: () -> Bool) -> String? {
+        AWSSessionImport.auditCache(directory: root, profile: profile, read: { _ in protected }, confirmRegistration: confirm)
+    }
+    #expect(audit { false } != nil)
+    try #"{"clientId":"client","accessToken":"other"}"#.write(to: other, atomically: true, encoding: .utf8)
+    #expect(audit { Issue.record("Shared registration"); return true } != nil)
+    try FileManager.default.removeItem(at: other)
+    #expect(audit {
+        try? "changed".write(to: registration, atomically: true, encoding: .utf8)
+        return true
+    } != nil)
+    #expect(try String(contentsOf: registration, encoding: .utf8) == "changed")
+    try original.write(to: registration, atomically: true, encoding: .utf8)
+    #expect(audit { true } == nil)
+    #expect(!FileManager.default.fileExists(atPath: registration.path))
+}

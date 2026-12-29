@@ -35,3 +35,35 @@ import Testing
         try HomebrewCredentialMigration.githubFile("github.com:\n    oauth_token: |\n        EXAMPLE")
     }
 }
+
+@Test func onboardingGitHubCleanupChecksBothCopiesAndDeletesOnlyImportedReferences() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try "github.com:\n    user: alice\n".write(to: file, atomically: true, encoding: .utf8)
+    typealias Item = HomebrewCredentialMigration.GitHubItem
+    let active = Item(reference: Data([1]), key: "active", value: "fixture")
+    let named = Item(reference: Data([2]), key: "named", value: "fixture")
+    var items = [active, named]
+    var verified = true
+    var removed: [Data] = []
+    func move(_ approve: () -> Bool) throws -> String? {
+        try HomebrewCredentialMigration.moveGitHub(path: file.path, confirmCleanup: approve,
+            items: { $0 == "github.com" ? items : [] }, save: { _, _ in },
+            verify: { _, _ in verified }, remove: { ref in
+                removed.append(ref)
+                items.removeAll { $0.reference == ref }
+            })
+    }
+    #expect(try move { false } != nil)
+    verified = false
+    #expect(try move { true } != nil)
+    verified = true
+    #expect(try move {
+        items[1] = Item(reference: named.reference, key: "named", value: "changed")
+        return true
+    } != nil)
+    #expect(removed.isEmpty)
+    items = [active, named]
+    #expect(try move { true } == nil)
+    #expect(removed == [active.reference, named.reference])
+}

@@ -322,9 +322,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     // The app supplies tool and profile identifiers only. Source paths, destination and
     // both approval decisions belong to the helper. No credentials cross XPC.
-    func migrateToolCredentials(_ tool: String, ssoProfile: String?, reply: @escaping @Sendable (Bool, String?) -> Void) {
+    func migrateToolCredentials(_ tool: String, ssoProfile: String?, reply: @escaping @Sendable (Bool, String?, String?) -> Void) {
         guard let package = ManagedPackage(rawValue: tool), let process = try? scriptRequester() else {
-            reply(false, "Open IrnBru to migrate credentials.")
+            reply(false, nil, "Open IrnBru to migrate credentials.")
             return
         }
         Task { @MainActor in do {
@@ -366,14 +366,25 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 context: ApprovalLayout.packageRequester(requester.evidence, width: ApprovalLayout.compactWidth))
             let response = try await PackageReview.present(window, authentication: approvals, willPresent: packageApprovalNotice, isCurrent: current)
             guard response == .alertFirstButtonReturn, current() else {
-                reply(false, "Import canceled.")
+                reply(false, nil, "Import canceled.")
                 return
             }
             var removed = false
             let cleanup = { @MainActor in
                 guard current() else { return false }
+                let details: String
+                switch package {
+                case .gh:
+                    details = "Remove the imported tokens from hosts.yml and the matching original GitHub CLI items from your login Keychain. This can sign other tools out."
+                case .gcloud:
+                    details = "Remove migrated accounts from Google Cloud’s local databases and legacy files. Redact recognizable access and refresh tokens in Google Cloud logs, including older logins. Other log text stays in place."
+                case .aws where sso != nil:
+                    details = "Remove the selected session file. Other AWS tools may need to sign in again. Your profiles stay in place."
+                default:
+                    details = "Remove matching access keys from the local AWS profile files. Other tools may lose access."
+                }
                 let panel = ApprovalConfirmation(title: "Remove Local Copies for \(title)?",
-                    details: sso != nil ? "IrnBru verified the session in Keychain. Removing the selected file may sign other AWS tools out. Your profiles will stay in place." : "IrnBru verified the imported credentials in Keychain. Removing the matching local copies can sign other tools out. Original Keychain items and remote accounts stay unchanged.",
+                    details: "IrnBru verified the protected copies in Keychain. " + details,
                     confirm: "Remove Local Copies", cancel: "Keep Originals", defaultToCancel: true, destructive: true)
                 NSApp.activate()
                 defer { panel.orderOut(nil) }
@@ -391,21 +402,33 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 panel.prompt = "Import"
                 NSApp.activate()
                 guard panel.runModal() == .OK, let url = panel.url, current() else {
-                    reply(false, "Import canceled. Deselect the session to sign in on first use.")
+                    reply(false, nil, "Import canceled. Deselect the session to sign in on first use.")
                     return
                 }
                 let deleted = try AWSSessionImport.migrate(selection: url, profile: sso, confirmCleanup: cleanup)
-                reply(deleted, nil)
+                let warning = AWSSessionImport.audit(selection: url, profile: sso, removed: deleted) {
+                    guard current() else { return false }
+                    let panel = ApprovalConfirmation(title: "Remove Duplicate AWS Registration?",
+                        details: "The same client registration is in IrnBru’s Keychain. No other cached AWS SSO session uses it. Removing the local copy may require other tools to register again.",
+                        confirm: "Remove Registration", cancel: "Keep Registration", defaultToCancel: true, destructive: true)
+                    NSApp.activate()
+                    defer { panel.orderOut(nil) }
+                    return NSApp.runModal(for: panel) == .alertFirstButtonReturn && current()
+                }
+                reply(deleted, warning, nil)
                 return
             }
+            let warning: String?
             switch package {
-            case .aws: try HomebrewCredentialMigration.moveAWS(confirmCleanup: cleanup)
-            case .gh: try HomebrewCredentialMigration.moveGitHub(confirmCleanup: cleanup)
-            case .gcloud: try HomebrewCredentialMigration.moveGcloud(confirmCleanup: cleanup)
+            case .aws:
+                try HomebrewCredentialMigration.moveAWS(confirmCleanup: cleanup)
+                warning = HomebrewCredentialMigration.auditAWSKeys()
+            case .gh: warning = try HomebrewCredentialMigration.moveGitHub(confirmCleanup: cleanup)
+            case .gcloud: warning = try HomebrewCredentialMigration.moveGcloud(confirmCleanup: cleanup)
             default: throw IPCError.invalidSnapshot
             }
-            reply(removed, nil)
-        } catch { reply(false, error.localizedDescription) } }
+            reply(removed, warning, nil)
+        } catch { reply(false, nil, error.localizedDescription) } }
     }
 
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void) {

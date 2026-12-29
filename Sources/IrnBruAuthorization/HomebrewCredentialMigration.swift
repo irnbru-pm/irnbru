@@ -103,30 +103,65 @@ public enum HomebrewCredentialMigration {
         return (hosts, tokens, kept.joined(separator: "\n"), accounts)
     }
 
-    package static func moveGitHub(confirmCleanup: () -> Bool) throws {
-        let path = githubPath
+    struct GitHubItem: Equatable {
+        let reference: Data
+        let key: String
+        let value: String
+        var synchronized = false
+    }
+
+    package static func moveGitHub(confirmCleanup: () -> Bool) throws -> String? {
+        let store = VaultStore()
+        return try moveGitHub(path: githubPath, confirmCleanup: confirmCleanup, items: githubItems,
+            save: store.insertCredential, verify: { key, value in
+                guard let data = try store.read(key) else { return false }
+                return try JSONDecoder().decode(CredentialValue.self, from: data).value == value
+            }, remove: { reference in
+                let status = SecItemDelete([kSecValuePersistentRef as String: reference] as CFDictionary)
+                guard status == errSecSuccess || status == errSecItemNotFound else {
+                    throw AuthorizationFailure("A GitHub CLI Keychain item couldn’t be removed.")
+                }
+            })
+    }
+
+    static func moveGitHub(path: String, confirmCleanup: () -> Bool, items: (String) throws -> [GitHubItem],
+                           save: (String, String) throws -> Void, verify: (String, String) throws -> Bool,
+                           remove: (Data) throws -> Void) throws -> String? {
         let original = try AWSProfiles.read(path)
         let file = try githubFile(original)
-        let store = VaultStore()
-        var imported = false
-        func save(_ value: String, _ key: String) throws {
-            try store.insertCredential(value, account: key)
-            imported = true
-        }
+        let services = file.hosts.sorted().flatMap { [$0, "_refreshable:" + $0] }
+        let copied = try services.flatMap(items)
+        guard !file.tokens.isEmpty || !copied.isEmpty else { throw AuthorizationFailure("No supported GitHub login. Sign in again.") }
         for (key, token) in file.tokens { try save(token, key) }
-        for host in file.hosts {
-            for service in [host, "_refreshable:" + host] {
-                try copyGitHubService(service, save: save)
+        for item in copied { try save(item.value, item.key) }
+        guard confirmCleanup() else { return "Original GitHub CLI credentials remain in hosts.yml or the login Keychain." }
+        do {
+            guard try AWSProfiles.read(path) == original else { return "GitHub configuration changed. Original credentials were kept." }
+            for (key, token) in file.tokens {
+                guard try verify(key, token) else { return "The protected copy changed. Original credentials were kept." }
             }
-        }
-        guard imported else { throw AuthorizationFailure("No supported GitHub login. Sign in again.") }
-        if original != file.cleaned, confirmCleanup() {
-            guard try AWSProfiles.read(path) == original else { throw AuthorizationFailure("GitHub accounts changed. Retry migration.") }
-            try Data(file.cleaned.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+            let current = try services.flatMap(items)
+            for item in copied {
+                guard current.contains(item), try verify(item.key, item.value) else {
+                    return "GitHub credentials changed. Original credentials were kept."
+                }
+            }
+            if original != file.cleaned {
+                try Data(file.cleaned.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+            }
+            for item in copied where !item.synchronized { try remove(item.reference) }
+            let after = try githubFile(AWSProfiles.read(path))
+            var warnings: [String] = []
+            if !after.tokens.isEmpty { warnings.append("GitHub tokens remain in hosts.yml.") }
+            if try !services.flatMap(items).isEmpty { warnings.append("Original GitHub CLI items remain in the login Keychain.") }
+            return warnings.isEmpty ? nil : warnings.joined(separator: " ")
+        } catch {
+            return "Check hosts.yml and the login Keychain. GitHub cleanup could not be verified."
         }
     }
 
-    private static func copyGitHubService(_ service: String, save: (String, String) throws -> Void) throws {
+    private static func githubItems(_ service: String) throws -> [GitHubItem] {
+        var items: [GitHubItem] = []
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "gh:" + service,
             kSecReturnPersistentRef as String: true,
@@ -134,7 +169,7 @@ public enum HomebrewCredentialMigration {
         ]
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return }
+        if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let references = result as? [Data] else {
             throw AuthorizationFailure("Could not read GitHub CLI credentials (\(status)).")
         }
@@ -165,7 +200,9 @@ public enum HomebrewCredentialMigration {
                 value = raw
             }
             guard !value.isEmpty else { throw AuthorizationFailure("Empty GitHub credential.") }
-            try save(value, key)
+            items.append(GitHubItem(reference: reference, key: key, value: value,
+                                    synchronized: row[kSecAttrSynchronizable as String] as? Bool == true))
         }
+        return items
     }
 }
