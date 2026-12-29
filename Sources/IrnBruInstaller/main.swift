@@ -167,6 +167,7 @@ actor Installer {
         if var jobState = preparedJobs.removeValue(forKey: connection.id) {
             try jobState.approval.consume(job: job, digest: digest, connection: connection.id, connected: connection.connected)
             guard let store else { throw InstallError.message("Installer unavailable.") }
+            connection.progress("Rechecking installed packages…")
             guard try store.bottleInventory(forApproval: true) == jobState.inventory else { throw InstallError.message("Installed packages changed since approval. Retry the command.") }
             return try publish(jobState.plan, review: jobState.review, worker: jobState.worker,
                                keeping: jobState.alreadyInstalled, store: store, connection: connection)
@@ -209,7 +210,6 @@ actor Installer {
                 inventory: inventory, review: finalReview, approval: BottleApproval(review: finalReview, connection: connection.id))
             return .reviewCommands(finalReview)
         }
-        connection.progress("Installing packages under /opt/bru…")
         return try publish(prepared, review: finalReview, worker: value.worker,
                            keeping: value.alreadyInstalled, store: store, connection: connection)
     }
@@ -247,11 +247,12 @@ actor Installer {
     private func publish(_ plan: BottlePlan, review: BottleReview, worker: BottleWorker,
                          keeping alreadyInstalled: [String], store: InstallationStore,
                          connection: InstallerConnection) throws -> BottleApprovalResult {
+        connection.progress("Installing packages under /opt/bru…")
         let result: BottleApprovalResult
         do {
             result = .completed(try store.publishBottle(plan, source: worker.source, expectedState: review.state,
                 runtimeOwner: connection.uid, allowedRunning: Set(review.running ?? []),
-                batch: worker.batch) { connection.connected })
+                batch: worker.batch, progress: connection.progress) { connection.connected })
         } catch let partial as PartialInstallation {
             result = .partial(partial)
         }

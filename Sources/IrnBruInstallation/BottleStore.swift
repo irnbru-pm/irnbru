@@ -312,7 +312,7 @@ extension InstallationStore {
         }
         return names.sorted()
     }
-    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, runtimeOwner: uid_t = getuid(), allowedRunning: Set<String> = [], batch: Bool = false, connected: () -> Bool) throws -> String {
+    public func publishBottle(_ plan: BottlePlan, source: URL, expectedState: String, runtimeOwner: uid_t = getuid(), allowedRunning: Set<String> = [], batch: Bool = false, progress: (String) -> Void = { _ in }, connected: () -> Bool) throws -> String {
         guard connected() else { throw InstallError.message("Installation requester disconnected.") }
         try preflightBottles(plan.generations.map { $0.identity.name }, requireInstalled: plan.upgrading ? Set(plan.requestedNames) : [])
         // No links change during sealing. Retained generations are safe if later
@@ -322,13 +322,14 @@ extension InstallationStore {
         var sealed: [String: Data] = [:], blocked: [String: String] = [:]
         // Dependencies precede consumers. Propagate a failed seal only to roots
         // that need it, retaining the other approved files from this worker.
-        for (input, item) in zip(prepared.generations, plan.generations) {
+        for (index, (input, item)) in zip(prepared.generations, plan.generations).enumerated() {
             guard connected() else { throw InstallError.message("Installation requester disconnected.") }
             let name = item.identity.name
             if let failure = item.identity.dependencies.compactMap({ blocked[$0.name] }).first {
                 blocked[name] = failure
                 continue
             }
+            progress("Verifying and installing \(name) (\(index + 1) of \(plan.generations.count))…")
             let directory = source.appendingPathComponent("pkg/\(name)/\(try input.manifest.directory)")
             do {
                 sealed[name] = try sealPreparedGeneration(source: directory, manifest: item.data).receipt
@@ -349,6 +350,7 @@ extension InstallationStore {
         let receipts = plan.generations.compactMap { needed.contains($0.identity.name) ? sealed[$0.identity.name] : nil }
         let installed = receipts == plan.generations.map(\.data) ? plan
             : try BottlePlan(requested: roots.joined(separator: "\n"), manifests: receipts, upgrading: plan.upgrading)
+        progress("Checking installed files and activating commands…")
         let result: String = try locked {
             try recoverBottles()
             // Check the full approved snapshot even when only a subset can activate.

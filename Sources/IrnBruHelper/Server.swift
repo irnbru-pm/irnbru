@@ -839,7 +839,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             }
                             manualReview = true
                             caller.begin(download.downloadSize?.inputs == nil ? "Approve larger download" : "Review additional downloads")
-                            try await operation.review(download, followUp: true, authentication: approvals, willPresent: packageApprovalNotice)
+                            try await operation.review(download, followUp: true, authentication: approvals) { [packageProgress] in
+                                packageProgress("Waiting for approval of additional downloads in the installation window…")
+                            }
                             guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                                 throw InstallError.message("Approval settings changed or requester disconnected.")
                             }
@@ -868,7 +870,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             } else if additionalDownload || proposal?.coversPublication(prepared) != true {
                                 manualReview = true
                                 caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Upgrade Prepared Packages" : "Install Prepared Packages")
-                                try await operation.review(prepared, followUp: true, authentication: approvals, willPresent: packageApprovalNotice)
+                                try await operation.review(prepared, followUp: true, authentication: approvals) { [packageProgress] in
+                                    packageProgress("Waiting for approval of the prepared packages and their commands in the installation window…")
+                                }
                             }
                             guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
                                 throw InstallError.message("Approval settings changed or requester disconnected.")

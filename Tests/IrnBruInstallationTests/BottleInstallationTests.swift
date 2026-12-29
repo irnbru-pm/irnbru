@@ -72,7 +72,15 @@ private func bottle(_ name: String = "example", dependency: (String, String)? = 
             try Data("hello".utf8).write(to: directory.appendingPathComponent(item.identity.name))
         }
         let review = try store.bottleReview(batch, job: UUID())
-        _ = try store.publishBottle(batch, source: source, expectedState: review.state) { true }
+        var messages: [String] = []
+        _ = try store.publishBottle(batch, source: source, expectedState: review.state,
+                                    progress: { messages.append($0) }) { true }
+        #expect(messages == [
+            "Verifying and installing shared (1 of 3)…",
+            "Verifying and installing first (2 of 3)…",
+            "Verifying and installing second (3 of 3)…",
+            "Checking installed files and activating commands…",
+        ])
         #expect(try store.locked { try store.explicitPackages() } == ["first", "second"])
     }
 }
