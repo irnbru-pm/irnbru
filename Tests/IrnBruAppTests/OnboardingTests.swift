@@ -214,7 +214,7 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
 }
 
 @Test(arguments: [false, true], [false, true]) @MainActor
-func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, cancel: Bool) async throws {
+func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, relaunch: Bool) async throws {
     _ = NSApplication.shared
     let suite = "onboarding-helper-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -223,10 +223,21 @@ func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, cancel: Bool)
     progress.step = .homebrew
     var enabled = 0
     var installs: [String] = []
-    let wizard = Onboarding(peer: { nil }, install: { names, _ in installs.append(names) },
-                            enableHelper: { enabled += 1 }, defaults: defaults,
-                            discovery: .init(tools: [], formulae: ["bash", "tree"], notes: []), finished: {})
-    wizard.updateHelperControls(status: .notRegistered)
+    let approval = HelperApproval()
+    var quit = false
+    weak var parent: NSWindow?
+    func makeWizard() -> Onboarding {
+        let wizard = Onboarding(peer: { nil }, install: { names, _ in installs.append(names) },
+                                enableHelper: {
+                                    enabled += 1
+                                    if let parent { approval.present(on: parent, quit: { quit = true }, retry: {}) }
+                                }, defaults: defaults,
+                                discovery: .init(tools: [], formulae: ["bash", "tree"], notes: []), finished: {})
+        parent = wizard.window
+        wizard.updateHelperControls(status: .notRegistered)
+        return wizard
+    }
+    var wizard = makeWizard()
     let buttons = migrationButtons(wizard.window.contentView!)
     let next = try #require(buttons.first { $0.title == "Review Migration…" })
     if migrate {
@@ -241,6 +252,7 @@ func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, cancel: Bool)
     #expect(enabled == 1)
     #expect(installs.isEmpty)
     wizard.setHelperBusy(true)
+    approval.phase = .waiting
     let sheet = try #require(wizard.window.attachedSheet)
     let instructions = try #require(sheet.contentViewController as? NSHostingController<HelperProgressView>)
     wizard.setHelperChecking(true)
@@ -250,25 +262,40 @@ func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, cancel: Bool)
         wizard.updateHelperControls(status: .requiresApproval)
         wizard.setHelperChecking(false)
         #expect(wizard.window.attachedSheet === sheet)
-        #expect(instructions.rootView.model.helperAwaitingApproval)
+        #expect(instructions.rootView.model.phase == .waiting)
         #expect(!next.isEnabled)
     }
-    if cancel {
-        instructions.rootView.cancel()
-        #expect(wizard.window.attachedSheet == nil)
-        #expect(next.isEnabled)
+    #expect(progress.awaitingHelper?.names == (migrate ? ["bash"] : []))
+    if relaunch {
+        instructions.rootView.quit()
+        #expect(quit)
+        #expect(installs.isEmpty)
+        approval.dismiss()
+        wizard = makeWizard()
+        wizard.resumeHelperSetup()
+        #expect(enabled == 2)
+        #expect(wizard.window.attachedSheet === approval.sheet)
     }
     wizard.setHelperChecking(true)
     wizard.updateHelperControls(status: .enabled, setupComplete: false)
     wizard.updateHelperControls(status: .enabled, setupComplete: true)
     #expect(installs.isEmpty)
     #expect(progress.step == .homebrew)
+    approval.dismiss()
     wizard.setHelperChecking(false)
     wizard.updateHelperControls(status: .enabled, setupComplete: true)
-    #expect(wizard.window.attachedSheet == nil)
-    #expect(installs == (migrate && !cancel ? ["bash"] : []))
-    #expect(progress.step == (migrate || cancel ? .homebrew : .finish))
-    #expect(enabled == 1)
+    #expect(progress.awaitingHelper == nil)
+    #expect(progress.step == (migrate ? .homebrew : .finish))
+    if migrate && relaunch {
+        let picker = try #require(wizard.window.attachedSheet)
+        let boxes = migrationButtons(picker.contentView!)
+        #expect(boxes.first { $0.title == "bash" }?.state == .on)
+        #expect(boxes.first { $0.title == "tree" }?.state == .off)
+        #expect(installs.isEmpty)
+        wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
+        for _ in 0..<100 where installs.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    }
+    #expect(installs == (migrate ? ["bash"] : []))
 }
 
 @Test(arguments: [0, 1, 137]) @MainActor

@@ -36,6 +36,21 @@ struct OnboardingProgress {
         }
         nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "onboardingChoices") }
     }
+    // This is a draft for review, never authorization to install or remove anything.
+    struct MigrationDraft: Codable {
+        let names: [String]
+        let uninstall: Bool
+        let trash: Bool
+    }
+    var awaitingHelper: MigrationDraft? {
+        get {
+            guard let data = defaults.data(forKey: "onboardingPendingMigration") else { return nil }
+            return try? JSONDecoder().decode(MigrationDraft.self, from: data)
+        }
+        nonmutating set {
+            defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "onboardingPendingMigration")
+        }
+    }
     func dismiss() { defaults.set(true, forKey: "onboardingDismissed") }
     static func steps(hasTools: Bool) -> [Step] { Step.allCases.filter { hasTools || $0 != .tools } }
 }
@@ -294,7 +309,6 @@ struct OnboardingDiscovery {
     private var helperEnabled = false
     private var helperChecking = false
     private var helperBusy = false
-    private var helperProgress: NSWindow?
     private var afterHelperSetup: (() -> Void)?
     private var currentTouchID = false
     private var settingsBusy = false
@@ -397,6 +411,13 @@ struct OnboardingDiscovery {
             footer.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -24),
             footer.centerYAnchor.constraint(equalTo: root.bottomAnchor, constant: -35)
         ])
+        if progress.step == .homebrew, let draft = progress.awaitingHelper, !draft.names.isEmpty {
+            let selected = Set(draft.names)
+            model.excluded = Set(remainingPackages).subtracting(selected)
+            for box in packageCheckboxes { box.state = selected.contains(box.title) ? .on : .off }
+            uninstallRequested = draft.uninstall
+            trashRequested = draft.trash
+        }
         if progress.step == .tools {
             // A restored wizard never resumes a pending migration without selection.
             progress.step = .homebrew
@@ -413,14 +434,13 @@ struct OnboardingDiscovery {
     }
     func helperError(_ message: String) {
         updateHelperStatus()
-        if helperProgress != nil && model.helperAwaitingApproval { return }
+        if afterHelperSetup != nil { return }
         Self.showError(message, in: window)
     }
     func disconnected(_ message: String) {
         settingsRequest = UUID(); settingsBusy = false
         updateMigrationControls()
-        afterHelperSetup = nil
-        dismissHelperProgress()
+        if afterHelperSetup != nil { return }
         updateHelperStatus()
         if migrating {
             migrationFailed("Connection lost. An approved installation may have completed. Check Packages before retrying.")
@@ -444,41 +464,29 @@ struct OnboardingDiscovery {
     }
     func setHelperBusy(_ busy: Bool) {
         helperBusy = busy
-        if busy, afterHelperSetup != nil, window.attachedSheet == nil, helperProgress == nil {
-            let view = HelperProgressView(model: model) { [weak self] in
-                self?.afterHelperSetup = nil
-                self?.dismissHelperProgress()
-                self?.updateMigrationControls()
-            }
-            let sheet = NSWindow(contentViewController: NSHostingController(rootView: view))
-            sheet.styleMask = [.titled]
-            sheet.title = "Checking the IrnBru helper"
-            sheet.titleVisibility = .hidden
-            helperProgress = sheet
-            window.beginSheet(sheet)
-        }
         updateHelperStatus()
     }
-    private func dismissHelperProgress() {
-        guard let sheet = helperProgress else { return }
-        helperProgress = nil
-        window.endSheet(sheet)
-    }
-    // Registration can hand off to System Settings before the app rechecks approval.
     private func updateHelperProgress() {
-        if !helperBusy && !helperChecking && !model.helperAwaitingApproval {
-            let action = afterHelperSetup
+        if !helperBusy && !helperChecking && helperEnabled, let action = afterHelperSetup {
             afterHelperSetup = nil
-            dismissHelperProgress()
-            if helperEnabled, let action {
-                action()
-                return
-            }
+            progress.awaitingHelper = nil
+            action()
         }
         updateMigrationControls()
     }
+    func resumeHelperSetup() {
+        guard afterHelperSetup == nil else { return }
+        if progress.step == .finish {
+            withHelper {}
+        } else if progress.step == .homebrew, let draft = progress.awaitingHelper {
+            withHelper { [weak self] in
+                guard let self else { return }
+                if draft.names.isEmpty { self.advance() }
+                else if self.canReviewMigration { self.chooseMigration() }
+            }
+        }
+    }
     func updateHelperControls(status: SMAppService.Status, setupComplete: Bool = InstallerUpdate.setupComplete) {
-        model.helperAwaitingApproval = status == .requiresApproval
         helperEnabled = status == .enabled && setupComplete
         updateHelperProgress()
     }
@@ -740,6 +748,9 @@ struct OnboardingDiscovery {
     }
 
     private func reviewSignOut(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
+        if !helperEnabled {
+            progress.awaitingHelper = .init(names: names, uninstall: uninstallRequested, trash: moveToTrash)
+        }
         withHelper { [weak self] in
             self?.reviewSignOutWithHelper(names, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash)
         }
@@ -764,19 +775,21 @@ struct OnboardingDiscovery {
 
     private var pickerBoxes: [NSButton] = []
     private func finishWithoutMigration() {
+        if !helperEnabled { progress.awaitingHelper = .init(names: [], uninstall: false, trash: false) }
         withHelper { [weak self] in self?.advance() }
     }
 
     private func withHelper(_ action: @escaping () -> Void) {
         guard afterHelperSetup == nil else { return }
-        if helperEnabled { action(); return }
+        if helperEnabled { progress.awaitingHelper = nil; action(); return }
         infoPopover.close()
         afterHelperSetup = action
+        updateMigrationControls()
         enableHelper()
     }
 
     @objc private func goBack() {
-        guard !migrating, let index = steps.firstIndex(of: progress.step), index > 0 else { return }
+        guard !migrating, afterHelperSetup == nil, let index = steps.firstIndex(of: progress.step), index > 0 else { return }
         guard signOut?.busy != true else { return }
         if showingResults {
             migrationPhase = .choosing
@@ -823,7 +836,7 @@ struct OnboardingDiscovery {
         else { progress.step = steps[index + 1]; render() }
     }
     @objc private func dismissSetup() {
-        guard !migrating else { return }
+        guard !migrating, afterHelperSetup == nil else { return }
         shellTask?.cancel()
         progress.dismiss(); window.sheetParent?.endSheet(window); finished()
     }
@@ -841,8 +854,8 @@ struct OnboardingDiscovery {
     }
 
     @objc private func updateMigrationControls() {
-        back.isEnabled = !migrating && progress.step != .welcome
-        closeButton.isEnabled = !migrating
+        back.isEnabled = !migrating && progress.step != .welcome && afterHelperSetup == nil
+        closeButton.isEnabled = !migrating && afterHelperSetup == nil
         next.isHidden = false
         model.busy = settingsBusy || waitingForInstaller
         let selected = pickerBoxes.filter { $0.state == .on }.count

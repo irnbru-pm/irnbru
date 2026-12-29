@@ -299,10 +299,16 @@ import Security
                                 configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
     @objc private func quitAll() {
-        guard !quitting, !confirmingQuit else { return }
+        if confirmQuit() { shutDown(quitApp: true) }
+    }
+
+    func confirmQuit() -> Bool {
+        guard !quitting, !confirmingQuit else { return false }
         confirmingQuit = true
         defer { confirmingQuit = false }
-        MenuBarQuit.request(interruptions: quitInterruptions()) { shutDown(quitApp: true) }
+        var confirmed = false
+        MenuBarQuit.request(interruptions: quitInterruptions()) { confirmed = true }
+        return confirmed
     }
 
     private func shutDown(quitApp: Bool) {

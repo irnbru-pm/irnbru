@@ -47,6 +47,9 @@ import ServiceManagement
     private var sshView: SSHView!
     private var githubView: GitHubView!
     private var onboarding: Onboarding?
+    private let helperApproval = HelperApproval()
+    private var approvalMonitor: Task<Void, Never>?
+    private var checkedSetupAtLaunch = false
     private var helperSetupRequested = false
     private var helperSetupPresented = false
     private let log = Logger(subsystem: Identity.app, category: "lifecycle")
@@ -247,6 +250,7 @@ import ServiceManagement
         presentAppUpdateIfRequested()
     }
     func applicationDidBecomeActive(_ notification: Notification) {
+        guard !quittingSetup else { return }
         refreshBinstallPreference()
         // Keep the pending migration until the foreground check verifies the installer.
         if !requestedCLIRefresh && !registeringInstaller { checkingInstaller = true }
@@ -281,7 +285,7 @@ import ServiceManagement
         appUpdates.checkForUpdates()
     }
     private func presentHelperSetupIfNeeded() {
-        guard helperSetupRequested, let window, onboarding == nil else { return }
+        guard helperSetupRequested, let window, onboarding == nil, helperApproval.sheet == nil else { return }
         helperSetupRequested = false
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -297,13 +301,14 @@ import ServiceManagement
         }
     }
     @objc private func showOnboarding() {
-        guard onboarding == nil else { return }
+        guard onboarding == nil, helperApproval.sheet == nil else { return }
         UserDefaults.standard.set(false, forKey: "onboardingDismissed")
         UserDefaults.standard.removeObject(forKey: "onboardingStep")
         presentOnboardingIfNeeded()
     }
     private func presentOnboardingIfNeeded() {
-        guard onboarding == nil, OnboardingProgress(defaults: .standard).shouldPresent else { return }
+        let progress = OnboardingProgress(defaults: .standard)
+        guard onboarding == nil, progress.shouldPresent || (progress.step != .finish && InstallerUpdate.service.status != .enabled) else { return }
         let wizard = Onboarding(peer: { [weak self] in self?.managementPeer() }, install: { [weak self] names, reply in
             guard let peer = self?.managementPeer(onError: { reply(nil, $0.localizedDescription) }) else {
                 reply(nil, "Reconnect to the helper before migrating.")
@@ -326,7 +331,48 @@ import ServiceManagement
         wizard.setHelperChecking(checkingInstaller)
         wizard.setHelperBusy(registeringInstaller)
         wizard.updateHelperStatus()
-        window.beginSheet(wizard.window)
+        window.beginSheet(wizard.window) { [weak self] _ in
+            if self?.quittingSetup == true { NSApp.terminate(nil) }
+        }
+    }
+    @objc private func quitWindow() {
+        guard !appUpdates.isInstalling, !InstallerUpdate.reloadingMenuHelper else { return }
+        guard helperApproval.sheet != nil else { NSApp.terminate(nil); return }
+        guard let peer = managementPeer(onError: { [weak self] _ in
+            Task { @MainActor in self?.stopHelperAndQuit() }
+        }) else { stopHelperAndQuit(); return }
+        peer.confirmHelperQuit { [weak self] confirmed in
+            if confirmed { Task { @MainActor in self?.stopHelperAndQuit() } }
+        }
+    }
+    private var quittingSetup = false
+    private func stopHelperAndQuit() {
+        guard !quittingSetup else { return }
+        quittingSetup = true
+        approvalMonitor?.cancel()
+        deadline?.cancel()
+        // Invalidate outstanding callbacks before bootout so a disconnect cannot
+        // reconnect to the service and launch it again.
+        requestID = UUID()
+        connection?.invalidate()
+        connection = nil
+        Task {
+            do { try await LaunchAgent(appURL: Bundle.main.bundleURL).stop() }
+            catch {
+                quittingSetup = false
+                helperApproval.phase = .failed(error.localizedDescription)
+                return
+            }
+            // AppKit rejects termination while either sheet is attached.
+            // End the outer sheet without marking onboarding complete.
+            helperApproval.dismiss { [wizard = onboarding] in
+                if let wizard, let parent = wizard.window.sheetParent {
+                    parent.endSheet(wizard.window)
+                } else {
+                    NSApp.terminate(nil)
+                }
+            }
+        }
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         appUpdates.isInstalling || InstallerUpdate.reloadingMenuHelper ? .terminateCancel : .terminateNow
@@ -358,7 +404,7 @@ import ServiceManagement
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         app.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         app.addItem(.separator())
-        app.addItem(withTitle: "Quit IrnBru Window", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Quit IrnBru Window", action: #selector(quitWindow), keyEquivalent: "q").target = self
 
         let package = submenu("Package")
         package.addItem(withTitle: "Install Package…", action: #selector(installPackage), keyEquivalent: "i").target = self
@@ -461,7 +507,7 @@ import ServiceManagement
     }
 
     private func start(recover: Bool) {
-        guard !starting else { return }
+        guard !starting, !quittingSetup else { return }
         starting = true
         status.stringValue = "Connecting to helper…"
         if connection == nil { packagesView.invalidate(message: status.stringValue) }
@@ -545,6 +591,14 @@ import ServiceManagement
         }
         status.stringValue = "Engine connected · PID \(snapshot.processID)\nStarted \(snapshot.startedAt.formatted(date: .omitted, time: .standard))"
         onboarding?.updateHelperStatus()
+        if !checkedSetupAtLaunch {
+            checkedSetupAtLaunch = true
+            if let onboarding {
+                onboarding.resumeHelperSetup()
+            } else if InstallerUpdate.service.status != .enabled && !helperSetupPresented {
+                enableInstaller()
+            }
+        }
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         sshView.refresh(); keyringCredentials.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
@@ -590,16 +644,28 @@ import ServiceManagement
     private var registeringInstaller = false
     @objc private func enableInstaller() {
         guard !registeringInstaller else { return }
+        let service = InstallerUpdate.service
+        if service.status != .enabled || helperApproval.sheet != nil {
+            helperApproval.present(on: onboarding?.window ?? window, quit: { [weak self] in self?.quitWindow() },
+                                   retry: { [weak self] in self?.enableInstaller() })
+        }
+        if service.status == .requiresApproval {
+            _ = showInstallerApproval()
+            return
+        }
         registeringInstaller = true
         onboarding?.setHelperBusy(true)
         packagesView.installerSetupStarted()
-        let service = SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist")
         Task { @MainActor in
         var registrationMessage: String?
         var registrationFailed = false
         defer {
             registeringInstaller = false
-            if !NSApp.isActive { awaitInstallerRecheck() }
+            if service.status == .enabled && InstallerUpdate.setupComplete {
+                helperApproval.dismiss()
+            } else if registrationFailed, let registrationMessage {
+                helperApproval.phase = .failed(registrationMessage)
+            }
             onboarding?.setHelperBusy(false)
             packagesView.installerSetupFinished(message: registrationMessage)
             if registrationFailed, let registrationMessage { onboarding?.helperError(registrationMessage) }
@@ -632,16 +698,23 @@ import ServiceManagement
     private func refreshLoginState() {
         login.state = LaunchAgent(appURL: Bundle.main.bundleURL).loginEnabled ? .on : .off
     }
-    private func awaitInstallerRecheck() {
-        // Keep the welcome action disabled until activation refreshes the installer.
-        requestedCLIRefresh = false
-        checkingInstaller = true
-    }
     private func showInstallerApproval() -> String {
-        // Settings may take focus only after registration's defer has run.
-        awaitInstallerRecheck()
-        SMAppService.openSystemSettingsLoginItems()
-        return "Approve the IrnBru installer in System Settings, then return to IrnBru."
+        requestedCLIRefresh = false
+        helperApproval.phase = .waiting
+        approvalMonitor?.cancel()
+        approvalMonitor = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, helperApproval.sheet != nil, helperApproval.phase == .waiting else { return }
+                guard !checkingInstaller, !registeringInstaller else { continue }
+                if InstallerUpdate.service.status == .enabled {
+                    do { try await refreshBundledCLIIfNeeded() }
+                    catch { installerRefreshFailed(error.localizedDescription) }
+                    return
+                }
+            }
+        }
+        return "Approve IrnBru in System Settings → Login Items & Extensions."
     }
     // The launch check is scheduled before the welcome sheet is presented.
     private var checkingInstaller = true {
@@ -652,15 +725,24 @@ import ServiceManagement
         guard (restartMenu || !requestedCLIRefresh), !registeringInstaller else { return }
         checkingInstaller = true
         defer { checkingInstaller = false }
+        if helperApproval.sheet != nil && InstallerUpdate.service.status == .enabled {
+            helperApproval.phase = .checking
+        }
         let refreshPackages = try await InstallerUpdate.ensureCurrent()
         requestedCLIRefresh = InstallerUpdate.setupComplete
+        if requestedCLIRefresh { helperApproval.dismiss() }
         refreshLoginState()
         onboarding?.updateHelperStatus()
         if requestedCLIRefresh { packagesView.installerVerified(changed: refreshPackages) }
     }
     private func installerRefreshFailed(_ message: String) {
         requestedCLIRefresh = false
-        onboarding?.helperError(message)
+        if InstallerUpdate.service.status == .requiresApproval {
+            if helperApproval.sheet != nil { _ = showInstallerApproval() }
+            return
+        }
+        if helperApproval.sheet != nil { helperApproval.phase = .failed(message) }
+        else { onboarding?.helperError(message) }
         log.error("Could not refresh installer and bru: \(message, privacy: .public)")
     }
     nonisolated func packageInstallationProgress(_ message: String) {

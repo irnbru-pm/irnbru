@@ -19,6 +19,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
 }
 
 @objc public protocol EngineService {
+    func confirmHelperQuit(reply: @escaping @Sendable (Bool) -> Void)
     func upgradePackages(_ request: Data, reply: @escaping @Sendable (String?, String?) -> Void)
     func packageSnapshot(refresh: Bool, reply: @escaping @Sendable (Data?, String?) -> Void)
     func checkBottleUpdates(reply: @escaping @Sendable (Data?, String?) -> Void)

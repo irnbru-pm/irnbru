@@ -1028,6 +1028,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     func removeGH(reply: @escaping @Sendable (String?, String?) -> Void) { installation.perform("remove", reply: reply) }
 
+    func confirmHelperQuit(reply: @escaping @Sendable (Bool) -> Void) {
+        Task { @MainActor in reply((NSApp.delegate as? HelperDelegate)?.confirmQuit() ?? false) }
+    }
     func snapshot(version: Int, reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task {
             do { reply(try await engine.snapshot(version: version), nil) }

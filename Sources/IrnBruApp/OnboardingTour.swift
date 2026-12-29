@@ -67,7 +67,6 @@ struct SetupChoices: Codable {
     var choices = SetupChoices(.sensible)
     var touchIDAvailable = false
     var touchIDChanged: () -> Void = {}
-    var helperAwaitingApproval = false
     var shell: OnboardingShell.State = .fallback
     var busy = false
     var showingDetails = false
@@ -96,21 +95,61 @@ private func artwork(_ name: String) -> Image {
         .resizable()
 }
 
+@MainActor @Observable final class HelperApproval {
+    enum Phase: Equatable {
+        case checking, waiting, failed(String)
+    }
+    var phase = Phase.checking
+    private(set) var sheet: NSWindow?
+    private var afterDismiss: (() -> Void)?
+
+    func present(on parent: NSWindow, quit: @escaping () -> Void, retry: @escaping () -> Void) {
+        phase = .checking
+        guard sheet == nil else { return }
+        let view = HelperProgressView(model: self, quit: quit, retry: retry)
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.styleMask = [.titled]
+        window.title = "Enable IrnBru"
+        window.titleVisibility = .hidden
+        sheet = window
+        // AppKit queues the sheet if the package picker is still dismissing.
+        parent.beginSheet(window) { [weak self] _ in
+            guard let self else { return }
+            let action = afterDismiss
+            afterDismiss = nil
+            action?()
+        }
+    }
+
+    func dismiss(then action: (() -> Void)? = nil) {
+        guard let sheet, let parent = sheet.sheetParent else { action?(); return }
+        self.sheet = nil
+        afterDismiss = action
+        parent.endSheet(sheet)
+    }
+}
+
 struct HelperProgressView: View {
-    let model: SetupModel
-    let cancel: () -> Void
+    let model: HelperApproval
+    let quit: () -> Void
+    let retry: () -> Void
 
     var body: some View {
         VStack(spacing: 16) {
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                Text(model.helperAwaitingApproval ? "Waiting for your approval…" : "Checking the IrnBru helper…")
-                    .font(.title3.bold())
+            if case .failed(let message) = model.phase {
+                Text("Couldn’t enable IrnBru").font(.title3.bold())
+                Text(message).multilineTextAlignment(.center).textSelection(.enabled)
+            } else {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text(model.phase == .waiting ? "Waiting for macOS approval…" : "Checking the IrnBru helper…")
+                        .font(.title3.bold())
+                }
             }
             Text("IrnBru needs permission to install protected tools in `/opt/bru` so agents can’t overwrite them. Its menu helper will start at login by default.")
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("In System Settings, open **Login Items & Extensions** and turn on **IrnBru** under **Background App Activity**. Then return to IrnBru.")
+            Text("In System Settings, open **Login Items** and turn on **IrnBru** under **Background App Activity**. Then return to IrnBru.")
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             artwork("HelperApproval")
@@ -119,15 +158,18 @@ struct HelperProgressView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .accessibilityLabel("The IrnBru switch is on the right side of the row.")
             HStack {
-                Button("Cancel", action: cancel)
-                    .keyboardShortcut(.cancelAction)
-                Button("Open System Settings…") {
-                    SMAppService.openSystemSettingsLoginItems()
+                Button("Quit IrnBru", action: quit)
+                if case .failed = model.phase {
+                    Button("Try Again", action: retry).buttonStyle(.borderedProminent)
+                } else {
+                    Button("Open System Settings…") {
+                        SMAppService.openSystemSettingsLoginItems()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.phase != .waiting)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
             }
-            .disabled(!model.helperAwaitingApproval)
+            .tint(.orange)
         }
         .frame(width: 396)
         .padding(24)
