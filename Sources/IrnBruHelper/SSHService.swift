@@ -148,7 +148,7 @@ import IrnBruAuthorization
             do { try start() } catch { failure = error.localizedDescription; throw error }
         }
     }
-    static func updateRouting(enabled: Bool, home: String = NSHomeDirectory(), commit: () throws -> Void) throws {
+    nonisolated static func updateRouting(enabled: Bool, home: String = NSHomeDirectory(), commit: () throws -> Void) throws {
         try GitSSHConfiguration.update(enabled: enabled, home: home) {
             try SSHClientConfiguration.update(enabled: enabled, directory: home + "/.ssh", commit: commit)
         }
