@@ -803,6 +803,10 @@ struct OnboardingDiscovery {
         render(goingBack: true)
     }
 
+    @objc private func cancelSignIn() {
+        credentials?.cancelSignIn()
+    }
+
     @objc private func finishCredentials() {
         guard progress.step == .tools, credentials?.busy != true else { return }
         credentials = nil
@@ -884,8 +888,14 @@ struct OnboardingDiscovery {
             manualInfo.isHidden = canReviewMigration || discovery.notes.isEmpty
         case .tools:
             guard let credentials else { return }
-            skip.action = #selector(finishCredentials)
-            skip.isHidden = credentials.busy || credentials.selected.isEmpty
+            if credentials.canCancelSignIn {
+                skip.title = "Cancel Sign-In"
+                skip.action = #selector(cancelSignIn)
+                skip.isHidden = false
+            } else {
+                skip.action = #selector(finishCredentials)
+                skip.isHidden = credentials.busy || credentials.selected.isEmpty
+            }
             if credentials.busy { title = "Migrating…" }
             else if credentials.selected.isEmpty { title = "Continue" }
             else { title = credentials.retrying ? "Retry Import" : "Migrate Credentials" }

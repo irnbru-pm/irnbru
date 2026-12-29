@@ -1217,6 +1217,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     let review = CredentialMigrationReview(tools: [.aws], canImport: { _ in true }, signIns: sessions, login: { profile, reply in
         calls.append(profile)
         reply(calls.count == 3 ? "Canceled" : nil)
+        return {}
     }) { tool, reply in
         calls.append(tool.rawValue)
         reply(false, nil)
@@ -1228,5 +1229,44 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     review.start()
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
     #expect(calls == ["aws", "admin", "staging", "staging"])
+    #expect(!review.busy && review.selected.isEmpty)
+}
+
+@Test @MainActor func credentialMigrationCanCancelPendingAWSSSOAndIgnoreLateSuccess() async throws {
+    _ = NSApplication.shared
+    let session = AWSProfiles.SignIn(session: "company", profile: "work")
+    var replies: [@Sendable (String?) -> Void] = []
+    var canceled = 0
+    var imports: [ManagedPackage] = []
+    let review = CredentialMigrationReview(tools: [.gh, .aws, .gcloud], canImport: { $0 != .aws },
+                                           signIns: [session], login: { _, reply in
+        replies.append(reply)
+        return { canceled += 1 }
+    }) { tool, reply in
+        imports.append(tool)
+        reply(false, nil)
+    }
+    review.start()
+    #expect(!review.canCancelSignIn)
+    for _ in 0..<50 where !review.canCancelSignIn { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(review.canCancelSignIn && replies.count == 1)
+    review.cancelSignIn()
+    review.cancelSignIn()
+    #expect(!review.busy && !review.canCancelSignIn && canceled == 1)
+    #expect(review.selected == [.gcloud])
+    let box = try #require(migrationButtons(review.views).first { $0.title == "AWS SSO" })
+    box.clickForTest()
+    review.start()
+    try #require(replies.count == 2)
+    replies[0](nil)
+    try await Task.sleep(for: .milliseconds(10))
+    #expect(review.canCancelSignIn && imports == [.gh])
+    review.disconnected()
+    #expect(canceled == 2 && !review.busy)
+    review.start()
+    review.cancelSignIn()
+    review.start()
+    for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(imports == [.gh, .gcloud])
     #expect(!review.busy && review.selected.isEmpty)
 }

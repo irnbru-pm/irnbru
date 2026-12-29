@@ -56,7 +56,8 @@ extension ManagedPackage {
 
 @MainActor final class CredentialMigrationReview: NSObject {
     typealias Import = (ManagedPackage, @escaping @Sendable (Bool, String?) -> Void) -> Void
-    typealias Login = @MainActor (String, @escaping @Sendable (String?) -> Void) -> Void
+    typealias CancelLogin = @MainActor () -> Void
+    typealias Login = @MainActor (String, @escaping @Sendable (String?) -> Void) -> CancelLogin
     private let login: Login
     private let importer: Import
     let views = NSStackView()
@@ -77,6 +78,8 @@ extension ManagedPackage {
     }
     private var rows: [Row] = []
     private var request: UUID?
+    private var activeSignIn: (index: Int, cancel: CancelLogin)?
+    var canCancelSignIn: Bool { activeSignIn != nil }
     var changed: () -> Void = {}
     var busy: Bool { request != nil }
     private var selectedIndices: [Int] { rows.indices.filter { !rows[$0].imported && rows[$0].box?.state == .on } }
@@ -234,10 +237,10 @@ extension ManagedPackage {
         request = id
         summary.stringValue = signIn.map { "Complete AWS sign-in for \($0.session) in your browser." }
             ?? "Review the import for \(tool.name) in IrnBru Helper."
-        update()
         let complete: @Sendable (Bool, String?) -> Void = { [weak self] removed, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
+                self.activeSignIn = nil
                 self.rows[index].error = error
                 if let error {
                     self.request = nil
@@ -257,13 +260,28 @@ extension ManagedPackage {
             }
         }
         if let signIn {
-            login(signIn.profile) { complete(false, $0) }
+            let cancel = login(signIn.profile) { complete(false, $0) }
+            activeSignIn = (index, cancel)
+            update()
         } else {
+            update()
             importer(tool, complete)
         }
     }
 
-    private static func signIn(profile: String, reply: @escaping @Sendable (String?) -> Void) {
+    func cancelSignIn() {
+        guard let activeSignIn else { return }
+        let index = activeSignIn.index
+        stopRequest()
+        rows[index].box?.state = .off
+        rows[index].error = nil
+        rows[index].status.textColor = .secondaryLabelColor
+        rows[index].status.stringValue = "Canceled · " + (rows[index].signIn?.session ?? "")
+        summary.stringValue = "AWS sign-in canceled. Select the session again to retry."
+        update()
+    }
+
+    private static func signIn(profile: String, reply: @escaping @Sendable (String?) -> Void) -> CancelLogin {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ManagedPackage.aws.command)
         process.arguments = ["sso", "login", "--profile", profile]
@@ -275,11 +293,19 @@ extension ManagedPackage {
         }
         do { try process.run() }
         catch { reply("Couldn’t open IrnBru’s AWS CLI. Check the installation and retry.") }
+        return { if process.isRunning { process.terminate() } }
+    }
+
+    private func stopRequest() {
+        // Invalidate the reply before terminating the launcher, even if a retry starts immediately.
+        request = nil
+        activeSignIn?.cancel()
+        activeSignIn = nil
     }
 
     func disconnected() {
         guard busy else { return }
-        request = nil
+        stopRequest()
         summary.stringValue = "Connection lost. Check your accounts before retrying."
         update()
     }
