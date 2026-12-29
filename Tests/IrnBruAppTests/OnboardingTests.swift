@@ -25,7 +25,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(reopened.choices.preset == .paranoid)
     reopened.dismiss()
     #expect(!OnboardingProgress(defaults: defaults).shouldPresent)
-    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .paranoia, .install, .keychain, .homebrew, .finish])
+    #expect(OnboardingProgress.steps(hasTools: false) == [.welcome, .paranoia, .homebrew, .finish])
     #expect(OnboardingProgress.steps(hasTools: true) == OnboardingProgress.Step.allCases)
 }
 
@@ -175,12 +175,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
     #expect(wizard.window.firstResponder !== next)
     #expect(next.keyEquivalent == "\r")
     #expect(progress.step == .paranoia)
-    next.clickForTest()
-    #expect(progress.step == .install)
-    next.clickForTest()
-    #expect(progress.step == .keychain)
-    back.clickForTest()
-    back.clickForTest()
+    #expect(next.title == "Save & Continue")
     back.clickForTest()
     #expect(progress.step == .welcome)
     progress.step = .homebrew
@@ -218,87 +213,61 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
     }
 }
 
-@Test(arguments: [false, true]) @MainActor
-func onboardingInstallEnablesHelperDirectlyAndSkipsSetupWhenEnabled(cancel: Bool) throws {
+@Test(arguments: [false, true], [false, true]) @MainActor
+func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, cancel: Bool) async throws {
     _ = NSApplication.shared
     let suite = "onboarding-helper-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    defaults.set("install", forKey: "onboardingStep")
     let progress = OnboardingProgress(defaults: defaults)
-    #expect(progress.step == .install)
+    progress.step = .homebrew
     var enabled = 0
-    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: { enabled += 1 }, defaults: defaults,
-                            discovery: .init(tools: [], formulae: [], notes: []), finished: {})
+    var installs: [String] = []
+    let wizard = Onboarding(peer: { nil }, install: { names, _ in installs.append(names) },
+                            enableHelper: { enabled += 1 }, defaults: defaults,
+                            discovery: .init(tools: [], formulae: ["bash", "tree"], notes: []), finished: {})
     wizard.updateHelperControls(status: .notRegistered)
-    let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
-    let next = try #require(footer.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "Enable Helper" })
-    #expect(wizard.window.contentView?.subviews.compactMap { $0 as? NSButton }.map { $0.accessibilityLabel() } == ["Close setup"])
-    let info = try #require(footer.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "About the helper" })
-    #expect(!info.isHidden)
-    let tour = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
-    #expect(tour.rootView.model.helperMessage.isEmpty)
-    #expect(enabled == 0)
-    next.clickForTest()
-    #expect(wizard.window.attachedSheet == nil)
-    #expect(progress.step == .install)
+    let buttons = migrationButtons(wizard.window.contentView!)
+    let next = try #require(buttons.first { $0.title == "Review Migration…" })
+    if migrate {
+        next.clickForTest()
+        let picker = try #require(wizard.window.attachedSheet)
+        #expect(enabled == 0)
+        wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
+        for _ in 0..<100 where enabled == 0 { try await Task.sleep(for: .milliseconds(10)) }
+    } else {
+        try #require(buttons.first { $0.title == "Skip" }).clickForTest()
+    }
     #expect(enabled == 1)
+    #expect(installs.isEmpty)
     wizard.setHelperBusy(true)
     let sheet = try #require(wizard.window.attachedSheet)
     let instructions = try #require(sheet.contentViewController as? NSHostingController<HelperProgressView>)
-    next.sendAction(next.action, to: next.target)
-    #expect(enabled == 1)
-    #expect(next.title == "Enabling…" && !next.isEnabled)
-    // Settings can open before registration finishes. Hold Checking through
-    // status notifications until the foreground check returns.
     wizard.setHelperChecking(true)
-    #expect(next.title == "Enabling…" && !next.isEnabled)
     wizard.setHelperBusy(false)
-    #expect(wizard.window.attachedSheet === sheet)
-    #expect(next.title == "Checking…" && !next.isEnabled)
-    wizard.updateHelperControls(status: .enabled, setupComplete: false)
-    #expect(next.title == "Checking…" && !next.isEnabled)
-    wizard.updateHelperControls(status: .requiresApproval)
-    #expect(tour.rootView.model.helperMessage.contains("System Settings"))
-    #expect(next.title == "Checking…" && !next.isEnabled)
-    wizard.setHelperChecking(false)
-    #expect(wizard.window.attachedSheet === sheet)
-    #expect(progress.step == .install)
-    wizard.setHelperChecking(true)
-    wizard.updateHelperControls(status: .requiresApproval)
-    wizard.setHelperChecking(false)
-    #expect(wizard.window.attachedSheet === sheet)
-    #expect(instructions.rootView.model.helperAwaitingApproval)
-    #expect(enabled == 1)
+    for _ in 0..<2 {
+        wizard.setHelperChecking(true)
+        wizard.updateHelperControls(status: .requiresApproval)
+        wizard.setHelperChecking(false)
+        #expect(wizard.window.attachedSheet === sheet)
+        #expect(instructions.rootView.model.helperAwaitingApproval)
+        #expect(!next.isEnabled)
+    }
     if cancel {
         instructions.rootView.cancel()
         #expect(wizard.window.attachedSheet == nil)
-        #expect(next.title == "Enable Helper" && next.isEnabled)
-        wizard.updateHelperControls(status: .enabled, setupComplete: true)
-        #expect(progress.step == .install)
-        #expect(next.title == "Continue")
-        return
+        #expect(next.isEnabled)
     }
     wizard.setHelperChecking(true)
     wizard.updateHelperControls(status: .enabled, setupComplete: false)
-    #expect(wizard.window.attachedSheet === sheet)
     wizard.updateHelperControls(status: .enabled, setupComplete: true)
-    #expect(next.title == "Checking…" && !next.isEnabled)
-    next.sendAction(next.action, to: next.target)
-    #expect(progress.step == .install)
+    #expect(installs.isEmpty)
+    #expect(progress.step == .homebrew)
     wizard.setHelperChecking(false)
-    #expect(wizard.window.attachedSheet == nil)
-    #expect(progress.step == .keychain)
-    #expect(info.isHidden && tour.rootView.model.helperMessage.isEmpty)
-    // Revisiting the page must not bounce forward on a status refresh.
-    let back = try #require(footer.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "Back" })
-    back.clickForTest()
     wizard.updateHelperControls(status: .enabled, setupComplete: true)
-    #expect(progress.step == .install)
-    #expect(next.title == "Continue" && next.isEnabled)
-    next.clickForTest()
-    #expect(progress.step == .keychain)
     #expect(wizard.window.attachedSheet == nil)
+    #expect(installs == (migrate && !cancel ? ["bash"] : []))
+    #expect(progress.step == (migrate || cancel ? .homebrew : .finish))
     #expect(enabled == 1)
 }
 
@@ -314,6 +283,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let names = (0..<count).map { "package-\($0)" }
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: names, notes: ["custom: migrate manually."], homebrewInode: 42), finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let buttons = migrationButtons(wizard.window.contentView!)
     let choose = try #require(buttons.first { $0.keyEquivalent == "\r" })
     #expect(choose.title == (count > 0 ? "Review Migration…" : "Continue"))
@@ -385,6 +355,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     progress.step = .homebrew
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: ["gh"], formulae: ["poppler", "ripgrep"], notes: [], credentialPackages: ["gh", "gcloud"]), finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     wizard.reviewMigrationFailures(["poppler": "gnupg: unsupported step"])
     let failure = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(failure, returnCode: .alertSecondButtonReturn)
@@ -414,6 +385,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let wizard = Onboarding(peer: { nil }, install: { _, reply in respond = reply }, enableHelper: {},
                             defaults: defaults, discovery: .init(tools: [], formulae: ["jq"], notes: [], homebrewInode: 42),
                             trashHomebrew: { _, _ in Issue.record("Canceled migration moved Homebrew"); return false }, finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
@@ -444,6 +416,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     OnboardingProgress(defaults: defaults).step = .homebrew
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: ["jq"], notes: []), finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     wizard.reportMigrationProgress("Unrelated install")
     #expect(wizard.migrationProgress.log.string.isEmpty)
     wizard.beginMigrationProgress(count: 64)
@@ -466,22 +439,6 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     if let alert = wizard.window.attachedSheet { wizard.window.endSheet(alert) }
 }
 
-@Test(arguments: [true, false], [true, false]) @MainActor func onboardingSettingsDraftPreservesRevisionAndExplainsEachChoice(deferMajorUpgrades: Bool, touchIDAvailable: Bool) {
-    _ = NSApplication.shared
-    let revision = UUID()
-    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false, revision: revision), deferMajorUpgrades: deferMajorUpgrades, touchIDAvailable: touchIDAvailable)
-    #expect(view.touchID.state == (touchIDAvailable ? .on : .off))
-    #expect(view.arrangedSubviews.contains(view.touchID) == touchIDAvailable)
-    #expect(view.sync.state == .off)
-    #expect(view.unlocked.state == .off)
-    #expect(view.deferMajors.state == (deferMajorUpgrades ? .on : .off))
-    #expect(view.remember.state == .on)
-    view.remember.state = .off
-    view.sync.state = .on
-    #expect(view.configuration == KeychainDefaults(syncEnabled: true, accessibleAfterFirstUnlock: false, rememberApprovals: false, revision: revision))
-    #expect(view.arrangedSubviews.compactMap { $0 as? NSTextField }.count == (touchIDAvailable ? 6 : 5))
-}
-
 @Test @MainActor func approvalDurationPickerPreservesKeychainDefaults() {
     _ = NSApplication.shared
     let settings = KeychainSettingsView(peer: { nil })
@@ -500,23 +457,21 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(settings.configuration == saved)
 }
 
-@Test @MainActor func onboardingSettingsRestoresOldStepAndRequiresSuccessfulSave() throws {
+@Test @MainActor func onboardingPresetRequiresSuccessfulSave() throws {
     _ = NSApplication.shared
     let suite = "onboarding-settings-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    defaults.set("ecosystems", forKey: "onboardingStep")
+    defaults.set("paranoia", forKey: "onboardingStep")
     let progress = OnboardingProgress(defaults: defaults)
-    #expect(progress.step == .keychain)
+    #expect(progress.step == .paranoia)
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: [], formulae: [], notes: []), finished: {})
     let footer = try #require(wizard.window.contentView?.subviews.compactMap { $0 as? NSStackView }.first)
     let buttons = footer.arrangedSubviews.compactMap { $0 as? NSButton }
-    let configure = try #require(buttons.first { $0.title == "Configure…" })
-    #expect(!configure.isHidden)
     let next = try #require(buttons.first { $0.title == "Save & Continue" })
     next.clickForTest()
-    #expect(progress.step == .keychain)
+    #expect(progress.step == .paranoia)
     #expect(next.isEnabled)
     let error = try #require(wizard.window.attachedSheet)
     wizard.window.endSheet(error)
@@ -593,6 +548,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
                             defaults: defaults, discovery: .init(tools: [], formulae: ["jq", "tree"], notes: [], homebrewInode: 42),
                             uninstallHomebrew: { _, _, _ in Issue.record("Uninstall was off"); return .init() },
                             trashHomebrew: { inode, _ in moves.append(inode); return true }, finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
@@ -673,6 +629,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         cleaned = names.sorted()
         return .init(removed: ["jq", "tart-guest-agent"])
     }, trashHomebrew: { _, _ in Issue.record("Partial migration trashed Homebrew"); return false }, finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
@@ -723,6 +680,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
             removed = names
             return .init(notes: ["Couldn’t uninstall tree."], failed: true)
         }, trashHomebrew: { _, _ in Issue.record("Uninstall failure must preserve Homebrew"); return false }, finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
@@ -753,6 +711,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     }, enableHelper: {}, defaults: defaults, discovery: .init(tools: [], formulae: names, notes: [], homebrewInode: 42),
         uninstallHomebrew: { _, installed, _ in cleaned = installed; return .init() },
         trashHomebrew: { _, _ in Issue.record("Skipped packages must keep Homebrew"); return false }, finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
@@ -861,6 +820,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                                 discovery: .init(tools: [], formulae: ["tree"], notes: [], credentialPackages: ["gh", "awscli", "flyctl"]),
                                 hasLogin: { $0 == .aws }, finished: {})
+        wizard.updateHelperControls(status: .enabled, setupComplete: true)
         let root = try #require(wizard.window.contentView)
         let buttons = migrationButtons(root)
         #expect(!buttons.contains { $0.title.contains("Review Installed") })
@@ -898,6 +858,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
                             discovery: .init(tools: ["gh"], formulae: [], notes: [], credentialPackages: ["gh"]),
                             hasLogin: { _ in false }, finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let buttons = migrationButtons(wizard.window.contentView!)
     try #require(buttons.first { $0.title == "Skip" && !$0.isHidden }).clickForTest()
     #expect(wizard.window.attachedSheet == nil)
@@ -996,6 +957,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         #expect(successful == Set(installed))
         return .init(removed: successful.union(["python@3.14"]))
     }, finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     wizard.window.endSheet(try #require(wizard.window.attachedSheet), returnCode: .alertFirstButtonReturn)
@@ -1044,17 +1006,6 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     }
 }
 
-@Test(arguments: [true, false]) @MainActor func onboardingSaveShowsTouchIDForNewOrExistingPolicy(required: Bool) {
-    _ = NSApplication.shared
-    let view = OnboardingSettingsView(current: .init(syncEnabled: false, accessibleAfterFirstUnlock: false),
-                                      deferMajorUpgrades: false, touchIDAvailable: true)
-    let save = NSButton(title: "Save and Continue", target: nil, action: nil)
-    view.configureSaveButton(save, currentTouchID: required)
-    #expect(save.image != nil)
-    view.touchID.performClick(nil)
-    #expect((save.image != nil) == required)
-}
-
 @Test @MainActor func onboardingDialResetsOverridesOnlyWhenChangingPreset() {
     let model = SetupModel()
     #expect(model.choices.preset == .sensible)
@@ -1075,6 +1026,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     model.choices.touchID = false
     model.select(.yolo)
     #expect(!model.choices.touchID)
+    #expect(model.choices.settings.accessibleAfterFirstUnlock && model.choices.settings.syncEnabled)
     #expect(model.choices.settings.rememberApprovals && model.choices.settings.approvalDuration == .ten)
     #expect(!Paranoia.yolo.recommends("python"))
 }
@@ -1097,6 +1049,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
             cleaned = installed
             return .init(removed: installed)
         }, trashHomebrew: { _, _ in Issue.record("YOLO should keep Homebrew"); return false }, finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let root = try #require(wizard.window.contentView)
     let primary = try #require(migrationButtons(root).first { $0.title == "Review Migration…" })
     #expect(primary.keyEquivalent == "\r")
@@ -1164,6 +1117,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
             moved = true
             return true
         }, finished: {})
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
     let window = wizard.window
     try #require(migrationButtons(window.contentView!).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(window.attachedSheet)

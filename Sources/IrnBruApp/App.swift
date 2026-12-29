@@ -20,7 +20,7 @@ import ServiceManagement
     private var measuredFirstConnection = false
     private let status = NSTextField(wrappingLabelWithString: "Starting helper…")
     private let login = NSButton(checkboxWithTitle: "Start menu helper at login", target: nil, action: nil)
-    private let flash = NSButton(checkboxWithTitle: OnboardingSettingsView.flashTitle, target: nil, action: nil)
+    private let flash = NSButton(checkboxWithTitle: "Flash the menu bar icon on auto-approval", target: nil, action: nil)
     private let preferBinstall = NSButton(checkboxWithTitle: "Use cargo binstall for cargo install", target: nil, action: nil)
     private let binstallNote = NSTextField(wrappingLabelWithString: "")
     private let deferMajors = NSButton(checkboxWithTitle: "Defer major upgrades for two weeks or until a patch release", target: nil, action: nil)
@@ -248,7 +248,9 @@ import ServiceManagement
     }
     func applicationDidBecomeActive(_ notification: Notification) {
         refreshBinstallPreference()
-        onboarding?.updateHelperStatus("")
+        // Keep the pending migration until the foreground check verifies the installer.
+        if !requestedCLIRefresh && !registeringInstaller { checkingInstaller = true }
+        onboarding?.updateHelperStatus()
         if connection == nil { start(recover: false) }
         else {
             Task {
@@ -323,7 +325,7 @@ import ServiceManagement
         onboarding = wizard
         wizard.setHelperChecking(checkingInstaller)
         wizard.setHelperBusy(registeringInstaller)
-        wizard.updateHelperStatus(connection == nil ? "Connect to the menu helper to continue setup." : status.stringValue)
+        wizard.updateHelperStatus()
         window.beginSheet(wizard.window)
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -542,7 +544,7 @@ import ServiceManagement
             log.info("Launch to first snapshot: \(String(describing: self.launchedAt.duration(to: .now)), privacy: .public)")
         }
         status.stringValue = "Engine connected · PID \(snapshot.processID)\nStarted \(snapshot.startedAt.formatted(date: .omitted, time: .standard))"
-        onboarding?.updateHelperStatus(status.stringValue)
+        onboarding?.updateHelperStatus()
         login.state = snapshot.loginEnabled ? .on : .off
         login.isEnabled = true
         sshView.refresh(); keyringCredentials.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
@@ -601,7 +603,7 @@ import ServiceManagement
             onboarding?.setHelperBusy(false)
             packagesView.installerSetupFinished(message: registrationMessage)
             if registrationFailed, let registrationMessage { onboarding?.helperError(registrationMessage) }
-            else { onboarding?.updateHelperStatus(registrationMessage ?? "Installer enabled. You can continue setup.") }
+            else { onboarding?.updateHelperStatus() }
         }
         do {
             try await InstallerUpdate.ensureCurrent(enable: true, repair: true)
@@ -653,7 +655,7 @@ import ServiceManagement
         let refreshPackages = try await InstallerUpdate.ensureCurrent()
         requestedCLIRefresh = InstallerUpdate.setupComplete
         refreshLoginState()
-        onboarding?.updateHelperStatus("")
+        onboarding?.updateHelperStatus()
         if requestedCLIRefresh { packagesView.installerVerified(changed: refreshPackages) }
     }
     private func installerRefreshFailed(_ message: String) {

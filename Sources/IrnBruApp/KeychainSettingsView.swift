@@ -4,7 +4,7 @@ import IrnBruAuthorization
 
 @MainActor final class KeychainSettingsView: NSObject {
     let view = NSStackView()
-    let remember = NSButton(checkboxWithTitle: OnboardingSettingsView.rememberTitle, target: nil, action: nil)
+    let remember = NSButton(checkboxWithTitle: "Remember matching approvals", target: nil, action: nil)
     let approvalSettings = NSStackView()
     let gatePreset = NSPopUpButton()
     private let gateNote = NSTextField(wrappingLabelWithString: "")

@@ -8,13 +8,11 @@ import LocalAuthentication
 
 struct OnboardingProgress {
     enum Step: String, CaseIterable {
-        case welcome, paranoia, install, keychain, homebrew, tools, finish
+        case welcome, paranoia, homebrew, tools, finish
         var title: String {
             switch self {
             case .welcome: "Welcome to IrnBru"
             case .paranoia: "Configure your Paranoia"
-            case .install: "Protect your tools"
-            case .keychain: "Customize IrnBru"
             case .homebrew: "Migrate from Homebrew"
             case .tools: "Sign Out Before Migrating"
             case .finish: "Onboarding Complete"
@@ -26,7 +24,7 @@ struct OnboardingProgress {
     var step: Step {
         get {
             let stored = defaults.string(forKey: "onboardingStep") ?? ""
-            return stored == "ecosystems" ? .keychain : Step(rawValue: stored) ?? .welcome
+            return Step(rawValue: stored) ?? .welcome
         }
         nonmutating set { defaults.set(newValue.rawValue, forKey: "onboardingStep") }
     }
@@ -293,13 +291,11 @@ struct OnboardingDiscovery {
     private let back = NSButton(image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back")!, target: nil, action: nil)
     private let next = NSButton(title: "Continue", target: nil, action: nil)
     private let closeButton = NSWindow.standardWindowButton(.closeButton, for: [.titled, .closable])!
-    private let helperInfo = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: "About the helper")!, target: nil, action: nil)
     private var helperEnabled = false
     private var helperChecking = false
     private var helperBusy = false
     private var helperProgress: NSWindow?
-    private var advanceAfterHelperApproval = false
-    private let configure = NSButton(title: "Configure…", target: nil, action: nil)
+    private var afterHelperSetup: (() -> Void)?
     private var currentTouchID = false
     private var settingsBusy = false
     private var settingsRequest = UUID()
@@ -339,7 +335,9 @@ struct OnboardingDiscovery {
         window.title = "IrnBru Onboarding"; window.isReleasedWhenClosed = false
         window.autorecalculatesKeyViewLoop = true
         let root = NSView(); window.contentView = root
-        model.choices = progress.choices
+        let saved = progress.choices
+        model.choices = SetupChoices(saved.preset, touchID: saved.touchID)
+        model.touchIDChanged = { [weak self] in self?.updateNextSymbol() }
         model.touchIDAvailable = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         scroll.verticalScrollElasticity = .none
         scroll.horizontalScrollElasticity = .none
@@ -355,7 +353,7 @@ struct OnboardingDiscovery {
         back.toolTip = "Back"; back.setAccessibilityLabel("Back")
         next.imagePosition = .imageTrailing
         skip.target = self
-        for button in [back, next, configure, skip] {
+        for button in [back, next, skip] {
             button.controlSize = .large
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
             button.font = .systemFont(ofSize: 14, weight: .semibold)
@@ -364,22 +362,15 @@ struct OnboardingDiscovery {
         back.target = self; back.action = #selector(goBack)
         next.target = self; next.action = #selector(goNext); next.keyEquivalent = "\r"
         closeButton.target = self; closeButton.action = #selector(dismissSetup)
-        configure.target = self; configure.action = #selector(configureSettings)
         selectPackages.target = self; selectPackages.action = #selector(togglePackageSelection)
         packageCheckboxes = discovery.formulae.map { name in
             let checkbox = NSButton(checkboxWithTitle: name, target: self, action: #selector(updateMigrationControls))
             checkbox.state = model.choices.preset.recommends(name) ? .on : .off
             return checkbox
         }
-        helperInfo.isBordered = false
-        helperInfo.contentTintColor = .secondaryLabelColor
-        helperInfo.toolTip = "About the helper"
-        helperInfo.setAccessibilityLabel("About the helper")
-        helperInfo.target = self
-        helperInfo.action = #selector(showHelperInfo)
         infoPopover.behavior = .transient
         tour.sizingOptions = []
-        let footer = NSStackView(views: [back, NSView(), configure, helperInfo, manualInfo, skip, next])
+        let footer = NSStackView(views: [back, NSView(), manualInfo, skip, next])
         footer.spacing = 12
         for view in [tour, closeButton, heading, scroll, footer] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -421,14 +412,16 @@ struct OnboardingDiscovery {
         alert.beginSheetModal(for: window)
     }
     func helperError(_ message: String) {
-        updateHelperStatus("")
+        updateHelperStatus()
         if helperProgress != nil && model.helperAwaitingApproval { return }
         Self.showError(message, in: window)
     }
     func disconnected(_ message: String) {
         settingsRequest = UUID(); settingsBusy = false
         updateMigrationControls()
-        updateHelperStatus("Helper disconnected.")
+        afterHelperSetup = nil
+        dismissHelperProgress()
+        updateHelperStatus()
         if migrating {
             migrationFailed("Connection lost. An approved installation may have completed. Check Packages before retrying.")
         } else {
@@ -442,9 +435,8 @@ struct OnboardingDiscovery {
         render()
         if message != InstallError.canceled.localizedDescription { Self.showError(message, in: window) }
     }
-    func updateHelperStatus(_ message: String) {
+    func updateHelperStatus() {
         updateHelperControls(status: SMAppService.daemon(plistName: "dev.mxcl.irnbru.bru-installer.plist").status)
-        if helperBusy && !message.isEmpty { model.helperMessage = message }
     }
     func setHelperChecking(_ checking: Bool) {
         helperChecking = checking
@@ -452,10 +444,11 @@ struct OnboardingDiscovery {
     }
     func setHelperBusy(_ busy: Bool) {
         helperBusy = busy
-        if busy, progress.step == .install, window.attachedSheet == nil, helperProgress == nil {
+        if busy, afterHelperSetup != nil, window.attachedSheet == nil, helperProgress == nil {
             let view = HelperProgressView(model: model) { [weak self] in
-                self?.advanceAfterHelperApproval = false
+                self?.afterHelperSetup = nil
                 self?.dismissHelperProgress()
+                self?.updateMigrationControls()
             }
             let sheet = NSWindow(contentViewController: NSHostingController(rootView: view))
             sheet.styleMask = [.titled]
@@ -464,7 +457,7 @@ struct OnboardingDiscovery {
             helperProgress = sheet
             window.beginSheet(sheet)
         }
-        updateHelperStatus("")
+        updateHelperStatus()
     }
     private func dismissHelperProgress() {
         guard let sheet = helperProgress else { return }
@@ -473,10 +466,12 @@ struct OnboardingDiscovery {
     }
     // Registration can hand off to System Settings before the app rechecks approval.
     private func updateHelperProgress() {
-        if !helperBusy && !helperChecking {
-            if !model.helperAwaitingApproval { dismissHelperProgress() }
-            if advanceAfterHelperApproval && helperEnabled && progress.step == .install {
-                advance()
+        if !helperBusy && !helperChecking && !model.helperAwaitingApproval {
+            let action = afterHelperSetup
+            afterHelperSetup = nil
+            dismissHelperProgress()
+            if helperEnabled, let action {
+                action()
                 return
             }
         }
@@ -485,9 +480,6 @@ struct OnboardingDiscovery {
     func updateHelperControls(status: SMAppService.Status, setupComplete: Bool = InstallerUpdate.setupComplete) {
         model.helperAwaitingApproval = status == .requiresApproval
         helperEnabled = status == .enabled && setupComplete
-        if status == .requiresApproval { model.helperMessage = "Approve the helper in System Settings, then return here." }
-        else if helperBusy { model.helperMessage = "Enabling helper…" }
-        else { model.helperMessage = "" }
         updateHelperProgress()
     }
 
@@ -499,8 +491,8 @@ struct OnboardingDiscovery {
         add(GlossaryLabel(text, color: .secondaryLabelColor))
     }
     private func updateNextSymbol() {
-        let fingerprint = progress.step == .keychain && model.touchIDAvailable && (currentTouchID || model.choices.touchID)
-        next.image = fingerprint ? OnboardingSettingsView.fingerprint : NSImage(systemSymbolName: "return", accessibilityDescription: nil)
+        let fingerprint = progress.step == .paranoia && model.touchIDAvailable && (currentTouchID || model.choices.touchID)
+        next.image = fingerprint ? NSImage(systemSymbolName: "touchid", accessibilityDescription: "Touch ID") : NSImage(systemSymbolName: "return", accessibilityDescription: nil)
         next.setAccessibilityHelp(fingerprint ? "Requires Touch ID" : nil)
     }
     private func checkShell(_ edit: OnboardingShell.Edit? = nil) {
@@ -532,13 +524,12 @@ struct OnboardingDiscovery {
         let changingPage = model.step != step || model.showingDetails != details
         let animate = (changingPage || step == .finish) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let oldWidth = next.frame.width
-        let appearing = [back, configure, helperInfo, skip, manualInfo, heading, scroll].filter(\.isHidden)
+        let appearing = [back, skip, manualInfo, heading, scroll].filter(\.isHidden)
         if changingPage { model.goingBack = goingBack }
         infoPopover.close()
         for stack in [actions, content] {
             for view in stack.arrangedSubviews { stack.removeArrangedSubview(view); view.removeFromSuperview() }
         }
-        if step != .install { advanceAfterHelperApproval = false }
         if step == .finish, model.step != .finish {
             checkShell()
         } else if step != .finish {
@@ -547,10 +538,10 @@ struct OnboardingDiscovery {
         }
         model.step = step
         updateNextSymbol()
-        if step == .keychain, model.touchIDAvailable {
+        if step == .paranoia, model.touchIDAvailable {
             peer()?.approvalRequiresTouchID { [weak self] required in
                 Task { @MainActor in
-                    guard let self, self.progress.step == .keychain else { return }
+                    guard let self, self.progress.step == .paranoia else { return }
                     self.currentTouchID = required
                     self.updateNextSymbol()
                 }
@@ -564,7 +555,7 @@ struct OnboardingDiscovery {
         heading.stringValue = migrating ? "Migrating Packages" : step.title
         updateMigrationControls()
         switch step {
-        case .welcome, .paranoia, .install, .keychain, .finish: break
+        case .welcome, .paranoia, .finish: break
         case .homebrew where showingResults:
             showMigrationResults()
         case .homebrew:
@@ -648,7 +639,7 @@ struct OnboardingDiscovery {
         confirmSelection([]) { [weak self] names in
             guard let self else { return }
             self.uninstallRequested = false
-            if names.isEmpty { self.advance() }
+            if names.isEmpty { self.finishWithoutMigration() }
             else { self.reviewSignOut(names, hardenedToolsOnly: true, moveToTrash: false) }
         }
     }
@@ -749,6 +740,12 @@ struct OnboardingDiscovery {
     }
 
     private func reviewSignOut(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
+        withHelper { [weak self] in
+            self?.reviewSignOutWithHelper(names, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash)
+        }
+    }
+
+    private func reviewSignOutWithHelper(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
         let proceed: () -> Void = { [weak self] in
             self?.migratePackages(names, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash)
         }
@@ -766,18 +763,16 @@ struct OnboardingDiscovery {
     }
 
     private var pickerBoxes: [NSButton] = []
-    private static let helperExplanation = "The helper runs in the background to handle credential approvals and install protected packages with administrator privileges. Setup also installs bru in /opt/bru/bin and adds that directory to PATH for new login shells. macOS may ask you to approve it in System Settings."
+    private func finishWithoutMigration() {
+        withHelper { [weak self] in self?.advance() }
+    }
 
-    @objc private func showHelperInfo() {
-        if infoPopover.isShown { infoPopover.close(); return }
-        let controller = NSHostingController(rootView: VStack(alignment: .leading, spacing: 10) {
-            Text(Self.helperExplanation)
-            Link("Read more in the GitHub README", destination: URL(string: "https://github.com/irnbru-pm/irnbru#readme")!)
-        }
-            .frame(width: 310, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding())
-        infoPopover.contentViewController = controller
-        infoPopover.contentSize = controller.view.fittingSize
-        infoPopover.show(relativeTo: helperInfo.bounds, of: helperInfo, preferredEdge: .maxY)
+    private func withHelper(_ action: @escaping () -> Void) {
+        guard afterHelperSetup == nil else { return }
+        if helperEnabled { action(); return }
+        infoPopover.close()
+        afterHelperSetup = action
+        enableHelper()
     }
 
     @objc private func goBack() {
@@ -793,12 +788,14 @@ struct OnboardingDiscovery {
         render(goingBack: true)
     }
     @objc private func goNext() {
-        guard !migrating, !settingsBusy, progress.step != .install || (!helperBusy && !helperChecking) else { return }
+        guard !migrating, !settingsBusy, window.attachedSheet == nil, !waitingForInstaller else { return }
         progress.choices = model.choices
         if progress.step == .paranoia {
             let preset = model.choices.preset
             for box in packageCheckboxes { box.state = preset.recommends(box.title) ? .on : .off }
             trashRequested = nil
+            savePreset()
+            return
         }
         if progress.step == .tools {
             guard signOut?.busy != true, let proceed = pendingMigration else { return }
@@ -813,16 +810,9 @@ struct OnboardingDiscovery {
             render()
             return
         }
-        if progress.step == .keychain { chooseSettings(configuring: false); return }
-        if progress.step == .install && !helperEnabled {
-            guard window.attachedSheet == nil else { return }
-            infoPopover.close()
-            advanceAfterHelperApproval = true
-            enableHelper()
-            return
-        }
-        if progress.step == .homebrew && !showingResults && canReviewMigration {
-            chooseMigration()
+        if progress.step == .homebrew && !showingResults {
+            if canReviewMigration { chooseMigration() }
+            else { finishWithoutMigration() }
         } else {
             advance()
         }
@@ -846,11 +836,15 @@ struct OnboardingDiscovery {
         trashRequested = sender.state == .on
     }
 
+    private var waitingForInstaller: Bool {
+        progress.step == .homebrew && (helperBusy || helperChecking || afterHelperSetup != nil)
+    }
+
     @objc private func updateMigrationControls() {
         back.isEnabled = !migrating && progress.step != .welcome
         closeButton.isEnabled = !migrating
         next.isHidden = false
-        model.busy = settingsBusy || helperBusy && progress.step == .install
+        model.busy = settingsBusy || waitingForInstaller
         let selected = pickerBoxes.filter { $0.state == .on }.count
         let defaultTrash = model.choices.preset == .paranoid && !discovery.hasTrashCaveats && selected == pickerBoxes.count
         trashCheckbox?.state = (trashRequested ?? defaultTrash) ? .on : .off
@@ -864,12 +858,8 @@ struct OnboardingDiscovery {
         let title: String
         switch progress.step {
         case .welcome: title = "Next"
-        case .paranoia: title = "Continue"
-        case .install:
-            if helperBusy { title = "Enabling…" }
-            else if helperChecking { title = "Checking…" }
-            else { title = helperEnabled ? "Continue" : "Enable Helper" }
-        case .keychain: title = settingsBusy ? "Saving…" : "Save & Continue"
+        case .paranoia: title = settingsBusy ? "Saving…" : "Save & Continue"
+        case .homebrew where waitingForInstaller: title = helperBusy ? "Enabling…" : "Checking…"
         case .homebrew where migrating: title = "Migrating…"
         case .homebrew where showingResults: title = "Continue"
         case .homebrew:
@@ -887,19 +877,16 @@ struct OnboardingDiscovery {
             } else { title = "Finish" }
         }
         if next.title != title { next.title = title }
-        next.isEnabled = !migrating && !settingsBusy && !(progress.step == .install && (helperBusy || helperChecking))
-        helperInfo.isHidden = progress.step != .install || helperEnabled || helperChecking || helperBusy
-        configure.isHidden = progress.step != .keychain
-        configure.isEnabled = !settingsBusy
+        next.isEnabled = !migrating && !settingsBusy && !waitingForInstaller
+        skip.isEnabled = !waitingForInstaller
         if model.shell == .checking || model.shell == .updating { next.isEnabled = false; back.isEnabled = false }
         if settingsBusy || signOut?.busy == true { back.isEnabled = false; closeButton.isEnabled = false; next.isEnabled = false }
     }
-    @objc private func configureSettings() { chooseSettings(configuring: true) }
     private func settingsFailed(_ message: String) {
         settingsBusy = false; updateMigrationControls()
         Self.showError(message, in: window)
     }
-    private func chooseSettings(configuring: Bool) {
+    private func savePreset() {
         guard !settingsBusy, window.attachedSheet == nil else { return }
         guard let peer = peer() else { settingsFailed("Reconnect to the helper to save your settings."); return }
         settingsBusy = true; settingsRequest = UUID(); updateMigrationControls()
@@ -913,32 +900,12 @@ struct OnboardingDiscovery {
                 var draft = self.model.choices.settings
                 draft.revision = current.revision
                 let approvalRevision = self.model.touchIDAvailable ? revision : nil
-                if configuring {
-                    self.settingsBusy = false; self.updateMigrationControls()
-                    let choices = OnboardingSettingsView(current: draft,
-                        deferMajorUpgrades: MajorUpgradePolicy.enabled, touchIDAvailable: self.model.touchIDAvailable)
-                    choices.touchID.state = self.model.touchIDAvailable && self.model.choices.touchID ? .on : .off
-                    let alert = NSAlert()
-                    alert.messageText = "Customize IrnBru"
-                    alert.informativeText = "Choose how IrnBru handles approvals, stores credentials and manages packages."
-                    alert.accessoryView = choices
-                    let save = alert.addButton(withTitle: "Save and Continue")
-                    choices.configureSaveButton(save, currentTouchID: self.currentTouchID)
-                    alert.addButton(withTitle: "Cancel")
-                    alert.beginSheetModal(for: self.window) { [weak self] response in
-                        guard let self, response == .alertFirstButtonReturn, self.settingsRequest == id else { return }
-                        self.saveSettings(choices.configuration, requireTouchID: choices.touchID.state == .on, approvalRevision: approvalRevision,
-                                          deferMajorUpgrades: choices.deferMajors.state == .on, flash: choices.flash.state == .on)
-                    }
-                } else {
-                    self.saveSettings(draft, requireTouchID: self.model.touchIDAvailable && self.model.choices.touchID,
-                                      approvalRevision: approvalRevision, deferMajorUpgrades: MajorUpgradePolicy.enabled, flash: AppPreferences.flashAutomaticApprovals)
-                }
+                self.saveSettings(draft, requireTouchID: self.model.touchIDAvailable && self.model.choices.touchID,
+                                  approvalRevision: approvalRevision)
             }
         }
     }
-    private func saveSettings(_ settings: KeychainDefaults, requireTouchID: Bool, approvalRevision: String?,
-                              deferMajorUpgrades: Bool, flash: Bool) {
+    private func saveSettings(_ settings: KeychainDefaults, requireTouchID: Bool, approvalRevision: String?) {
         guard let peer = peer(), let data = try? JSONEncoder().encode(settings) else {
             settingsFailed("Reconnect to the helper to save your settings."); return
         }
@@ -952,8 +919,6 @@ struct OnboardingDiscovery {
                 self.currentTouchID = requireTouchID
                 self.model.choices.touchID = requireTouchID
                 self.progress.choices = self.model.choices
-                AppPreferences.flashAutomaticApprovals = flash
-                MajorUpgradePolicy.enabled = deferMajorUpgrades
                 self.settingsBusy = false
                 self.advance()
             }

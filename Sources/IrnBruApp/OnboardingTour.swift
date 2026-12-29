@@ -66,7 +66,7 @@ struct SetupChoices: Codable {
     var pageTravel: CGFloat { goingBack ? -48 : 48 }
     var choices = SetupChoices(.sensible)
     var touchIDAvailable = false
-    var helperMessage = ""
+    var touchIDChanged: () -> Void = {}
     var helperAwaitingApproval = false
     var shell: OnboardingShell.State = .fallback
     var busy = false
@@ -107,6 +107,9 @@ struct HelperProgressView: View {
                 Text(model.helperAwaitingApproval ? "Waiting for your approval…" : "Checking the IrnBru helper…")
                     .font(.title3.bold())
             }
+            Text("IrnBru needs permission to install protected tools in `/opt/bru` so agents can’t overwrite them. Its menu helper will start at login by default.")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Text("In System Settings, open **Login Items & Extensions** and turn on **IrnBru** under **Background App Activity**. Then return to IrnBru.")
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -432,7 +435,6 @@ struct OnboardingTour: View {
     @Environment(\.colorScheme) private var scheme
     @Bindable var model: SetupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var disclosure = false
     private var preset: Paranoia { model.choices.preset }
 
     var body: some View {
@@ -493,24 +495,8 @@ struct OnboardingTour: View {
                 Marquee(names: ["aws", "git", "go", "cf", "vercel", "swift", "ruby", "kubernetes", "apple.terminal", "doctl", "hog", "terminal.fill"], reverse: true)
                     .padding(.top, 12)
             }
-        case .install:
-            VStack(spacing: 18) {
-                artwork("Icon").frame(width: 96, height: 96).clipShape(RoundedRectangle(cornerRadius: 21))
-                Text("Protect your tools").font(.system(size: 36, weight: .bold))
-                Text("A macOS helper installs approved packages as root under `/opt/bru`.\nYour agent can use them without being able to overwrite them.")
-                    .font(.system(size: 17))
-                Text("The helper also handles credential requests. Keep IrnBru in the menu bar.")
-                    .foregroundStyle(scheme.supportingInk)
-                if model.touchIDAvailable {
-                    Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
-                        .toggleStyle(.switch).fixedSize().font(.headline)
-                }
-                if !model.helperMessage.isEmpty {
-                    Text(model.helperMessage).lineLimit(2).frame(maxWidth: 640).foregroundStyle(scheme.supportingInk)
-                }
-            }
         case .paranoia:
-            VStack(spacing: 16) {
+            VStack(spacing: model.touchIDAvailable ? 8 : 16) {
                 Text("Configure your Paranoia").font(.system(size: 36, weight: .bold))
                 HStack(spacing: 6) {
                     ParanoiaDial(model: model)
@@ -525,8 +511,12 @@ struct OnboardingTour: View {
                     .font(.system(size: 16)).foregroundStyle(scheme.supportingInk)
                     .fixedSize(horizontal: false, vertical: true)
                 }
+                if model.touchIDAvailable {
+                    Toggle("Require Touch ID for approvals", isOn: $model.choices.touchID)
+                        .toggleStyle(.switch).fixedSize().font(.headline)
+                        .onChange(of: model.choices.touchID) { model.touchIDChanged() }
+                }
             }
-        case .keychain: approvals
         case .homebrew: migration
         case .tools: EmptyView()
         case .finish: FinishPage(state: model.shell)
@@ -583,43 +573,6 @@ struct OnboardingTour: View {
                         .popover(isPresented: $scripts) { BlessingDemo() }
                 }
             }
-        }
-    }
-
-    private var approvals: some View {
-        VStack(spacing: 16) {
-            Text("Make it yours").font(.system(size: 32, weight: .bold))
-            Text("Starting with \(preset.rawValue). You can change these settings later.").font(.title3).foregroundStyle(scheme.supportingInk)
-            VStack(spacing: 12) {
-                HStack {
-                    Label("Remember matching approvals", systemImage: "clock")
-                    Spacer()
-                    Picker("Remember matching approvals", selection: Binding<ApprovalDuration?>(
-                        get: { model.choices.settings.rememberApprovals ? model.choices.settings.approvalDuration : nil },
-                        set: { duration in
-                            model.choices.settings.rememberApprovals = duration != nil
-                            if let duration { model.choices.settings.approvalDuration = duration }
-                        })) {
-                        Text("Never").tag(nil as ApprovalDuration?)
-                        ForEach(ApprovalDuration.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
-                    }.labelsHidden().fixedSize()
-                }
-                Divider()
-                Toggle(isOn: $model.choices.settings.syncEnabled) {
-                    Text("Sync new credentials with iCloud Keychain").frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Toggle(isOn: $model.choices.settings.accessibleAfterFirstUnlock) {
-                    Text("Let approved tools use new credentials while locked").frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .toggleStyle(.switch).font(.system(size: 15, weight: .medium))
-            .padding(22).frame(width: 570).background(Color.primary.opacity(scheme == .dark ? 0.07 : 0.045), in: RoundedRectangle(cornerRadius: 20))
-            Text(model.choices.settings.rememberApprovals ? "Matching requests from the same launcher restart the timer.\nLocked access begins after the first unlock." : "Each request that needs approval will ask again.\nLocked access begins after the first unlock.").foregroundStyle(scheme.supportingInk)
-            Button("See a token request") { disclosure.toggle() }
-                .popover(isPresented: $disclosure) {
-                    artwork("Credentials").scaledToFit().frame(width: 390).padding()
-                        .accessibilityLabel("A request to reveal a GitHub token requires approval")
-                }
         }
     }
 
