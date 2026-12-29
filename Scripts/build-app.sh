@@ -48,6 +48,10 @@ mkdir -p "$helper/Contents/Resources"
 python3 Scripts/internal/prepare-formula-ruby.py "$app/Contents/Helpers/FormulaRuby.app" "$identity"
 swift Scripts/prepare-app-icon.swift
 swift Scripts/prepare-menu-icon.swift
+# AppKit reads the accent from each executable's main bundle.
+xcrun actool Resources/Colors.xcassets --platform macosx --minimum-deployment-target 27.0 \
+    --compile "$app/Contents/Resources" --output-format human-readable-text
+cp "$app/Contents/Resources/Assets.car" "$helper/Contents/Resources/"
 rm -rf "$app/Contents/Resources/"{HashiCorpTap,OpenAIToolsTap,MongoDBTap,AWSTap,PopularTaps}
 for bundle in "$app" "$helper"; do
     cp Docs/Integrations/intermediaries.md "$bundle/Contents/Resources/Intermediaries.txt"
@@ -97,7 +101,7 @@ for root, identifier, executable, title, agent in [
             CFBundleName=title, CFBundleDisplayName=title, CFBundlePackageType='APPL', CFBundleIconFile='AppIcon',
             CFBundleVersion=str(versions[executable]) if agent and release else sys.argv[3],
             CFBundleShortVersionString=sys.argv[3],
-            LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True,
+            LSMinimumSystemVersion='27.0', LSUIElement=agent, NSHighResolutionCapable=True, NSAccentColorName='AccentColor',
             **({} if agent else dict(
                 IrnBruDoctor=True, IrnBruReleaseBuild=release, IrnBruUpdateRehearsal=rehearsal,
                 CFBundleURLTypes=[{'CFBundleURLName': 'dev.mxcl.irnbru.setup', 'CFBundleURLSchemes': ['irnbru']}]
