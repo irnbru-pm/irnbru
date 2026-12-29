@@ -2,7 +2,9 @@
 
 > [Current onboarding coverage](../Isotopes/sign-out.md) includes AWS, GitHub and Google Cloud. This plan also describes future integrations.
 
-A user who installs a hardened tool should be able to keep working as the same account, in the same project or context, without looking up a token. Use the existing **Bring your Accounts** step. Aim for one deliberate **Migrate** action per tool and zero password prompts wherever the source supports an authorized noninteractive import. Keeping a usable login and retiring the exposed local copy are separate outcomes. Show both.
+See the [nine-tool Pangolin audit and rollout order](isotope-migration-audit.md) for updated findings and implementation priorities.
+
+A user who installs a hardened tool should be able to keep working as the same account, in the same project or context, without looking up a token. Use the existing **Migrate Credentials** step. Aim for one deliberate **Migrate** action per tool and zero password prompts wherever the source supports an authorized noninteractive import. Keeping a usable login and retiring the exposed local copy are separate outcomes. Show both.
 
 ## What the user sees
 
@@ -28,12 +30,13 @@ Use the reviewed Automic Vault revision as a baseline. Where it supports fewer a
 | Google Cloud CLI | Keep the existing user OAuth database import. Verify active account, project selection and refresh. Report ADC, federation, service-account and custom-config coverage explicitly. ADC may serve other applications. [Existing scope](../Isotopes/gcloud.md) |
 | Fly | Port the stock config account-token import. Verify managed account identity, preserve unrelated YAML settings and offer removal of the imported field. |
 | Railway | Port complete legacy and OAuth sessions for each supported environment and host. Preserve project links. A partial session or an unfamiliar format must leave its source intact. |
-| DigitalOcean | Start with the predecessor's default-context importer. Inventory named contexts before changing anything. Add named-context import when the managed CLI can select and independently use each imported context. |
+| DigitalOcean | Handle access and refresh data together for each context. The predecessor’s default-token importer covers only part of the current format. |
 | Supabase | Check both legacy file and Keychain storage against the pinned stock version. Preserve project links. The predecessor documents a possible system prompt. Verify both successful import and cancellation. |
 | Azure CLI | Determine which MSAL cache records the managed CLI can consume. Verify tenant, subscription selection and refresh with a multi-account fixture before offering cleanup of a shared cache. |
 | Cloudflare CLI | Match the pinned cf client's session format and account selection. Verify account and zone access. Keep Wrangler and cloudflared credentials outside this tool's import. |
 | Firebase CLI | Verify multi-account login and project aliases. Check login refresh with the managed worker before retiring any source entry. The predecessor retired its importer after encountering persistence issues. |
 | Vercel CLI | Check the stock session format, team selection and project links. Verify a managed read and session renewal where applicable before cleanup. |
+| PostHog CLI | Match login metadata to the correct Cloud origin and project. Verify project selection and shared login handling before removing an original. |
 | Keyring | There is no provider login. If entry transfer is added, let the user select an explicit service/account pair and authorize it through its source backend. |
 
 SSH Agent and GPG Signing are integrations with separate enrollment flows. The account migration picker covers the hardened CLI packages. [Isotope inventory](../Isotopes/README.md)
@@ -43,7 +46,7 @@ SSH Agent and GPG Signing are integrations with separate enrollment flows. The a
 - Add fixtures for multiple accounts, an identical destination, a conflicting destination, partial credentials, denied access and an interrupted import. Re-running must reuse identical records and preserve both sides of a conflict.
 - Recheck the source immediately before removal. If the stock tool rotated the credential or changed its config, keep the newer source and report the conflict. Preserve file permissions, unrelated fields and project metadata.
 - Exercise the signed helper and managed CLI in a disposable VM. For each supported source, record the number and owner of prompts during discovery, import and cleanup. Check account identity with a harmless authenticated read, verify the default selection, and test refresh for renewable sessions. Use synthetic or disposable credentials throughout.
-- Ship GitHub first, then Fly, Railway and DigitalOcean. Audit the remaining tools against their supported stock versions. Enable **Migrate** per tool when the signed end-to-end test passes. An unsupported session should get a specific sign-in instruction and remain available to the stock CLI.
+- Follow the [Pangolin rollout order](isotope-migration-audit.md#delivery-and-acceptance), starting with Fly and Railway. Enable **Migrate** per tool when the signed end-to-end test passes. An unsupported session should get a specific sign-in instruction and remain available to the stock CLI.
 
 ## Follow-up for exposed originals
 
