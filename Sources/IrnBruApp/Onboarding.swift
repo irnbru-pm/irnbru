@@ -422,6 +422,7 @@ struct OnboardingDiscovery {
     }
     func helperError(_ message: String) {
         updateHelperStatus("")
+        if helperProgress != nil && model.helperAwaitingApproval { return }
         Self.showError(message, in: window)
     }
     func disconnected(_ message: String) {
@@ -452,7 +453,11 @@ struct OnboardingDiscovery {
     func setHelperBusy(_ busy: Bool) {
         helperBusy = busy
         if busy, progress.step == .install, window.attachedSheet == nil, helperProgress == nil {
-            let sheet = NSWindow(contentViewController: NSHostingController(rootView: HelperProgressView()))
+            let view = HelperProgressView(model: model) { [weak self] in
+                self?.advanceAfterHelperApproval = false
+                self?.dismissHelperProgress()
+            }
+            let sheet = NSWindow(contentViewController: NSHostingController(rootView: view))
             sheet.styleMask = [.titled]
             sheet.title = "Checking the IrnBru helper"
             sheet.titleVisibility = .hidden
@@ -461,13 +466,15 @@ struct OnboardingDiscovery {
         }
         updateHelperStatus("")
     }
+    private func dismissHelperProgress() {
+        guard let sheet = helperProgress else { return }
+        helperProgress = nil
+        window.endSheet(sheet)
+    }
     // Registration can hand off to System Settings before the app rechecks approval.
     private func updateHelperProgress() {
         if !helperBusy && !helperChecking {
-            if let sheet = helperProgress {
-                helperProgress = nil
-                window.endSheet(sheet)
-            }
+            if !model.helperAwaitingApproval { dismissHelperProgress() }
             if advanceAfterHelperApproval && helperEnabled && progress.step == .install {
                 advance()
                 return
@@ -476,6 +483,7 @@ struct OnboardingDiscovery {
         updateMigrationControls()
     }
     func updateHelperControls(status: SMAppService.Status, setupComplete: Bool = InstallerUpdate.setupComplete) {
+        model.helperAwaitingApproval = status == .requiresApproval
         helperEnabled = status == .enabled && setupComplete
         if status == .requiresApproval { model.helperMessage = "Approve the helper in System Settings, then return here." }
         else if helperBusy { model.helperMessage = "Enabling helper…" }

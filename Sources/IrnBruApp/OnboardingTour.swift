@@ -1,4 +1,5 @@
 import SwiftUI
+import ServiceManagement
 import IrnBruAuthorization
 import IrnBruInstallation
 
@@ -66,6 +67,7 @@ struct SetupChoices: Codable {
     var choices = SetupChoices(.sensible)
     var touchIDAvailable = false
     var helperMessage = ""
+    var helperAwaitingApproval = false
     var shell: OnboardingShell.State = .fallback
     var busy = false
     var showingDetails = false
@@ -95,13 +97,17 @@ private func artwork(_ name: String) -> Image {
 }
 
 struct HelperProgressView: View {
+    let model: SetupModel
+    let cancel: () -> Void
+
     var body: some View {
         VStack(spacing: 16) {
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
-                Text("Checking the IrnBru helper…").font(.title3.bold())
+                Text(model.helperAwaitingApproval ? "Waiting for your approval…" : "Checking the IrnBru helper…")
+                    .font(.title3.bold())
             }
-            Text("In System Settings, open **Login Items** and turn on **IrnBru** under **Background App Activity**. Then return to IrnBru.")
+            Text("In System Settings, open **Login Items & Extensions** and turn on **IrnBru** under **Background App Activity**. Then return to IrnBru.")
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             artwork("HelperApproval")
@@ -109,6 +115,16 @@ struct HelperProgressView: View {
                 .frame(height: 48)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .accessibilityLabel("The IrnBru switch is on the right side of the row.")
+            HStack {
+                Button("Cancel", action: cancel)
+                    .keyboardShortcut(.cancelAction)
+                Button("Open System Settings…") {
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+            }
+            .disabled(!model.helperAwaitingApproval)
         }
         .frame(width: 396)
         .padding(24)

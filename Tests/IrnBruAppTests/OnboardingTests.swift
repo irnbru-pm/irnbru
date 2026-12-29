@@ -218,7 +218,8 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
     }
 }
 
-@Test @MainActor func onboardingInstallEnablesHelperDirectlyAndSkipsSetupWhenEnabled() throws {
+@Test(arguments: [false, true]) @MainActor
+func onboardingInstallEnablesHelperDirectlyAndSkipsSetupWhenEnabled(cancel: Bool) throws {
     _ = NSApplication.shared
     let suite = "onboarding-helper-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -244,7 +245,7 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
     #expect(enabled == 1)
     wizard.setHelperBusy(true)
     let sheet = try #require(wizard.window.attachedSheet)
-    #expect(sheet.contentViewController is NSHostingController<HelperProgressView>)
+    let instructions = try #require(sheet.contentViewController as? NSHostingController<HelperProgressView>)
     next.sendAction(next.action, to: next.target)
     #expect(enabled == 1)
     #expect(next.title == "Enabling…" && !next.isEnabled)
@@ -261,18 +262,32 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
     #expect(tour.rootView.model.helperMessage.contains("System Settings"))
     #expect(next.title == "Checking…" && !next.isEnabled)
     wizard.setHelperChecking(false)
-    #expect(wizard.window.attachedSheet == nil)
+    #expect(wizard.window.attachedSheet === sheet)
     #expect(progress.step == .install)
-    #expect(next.title == "Enable Helper" && next.isEnabled)
-    wizard.updateHelperControls(status: .enabled, setupComplete: false)
-    #expect(next.title == "Enable Helper")
     wizard.setHelperChecking(true)
-    #expect(wizard.window.attachedSheet == nil)
+    wizard.updateHelperControls(status: .requiresApproval)
+    wizard.setHelperChecking(false)
+    #expect(wizard.window.attachedSheet === sheet)
+    #expect(instructions.rootView.model.helperAwaitingApproval)
+    #expect(enabled == 1)
+    if cancel {
+        instructions.rootView.cancel()
+        #expect(wizard.window.attachedSheet == nil)
+        #expect(next.title == "Enable Helper" && next.isEnabled)
+        wizard.updateHelperControls(status: .enabled, setupComplete: true)
+        #expect(progress.step == .install)
+        #expect(next.title == "Continue")
+        return
+    }
+    wizard.setHelperChecking(true)
+    wizard.updateHelperControls(status: .enabled, setupComplete: false)
+    #expect(wizard.window.attachedSheet === sheet)
     wizard.updateHelperControls(status: .enabled, setupComplete: true)
     #expect(next.title == "Checking…" && !next.isEnabled)
     next.sendAction(next.action, to: next.target)
     #expect(progress.step == .install)
     wizard.setHelperChecking(false)
+    #expect(wizard.window.attachedSheet == nil)
     #expect(progress.step == .keychain)
     #expect(info.isHidden && tour.rootView.model.helperMessage.isEmpty)
     // Revisiting the page must not bounce forward on a status refresh.
