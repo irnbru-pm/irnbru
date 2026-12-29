@@ -4,8 +4,12 @@
 Select ⓘ to see which profiles share a session. To import an active session,
 approve the import in IrnBru Helper and choose the JSON file matching the
 filename prefix in the picker. The helper checks the portal, region and
-expiry locally, then verifies the saved Keychain entry before offering to
+file format locally, then verifies the saved Keychain entry before offering to
 remove the file. Removing it can sign other AWS tools out.
+
+Expired sessions can be imported. On first use, IrnBru tries to refresh
+the session when possible and prompts for sign-in if AWS needs you to
+authenticate again.
 
 You can leave a session unchecked. IrnBru keeps your profiles and asks
 you to sign in when an approved command needs a session. No browser sign-in

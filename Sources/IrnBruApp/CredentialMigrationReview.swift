@@ -66,7 +66,7 @@ extension ManagedPackage {
         var help: String {
             guard let signIn else { return tool.migrationHelp }
             let names = ([signIn.profile] + signIn.sharedProfiles).joined(separator: ", ")
-            return "Profiles using \(signIn.session): \(names)\n\nChoose an active AWS session file to import into Keychain. Your profiles stay in place. If you skip this, AWS can ask you to sign in when you first use the profile."
+            return "Profiles using \(signIn.session): \(names)\n\nChoose an AWS session file to import into Keychain. IrnBru renews expired sessions on first use. Your profiles stay in place. If you skip this, AWS can ask you to sign in when you first use the profile."
         }
         let box: NSButton?
         let status: NSTextField
@@ -95,7 +95,7 @@ extension ManagedPackage {
         }
         let candidates = Set(tools.filter { $0.importScope != nil && canImport($0) })
         let intro = NSTextField(wrappingLabelWithString: !signIns.isEmpty
-            ? "Import active AWS SSO sessions from files or sign in on first use. You’ll review each import and decide separately whether to remove local copies."
+            ? "AWS SSO sessions can be renewed on first use. You’ll review each import and decide separately whether to remove local copies."
             : !candidates.isEmpty
             ? "Keep your accounts in IrnBru’s protected Keychain. You’ll review each import and decide separately whether to remove local copies."
             : "Sign in with your new tools to protect your credentials in IrnBru’s Keychain. Your existing logins stay in place.")

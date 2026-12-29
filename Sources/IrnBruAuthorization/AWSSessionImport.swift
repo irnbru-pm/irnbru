@@ -16,7 +16,7 @@ package enum AWSSessionImport {
         let refreshToken, clientId, clientSecret, registrationExpiresAt: String?
     }
 
-    static func validated(_ input: Data, for profile: AWSSSOProfile, now: Date) throws -> AWSSSOSession {
+    static func validated(_ input: Data, for profile: AWSSSOProfile) throws -> AWSSSOSession {
         func date(_ text: String) -> Date? {
             let value = text.hasSuffix("UTC") ? String(text.dropLast(3)) + "Z" : text
             return (try? Date(value, strategy: .iso8601))
@@ -25,18 +25,30 @@ package enum AWSSessionImport {
         func valid(_ value: String) -> Bool {
             !value.isEmpty && value.utf8.allSatisfy { (33...126).contains($0) }
         }
+        // Expiry determines how the provider renews on first use, not whether
+        // a well-formed session belongs to this profile.
         guard input.count <= 128 * 1024, let record = try? JSONDecoder().decode(Record.self, from: input),
-              record.startUrl == profile.startURL, record.region == profile.region,
-              valid(record.accessToken), let expiration = date(record.expiresAt), expiration > now else {
-            throw AuthorizationFailure("This session is expired, unsupported or belongs to another AWS portal. You can skip it and sign in on first use.")
+              valid(record.accessToken), let expiration = date(record.expiresAt) else {
+            throw AuthorizationFailure("This file isn’t a supported AWS SSO session. Check the file or deselect this session.")
+        }
+        guard record.startUrl == profile.startURL, record.region == profile.region else {
+            throw AuthorizationFailure("This session’s AWS portal or region doesn’t match the selected profile.")
         }
         let refresh = record.refreshToken
         let client = record.clientId ?? ""
         let secret = record.clientSecret ?? ""
-        let registration = record.registrationExpiresAt.flatMap(date) ?? .distantPast
+        let registration: Date
+        if let text = record.registrationExpiresAt {
+            guard let parsed = date(text) else {
+                throw AuthorizationFailure("The AWS registration expiry date is invalid.")
+            }
+            registration = parsed
+        } else {
+            registration = .distantPast
+        }
         if let refresh {
-            guard valid(refresh), valid(client), valid(secret), registration > now else {
-                throw AuthorizationFailure("This AWS registration can’t be renewed. Skip it and sign in on first use.")
+            guard valid(refresh), valid(client), valid(secret), record.registrationExpiresAt != nil else {
+                throw AuthorizationFailure("This AWS session has incomplete refresh information. Check the file or deselect this session.")
             }
         }
         return AWSSSOSession(accessToken: record.accessToken, refreshToken: refresh, expiration: expiration,
@@ -45,18 +57,18 @@ package enum AWSSessionImport {
 
     package static func migrate(selection: URL, profile: AWSSSOProfile, confirmCleanup: () -> Bool) throws -> Bool {
         let store = VaultStore.CredentialService.awsSSO.store
-        return try migrate(selection: selection, profile: profile, now: Date(), insert: store.insertIfAbsent,
+        return try migrate(selection: selection, profile: profile, insert: store.insertIfAbsent,
                            read: store.read, confirmCleanup: confirmCleanup)
     }
 
-    static func migrate(selection: URL, profile: AWSSSOProfile, now: Date,
+    static func migrate(selection: URL, profile: AWSSSOProfile,
                         insert: (Data, String) throws -> Void, read: (String) throws -> Data?,
                         confirmCleanup: () -> Bool) throws -> Bool {
         guard selection.isFileURL, selection.lastPathComponent == filename(for: profile) else {
             throw AuthorizationFailure("Select the file for this AWS session or deselect it to sign in on first use.")
         }
         let original = try AWSProfiles.read(selection.path)
-        let session = try validated(Data(original.utf8), for: profile, now: now)
+        let session = try validated(Data(original.utf8), for: profile)
         let data = try JSONEncoder().encode(session)
         guard data.count <= 128 * 1024 else { throw AuthorizationFailure("Oversized AWS session.") }
         let key = profile.sessionKey
