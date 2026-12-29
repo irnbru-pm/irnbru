@@ -42,7 +42,7 @@ Use an explicit configuration directory when trying the Isotope alongside anothe
 
 Open **Help → Set Up IrnBru → Migrate from Homebrew**. Both package pickers recognize the official `gcloud-cli` cask and its former name `google-cloud-sdk` as one managed package, `gcloud`. Setup installs the IrnBru Isotope under `/opt/bru`. [Homebrew cask](https://formulae.brew.sh/cask/gcloud-cli)
 
-In **Migrate all Homebrew packages**, **Uninstall migrated packages with brew rm** removes the official Google Cloud cask and its companion tools after the hardened CLI installs successfully. IrnBru then removes dependencies that Homebrew no longer needs. Leave the option unchecked to keep the cask, or use **Migrate hardened tools** to leave Homebrew unchanged.
+Under **After migration**, the default **Uninstall Migrated Packages** removes the official Google Cloud cask, its companion tools and any newly unused dependencies once the hardened CLI installs successfully. Choose **Do Nothing** to keep the cask.
 
 Choose **Migrate hardened tools** or select `gcloud-cli` in **Migrate all Homebrew packages**. Sign in with `/opt/bru/bin/gcloud auth login` to use IrnBru’s protected credential store.
 

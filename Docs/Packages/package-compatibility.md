@@ -462,12 +462,17 @@ files, hooks or changes to running packages can require another review.
 The installer checks the remaining packages against the same approval and
 installed inventory when a build fails.
 
-If you select **Uninstall migrated packages with brew rm**, cleanup removes
+Under **After migration**, the default **Uninstall Migrated Packages** runs
+`brew rm` to remove
 successfully migrated formulae and the official Google Cloud CLI cask
 (including its companion tools). It also removes newly unused dependencies.
 For example, if Homebrew keeps the Google Cloud cask, cleanup keeps the
 Python version it requires. Other casks, explicitly requested dependencies
 and dependencies still in use stay installed.
+
+Choose **Do Nothing** to keep Homebrew untouched. **Move Homebrew to Trash**
+moves all of `/opt/homebrew` to Trash after a successful migration. IrnBru
+asks for separate confirmation if anything was skipped or needs manual migration.
 The results page lets you review remaining packages after a partial migration.
 
 ## Check a Homebrew migration

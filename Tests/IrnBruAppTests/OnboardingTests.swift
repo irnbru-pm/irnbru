@@ -319,7 +319,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         choose.clickForTest()
         let sheet = try #require(wizard.window.attachedSheet)
         let controls = migrationButtons(sheet.contentView!)
-        #expect(controls.contains { $0.title == "Move /opt/homebrew to Trash" && $0.isEnabled && $0.state == .off })
+        let cleanup = try #require(controls.compactMap { $0 as? NSPopUpButton }.first)
+        #expect(cleanup.itemTitles == ["Do Nothing", "Uninstall Migrated Packages", "Move Homebrew to Trash"])
+        #expect(cleanup.titleOfSelectedItem == "Uninstall Migrated Packages")
         let boxes = controls.filter { names.contains($0.title) }
         let table = try #require(migrationTable(sheet.contentView!))
         #expect(table.tableColumns.map(\.title) == ["Package", "Description"])
@@ -580,23 +582,15 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
     let controls = migrationButtons(picker.contentView!)
-    try #require(controls.first { $0.title.contains("brew rm") }).state = .off
-    let trash = try #require(controls.first { $0.title == "Move /opt/homebrew to Trash" })
-    #expect(trash.isEnabled && trash.state == .on)
-    func toggle(_ button: NSButton) {
-        button.state = button.state == .on ? .off : .on
-        button.sendAction(button.action, to: button.target)
-    }
+    let cleanup = try #require(controls.compactMap { $0 as? NSPopUpButton }.first)
+    #expect(cleanup.titleOfSelectedItem == "Uninstall Migrated Packages")
+    cleanup.selectItem(withTitle: "Move Homebrew to Trash")
+    cleanup.sendAction(cleanup.action, to: cleanup.target)
     let tree = try #require(controls.first { $0.title == "tree" })
-    toggle(tree)
-    #expect(trash.isEnabled && trash.state == .off)
-    toggle(tree)
-    #expect(trash.isEnabled && trash.state == .on)
-    toggle(trash)
-    toggle(tree)
-    toggle(tree)
-    #expect(trash.state == .off)
-    toggle(trash)
+    tree.clickForTest()
+    #expect(cleanup.titleOfSelectedItem == "Move Homebrew to Trash")
+    tree.clickForTest()
+    #expect(cleanup.titleOfSelectedItem == "Move Homebrew to Trash")
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     try await Task.sleep(for: .milliseconds(100))
     let reply = try #require(respond)
@@ -660,8 +654,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let root = try #require(wizard.window.contentView)
     try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
-    let uninstall = try #require(migrationButtons(picker.contentView!).first { $0.title.contains("brew rm") })
-    #expect(uninstall.state == .on)
+    let cleanup = try #require(migrationButtons(picker.contentView!).compactMap { $0 as? NSPopUpButton }.first)
+    #expect(cleanup.titleOfSelectedItem == "Uninstall Migrated Packages")
     let tree = try #require(migrationButtons(picker.contentView!).first { $0.title == "tree" })
     tree.state = .off
     tree.sendAction(tree.action, to: tree.target)
@@ -692,7 +686,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(SandboxedFormula.storeName(for: "openai/tools/../gh") == nil)
 }
 
-@Test(arguments: [true, false]) @MainActor func uninstallFailureKeepsHomebrewAndFinishesOnboarding(trash: Bool) async throws {
+@Test(arguments: [true, false]) @MainActor func migrationRespectsCleanupChoiceEvenWhenUninstallFails(keep: Bool) async throws {
     _ = NSApplication.shared
     let suite = "onboarding-uninstall-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -712,11 +706,14 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     try #require(migrationButtons(root).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
     let controls = migrationButtons(picker.contentView!)
-    try #require(controls.first { $0.title.contains("brew rm") }).state = .on
-    try #require(controls.first { $0.title == "Move /opt/homebrew to Trash" }).state = trash ? .on : .off
+    let cleanup = try #require(controls.compactMap { $0 as? NSPopUpButton }.first)
+    if keep {
+        cleanup.selectItem(at: 0)
+        cleanup.sendAction(cleanup.action, to: cleanup.target)
+    }
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     try await Task.sleep(for: .milliseconds(150))
-    #expect(removed == ["tree"])
+    #expect(removed == (keep ? [] : ["tree"]))
     #expect(wizard.showingResults)
 }
 
@@ -1073,10 +1070,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     primary.clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
     let controls = migrationButtons(picker.contentView!)
-    #expect(controls.contains { $0.title.contains("brew rm") && $0.state == .on })
+    let cleanup = try #require(controls.compactMap { $0 as? NSPopUpButton }.first)
+    #expect(cleanup.titleOfSelectedItem == "Uninstall Migrated Packages")
     let git = try #require(controls.first { $0.title == "git" })
     #expect(git.state == .off && git.isEnabled)
-    #expect(controls.contains { $0.title.contains("Trash") && $0.state == .off && $0.isEnabled })
+    #expect(cleanup.itemTitles.contains("Move Homebrew to Trash"))
     git.clickForTest()
     #expect(controls.contains { $0.title == "Migrate 3 Packages" })
     git.clickForTest()
@@ -1139,9 +1137,9 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     let window = wizard.window
     try #require(migrationButtons(window.contentView!).first { $0.title == "Review Migration…" }).clickForTest()
     let picker = try #require(window.attachedSheet)
-    let trash = try #require(migrationButtons(picker.contentView!).first { $0.title == "Move /opt/homebrew to Trash" })
-    #expect(trash.isEnabled && trash.state == .off)
-    trash.clickForTest()
+    let cleanup = try #require(migrationButtons(picker.contentView!).compactMap { $0 as? NSPopUpButton }.first)
+    cleanup.selectItem(withTitle: "Move Homebrew to Trash")
+    cleanup.sendAction(cleanup.action, to: cleanup.target)
     window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     for _ in 0..<100 where window.attachedSheet == nil || window.attachedSheet === picker {
         try await Task.sleep(for: .milliseconds(10))

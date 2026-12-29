@@ -1,5 +1,17 @@
 import AppKit
 
+enum MigrationCleanup: Int, Codable {
+    case keep, uninstall, trash
+
+    var title: String {
+        switch self {
+        case .keep: "Do Nothing"
+        case .uninstall: "Uninstall Migrated Packages"
+        case .trash: "Move Homebrew to Trash"
+        }
+    }
+}
+
 @MainActor final class MigrationPackageTable: NSStackView, NSTableViewDataSource, NSTableViewDelegate {
     // Give the sheet a visible initial focus target. Focusing the tall document
     // table on presentation makes AppKit scroll toward its center.
@@ -14,7 +26,7 @@ import AppKit
 
     init(boxes: [NSButton], footer: NSStackView) {
         self.boxes = boxes
-        let height = min(260, 18 + 24 * boxes.count)
+        let height = min(332, 18 + 24 * boxes.count)
         super.init(frame: NSRect(x: 0, y: 0, width: 480, height: height + 32))
         orientation = .vertical
         spacing = 0
@@ -49,20 +61,53 @@ import AppKit
         ])
     }
 
-    func addCleanupOption(_ checkbox: NSButton, _ explanation: String) {
-        let note = NSTextField(wrappingLabelWithString: explanation)
+    private let popup = NSPopUpButton()
+    private let note = NSTextField(wrappingLabelWithString: "")
+    private var includesGoogleCloud = false
+    var cleanup: MigrationCleanup {
+        MigrationCleanup(rawValue: popup.selectedTag()) ?? .keep
+    }
+
+    func addCleanupMenu(selection: MigrationCleanup, canTrash: Bool, includesGoogleCloud: Bool) {
+        self.includesGoogleCloud = includesGoogleCloud
+        var choices: [MigrationCleanup] = [.keep, .uninstall]
+        if canTrash { choices.append(.trash) }
+        for choice in choices {
+            popup.addItem(withTitle: choice.title)
+            popup.lastItem?.tag = choice.rawValue
+        }
+        popup.selectItem(withTag: choices.contains(selection) ? selection.rawValue : MigrationCleanup.keep.rawValue)
+        popup.target = self
+        popup.action = #selector(updateNote)
+        popup.setAccessibilityLabel("After migration")
+        let row = NSStackView(views: [NSTextField(labelWithString: "After migration"), popup])
         note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         note.textColor = .secondaryLabelColor
-        note.preferredMaxLayoutWidth = frame.width - 34
-        let option = NSStackView(views: [checkbox, note])
+        note.preferredMaxLayoutWidth = frame.width - 12
+        note.widthAnchor.constraint(equalToConstant: note.preferredMaxLayoutWidth).isActive = true
+        note.heightAnchor.constraint(equalToConstant: ceil(note.font!.boundingRectForFont.height) * 2).isActive = true
+        updateNote()
+        let option = NSStackView(views: [row, note])
         option.orientation = .vertical
         option.alignment = .leading
         option.spacing = 4
         option.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 4, right: 6)
-        note.widthAnchor.constraint(equalToConstant: note.preferredMaxLayoutWidth).isActive = true
         addArrangedSubview(option)
         option.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
         frame.size.height += option.fittingSize.height
+    }
+
+    @objc private func updateNote() {
+        switch cleanup {
+        case .keep:
+            note.stringValue = "Leave your Homebrew installation untouched."
+        case .uninstall:
+            note.stringValue = "Run brew rm on successfully migrated packages and their unused dependencies."
+                + (includesGoogleCloud ? " Removing Google Cloud CLI also removes its companion tools." : "")
+        case .trash:
+            note.stringValue = "Move /opt/homebrew to Trash after migration succeeds. You’ll confirm separately if anything is skipped or needs manual migration."
+        }
+        popup.setAccessibilityHelp(note.stringValue)
     }
 
     required init?(coder: NSCoder) { nil }

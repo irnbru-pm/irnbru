@@ -39,8 +39,7 @@ struct OnboardingProgress {
     // This is a draft for review, never authorization to install or remove anything.
     struct MigrationDraft: Codable {
         let names: [String]
-        let uninstall: Bool
-        let trash: Bool
+        let cleanup: MigrationCleanup
     }
     var awaitingHelper: MigrationDraft? {
         get {
@@ -339,7 +338,7 @@ struct OnboardingDiscovery {
     private let infoPopover = NSPopover()
     private var packageCheckboxes: [NSButton] = []
     private let uninstallHomebrew: (OnboardingDiscovery, Set<String>, HomebrewCleanup.Progress) async -> HomebrewCleanup.Report
-    private var uninstallRequested = true
+    private var cleanupSelection = MigrationCleanup.uninstall
     private var uninstallFailed = false
     private let trashHomebrew: (UInt64, OnboardingDiscovery) async throws -> Bool
     private var migrationFailures: [String: String] = [:]
@@ -347,8 +346,6 @@ struct OnboardingDiscovery {
     private var cleanupNotes: [String] = []
     private var migratedPackages = Set<String>()
     private var homebrewTrashed = false
-    private var trashRequested: Bool?
-    private weak var trashCheckbox: NSButton?
     private enum MigrationPhase { case choosing, migrating, results }
     private var migrationPhase: MigrationPhase = .choosing
     private var migrating: Bool { migrationPhase == .migrating }
@@ -440,8 +437,7 @@ struct OnboardingDiscovery {
             let selected = Set(draft.names)
             model.excluded = Set(remainingPackages).subtracting(selected)
             for box in packageCheckboxes { box.state = selected.contains(box.title) ? .on : .off }
-            uninstallRequested = draft.uninstall
-            trashRequested = draft.trash
+            cleanupSelection = draft.cleanup
         }
         if progress.step == .tools {
             // A restored wizard never resumes a pending migration without selection.
@@ -669,9 +665,8 @@ struct OnboardingDiscovery {
     @objc private func skipMigration() {
         confirmSelection([]) { [weak self] names in
             guard let self else { return }
-            self.uninstallRequested = false
             if names.isEmpty { self.finishWithoutMigration() }
-            else { self.installAfterApproval(names, hardenedToolsOnly: true, moveToTrash: false) }
+            else { self.installAfterApproval(names, hardenedToolsOnly: true, cleanup: .keep) }
         }
     }
     @objc private func reviewRemaining() {
@@ -683,7 +678,7 @@ struct OnboardingDiscovery {
         guard !migrating, window.attachedSheet == nil else { return }
         let alert = NSAlert()
         alert.messageText = "Choose packages to migrate"
-        alert.informativeText = "Includes requested packages, linked commands and standalone command-line tools. IrnBru installs their dependencies automatically. Google Cloud CLI is the only supported cask."
+        alert.informativeText = "Select the packages you’d like to migrate. Dependencies are installed automatically. Google Cloud CLI is the only supported cask."
         let tools = remainingPackages.map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = model.excluded.contains($0) ? .off : .on
@@ -701,19 +696,9 @@ struct OnboardingDiscovery {
         }
         footer.addArrangedSubview(makePackageInfo())
         let table = MigrationPackageTable(boxes: boxes, footer: footer)
-        let uninstall = NSButton(checkboxWithTitle: "Uninstall migrated packages with brew rm", target: nil, action: nil)
         if !discovery.brewPrefixes.isEmpty, !homebrewTrashed {
-            uninstall.state = uninstallRequested ? .on : .off
-            var explanation = "Remove successfully migrated packages and their unused dependencies, even if other migrations fail."
-            if !discovery.gcloudCasks.isEmpty {
-                explanation += " Removing the Google Cloud cask also removes its companion tools."
-            }
-            table.addCleanupOption(uninstall, explanation)
-        }
-        if discovery.homebrewInode != nil, !homebrewTrashed {
-            let checkbox = NSButton(checkboxWithTitle: "Move /opt/homebrew to Trash", target: self, action: #selector(changeTrashPreference(_:)))
-            trashCheckbox = checkbox
-            table.addCleanupOption(checkbox, "Only after the selected packages migrate and requested uninstalls succeed. You’ll confirm separately if anything needs manual migration or is skipped.")
+            table.addCleanupMenu(selection: cleanupSelection, canTrash: discovery.homebrewInode != nil,
+                                 includesGoogleCloud: !discovery.gcloudCasks.isEmpty)
         }
         alert.accessoryView = table
         let action = alert.addButton(withTitle: "Migrate")
@@ -723,19 +708,17 @@ struct OnboardingDiscovery {
         updateMigrationControls()
         alert.beginSheetModal(for: window) { [weak self] result in
             guard let self else { return }
-            let moveToTrash = self.trashCheckbox?.state == .on
-            self.trashCheckbox = nil
             self.pickerBoxes = []; self.pickerAction = nil
             guard result == .alertFirstButtonReturn else {
                 for (box, state) in zip(boxes, originalSelection) { box.state = state }
                 return
             }
-            self.uninstallRequested = uninstall.state == .on
+            let cleanup = table.cleanup
             let names = boxes.filter { $0.state == .on }.map(\.title)
             self.confirmSelection(names) { [weak self] selected in
                 guard let self else { return }
                 self.model.excluded = Set(self.remainingPackages).subtracting(selected)
-                self.installAfterApproval(selected, hardenedToolsOnly: Set(selected).isSubset(of: self.remainingPackages), moveToTrash: moveToTrash)
+                self.installAfterApproval(selected, hardenedToolsOnly: Set(selected).isSubset(of: self.remainingPackages), cleanup: cleanup)
             }
         }
     }
@@ -770,12 +753,13 @@ struct OnboardingDiscovery {
         }
     }
 
-    private func installAfterApproval(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
+    private func installAfterApproval(_ names: [String], hardenedToolsOnly: Bool, cleanup: MigrationCleanup) {
+        cleanupSelection = cleanup
         if !helperEnabled {
-            progress.awaitingHelper = .init(names: names, uninstall: uninstallRequested, trash: moveToTrash)
+            progress.awaitingHelper = .init(names: names, cleanup: cleanup)
         }
         withHelper { [weak self] in
-            self?.migratePackages(names, hardenedToolsOnly: hardenedToolsOnly, moveToTrash: moveToTrash)
+            self?.migratePackages(names, hardenedToolsOnly: hardenedToolsOnly, cleanup: cleanup)
         }
     }
 
@@ -794,7 +778,7 @@ struct OnboardingDiscovery {
 
     private var pickerBoxes: [NSButton] = []
     private func finishWithoutMigration() {
-        if !helperEnabled { progress.awaitingHelper = .init(names: [], uninstall: false, trash: false) }
+        if !helperEnabled { progress.awaitingHelper = .init(names: [], cleanup: .keep) }
         withHelper { [weak self] in self?.advance() }
     }
 
@@ -832,7 +816,7 @@ struct OnboardingDiscovery {
         if progress.step == .paranoia {
             let preset = model.choices.preset
             for box in packageCheckboxes { box.state = preset.recommends(box.title) ? .on : .off }
-            trashRequested = nil
+            cleanupSelection = .uninstall
             savePreset()
             return
         }
@@ -868,10 +852,6 @@ struct OnboardingDiscovery {
         for checkbox in pickerBoxes { checkbox.state = state }
         updateMigrationControls()
     }
-    @objc private func changeTrashPreference(_ sender: NSButton) {
-        trashRequested = sender.state == .on
-    }
-
     private var waitingForInstaller: Bool {
         progress.step == .homebrew && (helperBusy || helperChecking || afterHelperSetup != nil)
     }
@@ -882,8 +862,6 @@ struct OnboardingDiscovery {
         next.isHidden = false
         model.busy = settingsBusy || waitingForInstaller
         let selected = pickerBoxes.filter { $0.state == .on }.count
-        let defaultTrash = model.choices.preset == .paranoid && !discovery.hasTrashCaveats && selected == pickerBoxes.count
-        trashCheckbox?.state = (trashRequested ?? defaultTrash) ? .on : .off
         pickerAction?.isEnabled = selected > 0
         if let action = pickerAction {
             action.title = selected == 1 ? "Migrate 1 Package" : "Migrate \(selected) Packages"
@@ -1034,7 +1012,7 @@ struct OnboardingDiscovery {
         return await alert.beginSheetModal(for: window) == .alertSecondButtonReturn
     }
 
-    private func migratePackages(_ names: [String], hardenedToolsOnly: Bool, moveToTrash: Bool) {
+    private func migratePackages(_ names: [String], hardenedToolsOnly: Bool, cleanup: MigrationCleanup) {
         guard !names.isEmpty else { return }
         beginMigrationProgress(count: names.count, credentialToolsOnly: hardenedToolsOnly)
         let id = migrationID
@@ -1054,17 +1032,17 @@ struct OnboardingDiscovery {
                     self.migrationFailures[name] = installed.contains(name) ? nil :
                         failures?[name] ?? MigrationCheck.reason(for: name, failure: failure)
                 }
-                await self.finishMigration(installed, moveToTrash: moveToTrash,
+                await self.finishMigration(installed, cleanup: cleanup,
                                            failed: failure != nil || installed.count != names.count)
             }
         }
     }
 
-    private func finishMigration(_ installed: Set<String>, moveToTrash: Bool, failed: Bool) async {
+    private func finishMigration(_ installed: Set<String>, cleanup: MigrationCleanup, failed: Bool) async {
         migrationID = UUID()
         let id = migrationID
         migratedPackages.formUnion(installed)
-        if !installed.isEmpty, uninstallRequested {
+        if !installed.isEmpty, cleanup == .uninstall {
             reportMigrationProgress("Uninstalling migrated packages with Homebrew…")
             let report = await uninstallHomebrew(discovery, installed) { [weak self] message in
                 Task { @MainActor in
@@ -1077,7 +1055,7 @@ struct OnboardingDiscovery {
             removedPackages.formUnion(report.removed)
             uninstallFailed = uninstallFailed || report.failed
         }
-        if moveToTrash, let inode = discovery.homebrewInode {
+        if cleanup == .trash, let inode = discovery.homebrewInode {
             if !failed, !uninstallFailed, await confirmHomebrewTrash() {
                 guard migrationID == id else { return }
                 reportMigrationProgress("Moving Homebrew to the Trash…")
@@ -1091,7 +1069,7 @@ struct OnboardingDiscovery {
                 cleanupNotes.append("Homebrew stayed in place.")
             }
         }
-        if !homebrewTrashed, !uninstallRequested,
+        if !homebrewTrashed, cleanup != .uninstall,
            installed.contains(ManagedPackage.gcloud.packageName), !discovery.gcloudCasks.isEmpty {
             cleanupNotes.append("Homebrew kept the Google Cloud cask because uninstall was off.")
         }
