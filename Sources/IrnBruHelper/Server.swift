@@ -319,6 +319,61 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
+    // The app supplies a tool identifier only. Source paths, destination and
+    // both approval decisions belong to the helper. No credentials cross XPC.
+    func migrateToolCredentials(_ tool: String, reply: @escaping @Sendable (Bool, String?) -> Void) {
+        guard let package = ManagedPackage(rawValue: tool), let process = try? scriptRequester() else {
+            reply(false, "Open IrnBru to migrate credentials.")
+            return
+        }
+        Task { @MainActor in do {
+            let source: String
+            switch package {
+            case .aws: source = "all supported access key pairs in ~/.aws/config and ~/.aws/credentials"
+            case .gh: source = "the configured GitHub CLI accounts in hosts.yml and macOS Keychain. macOS may ask for access"
+            case .gcloud:
+                _ = try SignedCLIPackage.gcloud.executable
+                source = "all supported Google Cloud user logins in ~/.config/gcloud/credentials.db"
+            default: throw IPCError.invalidSnapshot
+            }
+            let requester = try await Self.inspectRequester(process)
+            let revision = approvals.currentRevision
+            let current = { @MainActor in
+                self.connected.withLock { $0 } && self.approvals.isAvailable && self.approvals.currentRevision == revision
+            }
+            guard current(), !PackageReview.reviewing else { throw AuthorizationFailure("Finish the current approval and retry.") }
+            PackageReview.reviewing = true
+            defer { PackageReview.reviewing = false }
+            let window = ApprovalConfirmation(title: "Import \(package.name) Credentials?",
+                details: "Copy \(source). Existing IrnBru credentials will never be replaced. Removing local copies is a separate choice.",
+                confirm: "Import", defaultToCancel: true,
+                context: ApprovalLayout.packageRequester(requester.evidence, width: ApprovalLayout.compactWidth))
+            let response = try await PackageReview.present(window, authentication: approvals, willPresent: packageApprovalNotice, isCurrent: current)
+            guard response == .alertFirstButtonReturn, current() else {
+                reply(false, "Import canceled.")
+                return
+            }
+            var removed = false
+            let cleanup = { @MainActor in
+                guard current() else { return false }
+                let panel = ApprovalConfirmation(title: "Remove Local Copies for \(package.name)?",
+                    details: "IrnBru verified the imported credentials in Keychain. Removing the matching local copies can sign other tools out. Original Keychain items and remote accounts stay unchanged.",
+                    confirm: "Remove Local Copies", cancel: "Keep Originals", defaultToCancel: true, destructive: true)
+                NSApp.activate()
+                defer { panel.orderOut(nil) }
+                removed = NSApp.runModal(for: panel) == .alertFirstButtonReturn && current()
+                return removed
+            }
+            switch package {
+            case .aws: try HomebrewCredentialMigration.moveAWS(confirmCleanup: cleanup)
+            case .gh: try HomebrewCredentialMigration.moveGitHub(confirmCleanup: cleanup)
+            case .gcloud: try HomebrewCredentialMigration.moveGcloud(confirmCleanup: cleanup)
+            default: throw IPCError.invalidSnapshot
+            }
+            reply(removed, nil)
+        } catch { reply(false, error.localizedDescription) } }
+    }
+
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { @MainActor in do { reply(try await awsApprovals.awsProfiles(), nil) } catch { reply(nil, error.localizedDescription) } }
     }
