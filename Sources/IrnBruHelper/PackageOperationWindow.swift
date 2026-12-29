@@ -125,8 +125,7 @@ import IrnBruUI
         let screen = (window.isVisible ? window.screen ?? NSScreen.main : NSScreen.main)?.visibleFrame
         fitApprovalPanel()
         PackageReview.positionApproval(window, within: screen)
-        if !approvalOnly && NSApp.isActive { window.makeKeyAndOrderFront(nil) }
-        else { window.orderFrontRegardless() }
+        ApprovalPresentation.shared.show(window, takingFocus: !approvalOnly && NSApp.isActive)
     }
     func review(_ review: BottleReview?, managed: [ManagedPackage] = [], catalogs: [ManagedPackage: Catalog] = [:], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, proposedCommands: [String: Set<String>] = [:], followUp: Bool = false, authentication: ToolApprovals? = nil, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }

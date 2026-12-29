@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import AppKit
 import SwiftUI
 @testable import IrnBruAuthorization
@@ -6,7 +7,7 @@ import Testing
 @testable import IrnBruApp
 
 @Test @MainActor func credentialToolSettingsAreVisibleInSeparateGroups() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let credentials = NSView()
     let execution = GitHubView { nil }
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid/source",
@@ -23,7 +24,7 @@ import Testing
 }
 
 @Test @MainActor func pendingApprovalsShareHistoryWithCompletedEvents() {
-    _ = NSApplication.shared
+    startTestApplication()
     let gate = GitHubView(tool: "aws") { nil }
     defer { gate.stopRefreshing() }
     let requests = ["Terminal", "portal-sessiond"].map { launcher in
@@ -48,7 +49,7 @@ import Testing
 }
 
 @Test @MainActor func sidebarBadgeCountsOnlyOpenGrantsForItsTool() {
-    _ = NSApplication.shared
+    startTestApplication()
     let gate = GitHubView(tool: "aws") { nil }
     defer { gate.stopRefreshing() }
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
@@ -79,7 +80,7 @@ import Testing
 }
 
 @Test @MainActor func credentialToolToolbarFollowsSidebarSelection() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let key = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: key)
     defer { UserDefaults.standard.set(saved, forKey: key) }
@@ -188,7 +189,7 @@ import Testing
 }
 
 @Test @MainActor func sidebarWidthSurvivesPageSelection() {
-    _ = NSApplication.shared
+    startTestApplication()
     let key = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: key)
     defer { UserDefaults.standard.set(saved, forKey: key) }
@@ -228,7 +229,7 @@ import Testing
         var receivedWheel = false
         override func scrollWheel(with event: NSEvent) { receivedWheel = true }
     }
-    _ = NSApplication.shared
+    startTestApplication()
     let accounts = CredentialAccountsTable(label: "Credentials", columns: ["Name"])
     let page = PageScrollView(frame: NSRect(x: 0, y: 0, width: 640, height: 350))
     let document = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 900))
@@ -267,7 +268,7 @@ import Testing
 }
 
 @Test @MainActor func gpgSectionsShareSSHPageMargins() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let preference = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: preference)
     defer { UserDefaults.standard.set(saved, forKey: preference) }
@@ -322,7 +323,7 @@ import Testing
 }
 
 @Test @MainActor func sshKeyActionsAlignWithTableEdge() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let ssh = SSHView { nil }
     let scroll = try #require(ssh.table.enclosingScrollView)
     let footer = try #require(ssh.view.arrangedSubviews.compactMap { $0 as? NSStackView }.first {
@@ -340,7 +341,7 @@ import Testing
 }
 
 @Test @MainActor func sshExecutionControlsFollowKeySelection() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let ssh = SSHView { nil }
     let credential = SSHAgentCredential(name: "Work", publicKey: "ssh-ed25519 AQID")
     let snapshot = SSHAgentSnapshot(configuration: .init(enabled: false, credentials: [credential]),
@@ -395,7 +396,7 @@ import Testing
 }
 
 @Test @MainActor func signingKeyTableShowsOnlyStoredKeysAndTheirFingerprints() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let page = GPGView { nil }
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
         styleMask: [.titled, .resizable], backing: .buffered, defer: false)
@@ -439,7 +440,7 @@ import Testing
 }
 
 @Test @MainActor func googleAccountRowCentersItsEmail() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let accounts = CredentialAccountsTable(label: "Google Cloud accounts", columns: ["Account"])
     accounts.update([.init(id: "work@example.org", title: "work@example.org")])
     let table = accounts.table
@@ -454,7 +455,7 @@ import Testing
 }
 
 @Test @MainActor func googleAccountSelectionUpdatesExecutionHeading() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let gate = GitHubView(tool: "gcloud") { nil }
     let accounts = gate.accountTable
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
@@ -477,7 +478,7 @@ import Testing
 }
 
 @Test @MainActor func cloudCredentialCardsShowSavedLoginStatus() {
-    _ = NSApplication.shared
+    startTestApplication()
     for (tool, profiles, expected) in [
         ("az", ["AzureCloud"], "Authenticated ✓"),
         ("firebase", ["default"], "Authenticated ✓"),
@@ -492,7 +493,7 @@ import Testing
 }
 
 @Test @MainActor func multiProfileCredentialsUseSelectableLabels() {
-    _ = NSApplication.shared
+    startTestApplication()
     for (tool, ids, expected) in [
         ("hog", ["eu.posthog.com.42", "us.posthog.com.7"], ["EU · Project 42", "US · Project 7"]),
         ("supabase", ["supabase", "work"], ["Default Profile", "work"]),
@@ -514,7 +515,7 @@ import Testing
 }
 
 @Test @MainActor func flyCredentialStatusFollowsStoredSession() {
-    _ = NSApplication.shared
+    startTestApplication()
     let fly = GitHubView(tool: "fly") { nil }
     for (keys, expected) in [
         (["FLY_APP_DEMO"], "demo"),
@@ -528,7 +529,7 @@ import Testing
 }
 
 @Test @MainActor func packagedToolSidebarIconsLoadAsTemplates() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let tools = CredentialTool.allCases.filter { $0.packageName != nil }
     let navigation = ToolNavigation(pages: tools.map { ($0.title, $0 == .keyring ? "key.horizontal" : "unused-fallback", []) })
     let table = NSTableView()
@@ -540,7 +541,7 @@ import Testing
 }
 
 @Test @MainActor func githubHostDefaultSharesItsAccountRowAndDisclosureHistory() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let gate = GitHubView(tool: "gh") { nil }
     let table = gate.accountTable.table
     let host = "GH_TOKEN_GITHUB_COM", login = host + "_MXCL"
@@ -578,7 +579,7 @@ import Testing
 }
 
 @Test @MainActor func approvalDetailsRevealMatchingRowAfterLoading() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let saved = UserDefaults.standard.object(forKey: "selectedNavigationPage")
     defer { UserDefaults.standard.set(saved, forKey: "selectedNavigationPage") }
     let gate = GitHubView(tool: "aws") { nil }
@@ -626,7 +627,7 @@ import Testing
 }
 
 @Test @MainActor func executionControlRejectsStaleLauncherRowsAfterSwitchingAWSProfiles() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let gate = GitHubView(tool: "aws") { nil }
     defer { gate.stopRefreshing() }
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
@@ -657,7 +658,7 @@ import Testing
 }
 
 @Test @MainActor func vercelSelectionUsesStableIDWhenConfigurationNumbersChange() {
-    _ = NSApplication.shared
+    startTestApplication()
     let gate = GitHubView(tool: "vercel") { nil }
     defer { gate.stopRefreshing() }
     let page = CredentialToolPage(homepage: "https://example.invalid", source: "https://example.invalid",
@@ -671,7 +672,7 @@ import Testing
 }
 
 @Test @MainActor func sharedCredentialStoresExplainScope() {
-    _ = NSApplication.shared
+    startTestApplication()
     for (tool, text) in [("az", "all accounts and tenants"), ("firebase", "all Firebase accounts")] {
         let gate = GitHubView(tool: tool) { nil }
         defer { gate.stopRefreshing() }
@@ -681,7 +682,7 @@ import Testing
 }
 
 @Test @MainActor func sidebarFitsVerifiedLaunchersWithoutAnnouncingTheShield() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let navigation = ToolNavigation(pages: [
         ("Packages", "shippingbox", [NSView()]),
         ("Verified Launchers", "checkmark.shield", [NSView()]),

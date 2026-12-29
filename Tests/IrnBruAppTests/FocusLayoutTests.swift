@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import AppKit
 import SwiftUI
 import Testing
@@ -5,7 +6,7 @@ import IrnBruCore
 @testable import IrnBruApp
 
 @Test @MainActor func associationsAppearOnlyForActiveAppFocus() {
-    _ = NSApplication.shared
+    startTestApplication()
     let pair = FocusAssociation(appName: "App", appKey: "app", helperName: "Helper", source: .bundledHelper("helper"))
     func height(_ mode: ApprovalWindowFocus, expanded: Bool) -> CGFloat {
         let settings = ApprovalSettings(focus: mode, associations: [pair], expanded: expanded)

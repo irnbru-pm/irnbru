@@ -92,7 +92,7 @@ final class PackageServer: NSObject, NSXPCListenerDelegate {
                     }
                 }
                 RunLoop.main.perform(inModes: [.modalPanel]) { MainActor.assumeIsolated(reposition) }
-                NSApp.activate()
+                ApprovalPresentation.shared.prepareModal(window)
                 willPresent()
                 ApprovalChime.play(takesFocus: true)
                 continuation.resume(returning: NSApp.runModal(for: window))

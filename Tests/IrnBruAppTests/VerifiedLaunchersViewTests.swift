@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import AppKit
 import CProcessInfo
 import Testing
@@ -5,7 +6,7 @@ import Testing
 @testable import IrnBruAuthorization
 
 @Test @MainActor func launcherRowsShowIconsAndIndependentInlineControls() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let page = VerifiedLaunchersView { nil }
     #expect(page.toolbarItems.map(\.label) == ["Refresh Launchers", "Add Launcher", "Save Changes"])
     let add = try #require(page.toolbarItems.compactMap { $0 as? NSMenuToolbarItem }.first)
@@ -99,7 +100,7 @@ import Testing
 }
 
 @Test @MainActor func executionControlAddsRecentLaunchersToTheCurrentGate() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let id = "example.launcher"
     let recent = "recentVerifiedLauncherIDs"
     let defaults = UserDefaults.standard
@@ -176,7 +177,7 @@ import Testing
 }
 
 @Test @MainActor func detachedPresetsRespectSubsequentEdits() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var rex = LauncherPreferences(name: "Rex", path: "/Applications/Rex.app")
     rex.bundleIdentifier = "com.superlogical.rex"
     rex.parentSigner = HelperSigner(identifier: "com.superlogical.rex", team: "AG92C3PT77")
@@ -212,7 +213,7 @@ import Testing
 }
 
 @Test @MainActor func launcherSettingsHaveNoInterpreterExceptions() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let page = VerifiedLaunchersView { nil }
     var settings = LauncherSettings()
     var chatGPT = LauncherPreferences(name: "ChatGPT", path: "")
@@ -231,7 +232,7 @@ import Testing
 }
 
 @Test @MainActor func claudePresetIncludesExternalCodeUntilUnchecked() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var scan = LauncherPreferences(name: "Claude", path: "/Applications/Claude.app")
     scan.bundleIdentifier = "com.anthropic.claudefordesktop"
     scan.parentSigner = HelperSigner(identifier: "com.anthropic.claudefordesktop", team: "Q6L2SF6YDW")
@@ -297,7 +298,7 @@ import Testing
 }
 
 @Test @MainActor func verifiedLaunchersDropForkAfterItsLastSigningAssignmentIsRemoved() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let page = VerifiedLaunchersView { nil }
     var settings = LauncherSettings()
     settings.launchers["current"] = LauncherPreferences(name: "Fork", path: "/Applications/Fork.app")
@@ -323,7 +324,7 @@ import Testing
 }
 
 @Test @MainActor func scanningShowsOnlyEndorsedHelpersWithDescriptiveExceptionText() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let app = "/Applications/Example.app"
     var scan = LauncherPreferences(name: "Example", path: app)
     let used = "Contents/Helpers/Agent", unused = "Contents/Helpers/Other"
@@ -349,7 +350,7 @@ import Testing
 }
 
 @Test @MainActor func unassignedLauncherCanBeEnrolledOrRemovedWithoutGrantingGitHubAccess() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let page = VerifiedLaunchersView { nil }
     var settings = LauncherSettings()
     settings.launchers["editor"] = LauncherPreferences(name: "Editor", path: "/Editor")
@@ -378,7 +379,7 @@ import Testing
 }
 
 @Test @MainActor func terminalZshDefaultIsVisibleAndStaysRevokedAfterRescan() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let installed = ["/System/Applications/Utilities/Terminal.app", "/Applications/Rex.app",
                      "/Applications/iTerm.app", "/Applications/Ghostty.app"]
     let extra = ProcessInfo.processInfo.environment["IRNBRU_TEST_TERMINALS"]?.components(separatedBy: ":") ?? []
@@ -400,7 +401,7 @@ import Testing
 }
 
 @Test @MainActor func revokeOneIntermediaryPreservesOtherRules() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var prefs = LauncherPreferences(name: "Agent", path: "")
     let signed = IntermediaryIdentity.signed(requirement: "zsh", identifier: "com.apple.zsh", runtime: .hardened)
     prefs.allowedIntermediaries = [signed, .protectedPath("/opt/bru/bin/bash")]

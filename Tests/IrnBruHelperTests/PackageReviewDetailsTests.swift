@@ -234,6 +234,8 @@ import Testing
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 servicedMainQueue = true
                 #expect(NSApp.modalWindow === window)
+                #expect(!NSApp.isActive)
+                #expect(window.alphaValue == 0 && window.ignoresMouseEvents)
                 #expect(window.level == .floating)
                 if let screen {
                     #expect(abs(window.frame.maxX - (screen.maxX - 16)) <= 1)

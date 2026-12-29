@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import AppKit
 import IrnBruCore
 import SwiftUI
@@ -5,7 +6,7 @@ import Testing
 @testable import IrnBruApp
 
 @Test @MainActor func serviceActionsFollowTheServicesPageAndSelection() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let preference = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: preference)
     defer { UserDefaults.standard.set(saved, forKey: preference) }

@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import IrnBruUI
 
 import AppKit
@@ -14,7 +15,7 @@ import Testing
 }
 
 @Test @MainActor func packageSearchUpdatesWhileTypingAndClearsSelection() {
-    _ = NSApplication.shared
+    startTestApplication()
     let picker = PackageSearchView()
     picker.search.stringValue = "node"
     picker.show(packages: ["node", "node-build", "python"].map { .init(name: $0, desc: "A package", homepage: "https://example.com") })
@@ -34,7 +35,7 @@ import Testing
 }
 
 @Test @MainActor func catalogRefreshKeepsCurrentSearchAndSelection() {
-    _ = NSApplication.shared
+    startTestApplication()
     let picker = PackageSearchView()
     picker.search.stringValue = "node"
     picker.show(packages: [.init(name: "node", desc: "Old description", homepage: nil)])
@@ -47,7 +48,7 @@ import Testing
 }
 
 @Test @MainActor func packageSearchResultsFillAvailableWidth() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let picker = PackageSearchView(installedSources: ["node": "Homebrew core"])
     let window = NSWindow(contentRect: picker.bounds, styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView = picker
@@ -74,7 +75,7 @@ import Testing
 }
 
 @Test @MainActor func installedSearchResultsCannotBeReviewed() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let picker = PackageSearchView(installedSources: ["node": "Homebrew core"])
     picker.search.stringValue = "node"
     picker.show(packages: ["node", "node-build"].map { .init(name: $0, desc: "Description", homepage: "https://example.com") })
@@ -115,7 +116,7 @@ import Testing
 }
 
 @Test @MainActor func installedAWSCLICannotBeSelectedForInstallation() {
-    _ = NSApplication.shared
+    startTestApplication()
     let picker = PackageSearchView(installedSources: ["awscli": "IrnBru Isotope"])
     picker.search.stringValue = "awscli"
     picker.show(packages: [.init(name: "awscli", desc: "AWS CLI", homepage: nil)])
@@ -125,7 +126,7 @@ import Testing
 }
 
 @Test @MainActor func packageDiscoveryYieldsToSearchAndReturnsWhenCleared() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let feed = Data("""
         {"schema":1,"recentlyDiscovered":[{"provider":"brew","packageKey":"brew:new"}],
          "trending":[{"provider":"brew","packageKey":"brew:node"},
@@ -155,7 +156,7 @@ import Testing
 }
 
 @Test @MainActor func firebaseInstallAliasesShareOneResult() {
-    _ = NSApplication.shared
+    startTestApplication()
     let picker = PackageSearchView(installedSources: ["firebase-cli": "IrnBru Isotope"])
     picker.show(packages: [.init(name: "firebase-cli", desc: nil, homepage: nil),
                            .init(name: "firebase-helper", desc: nil, homepage: nil)])
@@ -195,7 +196,7 @@ import Testing
 }
 
 @Test @MainActor func pythonAliasRanksFirstAndInstallsCanonicalFormula() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let cache = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     let packages = try PackageCatalog.local(cacheURL: cache).packages
     let python = try #require(packages.first { $0.aliases?.contains("python") == true })
@@ -210,7 +211,7 @@ import Testing
 }
 
 @Test @MainActor func vendorSearchShowsPlannedOrInstalledDistribution() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     for name in ["mise", "uv"] {
         for installed in [nil, "Homebrew core", "Vendor"] {
             let picker = PackageSearchView(installedSources: installed.map { [name: $0] } ?? [:])
@@ -224,7 +225,7 @@ import Testing
 }
 
 @Test @MainActor func rustSearchResultUsesInstallRouteOrExistingSource() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     for (installed, expected) in [
         (nil, "Homebrew core"),
         ("Homebrew core", "Homebrew core · Installed"), ("rustup", "rustup · Installed")
@@ -242,7 +243,7 @@ import Testing
 }
 
 @Test @MainActor func packageSearchDisplaysCatalogVersionsAndInstallsCanonicalName() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let picker = PackageSearchView()
     picker.search.stringValue = "node"
     picker.show(packages: [.init(name: "node", desc: nil, homepage: nil, aliases: ["npm", "node@26"]),

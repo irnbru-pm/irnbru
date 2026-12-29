@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import AppKit
 import SwiftUI
 import Foundation
@@ -126,7 +127,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
 }
 
 @Test @MainActor func onboardingSheetFitsAndRestoresOptionalStep() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-layout-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -156,7 +157,7 @@ private func offlineInstall(_ names: String, reply: @escaping Onboarding.Install
 }
 
 @Test @MainActor func onboardingButtonsAdvanceAndFinishOrDismiss() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-buttons-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -215,7 +216,7 @@ func onboardingCommandsFollowPreset(_ preset: Paranoia) {
 
 @Test(arguments: [false, true], [false, true]) @MainActor
 func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, relaunch: Bool) async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-helper-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -300,7 +301,7 @@ func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, relaunch: Boo
 
 @Test(arguments: [0, 1, 137]) @MainActor
 func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-count-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -375,7 +376,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func onboardingReportsBlockersAndSupportsCredentialOnlySetup() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-migration-review-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -404,7 +405,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func canceledInstallationReturnsToMigrationChoices() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-cancel-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -438,7 +439,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func onboardingMigrationShowsLiveProgressAndStopsAfterDisconnect() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-progress-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -469,7 +470,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func approvalDurationPickerPreservesKeychainDefaults() {
-    _ = NSApplication.shared
+    startTestApplication()
     let settings = KeychainSettingsView(peer: { nil })
     #expect(!settings.duration.isEnabled)
     #expect(settings.duration.itemTitles == ["1 minute", "2 minutes", "5 minutes", "10 minutes"])
@@ -487,7 +488,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func onboardingPresetRequiresSuccessfulSave() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-settings-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -527,7 +528,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func glossaryHitTestingFollowsWrappedText() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let label = GlossaryLabel("Verify the Hardened Tool and Verified Launcher.")
     let width = ceil(("Verify the Hardened " as NSString).size(withAttributes: [.font: label.font!]).width) + 5
     let window = NSWindow(contentRect: NSRect(x: 80, y: 80, width: width, height: 100),
@@ -564,7 +565,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func onboardingTrashesHomebrewOnlyAfterCompleteMigration() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-trash-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -618,7 +619,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func unsupportedCasksDoNotFlagSuccessfulMigration() {
-    _ = NSApplication.shared
+    startTestApplication()
     let report = MigrationReportView(installed: ["go"], skipped: ["tree"], failures: [:],
                                      manual: ["ollama-app — unsupported cask", "visual-studio-code — unsupported cask"],
                                      cleanup: [], removed: [])
@@ -633,7 +634,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func partialMigrationReportsSkippedFailedAndUnsupportedPackages() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-partial-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -687,7 +688,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test(arguments: [true, false]) @MainActor func migrationRespectsCleanupChoiceEvenWhenUninstallFails(keep: Bool) async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-uninstall-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -718,7 +719,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func migrationBatchesTapsAndIgnoresLateDecisions() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-taps-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -767,7 +768,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func credentialMigrationStopsOnFailureAndRetriesOnlyUnfinishedTools() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var calls: [ManagedPackage] = []
     let review = CredentialMigrationReview(tools: [.aws, .gh, .gcloud, .fly], canImport: { $0 != .gcloud }) { tool, _, reply in
         calls.append(tool)
@@ -814,7 +815,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func migrationConfirmsOnlyOmittedLogins() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     for choice in ["packages", "tools", "Skip"] {
         let suite = "migration-login-\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -863,7 +864,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func skippingSignedOutToolsNeedsNoConfirmation() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "migration-skip-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -945,7 +946,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func migrationResultsFitLongListsAndSummarizeBuildFailures() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "migration-results-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -1046,7 +1047,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test @MainActor func onboardingYOLOPreselectsOnlyHardenedToolsAndCleansUpSuccessfulInstalls() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = "onboarding-yolo-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -1089,7 +1090,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 }
 
 @Test(arguments: Paranoia.allCases) @MainActor func onboardingGatePresetMatchesGeneralSettings(_ preset: Paranoia) throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let choices = SetupChoices(preset)
     let settings = KeychainSettingsView(peer: { nil })
     settings.apply(try JSONDecoder().decode(KeychainDefaults.self, from: JSONEncoder().encode(choices.settings)))
@@ -1116,7 +1117,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 
 @Test(arguments: [false, true]) @MainActor
 func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -1156,7 +1157,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
 }
 
 @Test(arguments: [3, 7]) @MainActor func credentialListFitsReview(count: Int) throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages: [ManagedPackage] = [.aws, .gh, .gcloud, .fly, .doctl, .az, .cf]
     let review = CredentialMigrationReview(tools: Array(packages.prefix(count)), canImport: { _ in true }) { _, _, _ in
         Issue.record("Rendering must not trigger import")
@@ -1176,7 +1177,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
 }
 
 @Test @MainActor func credentialMigrationGroupsAWSSSOAndRetriesOnlyFailedSession() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let directory = home.appendingPathComponent(".aws")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

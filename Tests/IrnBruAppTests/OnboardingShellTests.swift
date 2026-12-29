@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import AppKit
 import SwiftUI
 import Testing
@@ -28,7 +29,7 @@ private struct ShellFixture {
 }
 
 @Test @MainActor func onboardingShellRepairRequiresConsentAndRechecksBeforeShowingShortCommand() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let fixture = try ShellFixture()
     defer { fixture.clean() }
     let original = try Data(contentsOf: fixture.rc)

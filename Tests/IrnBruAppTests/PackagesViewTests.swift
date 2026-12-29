@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import IrnBruInstallation
 
 import AppKit
@@ -19,7 +20,7 @@ import Testing
 }
 
 @Test @MainActor func hiddenPackagesPollsUntilTheInitialScanFinishes() {
-    _ = NSApplication.shared
+    startTestApplication()
     var requests = 0
     let packages = PackagesView(peer: { requests += 1; return nil }, enableInstaller: {}, autosaveName: nil)
     var snapshot = PackageSnapshot()
@@ -35,7 +36,7 @@ import Testing
 }
 
 @Test @MainActor func packageRefreshPreservesHelperUpdateStatusUntilConnected() {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     let message = "Waiting for a package review"
     let review = NSButton(title: "Show Package Review", target: nil, action: nil)
@@ -50,7 +51,7 @@ import Testing
 }
 
 @Test @MainActor func packageContextMenuTargetsItsRowAndHidesUnneededUpgrade() {
-    _ = NSApplication.shared
+    startTestApplication()
     let view = makePackagesView()
     view.rows = [row("current"), row("outdated", upgrade: .bottle("outdated"))]
     view.table.reloadData()
@@ -72,7 +73,7 @@ import Testing
 }
 
 @Test @MainActor func packageInfoToggleShowsTheCurrentSingleSelection() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 600),
         styleMask: [.titled, .resizable], backing: .buffered, defer: false)
@@ -107,7 +108,7 @@ import Testing
 
 @Test(arguments: [false, true]) @MainActor
 func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var calls: [[PackagesView.Upgrade]] = []
     let gh = PackagesView.Upgrade.tool("gh", candidate: "new", replacing: "old")
     let aws = PackagesView.Upgrade.tool("aws", candidate: "new", replacing: "old")
@@ -142,7 +143,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func packagesTableFillsResizedPaneWithoutFooter() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let key = "PackageVisibleColumns"
     let saved = UserDefaults.standard.object(forKey: key)
     defer { UserDefaults.standard.set(saved, forKey: key) }
@@ -187,7 +188,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func packageRowTextIsVerticallyCenteredInEveryColumn() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     packages.rows = [row("jq")]
     for column in packages.table.tableColumns {
@@ -201,7 +202,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func cachedPackagesStayVisibleAndUpdatesMatchInstalledVersion() {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     var snapshot = IrnBruCore.PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"1"}]}"#.utf8)
@@ -236,7 +237,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func packageHeadersSortBothWaysAndKeepSelectionAcrossRefresh() {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     packages.rows = [
         .init(name: "alpha", version: "2", source: "Z", updates: "Up to date"),
@@ -300,7 +301,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func dependencyFilterKeepsVisiblePackagesSelected() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let view = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"libuv","version":"1"},{"name":"node","version":"1"},{"name":"ripgrep","version":"1"}],"dependencies":["libuv"]}"#.utf8)
@@ -317,7 +318,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func upgradeFailureIsPresentedInAToast() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView(performUpgrade: { _, reply in
         reply(nil, "node is running; upgrade deferred.")
     })
@@ -371,7 +372,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 
 @Test(arguments: ["Installation canceled.", "node is running; upgrade deferred."])
 @MainActor func bottleBatchFailureDoesNotCreateADuplicateErrorSheet(_ failure: String) async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var attempted = 0
     let packages = makePackagesView(performUpgrade: { _, reply in
         attempted += 1
@@ -392,7 +393,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func packagesSidebarBadgeMatchesUpgradeAllAndExcludesDeferredUpdates() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     let savedPage = UserDefaults.standard.string(forKey: "selectedNavigationPage")
     defer { UserDefaults.standard.set(savedPage, forKey: "selectedNavigationPage") }
@@ -436,7 +437,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func upgradeBadgeAndActionFollowMultipleSelection() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var calls: [[PackagesView.Upgrade]] = []
     let view = makePackagesView(performUpgrade: { target, reply in
         calls.append(target); reply("Updated", nil)
@@ -604,7 +605,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func packageDescriptionsDisplayAndSortWithOlderSnapshotSupport() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"a","version":"2"},{"name":"b","version":"1"},{"name":"uncatalogued-fixture","version":"1"}]}"#.utf8)
@@ -620,7 +621,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 
 @Test(arguments: [("1_2", "2_12"), ("1+bru.2", "2+bru.12")])
 @MainActor func availableUpdateAppearsInInstalledColumnWithOrangeTarget(installed: String, available: String) throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"jq","version":"\#(installed)"}]}"#.utf8)
@@ -852,7 +853,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func deferredMajorCanBeSelectedForExplicitUpgrade() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var targets: [PackagesView.Upgrade] = []
     let view = makePackagesView(performUpgrade: { selection, _ in targets = selection })
     view.majorUpgradePreferenceChanged(enabled: true)
@@ -907,7 +908,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func packageColumnsShowSourceAndSortByUnqualifiedName() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data("""
@@ -957,7 +958,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func installedSourceUsesReceiptDistribution() {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data("""
@@ -972,7 +973,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
 }
 
 @Test @MainActor func customizationFootnoteMarksOnlyThePackageDisplayName() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let packages = makePackagesView()
     var snapshot = PackageSnapshot()
     snapshot.inventory = Data(#"{"packages":[{"name":"rustup","version":"1","customization":"IrnBru provides the launchers."}]}"#.utf8)

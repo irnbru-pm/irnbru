@@ -7,6 +7,10 @@ import IrnBruUI
 @testable import IrnBruHelper
 import Testing
 
+private final class TestApprovalCard: ApprovalCard {
+    override var isKeyWindow: Bool { ApprovalPresentation.shared.keyWindow === self }
+}
+
 // These panels share three process-wide slots, including while a test awaits.
 @Suite(.serialized, AppKitTestLoop()) @MainActor struct ApprovalCardTests {
     private func requestBody(_ layout: NSStackView) throws -> ApprovalTextScrollView {
@@ -480,7 +484,7 @@ import Testing
         for (focus, pid, shouldFocus, shortcut) in cases {
             var decisions: [String] = []
             let slot = try #require(ApprovalCard.availableSlot)
-            let card = ApprovalCard(summary: summary, evidence: evidence, slot: slot,
+            let card = TestApprovalCard(summary: summary, evidence: evidence, slot: slot,
                                     details: {}, decide: { decisions.append($0) })
             defer { card.close() }
             card.present(frontmostPID: pid, focus: focus, shortcut: shortcut)
@@ -490,11 +494,14 @@ import Testing
                 continue
             }
             let nextSlot = try #require(ApprovalCard.availableSlot)
-            let next = ApprovalCard(summary: summary, evidence: evidence, slot: nextSlot, details: {}, decide: { _ in })
+            let next = TestApprovalCard(summary: summary, evidence: evidence, slot: nextSlot, details: {}, decide: { _ in })
             defer { next.close() }
             next.present(frontmostPID: target.pid, focus: .activeApp)
             #expect(next.defaultButtonCell == nil)
             try #require(card.isKeyWindow)
+            #expect(NSApp.keyWindow !== card)
+            #expect(!NSApp.isActive)
+            #expect(card.alphaValue == 0 && card.ignoresMouseEvents)
             func press(_ key: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], repeats: Bool = false) throws {
                 let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
                     timestamp: 0, windowNumber: card.windowNumber, context: nil, characters: key,
@@ -599,7 +606,7 @@ import Testing
         let summary = ApprovalSummary(id: UUID(), title: "Run script?", credential: "/work/test.sh",
             launcher: "Unverified Launcher", classification: "Script execution", details: "",
             remembersApproval: false, canDenyTwoMinutes: false)
-        let card = ApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
+        let card = TestApprovalCard(summary: summary, evidence: evidence, slot: try #require(ApprovalCard.availableSlot),
                                 details: {}, decide: { _ in Issue.record("Unexpected decision") })
         defer { card.close() }
         let context = LAContext()
@@ -615,7 +622,7 @@ import Testing
         #expect(icon.context === context)
         #expect(icon.window === card)
         // Simulate the transient full-to-half opacity change of the system glyph.
-        card.makeKeyAndOrderFront(nil)
+        ApprovalPresentation.shared.show(card, takingFocus: true)
         let glyph = NSView(frame: icon.bounds)
         glyph.wantsLayer = true
         icon.addSubview(glyph)

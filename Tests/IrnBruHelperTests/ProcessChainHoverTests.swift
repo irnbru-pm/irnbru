@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import AppKit
 @testable import IrnBruAuthorization
 import IrnBruCore
@@ -5,7 +6,7 @@ import IrnBruCore
 import Testing
 
 @Test @MainActor func processHoverShowsOnlyThePointedCommand() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let window = NSPanel(contentRect: NSRect(x: 510, y: 450, width: 132, height: 140),
                          styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -62,7 +63,7 @@ import Testing
 
 
 @Test(arguments: [false, true]) @MainActor func approvalCardTracksTargetAndDismissesCommandOnClose(leftEdge: Bool) throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let target = try ProcessExecution.capture(getpid())
     let args = ["run", String(repeating: "argument ", count: 300), "s3", "ls", "a path"]
     let evidence = ExecutionEvidence(kind: .scriptRunner, target: target, targetCodeHash: Data(),

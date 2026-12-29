@@ -1,9 +1,10 @@
+import AppKitTestSupport
 import AppKit
 import Testing
 @testable import IrnBruApp
 
 @Test @MainActor func installationSheetEndsBeforeRelaunchOrOnFailure() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let updates = AppUpdates()
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 480),
                           styleMask: [.titled], backing: .buffered, defer: false)

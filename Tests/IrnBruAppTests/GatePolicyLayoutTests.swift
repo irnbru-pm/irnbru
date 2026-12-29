@@ -1,3 +1,4 @@
+import AppKitTestSupport
 import AppKit
 @testable import IrnBruApp
 @testable import IrnBruAuthorization
@@ -5,7 +6,7 @@ import IrnBruUI
 import Testing
 
 @Test @MainActor func configureScriptGateCanOpenTheBlessedScriptsPage() {
-    _ = NSApplication.shared
+    startTestApplication()
     let preference = "selectedNavigationPage"
     let saved = UserDefaults.standard.object(forKey: preference)
     defer { UserDefaults.standard.set(saved, forKey: preference) }
@@ -21,7 +22,7 @@ import Testing
 
 @Test(arguments: [GatePolicyTool.gh, .aws, .ssh])
 @MainActor func launcherPolicyRowsFitTheExecutionCardWithoutNestedScrolling(tool: GatePolicyTool) throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let launcher = #"identifier "com.apple.finder" and certificate leaf[subject.OU] = Q6L2SF6YDW"#
     let policy = GateConfiguration(launchers: [
         launcher: LauncherRule(access: .readOnly, runtime: .hardened),
@@ -108,7 +109,7 @@ import Testing
 }
 
 @Test @MainActor func scrollingRevealsOnlyTheRuleUnderThePointer() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let table = GatePolicyTable(tool: .ssh) { _, _ in }
     let rule = LauncherRule(access: .readOnly, runtime: .hardened)
     let policy = GateConfiguration(launchers: ["one": rule, "two": rule, "three": rule])
@@ -135,7 +136,7 @@ import Testing
 }
 
 @Test @MainActor func launcherShortcutRevealsItsEntryAfterLoading() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let previous = UserDefaults.standard.object(forKey: "selectedNavigationPage")
     defer { UserDefaults.standard.set(previous, forKey: "selectedNavigationPage") }
     let id = "target"
@@ -150,7 +151,7 @@ import Testing
     window.contentViewController = navigation
     navigation.selectTool("ssh")
     window.setContentSize(NSSize(width: 900, height: 320))
-    window.makeKeyAndOrderFront(nil)
+    window.orderFront(nil)
     defer { window.orderOut(nil) }
     window.contentView?.layoutSubtreeIfNeeded()
 
@@ -174,7 +175,7 @@ import Testing
 
 @Test(arguments: ["Example", "Example With A Long Name That Wraps Across Multiple Lines In This Column"])
 @MainActor func toolbarToggleControlsLauncherIdentifiers(displayName: String) throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let defaults = UserDefaults.standard
     let previous = defaults.object(forKey: launcherIdentifiersPreference)
     let previousPage = defaults.object(forKey: "selectedNavigationPage")
@@ -228,7 +229,7 @@ import Testing
 }
 
 @Test @MainActor func gateRowsRequireAnExplicitLauncherReference() {
-    _ = NSApplication.shared
+    startTestApplication()
     let helper = #"identifier "com.example.helper""#
     let parent = #"identifier "com.example.parent""#
     let custom = #"identifier "com.example.custom""#
@@ -255,7 +256,7 @@ import Testing
 }
 
 @Test @MainActor func configureGateLoadsAndSavesTheSelectedParentsRule() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let parents = [ApprovalLauncher(requirement: "git", name: "git", pid: 2, path: "/usr/bin/git"),
                    ApprovalLauncher(requirement: "fork", name: "Fork", pid: 1, path: "/Applications/Fork.app/Contents/MacOS/Fork", bundlePath: "/Applications/Fork.app")]
     let rule = LauncherRule(access: .fullExceptSecretDumps, denial: .noAccess, runtime: .hardened)
@@ -299,7 +300,7 @@ import Testing
 
 @Test(arguments: [GatePolicyTool.gh, .aws, .ssh])
 @MainActor func configureGateShowsLauncherIdentityAndFullWidthTrack(tool: GatePolicyTool) throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let relative = "/Applications/Example.app/Contents/MacOS/" + String(repeating: "LongExecutableName", count: 10)
     let path = NSHomeDirectory() + relative
     let launcher = ApprovalLauncher(requirement: "example", name: "Example", pid: 1, path: path)
@@ -350,7 +351,7 @@ import Testing
 }
 
 @Test @MainActor func savingGitPushAccessPreservesOtherSSHDenial() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     let rule = LauncherRule(access: .noAccess, denial: .noAccess, runtime: .hardened)
     let policy = GateConfiguration(defaultAccess: .noAccess, launchers: ["editor": rule])
     var snapshot = ApprovalSnapshot(requests: [], credentials: [], policy: policy, error: nil)
@@ -381,7 +382,7 @@ import Testing
 }
 
 @Test @MainActor func reducingFullSigningAccessRevealsDenialHandle() throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var submitted: [GateEdit] = []
     let table = GatePolicyTable(tool: .ssh) { edits, done in submitted = edits; done(nil) }
     table.update(ApprovalSnapshot(requests: [], credentials: [],
@@ -419,7 +420,7 @@ import Testing
 }
 
 @Test @MainActor func launcherDraftStaysWithItsCredentialAcrossSelectionChanges() async throws {
-    _ = NSApplication.shared
+    startTestApplication()
     var submitted: [GateEdit] = []
     let table = GatePolicyTable(tool: .aws) { edits, done in submitted = edits; done(nil) }
     func snapshot(_ id: String) -> ApprovalSnapshot {

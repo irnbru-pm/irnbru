@@ -1425,7 +1425,7 @@ struct GateHistory {
     }
 }
 
-@MainActor final class ApprovalCard: NSPanel {
+@MainActor class ApprovalCard: NSPanel {
     private static let occupied = NSMapTable<NSNumber, ApprovalCard>.strongToWeakObjects()
     static var availableSlot: Int? { (0..<3).first { occupied.object(forKey: NSNumber(value: $0)) == nil } }
     let slot: Int
@@ -1489,15 +1489,11 @@ struct GateHistory {
         self.shortcut = shortcut
         keyboardDecisionsEnabled = switch focus {
         case .never: false
-        case .activeApp: NSApp.keyWindow == nil && matchesRequester(frontmostPID)
+        case .activeApp: ApprovalPresentation.shared.keyWindow == nil && matchesRequester(frontmostPID)
         case .always: true
         }
-        if keyboardDecisionsEnabled {
-            if shortcut == .enter { defaultButtonCell = primaryButton.cell as? NSButtonCell }
-            makeKeyAndOrderFront(nil)
-        } else {
-            orderFrontRegardless()
-        }
+        if keyboardDecisionsEnabled && shortcut == .enter { defaultButtonCell = primaryButton.cell as? NSButtonCell }
+        ApprovalPresentation.shared.show(self, takingFocus: keyboardDecisionsEnabled)
         ApprovalChime.play(takesFocus: keyboardDecisionsEnabled)
     }
     func listenForTouchID(using approvals: ToolApprovals, action: String) {
