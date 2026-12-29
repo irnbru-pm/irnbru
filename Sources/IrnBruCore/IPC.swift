@@ -113,11 +113,11 @@ public enum IPCError: Error { case invalidSnapshot, unsupportedVersion }
 public actor Engine {
     private let startedAt = Date()
     private let processID = ProcessInfo.processInfo.processIdentifier
-    private var loginEnabled: Bool
+    private let loginEnabled: @Sendable () -> Bool
     private let credentialOperationsAvailable: Bool
     private let updateLogin: @Sendable (Bool) throws -> Void
 
-    public init(loginEnabled: Bool, credentialOperationsAvailable: Bool = false, updateLogin: @escaping @Sendable (Bool) throws -> Void) {
+    public init(loginEnabled: @escaping @Sendable () -> Bool, credentialOperationsAvailable: Bool = false, updateLogin: @escaping @Sendable (Bool) throws -> Void) {
         self.loginEnabled = loginEnabled
         self.credentialOperationsAvailable = credentialOperationsAvailable
         self.updateLogin = updateLogin
@@ -125,13 +125,12 @@ public actor Engine {
 
     public func snapshot(version: Int) throws -> Data {
         guard version == EngineSnapshot.protocolVersion else { throw IPCError.unsupportedVersion }
-        return try JSONEncoder().encode(EngineSnapshot(processID: processID, startedAt: startedAt, loginEnabled: loginEnabled, credentialOperationsAvailable: credentialOperationsAvailable))
+        return try JSONEncoder().encode(EngineSnapshot(processID: processID, startedAt: startedAt, loginEnabled: loginEnabled(), credentialOperationsAvailable: credentialOperationsAvailable))
     }
 
     public func setLoginEnabled(_ enabled: Bool, version: Int) throws -> Data {
         guard version == EngineSnapshot.protocolVersion else { throw IPCError.unsupportedVersion }
         try updateLogin(enabled)
-        loginEnabled = enabled
         return try snapshot(version: version)
     }
 }

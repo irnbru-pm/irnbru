@@ -26,6 +26,20 @@ public struct LaunchAgent: Sendable {
         }
     }
 
+    public var loginEnabled: Bool { FileManager.default.fileExists(atPath: loginURL.path) }
+
+    static func desiredLogin(explicit: Bool?, registered: Bool, installerVerified: Bool) -> Bool {
+        explicit ?? (registered || installerVerified)
+    }
+
+    public func reconcileLogin(installerVerified: Bool) throws {
+        // Only the menu helper writes the explicit preference. Automatic setup
+        // must never turn a default into an explicit choice.
+        let explicit = UserDefaults.standard.persistentDomain(forName: Identity.helper)?["startAtLogin"] as? Bool
+        let enabled = Self.desiredLogin(explicit: explicit, registered: loginEnabled, installerVerified: installerVerified)
+        if enabled != loginEnabled { try setLoginEnabled(enabled) }
+    }
+
     public func setLoginEnabled(_ enabled: Bool) throws {
         if enabled {
             try FileManager.default.createDirectory(at: loginURL.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -211,6 +211,8 @@ private struct LifecycleError: LocalizedError {
         // The menu helper loads its package cache as soon as it launches.
         if restartMenu { try await reloadMenuHelper(after: finishUpdate) }
         else { try await finishUpdate() }
+        do { try LaunchAgent(appURL: Bundle.main.bundleURL).reconcileLogin(installerVerified: true) }
+        catch { NSLog("Could not configure login startup: %@", error.localizedDescription) }
         setupComplete = true
         return !restartMenu && (!current || replace)
     }

@@ -41,9 +41,7 @@ import Security
             return
         }
         let agent = LaunchAgent(appURL: appURL)
-        let defaults = UserDefaults.standard
-        let enabled = defaults.object(forKey: "startAtLogin") as? Bool ?? true
-        do { try agent.setLoginEnabled(enabled) }
+        do { try agent.reconcileLogin(installerVerified: false) }
         catch { log.error("Could not configure login startup: \(error.localizedDescription)") }
         let approvals = ToolApprovals()
         BlessingService.shared.openConfiguration = { [weak self] path in
@@ -73,7 +71,7 @@ import Security
         var credentialServiceStarted = false
         do { try BlessingService.shared.start(authentication: approvals); try github?.start(); try aws?.start(); try gpg.start(); try gcloud?.start(); try cf?.start(); try fly?.start(); for service in cloudServices { try service.start() }; credentialServiceStarted = true }
         catch { log.error("Credential service unavailable: \(error.localizedDescription)") }
-        let engine = Engine(loginEnabled: FileManager.default.fileExists(atPath: agent.loginURL.path), credentialOperationsAvailable: credentialServiceStarted && approvals.isAvailable) { enabled in
+        let engine = Engine(loginEnabled: { agent.loginEnabled }, credentialOperationsAvailable: credentialServiceStarted && approvals.isAvailable) { enabled in
             try agent.setLoginEnabled(enabled)
             UserDefaults.standard.set(enabled, forKey: "startAtLogin")
         }

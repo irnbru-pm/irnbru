@@ -6,7 +6,7 @@ import Testing
 
 @Test func rejectsUnsupportedVersionBeforeMutation() async throws {
     let writes = Mutex(0)
-    let engine = Engine(loginEnabled: false) { _ in writes.withLock { $0 += 1 } }
+    let engine = Engine(loginEnabled: { false }) { _ in writes.withLock { $0 += 1 } }
     await #expect(throws: IPCError.unsupportedVersion) {
         try await engine.setLoginEnabled(true, version: 999)
     }
@@ -17,7 +17,7 @@ import Testing
 }
 
 @Test func failedPersistenceDoesNotChangeModel() async throws {
-    let engine = Engine(loginEnabled: false) { _ in throw CocoaError(.fileWriteNoPermission) }
+    let engine = Engine(loginEnabled: { false }) { _ in throw CocoaError(.fileWriteNoPermission) }
     await #expect(throws: (any Error).self) {
         try await engine.setLoginEnabled(true, version: 1)
     }
@@ -54,4 +54,25 @@ import Testing
     #expect(plist["RunAtLoad"] as? Bool == true)
     #expect(plist["ProgramArguments"] as? [String] == [agent.helperURL.path])
     #expect(plist["MachServices"] as? [String: Bool] == [PackageIdentity.service: true, Identity.service: true, "dev.mxcl.irnbru.approval": true, "dev.mxcl.irnbru.az-approval": true, "dev.mxcl.irnbru.doctl-approval": true, "dev.mxcl.irnbru.vercel-approval": true, "dev.mxcl.irnbru.firebase-approval": true, "dev.mxcl.irnbru.hog-approval": true, "dev.mxcl.irnbru.supabase-approval": true, "dev.mxcl.irnbru.keyring-approval": true, "dev.mxcl.irnbru.railway-approval": true, "dev.mxcl.irnbru.fly-approval": true, "dev.mxcl.irnbru.cf-approval": true, "dev.mxcl.irnbru.gcloud-approval": true, "dev.mxcl.irnbru.aws": true, "dev.mxcl.irnbru.gpg": true, "dev.mxcl.irnbru.scripts": true])
+}
+
+@Test func loginDefaultsWaitForSuccessfulSetup() {
+    for verified in [false, true] {
+        for registered in [false, true] {
+            for explicit in [true, false] {
+                #expect(LaunchAgent.desiredLogin(explicit: explicit, registered: registered, installerVerified: verified) == explicit)
+            }
+            #expect(LaunchAgent.desiredLogin(explicit: nil, registered: registered, installerVerified: verified) == (registered || verified))
+        }
+    }
+}
+
+@Test func runningEngineReportsLoginRegisteredAfterStartup() async throws {
+    let registered = Mutex(false)
+    let engine = Engine(loginEnabled: { registered.withLock { $0 } }) { _ in }
+    let initial = try await engine.snapshot(version: EngineSnapshot.protocolVersion)
+    #expect(try !EngineSnapshot.decode(initial).loginEnabled)
+    registered.withLock { $0 = true }
+    let updated = try await engine.snapshot(version: EngineSnapshot.protocolVersion)
+    #expect(try EngineSnapshot.decode(updated).loginEnabled)
 }

@@ -609,6 +609,7 @@ import ServiceManagement
                 registrationMessage = showInstallerApproval()
             } else if service.status == .enabled {
                 requestedCLIRefresh = true
+                refreshLoginState()
                 sshView.refresh(); keyringCredentials.refresh(); keyringView.refresh(); verifiedLaunchers.refresh(); keychainSettings.refresh(); awsCredentialView.refresh(); updateView.refresh(); packagesView.refresh()
             } else {
                 registrationFailed = true
@@ -625,6 +626,9 @@ import ServiceManagement
             registrationMessage = "Installer registration failed: \(failure.localizedDescription) (\(failure.domain) \(failure.code))"
         }
     }
+    }
+    private func refreshLoginState() {
+        login.state = LaunchAgent(appURL: Bundle.main.bundleURL).loginEnabled ? .on : .off
     }
     private func awaitInstallerRecheck() {
         // Keep the welcome action disabled until activation refreshes the installer.
@@ -648,6 +652,7 @@ import ServiceManagement
         defer { checkingInstaller = false }
         let refreshPackages = try await InstallerUpdate.ensureCurrent()
         requestedCLIRefresh = InstallerUpdate.setupComplete
+        refreshLoginState()
         onboarding?.updateHelperStatus("")
         if requestedCLIRefresh { packagesView.installerVerified(changed: refreshPackages) }
     }
