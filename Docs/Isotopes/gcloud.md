@@ -46,7 +46,7 @@ In **Migrate all Homebrew packages**, **Uninstall migrated packages with brew rm
 
 Choose **Migrate hardened tools** or select `gcloud-cli` in **Migrate all Homebrew packages**. Sign in with `/opt/bru/bin/gcloud auth login` to use IrnBru’s protected credential store.
 
-Use [Sign Out Before Migrating](sign-out.md) to review the active Google account. Handle service account keys and application default credentials separately.
+Use [Migrate Credentials](sign-out.md) to import supported Google Cloud user logins. Handle service account keys and application default credentials separately.
 
 ## What the signature covers
 

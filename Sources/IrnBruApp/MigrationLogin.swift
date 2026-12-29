@@ -9,6 +9,22 @@ struct MigrationLogin {
     var environment = ProcessInfo.processInfo.environment
     private var config: String { environment["XDG_CONFIG_HOME"] ?? home + "/.config" }
 
+    func canImport(_ package: ManagedPackage) -> Bool {
+        switch package {
+        case .aws:
+            // SSO and console caches are login evidence only. The importer uses
+            // the standard profile files and accepts long-lived key pairs.
+            guard environment["AWS_SHARED_CREDENTIALS_FILE"] == nil, environment["AWS_CONFIG_FILE"] == nil,
+                  let profiles = try? AWSProfiles.load(directory: home + "/.aws") else { return false }
+            return profiles.rows(stored: []).contains { $0.importDigest != nil }
+        case .gcloud:
+            guard environment["CLOUDSDK_CONFIG"] == nil, environment["XDG_CONFIG_HOME"] == nil else { return false }
+            return contains(package)
+        case .gh: return contains(package)
+        default: return false
+        }
+    }
+
     func contains(_ package: ManagedPackage) -> Bool {
         switch package {
         case .gh:
@@ -17,6 +33,7 @@ struct MigrationLogin {
         case .aws:
             let path = environment["AWS_SHARED_CREDENTIALS_FILE"] ?? home + "/.aws/credentials"
             return matches(path, #"(?im)^\h*aws_secret_access_key\h*=\h*[\w/+]+"#)
+                || matches(environment["AWS_CONFIG_FILE"] ?? home + "/.aws/config", #"(?im)^\h*aws_secret_access_key\h*=\h*[\w/+]+"#)
                 || profiles(home + "/.aws/sso/cache", keys: ["accessToken", "refreshToken"])
                 || profiles(home + "/.aws/login/cache", keys: ["refreshToken"])
         case .gcloud:

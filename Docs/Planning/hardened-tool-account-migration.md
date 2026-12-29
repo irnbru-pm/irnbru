@@ -1,6 +1,6 @@
 # Bring existing CLI accounts into IrnBru
 
-> Superseded. Onboarding offers [native sign-out before migration](../Isotopes/sign-out.md). This document records the earlier import proposal.
+> [Current onboarding coverage](../Isotopes/sign-out.md) includes AWS, GitHub and Google Cloud. This plan also describes future integrations.
 
 A user who installs a hardened tool should be able to keep working as the same account, in the same project or context, without looking up a token. Use the existing **Bring your Accounts** step. Aim for one deliberate **Migrate** action per tool and zero password prompts wherever the source supports an authorized noninteractive import. Keeping a usable login and retiring the exposed local copy are separate outcomes. Show both.
 
@@ -44,3 +44,9 @@ SSH Agent and GPG Signing are integrations with separate enrollment flows. The a
 - Recheck the source immediately before removal. If the stock tool rotated the credential or changed its config, keep the newer source and report the conflict. Preserve file permissions, unrelated fields and project metadata.
 - Exercise the signed helper and managed CLI in a disposable VM. For each supported source, record the number and owner of prompts during discovery, import and cleanup. Check account identity with a harmless authenticated read, verify the default selection, and test refresh for renewable sessions. Use synthetic or disposable credentials throughout.
 - Ship GitHub first, then Fly, Railway and DigitalOcean. Audit the remaining tools against their supported stock versions. Enable **Migrate** per tool when the signed end-to-end test passes. An unsupported session should get a specific sign-in instruction and remain available to the stock CLI.
+
+## Follow-up for exposed originals
+
+Keep an optional credential review separate from onboarding. A future `bru scan` or an Automic Vault review could explain which tools still have unprotected local logins, where to change the relevant settings and how to rotate credentials with each provider. Report findings locally without displaying secret values. A review should never sign anyone out or remove files on its own.
+
+If Automic Vault provides the review, keep its role as an IrnBru secret store optional. Users should be able to review their setup while continuing to use IrnBru’s Keychain storage.

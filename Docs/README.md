@@ -10,7 +10,7 @@
 
 ## Hardened tools
 
-[Isotope guides](Isotopes/README.md) · [Sign out before migrating](Isotopes/sign-out.md) · [Cloud deployment CLIs](Isotopes/cloud-deployment-isotopes.md)
+[Isotope guides](Isotopes/README.md) · [Migrate credentials](Isotopes/sign-out.md) · [Cloud deployment CLIs](Isotopes/cloud-deployment-isotopes.md)
 
 | | Guides |
 | --- | --- |

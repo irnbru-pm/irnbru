@@ -1,21 +1,22 @@
-# Sign out before migrating
+# Migrate credentials
 
-In the onboarding wizard, select the packages or hardened tools you want to migrate. **Sign Out Before Migrating** appears before installation or Homebrew cleanup when your selection includes a supported CLI.
+After package installation, **Migrate Credentials** lists the hardened tools IrnBru installed. Select the tools you want to import. The helper asks for approval for each tool. **Skip** leaves your existing logins alone.
 
-If you omit a supported tool or skip migration, IrnBru checks for saved logins in local CLI configuration and credential files. When it finds one, you can add the tool to your selection or choose **Skip Anyway**. This check runs locally without launching the CLI, querying Keychain or contacting the provider. It can miss custom configurations and Keychain-only logins, and saved credentials may have expired.
+| Tool | What you can bring along |
+| --- | --- |
+| AWS CLI | Long-lived key pairs from the standard AWS config and credentials files. Renew SSO and console sessions separately. |
+| GitHub CLI | Accounts configured in `hosts.yml`. macOS may ask for permission to read GitHub CLI’s Keychain items. Those original items stay in place. |
+| Google Cloud CLI | Supported user logins in the default CLI database. Service accounts and application default credentials are separate. |
 
-Only selected tools appear in the sign-out review, even if IrnBru detects other clients. Make sure you can sign in again. IrnBru resolves the original executable paths for the commands it shows. If the path or account is unexpected, leave it unchecked. For custom configurations, check the original CLI in your usual shell.
+Other tools show how to sign in again. Use the ⓘ button to find the command under `/opt/bru/bin`. Keyring entries can be added individually in IrnBru.
 
-- Select tools individually. **Copy Commands** copies the displayed commands. Inspect them and run them in your shell. IrnBru cannot see their results.
-- **Run in Terminal** opens a temporary command file in Terminal. Respond to each tool’s prompts there. IrnBru receives only completion markers. A zero exit code does not prove revocation. Check for warnings and confirm with the provider.
-- **Stop Remaining** stops the queue after the current command. Cancel the active prompt in Terminal if needed. **Stop Tracking** leaves any active process alone. Failed and interrupted commands remain selected for retry.
-- **Skip** continues migration without running commands. Back returns to migration choices. A missing original CLI requires manual review.
+IrnBru reads back the protected copy before offering to remove matching local copies. **Keep Originals** is the default. Removing local credentials may interrupt other apps. If an import stops, check the reported tool and retry. Earlier accounts may already have been copied. IrnBru leaves conflicting Keychain entries untouched.
 
-After migration, open a new terminal, run `/opt/bru/bin/bru doctor`, and sign in again using the tools under `/opt/bru/bin`. Repeat for additional accounts, profiles and hosts.
+Verification checks local storage. Confirm that you can still use the account with the provider. If a key may have leaked, rotate it with the provider.
 
-## What each command covers
+## Signing out separately
 
-These are the stock commands reviewed in December 2026. IrnBru does not execute an unknown original client to identify its version. Check that client’s help if its behavior differs. Rotate or revoke credentials you suspect have been copied, including separate environment, CI and deployment tokens.
+Signing out of an old tool may revoke the same login you imported into IrnBru. Onboarding never runs the commands below. Check the original tool’s version and account before deciding whether to sign out.
 
 | Original client | Sign-out scope and follow-up |
 | --- | --- |

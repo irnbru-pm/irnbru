@@ -769,48 +769,23 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     wizard.window.endSheet(retry, returnCode: .alertSecondButtonReturn)
 }
 
-@Test func signOutUsesOriginalPathsAndStopsOnInterrupt() throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("CLI's $(false) " + UUID().uuidString)
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let executable = root.appendingPathComponent("gh")
-    try "#!/bin/sh\n[ \"$*\" = 'auth logout' ] || exit 7\nexit 130\n".write(to: executable, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
-    let found = OnboardingDiscovery.scan(prefixes: [], paths: [root.path])
-    let path = try #require(found.originals[.gh])
-    let gh = SignOutTool(package: .gh, executable: path)
-    let run = try SignOutRun([gh, SignOutTool(package: .aws, executable: path)])
-    defer { run.clean() }
-    let process = Process()
-    process.executableURL = run.script
-    try process.run()
-    process.waitUntilExit()
-    #expect(process.terminationStatus == 130)
-    #expect(run.exists("done"))
-    #expect(!run.exists("aws"))
-    #expect(!run.completed(gh))
-    #expect(SignOutTool(package: .gh, executable: nil).command == nil)
-    #expect(SignOutTool(package: .doctl, executable: path).command == nil)
-    #expect(SignOutTool(package: .keyring, executable: path).command == nil)
-}
-
-@Test @MainActor func signOutIsOptInAndIncludesOnlyChosenOriginals() throws {
+@Test @MainActor func credentialMigrationStopsOnFailureAndRetriesOnlyUnfinishedTools() async throws {
     _ = NSApplication.shared
-    let review = SignOutReview(tools: [
-        SignOutTool(package: .aws, executable: "/original cli/aws"),
-        SignOutTool(package: .gh, executable: "/original cli/gh"),
-        SignOutTool(package: .gcloud, executable: nil)
-    ], hasLogin: { _ in false })
-    #expect(review.preview.isEmpty)
-    #expect(!review.copy.isEnabled)
-    let buttons = migrationButtons(review.views)
-    let aws = try #require(buttons.first { $0.title == "AWS CLI" })
-    aws.clickForTest()
-    #expect(review.preview == "'/original cli/aws' sso logout")
-    #expect(review.copy.isEnabled)
-    #expect(buttons.contains { $0.title == "Google Cloud CLI" && !$0.isEnabled })
-    aws.clickForTest()
-    #expect(review.preview.isEmpty)
+    var calls: [ManagedPackage] = []
+    let review = CredentialMigrationReview(tools: [.aws, .gh, .gcloud, .fly], canImport: { $0 != .gcloud }) { tool, reply in
+        calls.append(tool)
+        reply(false, calls.count == 2 ? "Canceled" : nil)
+    }
+    #expect(review.selected == [.aws, .gh])
+    #expect(calls.isEmpty)
+    review.start()
+    review.start()
+    for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(review.retrying && review.selected == [.gh])
+    review.start()
+    for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(calls == [.aws, .gh, .gh])
+    #expect(!review.busy && review.selected.isEmpty)
 }
 
 @Test func migrationLoginRequiresSavedAccountEvidence() throws {
@@ -828,6 +803,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(!login.contains(.gh))
     #expect(!login.contains(.aws))
     #expect(!login.contains(.railway))
+    try write(".aws/sso/cache/session.json", #"{"accessToken":"fixture"}"#)
+    #expect(login.contains(.aws))
+    #expect(!login.canImport(.aws))
+    try write(".aws/credentials", "[default]\naws_access_key_id = example\naws_secret_access_key = example")
+    #expect(login.canImport(.aws))
     try write(".config/gh/hosts.yml", "github.com:\n    user: example")
     try write(".aws/credentials", "[default]\naws_secret_access_key = example")
     try write(".railway/config.json", #"{"user":{"token":"example"}}"#)
@@ -844,9 +824,9 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         defer { defaults.removePersistentDomain(forName: suite) }
         let progress = OnboardingProgress(defaults: defaults)
         progress.step = .homebrew
-        let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {}, defaults: defaults,
-                                discovery: .init(tools: [], formulae: ["tree"], notes: [], credentialPackages: ["gh", "awscli", "flyctl"], originals: [.aws: "/fixture/aws", .gh: "/fixture/gh"]),
-                                hasLogin: { $0 == .aws }, finished: {})
+        let wizard = Onboarding(peer: { nil }, install: { names, reply in reply(names, nil) }, enableHelper: {}, defaults: defaults,
+                                discovery: .init(tools: [], formulae: ["tree"], notes: [], credentialPackages: ["gh", "awscli", "flyctl"]),
+                                hasLogin: { $0 == .aws }, canImport: { $0 == .aws }, uninstallHomebrew: { _, names, _ in .init(removed: names) }, finished: {})
         wizard.updateHelperControls(status: .enabled, setupComplete: true)
         let root = try #require(wizard.window.contentView)
         let buttons = migrationButtons(root)
@@ -870,18 +850,18 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         #expect(progress.step == .tools)
         root.layoutSubtreeIfNeeded()
         let controls = migrationButtons(root)
-        let run = try #require(controls.first { $0.title == "Run in Terminal" })
+        let run = try #require(controls.first { $0.title == (choice == "packages" ? "Continue" : "Migrate Credentials") })
         #expect(run.enclosingScrollView == nil)
-        #expect(run.keyEquivalent == (choice == "packages" ? "" : "\r"))
+        #expect(run.keyEquivalent == "\r")
         if let aws = controls.first(where: { $0.title == "AWS CLI" }) {
             #expect(aws.state == .on)
             aws.clickForTest()
-            #expect(!run.isEnabled && run.keyEquivalent.isEmpty)
+            #expect(run.title == "Continue" && run.isEnabled)
         }
-        let review = controls.map(\.title)
-        #expect(review.contains("GitHub CLI") == (choice != "Skip"))
+        let review = controls.compactMap(\.toolTip) + controls.map(\.title)
+        #expect(review.contains("Details for GitHub CLI") == (choice != "Skip"))
         #expect(review.contains("AWS CLI") == (choice != "packages"))
-        #expect(!review.contains("flyctl"))
+        #expect(!review.contains("Details for flyctl"))
     }
 }
 
@@ -989,7 +969,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         Skipped formula.mxcl.made.swift-sh — sandboxed formula failed: expected an installed executable
         from /private/var/lib/irnbru/jobs
         """)
-    }, enableHelper: {}, defaults: defaults, discovery: discovery, uninstallHomebrew: { source, successful, _ in
+    }, enableHelper: {}, defaults: defaults, discovery: discovery, canImport: { _ in true }, uninstallHomebrew: { source, successful, _ in
         #expect(source.gcloudCasks["/opt/homebrew"] == ["gcloud-cli"])
         #expect(successful == Set(installed))
         return .init(removed: successful.union(["python@3.14"]))
@@ -1082,7 +1062,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         reply("gh", "Skipped awscli — Download failed")
     }, enableHelper: {}, defaults: defaults,
         discovery: .init(tools: [], formulae: ["git"], notes: [], credentialPackages: ["gh", "awscli"], homebrewInode: 42),
-        hasLogin: { _ in false }, uninstallHomebrew: { _, installed, _ in
+        hasLogin: { _ in false }, canImport: { _ in false }, uninstallHomebrew: { _, installed, _ in
             cleaned = installed
             return .init(removed: installed)
         }, trashHomebrew: { _, _ in Issue.record("YOLO should keep Homebrew"); return false }, finished: {})
@@ -1103,7 +1083,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     wizard.window.endSheet(picker, returnCode: .alertFirstButtonReturn)
     for _ in 0..<100 where progress.step != .tools { try await Task.sleep(for: .milliseconds(10)) }
     #expect(progress.step == .tools)
-    try #require(migrationButtons(root).first { $0.title == "Skip" && !$0.isHidden }).clickForTest()
+    #expect(!migrationButtons(root).contains { $0.title == "AWS CLI" })
+    try #require(migrationButtons(root).first { $0.title == "Continue" && !$0.isHidden }).clickForTest()
     for _ in 0..<100 where !wizard.showingResults { try await Task.sleep(for: .milliseconds(10)) }
     #expect(wizard.showingResults)
     #expect(cleaned == ["gh"])
@@ -1176,23 +1157,18 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     #expect(moved == approve)
 }
 
-@Test(arguments: [3, 7]) @MainActor func signOutListFitsReview(count: Int) throws {
+@Test(arguments: [3, 7]) @MainActor func credentialListFitsReview(count: Int) throws {
     _ = NSApplication.shared
     let packages: [ManagedPackage] = [.aws, .gh, .gcloud, .fly, .doctl, .az, .cf]
-    let tools = packages.prefix(count).map {
-        SignOutTool(package: $0, executable: $0 == .gcloud ? nil : "/fixture/" + $0.rawValue)
+    let review = CredentialMigrationReview(tools: Array(packages.prefix(count)), canImport: { _ in true }) { _, _ in
+        Issue.record("Rendering must not trigger import")
     }
-    let review = SignOutReview(tools: tools, hasLogin: { _ in true })
-    #expect(review.selected.map(\.package) == tools.filter { $0.command != nil }.map(\.package))
+    #expect(review.selected == [.aws, .gh, .gcloud])
     let view = review.views
     view.widthAnchor.constraint(equalToConstant: 692).isActive = true
     view.setFrameSize(view.fittingSize)
     view.layoutSubtreeIfNeeded()
     #expect(view.frame.height < 350)
-    #expect(review.copy.imagePosition == .imageLeading)
-    #expect(review.copy.visibleRect.width > 90)
-    #expect(tools[0].explanation.contains("~/.aws/credentials"))
-    #expect(tools[0].explanation.contains("leaves access keys in place"))
     let first = try #require(migrationButtons(view).first { $0.title == "AWS CLI" })
     #expect((first.enclosingScrollView != nil) == (count > 4))
     #expect(first.visibleRect.height > 10)
