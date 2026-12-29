@@ -123,10 +123,10 @@ import IrnBruInstallation
         addSplitViewItem(NSSplitViewItem(viewController: detail))
         scrolls = pages.map { page in
             if ["Packages", "Services", "Blessed Scripts"].contains(page.title), let content = page.views.first { return content }
-            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools.", "General": "Preferences for this Mac."][page.title] ?? "")
+            let subtitle = NSTextField(wrappingLabelWithString: ["GitHub CLI": "Your GitHub credentials. Your approval.", "AWS CLI": "Protected credentials for your cloud tools."][page.title] ?? "")
             subtitle.textColor = .secondaryLabelColor
             let hasOwnHeader = page.views.first is CredentialToolPage || ["Verified Launchers", "SSH Agent", "GPG Signing"].contains(page.title)
-            let stack = NSStackView(views: (hasOwnHeader ? [] : [subtitle]) + page.views)
+            let stack = NSStackView(views: (hasOwnHeader || page.title == "General" ? [] : [subtitle]) + page.views)
             stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 22
             stack.translatesAutoresizingMaskIntoConstraints = false
             let document = ToolDocument(); document.translatesAutoresizingMaskIntoConstraints = false
