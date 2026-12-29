@@ -1,5 +1,6 @@
 import ImageIO
 import IrnBruInstallation
+import IrnBruUI
 import Security
 import SwiftUI
 import UniformTypeIdentifiers
@@ -93,7 +94,7 @@ private struct PackageInspectorDetails: View {
                         }
                     } else if unavailable {
                         Text("Formula source is unavailable.").foregroundStyle(.secondary)
-                        Button("Retry") { unavailable = false; attempt += 1 }.buttonStyle(.link)
+                        Button("Retry") { unavailable = false; attempt += 1 }.buttonStyle(.link).foregroundStyle(Color(nsColor: .irnBruAccentInk))
                     } else {
                         ProgressView("Loading formula…").controlSize(.small)
                     }
@@ -150,7 +151,7 @@ private struct PackageInspectorDetails: View {
                         unavailable = false
                         attempt += 1
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.link).foregroundStyle(Color(nsColor: .irnBruAccentInk))
                 } else if !isCloudflare {
                     ProgressView("Loading package metadata…").controlSize(.small)
                 }
@@ -201,6 +202,7 @@ private struct PackageInspectorDetails: View {
         } icon: {
             Image(systemName: systemImage).frame(width: linkIconWidth)
         }
+        .foregroundStyle(Color(nsColor: .irnBruAccentInk))
     }
 }
 

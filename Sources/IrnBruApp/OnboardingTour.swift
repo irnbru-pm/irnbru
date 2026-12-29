@@ -2,6 +2,7 @@ import SwiftUI
 import ServiceManagement
 import IrnBruAuthorization
 import IrnBruInstallation
+import IrnBruUI
 
 extension Paranoia {
     static func preset(at angle: Double) -> Self {
@@ -82,10 +83,10 @@ struct SetupChoices: Codable {
     }
 }
 
-private let amber = Color(red: 1, green: 0.51, blue: 0.04)
+private let accentInk = Color(nsColor: .irnBruAccentInk)
+private let amber = Color(nsColor: .irnBruAmber)
 
 private extension ColorScheme {
-    var accentInk: Color { self == .dark ? amber : Color(red: 0.75, green: 0.29, blue: 0.01) }
     var supportingInk: Color { self == .dark ? .secondary : Color(white: 0.39) }
     var tile: Color { self == .dark ? .white.opacity(0.065) : amber.opacity(0.13) }
 }
@@ -169,7 +170,6 @@ struct HelperProgressView: View {
                     .disabled(model.phase != .waiting)
                 }
             }
-            .tint(.orange)
         }
         .frame(width: 396)
         .padding(24)
@@ -214,7 +214,7 @@ private struct Marquee: View {
             ForEach(0..<(names.count * 3), id: \.self) { index in
                 ToolMark(name: names[index % names.count])
                     .frame(width: 32, height: 32)
-                    .foregroundStyle(scheme.accentInk)
+                    .foregroundStyle(accentInk)
                     .frame(width: 54, height: 52)
                     .background(scheme.tile, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(scheme == .dark ? .white.opacity(0.09) : amber.opacity(0.16)))
@@ -254,7 +254,7 @@ private struct ParanoiaDial: View {
                 Button(option.rawValue) { turn(option) }
                     .font(.system(size: 18, weight: .bold))
                     .buttonStyle(.plain)
-                    .foregroundStyle(preset == option ? scheme.accentInk : .primary)
+                    .foregroundStyle(preset == option ? accentInk : .primary)
                     .accessibilityAddTraits(preset == option ? .isSelected : [])
                     .offset(x: option.angle * 2.92, y: option == .sensible ? -150 : -75)
             }
@@ -313,7 +313,7 @@ struct DoctorCommand: View {
                     copied = NSPasteboard.general.setString(command, forType: .string)
                 } label: {
                     HStack(spacing: 22) {
-                        Text("$").foregroundStyle(scheme.accentInk)
+                        Text("$").foregroundStyle(accentInk)
                         Text(command)
                         Image(systemName: copied ? "checkmark" : "doc.on.doc").foregroundStyle(scheme.supportingInk)
                     }.font(.system(size: 21, weight: .medium, design: .monospaced)).padding(20)
@@ -416,7 +416,7 @@ private struct CommandPreview: View {
             .clipped()
             .animation(stationary ? nil : .easeInOut(duration: 0.36).delay(delay), value: command)
             Text(automatic ? "Allow" : "Ask").bold()
-                .foregroundStyle(automatic ? (scheme == .dark ? Color.mint : Color(red: 0, green: 0.42, blue: 0.3)) : scheme.accentInk)
+                .foregroundStyle(automatic ? (scheme == .dark ? Color.mint : Color(red: 0, green: 0.42, blue: 0.3)) : accentInk)
         }
         .font(.system(size: 14)).frame(height: 42)
         .accessibilityElement(children: .combine)
@@ -515,7 +515,6 @@ struct OnboardingTour: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: preset)
         }
         .foregroundStyle(scheme == .dark ? Color.white : Color(white: 0.13))
-        .tint(.orange)
         .multilineTextAlignment(.center)
         .disabled(model.busy)
     }
@@ -676,13 +675,13 @@ struct OnboardingTour: View {
                     .overlay(alignment: .topTrailing) {
                         if selected {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(scheme == .dark ? Color.black : Color.white, scheme.accentInk)
+                                .foregroundStyle(scheme == .dark ? Color.black : Color.white, accentInk)
                                 .offset(x: 4, y: -4)
                         }
                     }
                 Text(tool?.rawValue ?? name)
                     .font(.system(size: 12, weight: .medium)).lineLimit(1)
-            }.foregroundStyle(selected ? scheme.accentInk : .secondary)
+            }.foregroundStyle(selected ? accentInk : .secondary)
         }.buttonStyle(.plain).help(name).accessibilityLabel(tool?.name ?? name)
             .accessibilityAddTraits(selected ? .isSelected : [])
     }

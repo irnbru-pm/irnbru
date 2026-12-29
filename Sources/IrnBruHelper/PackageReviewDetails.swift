@@ -356,7 +356,7 @@ import IrnBruUI
         label.alignment = index == 2 ? .right : .left
         label.stringValue = index.map { fields[row][$0] } ?? rows[row]
         let isLink = tabs.selectedSegment == 3 && sourceLinks.contains(rows[row])
-        label.textColor = tabs.selectedSegment == 0 && highlightedRows.contains(row) ? .systemRed : (isLink ? .linkColor : .labelColor)
+        label.textColor = tabs.selectedSegment == 0 && highlightedRows.contains(row) ? .systemRed : (isLink ? .irnBruAccentInk : .labelColor)
         label.toolTip = isLink ? "Double-click to open the pinned formula on GitHub" : rows[row]
         return label
     }

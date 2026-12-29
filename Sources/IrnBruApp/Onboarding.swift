@@ -601,7 +601,6 @@ struct OnboardingDiscovery {
             if let credentials { add(credentials.views) }
         }
         window.recalculateKeyViewLoop()
-        next.bezelColor = .systemOrange
         next.tintProminence = .primary
         if step != .tools {
             next.imagePosition = .imageTrailing

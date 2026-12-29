@@ -1,5 +1,6 @@
 import SwiftUI
 import IrnBruAuthorization
+import IrnBruUI
 
 struct GateHistoryView: View {
     let events: [GateEvent]
@@ -111,6 +112,7 @@ private struct PendingApprovalRow: View {
                             .toggleStyle(.checkbox).bold().disabled(!canDecide)
                         Spacer()
                         Button("Learn More ↗") { NSWorkspace.shared.open(ApprovalSummary.intermediaryGuide) }.buttonStyle(.link)
+                            .foregroundStyle(Color(nsColor: .irnBruAccentInk))
                     }
                     Text(explanation)
                     Text(signature).font(.caption).foregroundStyle(.secondary)

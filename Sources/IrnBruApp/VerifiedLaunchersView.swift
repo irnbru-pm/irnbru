@@ -684,7 +684,7 @@ import IrnBruUI
         if helper.allowOutsideBundle == true { warnings.append("Allowed outside parent bundle") }
         for warning in warnings {
             let label = NSTextField(wrappingLabelWithString: warning)
-            label.textColor = .systemOrange; row.addArrangedSubview(label)
+            label.textColor = .reviewWarning; row.addArrangedSubview(label)
         }
         helperList.addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: helperList.widthAnchor).isActive = true
@@ -789,7 +789,7 @@ struct NestedHelperList: View {
                     }
                     Text(path).font(.caption).foregroundStyle(.secondary)
                     if showRuntimeWarnings, let risk = scan.scannedExceptions?[path] {
-                        Label(risk.exposureDescription, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label(risk.exposureDescription, systemImage: "exclamationmark.triangle").foregroundStyle(Color(nsColor: .reviewWarning))
                     }
                 }
                 .tag(path)

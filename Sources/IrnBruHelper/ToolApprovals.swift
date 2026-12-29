@@ -1858,7 +1858,7 @@ struct GateHistory {
         let guide = NSButton(title: "Learn More ↗", target: self, action: #selector(openIntermediaryGuide))
         guide.isBordered = false
         guide.font = .systemFont(ofSize: 12)
-        guide.contentTintColor = .linkColor
+        guide.contentTintColor = .irnBruAccentInk
         guide.setAccessibilityLabel("Learn more about intermediary trust")
         let row = NSStackView(views: [checkbox, NSView(), guide])
         row.spacing = 4

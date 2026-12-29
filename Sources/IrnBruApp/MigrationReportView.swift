@@ -1,5 +1,6 @@
 import AppKit
 import IrnBruInstallation
+import IrnBruUI
 
 @MainActor final class MigrationReportView: NSStackView, NSTableViewDataSource, NSTableViewDelegate {
     struct Row {
@@ -19,7 +20,7 @@ import IrnBruInstallation
         var sections: [(String, [Row])] = []
         let failed = failures.keys.sorted().map { name in
             Row(name: name, detail: MigrationCheck.reason(for: name, failure: failures[name]),
-                symbol: "exclamationmark.triangle.fill", color: .systemOrange)
+                symbol: "exclamationmark.triangle.fill", color: .reviewWarning)
         }
         let manualRows = manual.map { note in
             let parts = note.components(separatedBy: " — ")
@@ -61,7 +62,6 @@ import IrnBruInstallation
         tabs.action = #selector(selectSection)
         tabs.selectedSegment = 0
         tabs.controlSize = .large
-        tabs.selectedSegmentBezelColor = .systemOrange
         tabs.segmentDistribution = .fillProportionally
         tabs.setAccessibilityLabel("Migration results")
         if sections.count > 1 {

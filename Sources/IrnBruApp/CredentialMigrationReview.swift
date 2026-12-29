@@ -3,6 +3,7 @@ import IrnBruCore
 import SwiftUI
 import IrnBruAuthorization
 import IrnBruInstallation
+import IrnBruUI
 
 extension ManagedPackage {
     var importScope: String? {
@@ -133,7 +134,7 @@ extension ManagedPackage {
             let available = signIn != nil || candidates.contains(tool)
             box.state = available ? .on : .off
             let mark = NSHostingView(rootView: ToolMark(name: tool == .keyring ? "key.fill" : tool.rawValue)
-                .frame(width: 21, height: 21).foregroundStyle(.orange).accessibilityHidden(true))
+                .frame(width: 21, height: 21).foregroundStyle(Color(nsColor: .irnBruAccentInk)).accessibilityHidden(true))
             let status = NSTextField(labelWithString: signIn.map { "Import · " + $0.session } ?? (available ? (tool.importScope ?? tool.signIn) : tool.signIn))
             status.lineBreakMode = .byTruncatingTail
             status.toolTip = signIn?.session
@@ -244,7 +245,7 @@ extension ManagedPackage {
                 if let error {
                     self.request = nil
                     self.rows[index].status.stringValue = signIn.map { "Retry · " + $0.session } ?? "Review needed"
-                    self.rows[index].status.textColor = .systemOrange
+                    self.rows[index].status.textColor = .reviewWarning
                     self.summary.stringValue = error
                     self.update()
                     return
@@ -260,7 +261,7 @@ extension ManagedPackage {
                 } else if let warning {
                     status.stringValue = "Imported · Review cleanup" + suffix
                     status.toolTip = warning
-                    status.textColor = .systemOrange
+                    status.textColor = .reviewWarning
                 } else {
                     status.stringValue = (result == .removed ? "Imported · Local copies removed" : "Imported · Originals kept") + suffix
                     status.textColor = .secondaryLabelColor

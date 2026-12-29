@@ -1,4 +1,5 @@
 import AppKitTestSupport
+import IrnBruUI
 import AppKit
 import CProcessInfo
 import Testing
@@ -341,7 +342,7 @@ import Testing
     let labels = children.compactMap { $0 as? NSTextField }
     #expect(labels.contains { $0.stringValue == "Agent" })
     #expect(!labels.contains { $0.stringValue.contains("Other") })
-    #expect(labels.contains { $0.stringValue == LauncherRuntimeProtection.hardenedRuntimeMissing.exposureDescription && $0.textColor == .systemOrange })
+    #expect(labels.contains { $0.stringValue == LauncherRuntimeProtection.hardenedRuntimeMissing.exposureDescription && $0.textColor == .reviewWarning })
     #expect(!labels.contains { $0.stringValue.contains("Approval required") })
     #expect(row.storageDraft == saved)
     let remove = try #require(children.compactMap { $0 as? NSButton }.first { $0.identifier?.rawValue == "agent" })

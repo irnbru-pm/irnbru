@@ -328,7 +328,7 @@ private struct ScriptLauncherChoice: Identifiable {
                     if let warning = record.declaration.interpreterWarning {
                         Label("Interpreter can run unreviewed code", systemImage: "exclamationmark.triangle.fill")
                             .font(.headline)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color(nsColor: .reviewWarning))
                         Text(warning)
                     }
                     if record.fileStatus == .changed || record.fileStatus == .unavailable {
@@ -459,7 +459,7 @@ private struct ScriptLauncherChoice: Identifiable {
         case .reviewed, nil:
             Label("Reviewed", systemImage: "checkmark.circle").foregroundStyle(.secondary)
         case .changed:
-            Label("Needs review", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+            Label("Needs review", systemImage: "exclamationmark.circle").foregroundStyle(Color(nsColor: .reviewWarning))
         case .unavailable:
             Label("Unavailable", systemImage: "questionmark.circle").foregroundStyle(.secondary)
         }

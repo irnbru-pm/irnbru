@@ -53,7 +53,7 @@ import IrnBruUI
         var sections: [NSView] = [header]
         if let warning = blessing.declaration.interpreterWarning {
             let title = ApprovalLayout.section("Interpreter can run unreviewed code")
-            title.textColor = .systemOrange
+            title.textColor = .reviewWarning
             sections.append(vertical([title, NSTextField(wrappingLabelWithString: warning)], spacing: 4))
         }
         let requester = ApprovalLayout.launcher(requesterName, verification: verifiedLauncher.map { _ in "Verified launcher" },

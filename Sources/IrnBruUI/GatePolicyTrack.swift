@@ -104,7 +104,7 @@ import IrnBruAuthorization
         }
         if let requiredBoundary {
             let x = boundaryX(requiredBoundary)
-            let color = NSColor.systemOrange
+            let color = NSColor.reviewWarning
             color.setStroke()
             let marker = NSBezierPath()
             marker.move(to: NSPoint(x: x, y: track.minY - 2))

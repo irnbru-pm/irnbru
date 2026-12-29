@@ -98,7 +98,7 @@ private final class PackageMetadataRedirectPolicy: NSObject, URLSessionTaskDeleg
             homepageButton.image = NSImage(systemSymbolName: "house", accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 12, weight: .semibold))
             homepageButton.imagePosition = .imageOnly
-            homepageButton.contentTintColor = .linkColor
+            homepageButton.contentTintColor = .irnBruAccentInk
         } else {
             homepageButton.frame = NSRect(x: 8, y: 6, width: frame.width - 16, height: 24)
             homepageButton.autoresizingMask = [.width]
@@ -150,7 +150,7 @@ private final class PackageMetadataRedirectPolicy: NSObject, URLSessionTaskDeleg
                 homepageButton.toolTip = homepage.absoluteString
             } else {
                 homepageButton.attributedTitle = NSAttributedString(string: homepage.absoluteString, attributes: [
-                    .foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
+                    .foregroundColor: NSColor.irnBruAccentInk, .underlineStyle: NSUnderlineStyle.single.rawValue,
                     .font: NSFont.systemFont(ofSize: 13)
                 ])
             }

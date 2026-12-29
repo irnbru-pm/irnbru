@@ -246,7 +246,7 @@ private struct TeamWarning: View {
             VStack(alignment: .leading, spacing: 2) {
                 Label(comparison == .unavailable ? "Team ID unavailable" : "Different Team ID",
                       systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange).fontWeight(.medium)
+                    .foregroundStyle(Color(nsColor: .reviewWarning)).fontWeight(.medium)
                 if detailed { Text(details) }
             }.font(.caption).help(details)
         }
