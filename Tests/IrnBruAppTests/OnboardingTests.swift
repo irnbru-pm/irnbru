@@ -772,7 +772,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     var calls: [ManagedPackage] = []
     let review = CredentialMigrationReview(tools: [.aws, .gh, .gcloud, .fly], canImport: { $0 != .gcloud }) { tool, _, reply in
         calls.append(tool)
-        reply(false, nil, calls.count == 2 ? "Canceled" : nil)
+        reply(.kept, nil, calls.count == 2 ? "Canceled" : nil)
     }
     #expect(review.selected == [.aws, .gh])
     #expect(calls.isEmpty)
@@ -1222,7 +1222,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     var calls: [String] = []
     let review = CredentialMigrationReview(tools: [.aws], canImport: { _ in true }, signIns: sessions) { tool, profile, reply in
         calls.append(profile ?? tool.rawValue)
-        reply(false, nil, calls.count == 3 ? "Canceled" : nil)
+        reply(profile == "admin" ? .signInOnFirstUse : .kept, nil, calls.count == 3 ? "Canceled" : nil)
     }
     #expect(calls.isEmpty)
     review.start()
@@ -1230,6 +1230,8 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     #expect(review.retrying && review.selected == [.aws])
     review.start()
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
+    let summary = try #require(review.views.arrangedSubviews.last as? NSTextField)
+    #expect(summary.stringValue.contains("Sign in when you first use"))
     #expect(calls == ["aws", "admin", "staging", "staging"])
     #expect(!review.busy && review.selected.isEmpty)
 }
@@ -1239,7 +1241,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     var calls: [ManagedPackage] = []
     let review = CredentialMigrationReview(tools: [.gh, .gcloud], canImport: { _ in true }) { tool, _, reply in
         calls.append(tool)
-        reply(true, tool == .gh ? "Original Keychain items remain." : nil, nil)
+        reply(.removed, tool == .gh ? "Original Keychain items remain." : nil, nil)
     }
     review.start()
     for _ in 0..<100 where review.busy { try await Task.sleep(for: .milliseconds(10)) }

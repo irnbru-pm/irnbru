@@ -95,3 +95,19 @@ import Testing
     try FileManager.default.removeItem(at: link)
     #expect(HomebrewCredentialMigration.googleLogAudit(directory: root, redact: false) == nil)
 }
+
+@Test func googleLogRedactsIDTokenOnlyAfterApproval() throws {
+    let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    let logs = root.appendingPathComponent("logs")
+    try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = logs.appendingPathComponent("sdk.log")
+    let token = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjF9.synthetic_signature-1"
+    let input = "☁️ {\"id_token\":\"\(token)\"} id_token=\(token)&version=1.2.3"
+    try input.write(to: file, atomically: true, encoding: .utf8)
+    #expect(HomebrewCredentialMigration.googleLogAudit(directory: root, redact: false) != nil)
+    #expect(try String(contentsOf: file, encoding: .utf8) == input)
+    #expect(HomebrewCredentialMigration.googleLogAudit(directory: root, redact: true) == nil)
+    let expected = input.replacingOccurrences(of: token, with: String(repeating: "*", count: token.utf8.count))
+    #expect(try String(contentsOf: file, encoding: .utf8) == expected)
+}

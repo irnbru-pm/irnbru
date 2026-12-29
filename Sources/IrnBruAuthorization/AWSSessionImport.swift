@@ -2,10 +2,13 @@ import Foundation
 import Darwin
 import CryptoKit
 
-/// A single user-selected session. Only the helper handles the file contents.
+/// A single approved session. Only the helper handles the file contents.
 package enum AWSSessionImport {
-    // AWS CLI's named-session filename convention. This is a selection hint,
-    // never an authentication check or a path to open automatically.
+    private static var cache: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".aws/sso/cache")
+    }
+
+    // AWS CLI's named-session convention locates the file. Validate its contents separately.
     package static func filename(for profile: AWSSSOProfile) -> String {
         Insecure.SHA1.hash(data: Data(profile.sessionName.utf8))
             .map { String(format: "%02x", $0) }.joined() + ".json"
@@ -55,19 +58,19 @@ package enum AWSSessionImport {
                              clientId: client, clientSecret: secret, clientSecretExpiresAt: registration)
     }
 
-    package static func migrate(selection: URL, profile: AWSSSOProfile, confirmCleanup: () -> Bool) throws -> Bool {
+    package static func migrate(profile: AWSSSOProfile, confirmCleanup: () -> Bool) throws -> Bool? {
         let store = VaultStore.CredentialService.awsSSO.store
-        return try migrate(selection: selection, profile: profile, insert: store.insertIfAbsent,
+        return try migrate(directory: cache, profile: profile, insert: store.insertIfAbsent,
                            read: store.read, confirmCleanup: confirmCleanup)
     }
 
-    static func migrate(selection: URL, profile: AWSSSOProfile,
+    static func migrate(directory: URL, profile: AWSSSOProfile,
                         insert: (Data, String) throws -> Void, read: (String) throws -> Data?,
-                        confirmCleanup: () -> Bool) throws -> Bool {
-        guard selection.isFileURL, selection.lastPathComponent == filename(for: profile) else {
-            throw AuthorizationFailure("Select the file for this AWS session or deselect it to sign in on first use.")
-        }
-        let original = try AWSProfiles.read(selection.path)
+                        confirmCleanup: () -> Bool) throws -> Bool? {
+        let selection = directory.appendingPathComponent(filename(for: profile))
+        var info = stat()
+        if lstat(selection.path, &info) != 0 && errno == ENOENT { return nil }
+        let original = try AWSProfiles.read(selection.path, strictCacheFile: true)
         let session = try validated(Data(original.utf8), for: profile)
         let data = try JSONEncoder().encode(session)
         guard data.count <= 128 * 1024 else { throw AuthorizationFailure("Oversized AWS session.") }
@@ -81,7 +84,7 @@ package enum AWSSessionImport {
         try verify()
         guard confirmCleanup() else { return false }
         try verify()
-        guard try AWSProfiles.read(selection.path) == original else {
+        guard try AWSProfiles.read(selection.path, strictCacheFile: true) == original else {
             throw AuthorizationFailure("The selected session changed. IrnBru kept the local file.")
         }
         guard unlink(selection.path) == 0 else {
@@ -94,15 +97,11 @@ package enum AWSSessionImport {
 extension AWSSessionImport {
     /// Clean up a duplicate client registration only after removing its selected
     /// session. Never infer that unrelated registrations are safe to delete.
-    package static func audit(selection: URL, profile: AWSSSOProfile, removed: Bool,
+    package static func audit(profile: AWSSSOProfile, removed: Bool,
                               confirmRegistration: () -> Bool) -> String? {
         guard removed else { return "The original AWS SSO session file was kept." }
-        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".aws/sso/cache")
-        guard selection.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path else {
-            return "Review the original AWS CLI cache separately. The selected file came from another folder."
-        }
         let store = VaultStore.CredentialService.awsSSO.store
-        return auditCache(directory: directory, profile: profile, read: store.read, confirmRegistration: confirmRegistration)
+        return auditCache(directory: cache, profile: profile, read: store.read, confirmRegistration: confirmRegistration)
     }
 
     static func auditCache(directory: URL, profile: AWSSSOProfile, read: (String) throws -> Data?,

@@ -116,14 +116,18 @@ public struct AWSProfiles: Sendable {
         try Self(config: read(directory + "/config"), credentials: read(directory + "/credentials"))
     }
     package static func read(_ path: String) throws -> String {
-        let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        try read(path, strictCacheFile: false)
+    }
+
+    static func read(_ path: String, strictCacheFile: Bool) throws -> String {
+        let fd = open(path, O_RDONLY | O_CLOEXEC | (strictCacheFile ? O_NOFOLLOW_ANY : O_NOFOLLOW) | O_NONBLOCK)
         guard fd >= 0 else {
             if errno == ENOENT { return "" }
             throw AWSCredentialError.invalidConfig("cannot open AWS profile file")
         }
         defer { close(fd) }
         var info = stat()
-        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(), info.st_mode & 0o022 == 0, info.st_size <= 256 * 1024 else {
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(), !strictCacheFile || info.st_nlink == 1, info.st_mode & 0o022 == 0, info.st_size <= 256 * 1024 else {
             throw AWSCredentialError.invalidConfig("AWS profile files must be user-owned regular files of at most 256 KiB, without group/other write access")
         }
         let data = try FileHandle(fileDescriptor: fd, closeOnDealloc: false).read(upToCount: 256 * 1024 + 1) ?? Data()

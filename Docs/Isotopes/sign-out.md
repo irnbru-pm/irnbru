@@ -4,7 +4,7 @@ After package installation, **Migrate Credentials** lists the hardened tools Irn
 
 | Tool | What you can bring along |
 | --- | --- |
-| AWS CLI | Long-lived key pairs from the standard AWS config and credentials files. Import a [named SSO session](aws-sso.md) from a file or sign in on first use. Renew console sessions separately. |
+| AWS CLI | Long-lived key pairs from the standard AWS config and credentials files. Import a [named SSO session](aws-sso.md) from the AWS CLI cache or sign in on first use. Renew console sessions separately. |
 | GitHub CLI | Accounts configured in `hosts.yml`. macOS may ask for permission to read GitHub CLI’s Keychain items. Cleanup removes matching local Keychain items and plaintext tokens after verification. |
 | Google Cloud CLI | Supported user logins in the default CLI database. Service accounts and application default credentials are separate. |
 
@@ -14,7 +14,7 @@ IrnBru reads back the protected copy before offering to remove matching local co
 
 **Review cleanup** means the import succeeded and local credentials remain or a check was incomplete. Select ⓘ for details. IrnBru checks the original stores for each imported tool. It does not search your whole Mac or backups.
 
-Google Cloud cleanup also masks recognizable OAuth access and refresh tokens in local SDK logs, including older logins. Other log text stays in place. IrnBru flags linked, unreadable and oversized logs for manual review. AWS asks separately before removing a duplicate client registration and keeps shared registrations.
+Google Cloud cleanup also masks recognizable access, refresh and ID tokens in local SDK logs, including older logins. Other log text stays in place. IrnBru flags linked, unreadable and oversized logs for manual review. AWS asks separately before removing a duplicate client registration and keeps shared registrations.
 
 Verification checks local storage. Confirm that you can still use the account with the provider. If a key may have leaked, rotate it with the provider.
 

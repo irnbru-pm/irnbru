@@ -768,7 +768,7 @@ struct OnboardingDiscovery {
         guard !tools.isEmpty else { return }
         let signIns = tools.contains(.aws) ? ssoSignIns() : []
         let review = CredentialMigrationReview(tools: tools.sorted { $0.name < $1.name }, canImport: canImport, signIns: signIns) { [weak self] tool, profile, reply in
-            guard let helper = self?.peer() else { reply(false, nil, "Reconnect to IrnBru Helper and retry."); return }
+            guard let helper = self?.peer() else { reply(.failed, nil, "Reconnect to IrnBru Helper and retry."); return }
             helper.migrateToolCredentials(tool.rawValue, ssoProfile: profile, reply: reply)
         }
         review.changed = { [weak self] in self?.updateMigrationControls() }

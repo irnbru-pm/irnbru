@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 import IrnBruCore
 import IrnBruAuthorization
 import IrnBruInstallation
@@ -322,9 +321,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
     }
     // The app supplies tool and profile identifiers only. Source paths, destination and
     // both approval decisions belong to the helper. No credentials cross XPC.
-    func migrateToolCredentials(_ tool: String, ssoProfile: String?, reply: @escaping @Sendable (Bool, String?, String?) -> Void) {
+    func migrateToolCredentials(_ tool: String, ssoProfile: String?, reply: @escaping @Sendable (CredentialMigrationResult, String?, String?) -> Void) {
         guard let package = ManagedPackage(rawValue: tool), let process = try? scriptRequester() else {
-            reply(false, nil, "Open IrnBru to migrate credentials.")
+            reply(.failed, nil, "Open IrnBru to migrate credentials.")
             return
         }
         Task { @MainActor in do {
@@ -339,7 +338,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 }
                 sso = profile
                 title = "AWS SSO"
-                source = "the session file you select for ‘\(profile.sessionName)’ (\(profile.startURL), \(profile.region))"
+                source = "the cached AWS SSO session for ‘\(profile.sessionName)’ (\(profile.startURL), \(profile.region))"
             } else {
                 sso = nil
                 title = package.name
@@ -366,7 +365,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 context: ApprovalLayout.packageRequester(requester.evidence, width: ApprovalLayout.compactWidth))
             let response = try await PackageReview.present(window, authentication: approvals, willPresent: packageApprovalNotice, isCurrent: current)
             guard response == .alertFirstButtonReturn, current() else {
-                reply(false, nil, "Import canceled.")
+                reply(.failed, nil, "Import canceled.")
                 return
             }
             var removed = false
@@ -377,7 +376,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 case .gh:
                     details = "Remove the imported tokens from hosts.yml and the matching original GitHub CLI items from your login Keychain. This can sign other tools out."
                 case .gcloud:
-                    details = "Remove migrated accounts from Google Cloud’s local databases and legacy files. Redact recognizable access and refresh tokens in Google Cloud logs, including older logins. Other log text stays in place."
+                    details = "Remove migrated accounts from Google Cloud’s local databases and legacy files. Redact recognizable access, refresh and ID tokens in Google Cloud logs, including older logins. Other log text stays in place."
                 case .aws where sso != nil:
                     details = "Remove the selected session file. Other AWS tools may need to sign in again. Your profiles stay in place."
                 default:
@@ -392,21 +391,11 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 return removed
             }
             if let sso {
-                let panel = NSOpenPanel()
-                panel.title = "Import AWS SSO Session"
-                let filename = AWSSessionImport.filename(for: sso)
-                panel.message = "For ‘\(sso.sessionName)’, choose the JSON file beginning with \(filename.prefix(10)). You can also cancel and sign in on first use."
-                panel.allowedContentTypes = [.json]
-                panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".aws/sso/cache")
-                panel.resolvesAliases = false
-                panel.prompt = "Import"
-                NSApp.activate()
-                guard panel.runModal() == .OK, let url = panel.url, current() else {
-                    reply(false, nil, "Import canceled. Deselect the session to sign in on first use.")
+                guard let deleted = try AWSSessionImport.migrate(profile: sso, confirmCleanup: cleanup) else {
+                    reply(.signInOnFirstUse, nil, nil)
                     return
                 }
-                let deleted = try AWSSessionImport.migrate(selection: url, profile: sso, confirmCleanup: cleanup)
-                let warning = AWSSessionImport.audit(selection: url, profile: sso, removed: deleted) {
+                let warning = AWSSessionImport.audit(profile: sso, removed: deleted) {
                     guard current() else { return false }
                     let panel = ApprovalConfirmation(title: "Remove Duplicate AWS Registration?",
                         details: "The same client registration is in IrnBru’s Keychain. No other cached AWS SSO session uses it. Removing the local copy may require other tools to register again.",
@@ -415,7 +404,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     defer { panel.orderOut(nil) }
                     return NSApp.runModal(for: panel) == .alertFirstButtonReturn && current()
                 }
-                reply(deleted, warning, nil)
+                reply(deleted ? .removed : .kept, warning, nil)
                 return
             }
             let warning: String?
@@ -427,8 +416,8 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             case .gcloud: warning = try HomebrewCredentialMigration.moveGcloud(confirmCleanup: cleanup)
             default: throw IPCError.invalidSnapshot
             }
-            reply(removed, warning, nil)
-        } catch { reply(false, nil, error.localizedDescription) } }
+            reply(removed ? .removed : .kept, warning, nil)
+        } catch { reply(.failed, nil, error.localizedDescription) } }
     }
 
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void) {

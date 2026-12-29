@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruCore
 import SwiftUI
 import IrnBruAuthorization
 import IrnBruInstallation
@@ -55,7 +56,7 @@ extension ManagedPackage {
 }
 
 @MainActor final class CredentialMigrationReview: NSObject {
-    typealias Import = (ManagedPackage, String?, @escaping @Sendable (Bool, String?, String?) -> Void) -> Void
+    typealias Import = (ManagedPackage, String?, @escaping @Sendable (CredentialMigrationResult, String?, String?) -> Void) -> Void
     private let importer: Import
     let views = NSStackView()
     private let details = NSPopover()
@@ -66,11 +67,11 @@ extension ManagedPackage {
         var help: String {
             guard let signIn else { return tool.migrationHelp }
             let names = ([signIn.profile] + signIn.sharedProfiles).joined(separator: ", ")
-            return "Profiles using \(signIn.session): \(names)\n\nChoose an AWS session file to import into Keychain. IrnBru renews expired sessions on first use. Your profiles stay in place. If you skip this, AWS can ask you to sign in when you first use the profile."
+            return "Profiles using \(signIn.session): \(names)\n\nIrnBru imports the matching cached session into Keychain. Your profiles stay in place. If the session is missing, expired or skipped, IrnBru may ask you to sign in on first use."
         }
         let box: NSButton?
         let status: NSTextField
-        var imported = false
+        var result: CredentialMigrationResult?
         var warning: String?
         var error: String?
     }
@@ -78,7 +79,7 @@ extension ManagedPackage {
     private var request: UUID?
     var changed: () -> Void = {}
     var busy: Bool { request != nil }
-    private var selectedIndices: [Int] { rows.indices.filter { !rows[$0].imported && rows[$0].box?.state == .on } }
+    private var selectedIndices: [Int] { rows.indices.filter { rows[$0].result == nil && rows[$0].box?.state == .on } }
     var selected: [ManagedPackage] { selectedIndices.map { rows[$0].tool } }
     var retrying: Bool { rows.contains { $0.error != nil && $0.box?.state == .on } }
 
@@ -208,7 +209,7 @@ extension ManagedPackage {
 
     @objc private func update() {
         for row in rows {
-            row.box?.isEnabled = !busy && !row.imported
+            row.box?.isEnabled = !busy && row.result == nil
             row.box?.setAccessibilityHelp(row.status.stringValue + " " + (row.warning ?? row.help))
         }
         changed()
@@ -223,7 +224,9 @@ extension ManagedPackage {
         guard let index = remaining.first else {
             request = nil
             summary.stringValue = rows.contains { $0.warning != nil }
-                ? "Imported into Keychain. Select ⓘ beside each highlighted item to review what remains."
+                ? "Select ⓘ beside each highlighted item to review what remains."
+                : rows.contains { $0.result == .signInOnFirstUse }
+                ? "No cached session was found for some AWS profiles. Sign in when you first use them."
                 : "Selected credentials are now in Keychain. Check each account before relying on it."
             update()
             return
@@ -234,7 +237,7 @@ extension ManagedPackage {
         request = id
         summary.stringValue = "Review the import for \(signIn?.session ?? tool.name) in IrnBru Helper."
         update()
-        importer(tool, signIn?.profile) { [weak self] removed, warning, error in
+        importer(tool, signIn?.profile) { [weak self] result, warning, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
                 self.rows[index].error = error
@@ -246,17 +249,20 @@ extension ManagedPackage {
                     self.update()
                     return
                 }
-                self.rows[index].imported = true
+                self.rows[index].result = result
                 self.rows[index].box?.state = .off
                 self.rows[index].warning = warning
                 let status = self.rows[index].status
                 let suffix = signIn.map { " · " + $0.session } ?? ""
-                if let warning {
+                if result == .signInOnFirstUse {
+                    status.stringValue = "Sign in on first use" + suffix
+                    status.toolTip = "No cached session was found."
+                } else if let warning {
                     status.stringValue = "Imported · Review cleanup" + suffix
                     status.toolTip = warning
                     status.textColor = .systemOrange
                 } else {
-                    status.stringValue = (removed ? "Imported · Local copies removed" : "Imported · Originals kept") + suffix
+                    status.stringValue = (result == .removed ? "Imported · Local copies removed" : "Imported · Originals kept") + suffix
                     status.textColor = .secondaryLabelColor
                 }
                 self.run(remaining.dropFirst())

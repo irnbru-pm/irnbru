@@ -1,9 +1,10 @@
 # IAM Identity Center profiles
 
 **Migrate Credentials** lists named SSO sessions from `~/.aws/config`.
-Select ⓘ to see which profiles share a session. To import an active session,
-approve the import in IrnBru Helper and choose the JSON file matching the
-filename prefix in the picker. The helper checks the portal, region and
+Select ⓘ to see which profiles share a session. After you
+approve an import, IrnBru Helper looks up the matching session in
+`~/.aws/sso/cache`. If the file is missing, migration continues and you can
+sign in on first use. The helper checks the portal, region and
 file format locally, then verifies the saved Keychain entry before offering to
 remove the file. Removing it can sign other AWS tools out.
 

@@ -1,5 +1,7 @@
 import Foundation
 
+@objc public enum CredentialMigrationResult: Int, Sendable { case failed, kept, removed, signInOnFirstUse }
+
 public enum Identity {
     public static let app = "dev.mxcl.irnbru"
     public static let helper = "dev.mxcl.irnbru.helper"
@@ -58,7 +60,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func keychainDefaults(reply: @escaping @Sendable (Data?, String?, String?) -> Void)
     /// A nil approval revision leaves the machine’s Touch ID policy unchanged.
     func setKeychainDefaults(_ data: Data, requireTouchID: Bool, approvalRevision: String?, reply: @escaping @Sendable (String?) -> Void)
-    func migrateToolCredentials(_ tool: String, ssoProfile: String?, reply: @escaping @Sendable (Bool, String?, String?) -> Void)
+    func migrateToolCredentials(_ tool: String, ssoProfile: String?, reply: @escaping @Sendable (CredentialMigrationResult, String?, String?) -> Void)
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void)
     func importAWSProfile(_ profile: String, digest: String, reply: @escaping @Sendable (String?) -> Void)
     func deleteAWSCredential(_ profile: String, reply: @escaping @Sendable (String?) -> Void)

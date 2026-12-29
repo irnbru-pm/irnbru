@@ -361,21 +361,31 @@ func awsSSOImportedExpiredSessionRenewsOnFirstUse(validRegistration: Bool) async
         let data = Data(fixture.replacingOccurrences(of: field, with: invalid).utf8)
         #expect(throws: AuthorizationFailure.self) { try AWSSessionImport.validated(data, for: profile) }
     }
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    // O_NOFOLLOW_ANY rejects the /var symlink in the default temporary directory.
+    let directory = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let url = directory.appendingPathComponent(AWSSessionImport.filename(for: profile))
-    #expect(throws: AuthorizationFailure.self) {
-        try AWSSessionImport.migrate(selection: directory.appendingPathComponent("wrong.json"), profile: profile,
-                                     insert: { _, _ in Issue.record("Wrong session") }, read: { _ in nil }, confirmCleanup: { false })
+    let unrelated = directory.appendingPathComponent("wrong.json")
+    try fixture.write(to: unrelated, atomically: true, encoding: .utf8)
+    func unavailable() throws -> Bool? {
+        try AWSSessionImport.migrate(directory: directory, profile: profile,
+            insert: { _, _ in Issue.record("Unexpected import") }, read: { _ in nil },
+            confirmCleanup: { Issue.record("Unexpected cleanup"); return false })
     }
+    #expect(try unavailable() == nil)
+    try FileManager.default.createSymbolicLink(at: url, withDestinationURL: unrelated)
+    #expect(throws: (any Error).self) { try unavailable() }
+    try FileManager.default.removeItem(at: url)
+    #expect(try String(contentsOf: unrelated, encoding: .utf8) == fixture)
     try fixture.write(to: url, atomically: true, encoding: .utf8)
     var saved: Data?
     func migrate(_ cleanup: () -> Bool) throws -> Bool {
-        try AWSSessionImport.migrate(selection: url, profile: profile, insert: { data, key in
+        let result = try AWSSessionImport.migrate(directory: directory, profile: profile, insert: { data, key in
             #expect(key == profile.sessionKey)
             if saved == nil { saved = data }
         }, read: { _ in saved }, confirmCleanup: cleanup)
+        return try #require(result)
     }
     #expect(try !migrate { false })
     #expect(try String(contentsOf: url, encoding: .utf8) == fixture)

@@ -30,7 +30,7 @@ extension HomebrewCredentialMigration {
             if budget <= 0 { skipped = true; break }
         }
         var notes: [String] = []
-        if remaining > 0 { notes.append("Possible OAuth tokens remain in \(remaining) Google Cloud log file(s).") }
+        if remaining > 0 { notes.append("Possible Google tokens remain in \(remaining) Google Cloud log file(s).") }
         if skipped { notes.append(incomplete) }
         return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
@@ -55,7 +55,7 @@ extension HomebrewCredentialMigration {
         }
         let original = try contents()
         guard let text = String(data: original, encoding: .utf8) else { throw failure }
-        let pattern = #/(?:ya29\.|1//)[A-Za-z0-9._~-]{20,}/#
+        let pattern = #/(?:ya29\.|1//)[A-Za-z0-9._~-]{20,}|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/#
         let matches = text.matches(of: pattern)
         guard !matches.isEmpty else { return false }
         guard redact else { return true }
