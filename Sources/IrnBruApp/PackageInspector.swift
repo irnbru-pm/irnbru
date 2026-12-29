@@ -1,5 +1,6 @@
 import ImageIO
 import IrnBruInstallation
+import Security
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -27,6 +28,7 @@ struct PackageInspector: View {
 
 private struct PackageInspectorDetails: View {
     let row: PackagesView.Row
+    @State private var signingID: String?
     @State private var tapSource: InstalledTapFormula.Details?
     @ScaledMetric(relativeTo: .body) private var linkIconWidth = 20.0
     @State private var metadata: PackageInspectorMetadata?
@@ -50,6 +52,9 @@ private struct PackageInspectorDetails: View {
                     Text("\(Text(row.packageName).font(.title2.bold()))\(Text(row.footnoteMarks).foregroundStyle(.secondary)) \(Text(row.version).foregroundStyle(.secondary))")
                         .accessibilityAddTraits(.isHeader)
                     Text(row.source).foregroundStyle(.secondary)
+                    if let signingID {
+                        Text("Signing ID: \(signingID)").foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                     if let reason = row.installReason {
                         Text(verbatim: reason).foregroundStyle(.secondary)
                     }
@@ -164,6 +169,12 @@ private struct PackageInspectorDetails: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
+        }
+        .task(id: row) {
+            signingID = nil
+            guard row.source == PackagesView.Row.vendorSource else { return }
+            let identifier = await PackageInspectorMetadata.signingIdentifier(row.name)
+            if !Task.isCancelled { signingID = identifier }
         }
         .task(id: attempt) {
             guard !isCloudflare else { return }
@@ -328,6 +339,16 @@ struct PackageInspectorMetadata {
             return URL(string: "https://github.com/\(match.1)/\(repo)/releases/latest")
         }
         return nil
+    }
+
+    @concurrent static func signingIdentifier(_ name: String, prefix: URL = URL(filePath: "/opt/bru")) async -> String? {
+        guard let folder = installedFolder(name, prefix: prefix) else { return nil }
+        let executable = folder.appending(path: "bin/\(name)")
+        var code: SecStaticCode?
+        var info: CFDictionary?
+        guard SecStaticCodeCreateWithPath(executable as CFURL, [], &code) == errSecSuccess, let code,
+              SecCodeCopySigningInformation(code, [], &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoIdentifier as String] as? String
     }
 
     static func installedFolder(_ name: String, digest: String? = nil, prefix: URL = URL(filePath: "/opt/bru")) -> URL? {

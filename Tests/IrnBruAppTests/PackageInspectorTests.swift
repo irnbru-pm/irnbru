@@ -93,6 +93,17 @@ func inspectorLabelsRepositoryHomepages(url: String, isRepository: Bool) throws 
     }
 }
 
+@Test func inspectorReadsTheInstalledExecutableSigningID() async throws {
+    let files = FileManager.default
+    let prefix = files.temporaryDirectory.appending(component: UUID().uuidString)
+    let bin = prefix.appending(path: "opt/example/bin")
+    try files.createDirectory(at: bin, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: prefix) }
+    #expect(await PackageInspectorMetadata.signingIdentifier("example", prefix: prefix) == nil)
+    try files.copyItem(at: URL(filePath: "/bin/echo"), to: bin.appending(component: "example"))
+    #expect(await PackageInspectorMetadata.signingIdentifier("example", prefix: prefix) == "com.apple.echo")
+}
+
 @Test func inspectorRevealsTheInstalledPackageDirectory() throws {
     let files = FileManager.default
     let prefix = files.temporaryDirectory.appending(component: UUID().uuidString).resolvingSymlinksInPath()
