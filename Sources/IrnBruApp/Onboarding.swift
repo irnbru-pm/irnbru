@@ -62,7 +62,17 @@ struct OnboardingDiscovery {
     var indirectDependencyCount: Int { indirectDependencies.count }
     var credentialPackages: [String] = []
     var caskOnlyPackages = Set<String>()
-    var gcloudCasks: [String: Set<String>] = [:]
+    var managedCaskTokens: [String: Set<String>] = [:]
+    var postHogTapPrefixes = Set<String>()
+    func selectedCasks(prefix: String, installed: Set<String>) -> Set<String> {
+        (managedCaskTokens[prefix] ?? []).filter { token in
+            guard let tool = ManagedPackage(installName: token) else { return false }
+            return installed.contains(tool.packageName)
+        }
+    }
+    var includesGoogleCloud: Bool {
+        managedCaskTokens.values.contains { $0.contains { ManagedPackage(installName: $0) == .gcloud } }
+    }
     var homebrewInode: UInt64?
     var intelHomebrewInode: UInt64?
     var brewPrefixes: [String: UInt64] {
@@ -167,7 +177,8 @@ struct OnboardingDiscovery {
         }.map(\.rawValue).sorted()
         var formulae = Set<String>(), dependencies = Set<String>(), explicit = Set<String>(), notes: [String] = []
         var credentialPackages = Set<String>(), managedCasks = Set<String>()
-        var gcloudCasks: [String: Set<String>] = [:]
+        var postHogTapPrefixes = Set<String>()
+        var managedCaskTokens: [String: Set<String>] = [:]
         var hasAutomicVaultTap = false
         func offerCore(_ name: String) {
             if let package = ManagedPackage(installName: name), package != .jq { credentialPackages.insert(name) }
@@ -191,7 +202,7 @@ struct OnboardingDiscovery {
                     if let name = row["full_name"] as? String { required.insert((name as NSString).lastPathComponent) }
                 }
             }
-            // Only this cask has a reviewed managed replacement.
+            // Allow only reviewed cask tokens from the official tap.
             let caskroom = prefix + "/Caskroom"
             var casks: [String] = []
             if fm.fileExists(atPath: caskroom) {
@@ -207,10 +218,11 @@ struct OnboardingDiscovery {
                     hasAutomicVaultTap = true
                     continue
                 }
-                if ["gcloud-cli", "google-cloud-sdk"].contains(token),
+                if ["gcloud-cli", "google-cloud-sdk", "vercel", "azure-cli"].contains(token),
+                   let package = ManagedPackage(installName: token),
                    (fields?["source"] as? [String: Any])?["tap"] as? String == "homebrew/cask" {
-                    managedCasks.insert(ManagedPackage.gcloud.packageName)
-                    gcloudCasks[prefix, default: []].insert(token)
+                    managedCasks.insert(package.packageName)
+                    managedCaskTokens[prefix, default: []].insert(token)
                 } else {
                     let artifacts = fields?["uninstall_artifacts"] as? [[String: Any]] ?? []
                     let pkg = artifacts.contains { artifact in
@@ -255,7 +267,10 @@ struct OnboardingDiscovery {
                             continue
                         }
                         let qualified = tap + "/" + name
-                        if tap == "homebrew/core", !name.hasPrefix("formula.") {
+                        if qualified == "posthog/tap/hog", hasGitHubOrigin(tap, prefix: prefix) {
+                            postHogTapPrefixes.insert(prefix)
+                            offerCore(name)
+                        } else if tap == "homebrew/core", !name.hasPrefix("formula.") {
                             offerCore(name)
                         } else if tap != "homebrew/core", SandboxedFormula.storeName(for: qualified) != nil {
                             if hasGitHubOrigin(tap, prefix: prefix) { formulae.insert(qualified) }
@@ -280,7 +295,7 @@ struct OnboardingDiscovery {
             } catch { notes.append("Could not read \(cellar.path): \(error.localizedDescription)") }
         }
         return Self(tools: tools, formulae: formulae.sorted(), notes: notes, indirectDependencies: dependencies.subtracting(explicit), credentialPackages: credentialPackages.union(managedCasks).sorted(),
-                    caskOnlyPackages: managedCasks.subtracting(credentialPackages), gcloudCasks: gcloudCasks,
+                    caskOnlyPackages: managedCasks.subtracting(credentialPackages), managedCaskTokens: managedCaskTokens, postHogTapPrefixes: postHogTapPrefixes,
                     homebrewInode: brewInode("/opt/homebrew"), intelHomebrewInode: brewInode("/usr/local"), hasAutomicVaultTap: hasAutomicVaultTap)
     }
 }
@@ -677,7 +692,7 @@ struct OnboardingDiscovery {
         guard !migrating, window.attachedSheet == nil else { return }
         let alert = NSAlert()
         alert.messageText = "Choose packages to migrate"
-        alert.informativeText = "Select the packages you’d like to migrate. Dependencies are installed automatically. Google Cloud CLI is the only supported cask."
+        alert.informativeText = "Select the packages you’d like to migrate. Dependencies are installed automatically. Supported casks include Google Cloud CLI, Azure CLI and Vercel."
         let tools = remainingPackages.map {
             let box = NSButton(checkboxWithTitle: $0, target: self, action: #selector(updateMigrationControls))
             box.state = model.excluded.contains($0) ? .off : .on
@@ -697,7 +712,7 @@ struct OnboardingDiscovery {
         let table = MigrationPackageTable(boxes: boxes, footer: footer)
         if !discovery.brewPrefixes.isEmpty, !homebrewTrashed {
             table.addCleanupMenu(selection: cleanupSelection, canTrash: discovery.homebrewInode != nil,
-                                 includesGoogleCloud: !discovery.gcloudCasks.isEmpty)
+                                 includesGoogleCloud: discovery.includesGoogleCloud)
         }
         alert.accessoryView = table
         let action = alert.addButton(withTitle: "Migrate")
@@ -1069,7 +1084,7 @@ struct OnboardingDiscovery {
             }
         }
         if !homebrewTrashed, cleanup != .uninstall,
-           installed.contains(ManagedPackage.gcloud.packageName), !discovery.gcloudCasks.isEmpty {
+           installed.contains(ManagedPackage.gcloud.packageName), discovery.includesGoogleCloud {
             cleanupNotes.append("Homebrew kept the Google Cloud cask because uninstall was off.")
         }
         packageCheckboxes.removeAll { installed.contains($0.title) }

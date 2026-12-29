@@ -959,7 +959,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     let discovery = OnboardingDiscovery(tools: [], formulae: installed.dropLast() + ["mxcl/made/cig", "mxcl/made/swift-sh"],
                                         notes: ["ollama-app — unsupported cask", "visual-studio-code — unsupported cask"],
                                         credentialPackages: ["gcloud-cli"], caskOnlyPackages: ["gcloud-cli"],
-                                        gcloudCasks: ["/opt/homebrew": ["gcloud-cli"]], homebrewInode: 42)
+                                        managedCaskTokens: ["/opt/homebrew": ["gcloud-cli"]], homebrewInode: 42)
     let wizard = Onboarding(peer: { nil }, install: { names, reply in
         #expect(names.components(separatedBy: "\n").contains("gcloud-cli"))
         reply(installed.map(MigrationCheck.storeName).joined(separator: "\n"), """
@@ -968,7 +968,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         from /private/var/lib/irnbru/jobs
         """)
     }, enableHelper: {}, defaults: defaults, discovery: discovery, ssoSignIns: { [] }, canImport: { _ in true }, uninstallHomebrew: { source, successful, _ in
-        #expect(source.gcloudCasks["/opt/homebrew"] == ["gcloud-cli"])
+        #expect(source.managedCaskTokens["/opt/homebrew"] == ["gcloud-cli"])
         #expect(successful == Set(installed))
         return .init(removed: successful.union(["python@3.14"]))
     }, finished: {})
@@ -1251,4 +1251,47 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     #expect(github.accessibilityHelp()?.contains("Original Keychain items remain.") == true)
     let summary = try #require(review.views.arrangedSubviews.last as? NSTextField)
     #expect(summary.stringValue.contains("review what remains"))
+}
+
+@Test func migrationRecognizesCloudStoresWithoutReadingKeychainValues() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    var login = MigrationLogin(home: root.path, hasSupabaseItem: { false }, environment: [:])
+    #expect(!login.contains(.supabase))
+    login.hasSupabaseItem = { true }
+    #expect(login.contains(.supabase))
+    for (tool, path, text) in [
+        (ManagedPackage.az, ".azure/msal_token_cache.json", #"{"Account":{"entry":{"home_account_id":"test"}}}"#),
+        (.cf, "Library/Preferences/cloudflare/config/default.enc", "fixture"),
+        (.hog, "Library/Application Support/hog/settings.json", #"{"logins":{"host":{"42":{"loginId":"example"}}}}"#)
+    ] {
+        let file = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #expect(!login.contains(tool))
+        try Data(text.utf8).write(to: file)
+        #expect(login.contains(tool))
+        #expect(!login.canImport(tool))
+    }
+}
+
+@Test func onboardingDiscoveryMatchesOfficialPostHogAndCasks() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    func write(_ path: String, _ text: String) throws {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+    for name in ["vercel", "azure-cli"] {
+        try write("Caskroom/\(name)/.metadata/INSTALL_RECEIPT.json", #"{"source":{"tap":"homebrew/cask"}}"#)
+    }
+    let config = "Library/Taps/posthog/homebrew-tap/.git/config"
+    try write("Cellar/hog/1/INSTALL_RECEIPT.json", #"{"source":{"tap":"posthog/tap"},"installed_on_request":true}"#)
+    try write(config, "[remote \"origin\"]\nurl = https://github.com/posthog/homebrew-tap.git")
+    let found = OnboardingDiscovery.scan(prefixes: [root.path], paths: [])
+    #expect(found.credentialPackages == ["azure-cli", "hog", "vercel"])
+    #expect(found.migratedRacks(in: Set(found.credentialPackages)) == ["hog"])
+    #expect(found.selectedCasks(prefix: root.path, installed: ["vercel"]) == ["vercel"])
+    try write(config, "[remote \"origin\"]\nurl = https://example.org/posthog/homebrew-tap")
+    #expect(!OnboardingDiscovery.scan(prefixes: [root.path], paths: []).credentialPackages.contains("hog"))
 }

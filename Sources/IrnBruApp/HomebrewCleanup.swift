@@ -79,10 +79,13 @@ struct HomebrewCleanup {
 
     func removeMigrated(_ installed: Set<String>, discovery: OnboardingDiscovery, current: OnboardingDiscovery, progress: (String) -> Void = { _ in }) throws -> Report {
         let selected = current.migratedRacks(in: installed).intersection(discovery.migratedRacks(in: installed))
-        let casks = installed.contains(ManagedPackage.gcloud.packageName) ? discovery.gcloudCasks[prefix.path] ?? [] : []
+        let casks = discovery.selectedCasks(prefix: prefix.path, installed: installed)
+        if selected.contains("hog"), discovery.postHogTapPrefixes.contains(prefix.path) != current.postHogTapPrefixes.contains(prefix.path) {
+            throw InstallError.message("The PostHog tap changed during migration.")
+        }
         guard !selected.isEmpty || !casks.isEmpty else { return Report() }
-        guard casks.isSubset(of: current.gcloudCasks[prefix.path] ?? []) else {
-            throw InstallError.message("The Google Cloud cask changed during migration.")
+        guard casks.isSubset(of: current.selectedCasks(prefix: prefix.path, installed: installed)) else {
+            throw InstallError.message("A selected cask changed during migration.")
         }
         return try removeFormulae(selected, indirect: current.indirectDependencies, migratedCasks: casks, progress: progress)
     }
@@ -165,7 +168,7 @@ struct HomebrewCleanup {
         var released = Set<String>()
         for token in migratedCasks.sorted() {
             guard let dependencies = caskDependencies[token] else {
-                throw InstallError.message("Missing Google Cloud cask receipt.")
+                throw InstallError.message("Missing Homebrew cask receipt.")
             }
             do {
                 progress("Uninstalling \(token) with Homebrew…")

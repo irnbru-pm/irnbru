@@ -2,10 +2,27 @@ import Foundation
 import IrnBruAuthorization
 import IrnBruInstallation
 import SQLite3
+import Security
+import LocalAuthentication
 
 /// Local evidence only. Never launch a discovered executable or ask Keychain for secrets.
 struct MigrationLogin {
     var home = NSHomeDirectory()
+    var hasSupabaseItem: () -> Bool = {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return ["supabase", "access-token"].contains { account in
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: "Supabase CLI",
+                kSecAttrAccount as String: account,
+                kSecUseAuthenticationContext as String: context,
+                kSecReturnAttributes as String: true
+            ]
+            var metadata: CFTypeRef?
+            return SecItemCopyMatching(query as CFDictionary, &metadata) == errSecSuccess
+        }
+    }
     var environment = ProcessInfo.processInfo.environment
     private var config: String { environment["XDG_CONFIG_HOME"] ?? home + "/.config" }
 
@@ -27,7 +44,8 @@ struct MigrationLogin {
         case .gcloud:
             guard environment["CLOUDSDK_CONFIG"] == nil, environment["XDG_CONFIG_HOME"] == nil else { return false }
             return contains(package)
-        case .gh: return contains(package)
+        case .gh, .fly: return contains(package)
+        case .railway: return (environment["RAILWAY_ENV"] ?? "production") == "production" && contains(package)
         default: return false
         }
     }
@@ -49,9 +67,18 @@ struct MigrationLogin {
         case .az:
             let folder = environment["AZURE_CONFIG_DIR"] ?? home + "/.azure"
             return json(folder + "/azureProfile.json", keys: ["name"], under: "subscriptions")
+                || json(folder + "/msal_token_cache.json", keys: ["home_account_id", "username"], under: "Account")
         case .cf:
             return [home + "/Library/Preferences/cloudflare", config + "/cloudflare", home + "/.cloudflare"]
-                .contains { profiles($0 + "/config", keys: ["accessToken", "refreshToken", "apiToken"]) }
+                .contains { folder in
+                    let path = folder + "/config"
+                    if profiles(path, keys: ["accessToken", "refreshToken", "apiToken", "oauth_token", "refresh_token"]) { return true }
+                    return (try? FileManager.default.contentsOfDirectory(atPath: path))?.contains { file in
+                        var info = stat()
+                        return file.hasSuffix(".enc") && lstat(path + "/" + file, &info) == 0 &&
+                            info.st_mode & S_IFMT == S_IFREG && info.st_uid == getuid() && info.st_size > 0
+                    } == true
+                }
         case .firebase:
             return json(config + "/configstore/firebase-tools.json", keys: ["refresh_token", "access_token"], under: "tokens")
         case .fly:
@@ -60,9 +87,10 @@ struct MigrationLogin {
             return json(home + "/.railway/config.json", keys: ["token", "accessToken", "refreshToken"], under: "user")
         case .hog:
             return json(home + "/Library/Application Support/hog/credentials.json", keys: ["apiKey", "accessToken"])
+                || json(home + "/Library/Application Support/hog/settings.json", keys: ["loginId"], under: "logins")
         case .supabase:
             let folder = environment["SUPABASE_HOME"] ?? home + "/.supabase"
-            return matches(folder + "/access-token", #"^\h*sbp_\w+"#)
+            return hasSupabaseItem() || matches(folder + "/access-token", #"^\h*sbp_\w+"#)
         case .vercel:
             return [home + "/Library/Application Support/com.vercel.cli", config + "/com.vercel.cli", home + "/.vercel"]
                 .contains { json($0 + "/auth.json", keys: ["token"]) }
