@@ -30,10 +30,31 @@ struct SignOutTool: Sendable {
         return nil
     }
 
+    private var exposure: String {
+        switch package {
+        case .gh: "A script running as you can ask the original gh for your token with gh auth token, even when it’s stored in Keychain."
+        case .aws: "Other apps running as you can read plaintext access keys in ~/.aws/credentials and use them outside IrnBru."
+        case .gcloud: "A script running as you can ask the original gcloud for an access token using your saved Google Cloud login."
+        case .az: "A script running as you can use your cached Azure login to request an access token with az account get-access-token."
+        case .cf: "Any process that can read your Cloudflare profile can copy its saved tokens and make API requests as you."
+        case .firebase: "A script that reads your Firebase CLI settings can use the saved refresh token to get new access tokens."
+        case .fly: "Other apps running as you can copy the access token from ~/.fly/config.yml and reuse it to access Fly."
+        case .railway: "A script that reads the login token in ~/.railway/config.json can access Railway as you."
+        case .hog: "A process that can read PostHog’s credentials.json can copy your API key and use it outside the CLI."
+        case .supabase: "If the CLI saved your token in ~/.supabase/access-token, other apps running as you can copy it and access your projects."
+        case .vercel: "A script that reads the token in Vercel’s auth.json can use it to access your account."
+        case .doctl: "Other apps running as you can copy access tokens from doctl’s configuration and reuse them for the corresponding accounts."
+        case .keyring: "Scripts that can use the original keyring command may be able to request saved passwords by service and account name."
+        case .jq: ""
+        }
+    }
+
+    var explanation: String { exposure + "\n\n" + guidance.detail }
+
     var guidance: (arguments: String?, detail: String) {
         switch package {
-        case .gh: ("auth logout", "gh 2.106+ revokes recognized CLI OAuth tokens, affecting copies. Revoke personal tokens in GitHub Settings.")
-        case .aws: ("sso logout", "Clears cached SSO sessions across all profiles. Rotate or deactivate long-lived access keys in IAM.")
+        case .gh: ("auth logout", "gh 2.106+ attempts to revoke recognized CLI OAuth tokens, affecting copies. Older versions only sign out locally. Revoke personal tokens in GitHub Settings.")
+        case .aws: ("sso logout", "This command clears cached SSO sessions across all profiles. It leaves access keys in place. After migration, import the keys you need into IrnBru and remove plaintext copies separately. Rotate or deactivate exposed keys in IAM.")
         case .gcloud: ("auth revoke", "Revokes the active user’s grant. For service accounts this only removes local access. Disable exposed keys in Google Cloud IAM.")
         case .az: ("logout", "Signs out the active account. Repeat for other accounts and rotate exposed service principal secrets in Microsoft Entra.")
         case .cf: ("auth logout", "Signs out the default profile. Repeat with --profile for other profiles. Revoke API tokens in Cloudflare.")
@@ -135,18 +156,13 @@ struct SignOutRun {
             views.addArrangedSubview(view)
             view.widthAnchor.constraint(equalTo: views.widthAnchor).isActive = true
         }
-        func label(_ text: String) -> NSTextField {
-            let field = NSTextField(wrappingLabelWithString: text)
-            field.textColor = .secondaryLabelColor
-            field.font = .systemFont(ofSize: 12)
-            field.preferredMaxLayoutWidth = 660
-            field.setContentCompressionResistancePriority(.required, for: .vertical)
-            return field
-        }
-        let intro = NSTextField(labelWithString: "Sign out of your old tools, then sign back in with IrnBru after migration.")
+        let intro = NSTextField(wrappingLabelWithString: "We recommend signing out. Other apps could reuse your old tools’ credentials.\nWhen you sign back in, IrnBru protects your credentials in Keychain.")
         intro.alignment = .center
         intro.font = .systemFont(ofSize: 15)
+        intro.preferredMaxLayoutWidth = 660
+        intro.setContentCompressionResistancePriority(.required, for: .vertical)
         add(intro)
+        views.setCustomSpacing(22, after: intro)
 
         let list = NSStackView()
         list.orientation = .vertical
@@ -204,15 +220,11 @@ struct SignOutRun {
         add(card)
         summary.font = .systemFont(ofSize: 12, weight: .medium)
         copy.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: "Copy Commands")
-        copy.imagePosition = .imageOnly
-        copy.isBordered = false
-        copy.toolTip = "Copy Commands"
+        copy.imagePosition = .imageLeading
+        copy.bezelStyle = .rounded
         copy.target = self
         copy.action = #selector(copyCommands)
         add(NSStackView(views: [summary, NSView(), copy]))
-        let warning = label("Signing out can affect other sessions. Check each provider for tokens or keys you still need to revoke.")
-        warning.alignment = .center
-        add(warning)
         details.behavior = .transient
         update()
     }
@@ -231,7 +243,7 @@ struct SignOutRun {
             code.preferredMaxLayoutWidth = 340
             body.addArrangedSubview(code)
         }
-        let detail = NSTextField(wrappingLabelWithString: tool.guidance.detail)
+        let detail = NSTextField(wrappingLabelWithString: tool.explanation)
         detail.preferredMaxLayoutWidth = 340
         body.addArrangedSubview(detail)
         if tool.package == .aws {
@@ -253,10 +265,10 @@ struct SignOutRun {
     @objc private func update() {
         for row in rows {
             row.box.isEnabled = !busy && row.tool.command != nil
-            row.box.setAccessibilityHelp(row.status.stringValue + " " + row.tool.guidance.detail)
+            row.box.setAccessibilityHelp(row.status.stringValue + " " + row.tool.explanation)
         }
         copy.isEnabled = !busy && !selected.isEmpty
-        summary.stringValue = busy ? "Finish the prompts in Terminal before continuing." : "\(selected.count) of \(tools.count) selected"
+        summary.stringValue = busy ? "Finish the prompts in Terminal before continuing." : ""
         changed()
     }
     @objc private func copyCommands() {
@@ -321,7 +333,8 @@ struct SignOutRun {
         reviewed = true
         for row in rows where row.box.state == .on {
             let ok = job.completed(row.tool)
-            row.status.stringValue = ok ? "Command succeeded" : "Needs attention"
+            let success = row.tool.package == .aws ? "SSO logout succeeded · Keys unchanged" : "Command succeeded"
+            row.status.stringValue = ok ? success : "Needs attention"
             row.status.textColor = ok ? .secondaryLabelColor : .systemOrange
             if ok {
                 failed.remove(row.tool.package)
