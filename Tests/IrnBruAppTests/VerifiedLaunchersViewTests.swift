@@ -122,7 +122,7 @@ import Testing
         let page = VerifiedLaunchersView { nil }
         page.present(snapshot)
         let toolbar = try #require(page.toolbarItems.compactMap { $0 as? NSMenuToolbarItem }.first)
-        #expect(toolbar.menu.items.first?.title == "Recent Launchers")
+        #expect(toolbar.menu.items.first(where: { !$0.isHidden })?.title == "Recent Launchers")
         let item = try #require(toolbar.menu.items.first { $0.representedObject as? String == id })
         var next = snapshot.settings
         next.addReference(try #require(item.representedObject as? String), to: gate)

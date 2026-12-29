@@ -330,7 +330,8 @@ import Testing
     #expect(revealFrame.minX >= pathFrame.maxX)
     #expect(revealFrame.minX - pathFrame.maxX < 12)
     #expect(abs(revealFrame.midY - pathFrame.midY) < 2)
-    #expect(revealFrame.width <= 16)
+    // AppKit rounds the two edges to backing pixels independently.
+    #expect(revealFrame.width <= 16 + 1 / editor.window.backingScaleFactor)
     #expect(pathLabel.bounds.height < 20)
     #expect(pathLabel.bounds.width < pathLabel.intrinsicContentSize.width)
     #expect(content.bounds.contains(revealFrame))
