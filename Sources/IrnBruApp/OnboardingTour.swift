@@ -135,14 +135,13 @@ private struct Marquee: View {
     let reverse: Bool
 
     var body: some View {
-        // A repeatForever offset is retimed to the page animation when SwiftUI
-        // removes the view. Keep both rows on the same independent clock.
+        // Drive scrolling independently, but inherit the page transition.
+        // Clearing the transaction makes the tiles jump to the end of the slide.
         let tiles = row
         let width = CGFloat(names.count) * 64
         TimelineView(.animation(paused: reduceMotion)) { _ in
             let phase = reduceMotion ? 0.5 : CACurrentMediaTime().truncatingRemainder(dividingBy: 48) / 48
             tiles.offset(x: (reverse ? -96 : -192) + (0.5 - phase) * width * (reverse ? -1 : 1))
-                .transaction { $0.animation = nil }
         }
         .frame(width: reverse ? 680 : 560)
         .mask(LinearGradient(colors: [.clear, .white, .white, .white, .clear], startPoint: .leading, endPoint: .trailing))
