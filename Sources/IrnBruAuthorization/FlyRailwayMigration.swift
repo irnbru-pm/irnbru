@@ -1,0 +1,163 @@
+import Darwin
+import Foundation
+
+/// The helper derives both source and destination from the approved tool.
+package enum FlyRailwayMigration {
+    case fly, railway
+
+    private var service: VaultStore.CredentialService { self == .fly ? .fly : .railway }
+    var key: String {
+        get throws {
+            switch self {
+            case .fly: FlyContext(app: nil, command: nil).key
+            case .railway: try CloudSessionContext(profile: "default").key(for: .railway)
+            }
+        }
+    }
+
+    struct Import {
+        let value: Data
+        let cleaned: Data
+        let projects: Data?
+    }
+
+    static func flyLogin(_ source: String) throws -> Import {
+        let invalid = AuthorizationFailure("Unsupported Fly login. Check ~/.fly/config.yml or sign in again.")
+        var token: String?
+        var kept = [String]()
+        // Only accept the single top-level scalar emitted by flyctl.
+        for line in source.components(separatedBy: "\n") {
+            let field = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if field.hasPrefix("#") || !field.lowercased().contains("access_token") {
+                kept.append(line)
+                continue
+            }
+            guard token == nil, line.hasPrefix("access_token:") else { throw invalid }
+            var value = String(field.dropFirst("access_token:".count)).trimmingCharacters(in: .whitespaces)
+            if let quote = value.first, quote == "'" || quote == "\"" {
+                guard value.count > 2, value.last == quote else { throw invalid }
+                value = String(value.dropFirst().dropLast())
+            }
+            guard !["null", "true", "false"].contains(value.lowercased()),
+                  value.wholeMatch(of: #/[a-zA-Z0-9_][a-zA-Z0-9_ +/.,:=-]*/#) != nil else { throw invalid }
+            try FlyContext.validateToken(value)
+            token = value
+        }
+        guard let token else { throw invalid }
+        return Import(value: Data(token.utf8), cleaned: Data(kept.joined(separator: "\n").utf8), projects: nil)
+    }
+
+    private struct User: Codable {
+        let id, token, accessToken, refreshToken: String?
+        let tokenExpiresAt: Int64?
+    }
+
+    static func railwayLogin(_ source: String) throws -> Import {
+        let invalid = AuthorizationFailure("Incomplete or unsupported Railway login. Review the production account or sign in again.")
+        let data = Data(source.utf8)
+        guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let fields = root["user"] as? [String: Any],
+              Set(fields.keys).isSubset(of: ["id", "token", "accessToken", "refreshToken", "tokenExpiresAt"]) else { throw invalid }
+        // Foundation collapses duplicate keys. Count object members in the input
+        // before rewriting anything, including escaped keys and nested objects.
+        func members(_ object: Any) -> Int {
+            if let dict = object as? [String: Any] { return dict.values.reduce(dict.count) { $0 + members($1) } }
+            if let array = object as? [Any] { return array.reduce(0) { $0 + members($1) } }
+            return 0
+        }
+        let strings = source.matches(of: #/"(?:[^"\\]|\\.)*"\s*(:)?/#)
+        guard strings.lazy.filter({ $0.1 != nil }).count == members(root) else { throw invalid }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let raw = try JSONSerialization.data(withJSONObject: fields)
+        guard let user = try? JSONDecoder().decode(User.self, from: raw) else { throw invalid }
+        func valid(_ token: String?) -> Bool {
+            guard let token, !token.isEmpty, token != "@av" else { return false }
+            return token.utf8.allSatisfy { (33...126).contains($0) }
+        }
+        let legacy = valid(user.token) && user.accessToken == nil && user.refreshToken == nil && user.tokenExpiresAt == nil
+        let oauth = user.token == nil && valid(user.accessToken) && valid(user.refreshToken)
+        guard legacy || oauth else { throw invalid }
+        let value = try encoder.encode(user)
+        guard value.count <= 65536 else { throw invalid }
+        root["user"] = fields.filter { $0.key == "id" }
+        let cleaned = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        // Only project links belong in the isolated CLI preferences. Never copy
+        // executable settings (editor), arbitrary config keys or login material.
+        var projects: Data?
+        if let links = root["projects"] as? [String: Any], !links.isEmpty {
+            struct Link: Codable {
+                let projectPath, project: String
+                let name, environment, environmentName, service: String?
+            }
+            struct Preferences: Encodable {
+                let projects: [String: Link]
+                let user = [String: String]()
+            }
+            let input = try JSONSerialization.data(withJSONObject: links)
+            guard let decoded = try? JSONDecoder().decode([String: Link].self, from: input),
+                  decoded.allSatisfy({ $0.key == $0.value.projectPath && $0.key.hasPrefix("/") }) else { throw invalid }
+            projects = try encoder.encode(Preferences(projects: decoded))
+        }
+        return Import(value: value, cleaned: cleaned, projects: projects)
+    }
+
+    package func migrate(didSave: () -> Void, confirmCleanup: () -> Bool) throws -> String? {
+        let store = service.store
+        return try migrate(home: NSHomeDirectory(), insert: store.insertIfAbsent, read: store.read,
+                           didSave: didSave, confirmCleanup: confirmCleanup)
+    }
+
+    func migrate(home: String, insert: (Data, String) throws -> Void, read: (String) throws -> Data?,
+                 didSave: () -> Void, confirmCleanup: () -> Bool) throws -> String? {
+        let path = home + (self == .fly ? "/.fly/config.yml" : "/.railway/config.json")
+        let original = try AWSProfiles.read(path, strictCacheFile: true)
+        let login = try self == .fly ? Self.flyLogin(original) : Self.railwayLogin(original)
+        let account = try key
+        func verify() throws {
+            guard let stored = try read(account) else { throw AuthorizationFailure("Unable to verify the protected login.") }
+            if stored == login.value { return }
+            if self == .railway,
+               let existing = try? JSONSerialization.jsonObject(with: stored) as? NSDictionary,
+               existing == (try JSONSerialization.jsonObject(with: login.value) as? NSDictionary) { return }
+            throw AuthorizationFailure("IrnBru has a different login. The original was kept.")
+        }
+        try insert(login.value, account)
+        try verify()
+        didSave()
+        var warnings = [String]()
+        if let projects = login.projects {
+            let dir = URL(fileURLWithPath: home).appendingPathComponent(".railway-irnbru")
+            do {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                let file = dir.appendingPathComponent("config.json")
+                let fd = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW_ANY, 0o600)
+                guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+                let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                try handle.write(contentsOf: projects)
+                try handle.close()
+            } catch { warnings.append("Project links stayed in the stock Railway config. Check your projects before use.") }
+        }
+        if confirmCleanup() {
+            do {
+                try verify()
+                // Stage only sanitized data, with private permissions even under a permissive umask.
+                let temporary = path + "." + UUID().uuidString
+                let fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW_ANY, 0o600)
+                guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+                let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                defer { unlink(temporary) }
+                try handle.write(contentsOf: login.cleaned)
+                try handle.close()
+                guard try AWSProfiles.read(path, strictCacheFile: true).utf8.elementsEqual(original.utf8) else {
+                    return "The original configuration changed. Review it before removing credentials."
+                }
+                guard rename(temporary, path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+                guard try Data(AWSProfiles.read(path, strictCacheFile: true).utf8) == login.cleaned else {
+                    return "Couldn’t verify local cleanup. Review the original configuration."
+                }
+            } catch { warnings.append("Couldn’t safely remove the original login. Review the stock configuration.") }
+        }
+        return warnings.isEmpty ? nil : warnings.joined(separator: " ")
+    }
+}

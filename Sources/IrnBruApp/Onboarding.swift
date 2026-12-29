@@ -781,7 +781,7 @@ struct OnboardingDiscovery {
         let tools = Set(installed.compactMap(ManagedPackage.init(installName:))).subtracting([.jq])
         guard !tools.isEmpty else { return }
         let signIns = tools.contains(.aws) ? ssoSignIns() : []
-        let review = CredentialMigrationReview(tools: tools.sorted { $0.name < $1.name }, canImport: canImport, signIns: signIns) { [weak self] tool, profile, reply in
+        let review = CredentialMigrationReview(tools: tools.sorted { $0.name < $1.name }, canImport: canImport, signIns: signIns, hasLogin: hasLogin) { [weak self] tool, profile, reply in
             guard let helper = self?.peer() else { reply(.failed, nil, "Reconnect to IrnBru Helper and retry."); return }
             helper.migrateToolCredentials(tool.rawValue, ssoProfile: profile, reply: reply)
         }

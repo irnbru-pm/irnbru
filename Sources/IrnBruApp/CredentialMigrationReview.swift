@@ -8,6 +8,8 @@ import IrnBruUI
 extension ManagedPackage {
     var importScope: String? {
         switch self {
+        case .fly: "Fly account"
+        case .railway: "Production account"
         case .gh: "Saved GitHub accounts"
         case .aws: "Access keys"
         case .gcloud: "Google user accounts"
@@ -30,6 +32,8 @@ extension ManagedPackage {
         case .aws: "Import supported access key pairs from ~/.aws/credentials and ~/.aws/config. Named SSO sessions appear separately. Renew console sessions in AWS CLI."
         case .gh: "Import configured accounts from hosts.yml and Keychain. macOS may request access. After verification, you can remove the original GitHub CLI Keychain entries."
         case .gcloud: "Import standard user logins from the default configuration. Service accounts and application default credentials stay separate."
+        case .fly: "Import the saved Fly login. You can remove just the account token after verification."
+        case .railway: "Import the production login and copy project links if you have no managed settings yet. Staging and development logins stay separate."
         case .keyring: "Add the entries you need in IrnBru’s Keyring."
         default: "Sign in again with the protected tool. Your original login stays in place."
         }
@@ -85,7 +89,7 @@ extension ManagedPackage {
     var retrying: Bool { rows.contains { $0.error != nil && $0.box?.state == .on } }
 
     init(tools: [ManagedPackage], canImport: (ManagedPackage) -> Bool,
-         signIns: [AWSProfiles.SignIn] = [],
+         signIns: [AWSProfiles.SignIn] = [], hasLogin: (ManagedPackage) -> Bool = { _ in false },
          importer: @escaping Import) {
         self.importer = importer
         super.init()
@@ -135,7 +139,8 @@ extension ManagedPackage {
             box.state = available ? .on : .off
             let mark = NSHostingView(rootView: ToolMark(name: tool == .keyring ? "key.fill" : tool.rawValue)
                 .frame(width: 21, height: 21).foregroundStyle(Color(nsColor: .irnBruAccentInk)).accessibilityHidden(true))
-            let status = NSTextField(labelWithString: signIn.map { "Import · " + $0.session } ?? (available ? (tool.importScope ?? tool.signIn) : tool.signIn))
+            let fallback = !available && hasLogin(tool) ? "Sign in again · " + tool.signIn : tool.signIn
+            let status = NSTextField(labelWithString: signIn.map { "Import · " + $0.session } ?? (available ? (tool.importScope ?? tool.signIn) : fallback))
             status.lineBreakMode = .byTruncatingTail
             status.toolTip = signIn?.session
             status.textColor = .secondaryLabelColor

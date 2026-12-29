@@ -345,6 +345,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 switch package {
                 case .aws: source = "all supported access key pairs in ~/.aws/config and ~/.aws/credentials"
                 case .gh: source = "the configured GitHub CLI accounts in hosts.yml and macOS Keychain. macOS may ask for access"
+                case .fly:
+                    _ = try SignedCLIPackage.fly.executable
+                    source = "the Fly account login from ~/.fly/config.yml"
+                case .railway:
+                    _ = try SignedCLIPackage.railway.executable
+                    source = "the production Railway login from ~/.railway/config.json and project links if IrnBru has no Railway settings yet"
                 case .gcloud:
                     _ = try SignedCLIPackage.gcloud.executable
                     source = "all supported Google Cloud user logins in ~/.config/gcloud/credentials.db"
@@ -377,6 +383,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     details = "Remove the imported tokens from hosts.yml and the matching original GitHub CLI items from your login Keychain. This can sign other tools out."
                 case .gcloud:
                     details = "Remove migrated accounts from Google Cloud’s local databases and legacy files. Redact recognizable access, refresh and ID tokens in Google Cloud logs, including older logins. Other log text stays in place."
+                case .fly:
+                    details = "Remove the account token from ~/.fly/config.yml. Other Fly settings stay in place."
+                case .railway:
+                    details = "Remove the production login tokens from ~/.railway/config.json. Project links and other settings stay in place."
                 case .aws where sso != nil:
                     details = "Remove the selected session file. Other AWS tools may need to sign in again. Your profiles stay in place."
                 default:
@@ -412,6 +422,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             case .aws:
                 try HomebrewCredentialMigration.moveAWS(confirmCleanup: cleanup)
                 warning = HomebrewCredentialMigration.auditAWSKeys()
+            case .fly, .railway:
+                let provider: FlyRailwayMigration = package == .fly ? .fly : .railway
+                let target: SignedCLIPackage = package == .fly ? .fly : .railway
+                _ = try target.executable
+                let policy = try gate(package.rawValue)
+                warning = try provider.migrate(didSave: { policy.closeApprovalWindows() }, confirmCleanup: cleanup)
             case .gh: warning = try HomebrewCredentialMigration.moveGitHub(confirmCleanup: cleanup)
             case .gcloud: warning = try HomebrewCredentialMigration.moveGcloud(confirmCleanup: cleanup)
             default: throw IPCError.invalidSnapshot

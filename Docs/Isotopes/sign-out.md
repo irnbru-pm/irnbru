@@ -7,6 +7,8 @@ After package installation, **Migrate Credentials** lists the hardened tools Irn
 | AWS CLI | Long-lived key pairs from the standard AWS config and credentials files. Import a [named SSO session](aws-sso.md) from the AWS CLI cache or sign in on first use. Renew console sessions separately. |
 | GitHub CLI | Accounts configured in `hosts.yml`. macOS may ask for permission to read GitHub CLI’s Keychain items. Cleanup removes matching local Keychain items and plaintext tokens after verification. |
 | Google Cloud CLI | Supported user logins in the default CLI database. Service accounts and application default credentials are separate. |
+| Fly | The account token from `~/.fly/config.yml`. Cleanup keeps other Fly settings. Separate deploy tokens stay where they are. |
+| Railway | The production account from `~/.railway/config.json`, including refresh credentials when present. IrnBru copies project links only if its own settings file is absent. Cleanup keeps your project links and other settings. |
 
 Other tools show how to sign in again. Use the ⓘ button to find the command under `/opt/bru/bin`. Keyring entries can be added individually in IrnBru.
 

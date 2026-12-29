@@ -774,15 +774,15 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         calls.append(tool)
         reply(.kept, nil, calls.count == 2 ? "Canceled" : nil)
     }
-    #expect(review.selected == [.aws, .gh])
+    #expect(review.selected == [.aws, .gh, .fly])
     #expect(calls.isEmpty)
     review.start()
     review.start()
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(review.retrying && review.selected == [.gh])
+    #expect(review.retrying && review.selected == [.gh, .fly])
     review.start()
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(calls == [.aws, .gh, .gh])
+    #expect(calls == [.aws, .gh, .gh, .fly])
     #expect(!review.busy && review.selected.isEmpty)
 }
 
@@ -1163,11 +1163,11 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
 
 @Test(arguments: [3, 7]) @MainActor func credentialListFitsReview(count: Int) throws {
     startTestApplication()
-    let packages: [ManagedPackage] = [.aws, .gh, .gcloud, .fly, .doctl, .az, .cf]
+    let packages: [ManagedPackage] = [.aws, .gh, .gcloud, .fly, .railway, .az, .cf]
     let review = CredentialMigrationReview(tools: Array(packages.prefix(count)), canImport: { _ in true }) { _, _, _ in
         Issue.record("Rendering must not trigger import")
     }
-    #expect(review.selected == [.aws, .gh, .gcloud])
+    #expect(review.selected == Array(packages.prefix(min(count, 5))))
     let view = review.views
     view.widthAnchor.constraint(equalToConstant: 692).isActive = true
     view.setFrameSize(view.fittingSize)
