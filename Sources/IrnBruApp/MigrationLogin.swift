@@ -9,6 +9,13 @@ struct MigrationLogin {
     var environment = ProcessInfo.processInfo.environment
     private var config: String { environment["XDG_CONFIG_HOME"] ?? home + "/.config" }
 
+    func ssoSignIns() -> [AWSProfiles.SignIn] {
+        let path = environment["AWS_CONFIG_FILE"] ?? home + "/.aws/config"
+        guard let config = try? AWSProfiles.read(path),
+              let profiles = try? AWSProfiles(config: config, credentials: "") else { return [] }
+        return profiles.ssoSignIns
+    }
+
     func canImport(_ package: ManagedPackage) -> Bool {
         switch package {
         case .aws:

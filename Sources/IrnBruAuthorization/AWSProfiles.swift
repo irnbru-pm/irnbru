@@ -35,6 +35,27 @@ public struct AWSProfiles: Sendable {
         guard merged.count <= 256 else { throw AWSCredentialError.invalidConfig("too many profiles") }
         values = merged
     }
+    package struct SignIn: Equatable, Sendable {
+        package let session: String
+        package let profile: String
+        package var sharedProfiles: [String] = []
+    }
+
+    package var ssoSignIns: [SignIn] {
+        var sessions: [String: SignIn] = [:]
+        for name in values.keys.sorted() where values[name]?["sso_session"] != nil {
+            guard let chain = try? AWSProfileChain.parse(config, selectedProfile: name),
+                  let sso = chain.sso else { continue }
+            let key = sso.sessionKey
+            if sessions[key] == nil {
+                sessions[key] = SignIn(session: sso.sessionName, profile: name)
+            } else {
+                sessions[key]?.sharedProfiles.append(name)
+            }
+        }
+        return sessions.values.sorted { $0.session < $1.session }
+    }
+
     public static func key(_ name: String) throws -> String {
         guard !name.isEmpty, name.utf8.count <= 128,
               name.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || [45,46,95,64,43].contains($0) }) else {

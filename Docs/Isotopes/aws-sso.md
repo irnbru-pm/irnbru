@@ -1,5 +1,10 @@
 # IAM Identity Center profiles
 
+Already have named SSO sessions? **Migrate Credentials** offers one browser
+sign-in per supported session. Select ⓘ to see which profiles share it.
+IrnBru keeps your existing profile settings and saves the new session in
+Keychain. The original AWS CLI cache stays in place.
+
 Run `aws configure sso` to create a profile. Choose a named SSO session
 and accept the default `sso:account:access` scope. The AWS wizard signs
 you in to choose an account and role. It saves your profile in

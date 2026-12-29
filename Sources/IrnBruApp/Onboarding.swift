@@ -320,6 +320,7 @@ struct OnboardingDiscovery {
         discovery.credentialPackages.filter { !migratedPackages.contains($0) }
     }
     private weak var pickerAction: NSButton?
+    private let ssoSignIns: () -> [AWSProfiles.SignIn]
     private let canImport: (ManagedPackage) -> Bool
     private let hasLogin: (ManagedPackage) -> Bool
     private var credentials: CredentialMigrationReview?
@@ -357,12 +358,14 @@ struct OnboardingDiscovery {
     init(peer: @escaping () -> EngineService?, install: @escaping (String, @escaping InstallReply) -> Void, enableHelper: @escaping () -> Void,
          shell: OnboardingShell? = nil, defaults: UserDefaults = .standard, discovery: OnboardingDiscovery = .scan(),
          hasLogin: @escaping (ManagedPackage) -> Bool = MigrationLogin().contains,
+         ssoSignIns: @escaping () -> [AWSProfiles.SignIn] = MigrationLogin().ssoSignIns,
          canImport: @escaping (ManagedPackage) -> Bool = MigrationLogin().canImport,
          uninstallHomebrew: @escaping (OnboardingDiscovery, Set<String>, HomebrewCleanup.Progress) async -> HomebrewCleanup.Report = HomebrewCleanup.uninstall,
          trashHomebrew: @escaping (UInt64, OnboardingDiscovery) async throws -> Bool = Onboarding.moveHomebrewToTrash, finished: @escaping () -> Void) {
         self.shell = shell
         self.peer = peer; self.install = install; self.enableHelper = enableHelper; self.finished = finished
         self.hasLogin = hasLogin
+        self.ssoSignIns = ssoSignIns
         self.canImport = canImport
         self.trashHomebrew = trashHomebrew
         self.uninstallHomebrew = uninstallHomebrew
@@ -779,7 +782,8 @@ struct OnboardingDiscovery {
     private func reviewCredentials(_ installed: Set<String>) {
         let tools = Set(installed.compactMap(ManagedPackage.init(installName:))).subtracting([.jq])
         guard !tools.isEmpty else { return }
-        let review = CredentialMigrationReview(tools: tools.sorted { $0.name < $1.name }, canImport: canImport) { [weak self] tool, reply in
+        let signIns = tools.contains(.aws) ? ssoSignIns() : []
+        let review = CredentialMigrationReview(tools: tools.sorted { $0.name < $1.name }, canImport: canImport, signIns: signIns) { [weak self] tool, reply in
             guard let helper = self?.peer() else { reply(false, "Reconnect to IrnBru Helper and retry."); return }
             helper.migrateToolCredentials(tool.rawValue, reply: reply)
         }

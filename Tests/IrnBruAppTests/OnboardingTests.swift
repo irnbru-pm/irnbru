@@ -826,7 +826,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         progress.step = .homebrew
         let wizard = Onboarding(peer: { nil }, install: { names, reply in reply(names, nil) }, enableHelper: {}, defaults: defaults,
                                 discovery: .init(tools: [], formulae: ["tree"], notes: [], credentialPackages: ["gh", "awscli", "flyctl"]),
-                                hasLogin: { $0 == .aws }, canImport: { $0 == .aws }, uninstallHomebrew: { _, names, _ in .init(removed: names) }, finished: {})
+                                hasLogin: { $0 == .aws }, ssoSignIns: { [] }, canImport: { $0 == .aws }, uninstallHomebrew: { _, names, _ in .init(removed: names) }, finished: {})
         wizard.updateHelperControls(status: .enabled, setupComplete: true)
         let root = try #require(wizard.window.contentView)
         let buttons = migrationButtons(root)
@@ -969,7 +969,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         Skipped formula.mxcl.made.swift-sh — sandboxed formula failed: expected an installed executable
         from /private/var/lib/irnbru/jobs
         """)
-    }, enableHelper: {}, defaults: defaults, discovery: discovery, canImport: { _ in true }, uninstallHomebrew: { source, successful, _ in
+    }, enableHelper: {}, defaults: defaults, discovery: discovery, ssoSignIns: { [] }, canImport: { _ in true }, uninstallHomebrew: { source, successful, _ in
         #expect(source.gcloudCasks["/opt/homebrew"] == ["gcloud-cli"])
         #expect(successful == Set(installed))
         return .init(removed: successful.union(["python@3.14"]))
@@ -1062,7 +1062,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
         reply("gh", "Skipped awscli — Download failed")
     }, enableHelper: {}, defaults: defaults,
         discovery: .init(tools: [], formulae: ["git"], notes: [], credentialPackages: ["gh", "awscli"], homebrewInode: 42),
-        hasLogin: { _ in false }, canImport: { _ in false }, uninstallHomebrew: { _, installed, _ in
+        hasLogin: { _ in false }, ssoSignIns: { [] }, canImport: { _ in false }, uninstallHomebrew: { _, installed, _ in
             cleaned = installed
             return .init(removed: installed)
         }, trashHomebrew: { _, _ in Issue.record("YOLO should keep Homebrew"); return false }, finished: {})
@@ -1175,4 +1175,60 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     if let scroll = first.enclosingScrollView {
         #expect(scroll.documentView!.frame.height > scroll.contentSize.height)
     }
+}
+
+@Test @MainActor func credentialMigrationGroupsAWSSSOAndRetriesOnlyFailedSession() async throws {
+    _ = NSApplication.shared
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let directory = home.appendingPathComponent(".aws")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let login = MigrationLogin(home: home.path, environment: [:])
+    #expect(login.ssoSignIns().isEmpty)
+    let config = """
+    [profile work]
+    sso_session = company
+    sso_account_id = 123456789012
+    sso_role_name = Developer
+    [profile admin]
+    sso_session = company
+    sso_account_id = 234567890123
+    sso_role_name = Admin
+    [profile staging]
+    sso_session = test
+    sso_account_id = 345678901234
+    sso_role_name = Developer
+    [profile broken]
+    sso_session = missing
+    [sso-session company]
+    sso_start_url = https://company.awsapps.com/start
+    sso_region = us-east-1
+    [sso-session test]
+    sso_start_url = https://test.awsapps.com/start
+    sso_region = us-east-1
+    """
+    try config.write(to: directory.appendingPathComponent("config"), atomically: true, encoding: .utf8)
+    let sessions = login.ssoSignIns()
+    #expect(sessions.map(\.session) == ["company", "test"])
+    #expect(sessions.first?.sharedProfiles == ["work"])
+    let onlySSO = CredentialMigrationReview(tools: [.aws], canImport: login.canImport, signIns: sessions) { _, _ in
+        Issue.record("No access keys")
+    }
+    #expect(onlySSO.selected == [.aws, .aws])
+    var calls: [String] = []
+    let review = CredentialMigrationReview(tools: [.aws], canImport: { _ in true }, signIns: sessions, login: { profile, reply in
+        calls.append(profile)
+        reply(calls.count == 3 ? "Canceled" : nil)
+    }) { tool, reply in
+        calls.append(tool.rawValue)
+        reply(false, nil)
+    }
+    #expect(calls.isEmpty)
+    review.start()
+    for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(review.retrying && review.selected == [.aws])
+    review.start()
+    for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(calls == ["aws", "admin", "staging", "staging"])
+    #expect(!review.busy && review.selected.isEmpty)
 }
