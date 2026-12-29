@@ -25,7 +25,7 @@ enum MigrationCleanup: Int, Codable {
     }()
 
     init(boxes: [NSButton], footer: NSStackView) {
-        self.boxes = boxes
+        self.boxes = boxes.sorted { $0.title < $1.title }
         let height = min(332, 18 + 24 * boxes.count)
         super.init(frame: NSRect(x: 0, y: 0, width: 480, height: height + 32))
         orientation = .vertical

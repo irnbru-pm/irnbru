@@ -1070,6 +1070,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(primary.keyEquivalent == "\r")
     primary.clickForTest()
     let picker = try #require(wizard.window.attachedSheet)
+    let table = try #require(migrationTable(picker.contentView!))
+    let titles = (0..<table.numberOfRows).compactMap { row in
+        (table.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSButton)?.title
+    }
+    #expect(titles == ["awscli", "gh", "git"])
     let controls = migrationButtons(picker.contentView!)
     let cleanup = try #require(controls.compactMap { $0 as? NSPopUpButton }.first)
     #expect(cleanup.titleOfSelectedItem == "Uninstall Migrated Packages")
