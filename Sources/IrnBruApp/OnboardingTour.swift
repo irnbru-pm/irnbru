@@ -104,10 +104,13 @@ private func artwork(_ name: String) -> Image {
     private(set) var sheet: NSWindow?
     private var afterDismiss: (() -> Void)?
 
-    func present(on parent: NSWindow, quit: @escaping () -> Void, retry: @escaping () -> Void) {
+    func present(on parent: NSWindow, cancel: @escaping () -> Void, retry: @escaping () -> Void) {
         phase = .checking
         guard sheet == nil else { return }
-        let view = HelperProgressView(model: self, quit: quit, retry: retry)
+        let view = HelperProgressView(model: self, cancel: { [weak self] in
+            cancel()
+            self?.dismiss()
+        }, retry: retry)
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.styleMask = [.titled]
         window.title = "Enable IrnBru"
@@ -132,7 +135,7 @@ private func artwork(_ name: String) -> Image {
 
 struct HelperProgressView: View {
     let model: HelperApproval
-    let quit: () -> Void
+    let cancel: () -> Void
     let retry: () -> Void
 
     var body: some View {
@@ -159,7 +162,7 @@ struct HelperProgressView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .accessibilityLabel("The IrnBru switch is on the right side of the row.")
             HStack {
-                Button("Quit IrnBru", action: quit)
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 if case .failed = model.phase {
                     Button("Try Again", action: retry).buttonStyle(.borderedProminent)
                 } else {

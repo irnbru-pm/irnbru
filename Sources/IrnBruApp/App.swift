@@ -646,8 +646,10 @@ import ServiceManagement
         guard !registeringInstaller else { return }
         let service = InstallerUpdate.service
         if service.status != .enabled || helperApproval.sheet != nil {
-            helperApproval.present(on: onboarding?.window ?? window, quit: { [weak self] in self?.quitWindow() },
-                                   retry: { [weak self] in self?.enableInstaller() })
+            helperApproval.present(on: onboarding?.window ?? window, cancel: { [weak self] in
+                self?.approvalMonitor?.cancel()
+                self?.onboarding?.cancelHelperSetup()
+            }, retry: { [weak self] in self?.enableInstaller() })
         }
         if service.status == .requiresApproval {
             _ = showInstallerApproval()

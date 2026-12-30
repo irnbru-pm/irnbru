@@ -40,6 +40,7 @@ private struct ShellFixture {
     for skip in [true, false] {
         let wizard = Onboarding(peer: { nil }, install: { _, _ in }, enableHelper: {}, shell: fixture.shell,
                                 defaults: defaults, discovery: .init(tools: [], formulae: [], notes: []), finished: {})
+        wizard.updateHelperControls(status: .enabled, setupComplete: true)
         let root = try #require(wizard.window.contentView)
         let host = try #require(root.subviews.compactMap { $0 as? NSHostingView<OnboardingTour> }.first)
         let model = host.rootView.model

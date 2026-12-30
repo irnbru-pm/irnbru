@@ -511,6 +511,12 @@ struct OnboardingDiscovery {
         }
         updateMigrationControls()
     }
+    func cancelHelperSetup() {
+        afterHelperSetup = nil
+        progress.awaitingHelper = nil
+        updateMigrationControls()
+    }
+
     func resumeHelperSetup() {
         guard afterHelperSetup == nil else { return }
         if progress.step == .finish {
@@ -839,6 +845,10 @@ struct OnboardingDiscovery {
             if credentials.selected.isEmpty { finishCredentials() } else { credentials.start() }
             return
         }
+        if progress.step == .finish && !helperEnabled {
+            withHelper {}
+            return
+        }
         if progress.step == .finish, case .offer(let edit) = model.shell {
             checkShell(edit)
             render()
@@ -847,6 +857,8 @@ struct OnboardingDiscovery {
         if progress.step == .homebrew && !showingResults {
             if canReviewMigration { chooseMigration() }
             else { finishWithoutMigration() }
+        } else if progress.step == .homebrew {
+            withHelper { [weak self] in self?.advance() }
         } else {
             advance()
         }
@@ -867,7 +879,7 @@ struct OnboardingDiscovery {
         updateMigrationControls()
     }
     private var waitingForInstaller: Bool {
-        progress.step == .homebrew && (helperBusy || helperChecking || afterHelperSetup != nil)
+        (progress.step == .homebrew || progress.step == .finish) && (helperBusy || helperChecking || afterHelperSetup != nil)
     }
 
     @objc private func updateMigrationControls() {
@@ -888,7 +900,7 @@ struct OnboardingDiscovery {
         switch progress.step {
         case .welcome: title = "Next"
         case .paranoia: title = settingsBusy ? "Saving…" : "Save & Continue"
-        case .homebrew where waitingForInstaller: title = helperBusy ? "Enabling…" : "Checking…"
+        case .homebrew where waitingForInstaller, .finish where waitingForInstaller: title = helperBusy ? "Enabling…" : "Checking…"
         case .homebrew where migrating: title = "Migrating…"
         case .homebrew where showingResults: title = "Continue"
         case .homebrew:
@@ -906,6 +918,7 @@ struct OnboardingDiscovery {
                 skip.title = "Skip Remaining"
                 title = credentials.retrying ? "Retry & Resume" : "Resume Import"
             } else { title = "Migrate Credentials" }
+        case .finish where !helperEnabled: title = "Enable Helper…"
         case .finish where model.shell == .updating: title = "Updating…"
         case .finish:
             if case .offer(let edit) = model.shell {

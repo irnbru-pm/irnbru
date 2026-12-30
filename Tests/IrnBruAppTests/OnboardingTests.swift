@@ -225,13 +225,12 @@ func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, relaunch: Boo
     var enabled = 0
     var installs: [String] = []
     let approval = HelperApproval()
-    var quit = false
     weak var parent: NSWindow?
     func makeWizard() -> Onboarding {
         let wizard = Onboarding(peer: { nil }, install: { names, _ in installs.append(names) },
                                 enableHelper: {
                                     enabled += 1
-                                    if let parent { approval.present(on: parent, quit: { quit = true }, retry: {}) }
+                                    if let parent { approval.present(on: parent, cancel: { Issue.record("Unexpected cancellation") }, retry: {}) }
                                 }, defaults: defaults,
                                 discovery: .init(tools: [], formulae: ["bash", "tree"], notes: []), finished: {})
         parent = wizard.window
@@ -268,8 +267,6 @@ func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, relaunch: Boo
     }
     #expect(progress.awaitingHelper?.names == (migrate ? ["bash"] : []))
     if relaunch {
-        instructions.rootView.quit()
-        #expect(quit)
         #expect(installs.isEmpty)
         approval.dismiss()
         wizard = makeWizard()
@@ -297,6 +294,40 @@ func onboardingWaitsForHelperAfterMigrationDecision(migrate: Bool, relaunch: Boo
         for _ in 0..<100 where installs.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
     }
     #expect(installs == (migrate ? ["bash"] : []))
+}
+
+@Test(arguments: [false, true]) @MainActor
+func onboardingCancelHelperKeepsCurrentStep(atFinish: Bool) throws {
+    startTestApplication()
+    let suite = "onboarding-cancel-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let progress = OnboardingProgress(defaults: defaults)
+    progress.step = atFinish ? .finish : .homebrew
+    let step = progress.step
+    let approval = HelperApproval()
+    weak var current: Onboarding?
+    let wizard = Onboarding(peer: { nil }, install: offlineInstall, enableHelper: {
+        guard let current else { return }
+        approval.present(on: current.window, cancel: { [weak current] in current?.cancelHelperSetup() }, retry: {})
+    }, defaults: defaults, discovery: .init(tools: [], formulae: [], notes: []),
+       finished: { Issue.record("Finished without the helper") })
+    current = wizard
+    wizard.updateHelperControls(status: .requiresApproval)
+    let next = try #require(migrationButtons(wizard.window.contentView!).first {
+        $0.title == (atFinish ? "Enable Helper…" : "Continue")
+    })
+    for _ in 0..<2 {
+        next.clickForTest()
+        let view = try #require(approval.sheet?.contentViewController as? NSHostingController<HelperProgressView>)
+        view.rootView.cancel()
+        #expect(wizard.window.attachedSheet == nil)
+        #expect(progress.awaitingHelper == nil)
+        #expect(progress.step == step)
+        #expect(next.isEnabled)
+    }
+    wizard.updateHelperControls(status: .enabled, setupComplete: true)
+    #expect(progress.step == step)
 }
 
 @Test(arguments: [0, 1, 137]) @MainActor
