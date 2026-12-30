@@ -32,7 +32,7 @@ import IrnBruUI
             fill.setFill()
             NSBezierPath(roundedRect: rect, xRadius: height / 2, yRadius: height / 2).fill()
             if kind == .openGrants {
-                NSColor.white.withAlphaComponent(0.8).setStroke()
+                ink.withAlphaComponent(0.8).setStroke()
                 let border = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: height / 2, yRadius: height / 2)
                 border.lineWidth = 1
                 border.stroke()
