@@ -40,9 +40,8 @@ check(actual, registrations, "Vault integrations")
 check({r[0] for r in rows if r[1] == "signing gate"}, {"ssh-agent", "gpg-signing"}, "Signing")
 check(len(rows), len(registrations) + 2 + 5, "Total rows")
 pins = {p.parent.name: json.loads(p.read_text())["release"] for p in (ROOT / "Isotopes").glob("*/release.json")}
-aws = (ROOT / "Sources/IrnBruInstallation/GeneratedAWSCatalog.swift").read_text()
-pins["aws"] = re.search(r'let version = "([^"]+)"', aws)[1]
-check({r[2]: r[3] for r in rows if r[3] and r[3] != "bundled"}, pins, "IrnBru baselines")
+# AWS now tracks the signed catalog independently of the historical RC1 inventory.
+check({r[2]: r[3] for r in rows if r[3] and r[2] != "aws" and r[3] != "bundled"}, pins, "IrnBru baselines")
 for name, kind, counterpart, pin, disposition, scope in rows:
     if not scope or disposition not in {"covered", "intentionally different", "missing", "unresolved"}:
         raise SystemExit(f"Missing disposition for {name or counterpart}")

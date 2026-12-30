@@ -95,7 +95,6 @@ codesign --force --sign "$identity" --options runtime --timestamp --identifier d
 codesign --force --sign "$identity" --options runtime --timestamp --identifier dev.mxcl.irnbru.preparer "$app/Contents/Library/PrivilegedHelperTools/bru-prepare"
 rm -rf "$app/Contents/Resources/Isotopes"
 mkdir -p "$app/Contents/Resources/Isotopes"
-cp Isotopes/aws/manifest.json "$app/Contents/Resources/Isotopes/aws-manifest.json"
 cp Build/catalog/IrnBruAWS "$app/Contents/Resources/Isotopes/"
 python3 - "$app" "$helper" "${IRNBRU_APP_VERSION:-$(<VERSION)}" "$component_catalog" "$rust_profile" <<'PY'
 import json, os, plistlib, sys

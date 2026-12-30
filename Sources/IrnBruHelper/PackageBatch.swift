@@ -79,7 +79,7 @@ struct CLIUpgradeBatch: Decodable {
               batch.bottles.allSatisfy(BottlePlan.validName),
               Set(batch.bottles).count == batch.bottles.count,
               Set(batch.tools).count == batch.tools.count,
-              batch.tools.allSatisfy({ $0.candidate != nil }) else { return nil }
+              batch.tools.allSatisfy({ $0 != .jq }) else { return nil }
         self = batch
     }
 }

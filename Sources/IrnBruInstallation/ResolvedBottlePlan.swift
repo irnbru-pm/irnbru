@@ -29,7 +29,8 @@ public struct ResolvedBottlePlan: Codable, Sendable {
     }
     let packages: [Package]
     public var packageNames: [String] { packages.map(\.name) }
-    public init(data: Data) throws {
+    public init(data: Data) throws { try self.init(data: data, vendors: nil) }
+    init(data: Data, vendors: VendorCatalog?) throws {
         guard data.count <= 8 * 1024 * 1024 else { throw BottlePlan.invalid() }
         packages = try JSONDecoder().decode([Package].self, from: data)
         guard !packages.isEmpty, packages.count <= BottlePlan.maximumResolvedPackages else { throw BottlePlan.invalid() }
@@ -63,15 +64,15 @@ public struct ResolvedBottlePlan: Codable, Sendable {
                 else { throw BottlePlan.invalid() }
                 formulaDependencies.insert(package.name)
             } else if package.name == "mise" || package.bottle_tag == MiseRelease.tag {
-                guard package.name == "mise", package.bottle_tag == MiseRelease.tag,
-                      package.version == MiseRelease.version, package.notices == [MiseRelease.notice],
-                      package.bottle_url == MiseRelease.url, package.bottle_digest == MiseRelease.archive,
+                guard let pin = vendors?.mise, package.name == "mise", package.bottle_tag == MiseRelease.tag,
+                      package.version == pin.version, package.notices == [MiseRelease.notice],
+                      package.bottle_url == MiseRelease.url(pin.version), package.bottle_digest == pin.archive,
                       package.dependencies.isEmpty, package.cask_binaries == nil, !package.keg_only,
                       package.service == nil else { throw BottlePlan.invalid() }
                 formulaDependencies.insert(package.name)
-            } else if package.bottle_tag == UVRelease.tag {
-                guard package.name == "uv", package.version == UVRelease.version,
-                      package.bottle_url == UVRelease.url, package.bottle_digest == UVRelease.archive,
+            } else if package.name == "uv" || package.bottle_tag == UVRelease.tag {
+                guard let pin = vendors?.uv, package.name == "uv", package.bottle_tag == UVRelease.tag, package.version == pin.version,
+                      package.bottle_url == UVRelease.url(pin.version), package.bottle_digest == pin.archive,
                       package.dependencies.isEmpty, package.cask_binaries == nil, !package.keg_only,
                       package.service == nil else { throw BottlePlan.invalid() }
                 formulaDependencies.insert(package.name)

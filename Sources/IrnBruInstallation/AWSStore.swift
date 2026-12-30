@@ -23,7 +23,7 @@ private struct AWSReceipt: Codable {
 }
 
 extension InstallationStore {
-    public func awsState() throws -> InstallationState {
+    public func awsState(_ release: AWSCatalog) throws -> InstallationState {
         try locked {
             let tree = try packageDirectory("awscli"); defer { close(tree) }
             let bin = try directory("bin", at: root); defer { close(bin) }
@@ -32,7 +32,7 @@ extension InstallationStore {
                 let (receipt, manifest) = try verifiedAWSGeneration(directory, tree: tree)
                 return receipt.catalog(manifest: manifest)
             }
-            var state = InstallationState(installed: installed, candidate: AWSCatalog.candidate, requiresNewerVersion: true)
+            var state = InstallationState(installed: installed, candidate: release.candidate, requiresNewerVersion: true)
             if let directory {
                 state.installedDirectory = base.appendingPathComponent("pkg/awscli/" + directory).path
                 var info = stat()
@@ -43,10 +43,12 @@ extension InstallationStore {
             return state
         }
     }
-    public func publishAWS(source: URL, manifest data: Data, launcher: Data, replacing previous: String?, isRunning: (String) throws -> Bool) throws -> String {
+    public func publishAWS(source: URL, release: AWSCatalog, launcher: Data, replacing previous: String?, isRunning: (String) throws -> Bool) throws -> String {
         _ = try Self.reviewedAWSLauncherDigest(launcher)
-        let manifest = try TreeManifest.decode(data, digest: AWSCatalog.manifestDigest)
-        return try publishAWS(source: source, data: data, manifest: manifest, digest: AWSCatalog.manifestDigest, launcher: launcher, previous: previous, isRunning: isRunning)
+        let data = release.manifest
+        let manifest = try TreeManifest.decode(data, digest: release.manifestDigest)
+        guard manifest.version == release.version else { throw InstallError.message("AWS release and manifest versions differ.") }
+        return try publishAWS(source: source, data: data, manifest: manifest, digest: release.manifestDigest, launcher: launcher, previous: previous, isRunning: isRunning)
     }
 
     public func refreshAWSLauncher(_ bundledLauncher: () throws -> Data) throws {

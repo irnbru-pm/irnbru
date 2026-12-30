@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from Isotopes.aws import prepare
 
+SIGNER = ROOT / 'Scripts/sign-core-catalog'
 PINS = ROOT / 'Native/bru/preparation/core-post-install/vendors.json'
 MANIFEST = ROOT / 'Isotopes/aws/manifest.json'
 MISE_KEY = 'RWTC3g8W3z4RZK3V3qv7fa1QY4JEWyBtqIHW+85QlJpZc5yG+uNYNBSZ'
@@ -119,16 +120,26 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='only report release versions')
     args = parser.parse_args()
+    # Never re-sign unrelated edits on the automated path. Status 3 means
+    # every source matches a valid signature with less than a week left.
+    verified = subprocess.run([SIGNER, '--check'])
+    if verified.returncode not in (0, 3):
+        verified.check_returncode()
     original = PINS.read_bytes()
     previous = MANIFEST.read_bytes()
     pins = json.loads(original)
     with tempfile.TemporaryDirectory() as d:
         manifest = refresh(Path(d), pins, args.check)
-    if not args.check and pins != json.loads(original):
+    if args.check:
+        raise SystemExit(verified.returncode)
+    if pins != json.loads(original) or verified.returncode == 3:
+        if original != PINS.read_bytes() or previous != MANIFEST.read_bytes():
+            raise SystemExit('Catalog inputs changed during download')
         try:
             PINS.write_text(json.dumps(pins, indent=2) + '\n')
-            MANIFEST.write_bytes(manifest)
-            subprocess.run([ROOT / 'Scripts/sign-core-catalog'], check=True)
+            if manifest != previous:
+                MANIFEST.write_bytes(manifest)
+            subprocess.run([SIGNER], check=True)
         except BaseException:
             PINS.write_bytes(original)
             MANIFEST.write_bytes(previous)

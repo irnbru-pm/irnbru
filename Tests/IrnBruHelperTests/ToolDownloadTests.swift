@@ -39,32 +39,43 @@ func pinnedToolsDownloadAndReuseVerifiedCache() async throws {
     defer { try? FileManager.default.removeItem(at: cache) }
     let downloader = ToolDownload(cache: cache)
     for artifact in [ToolArtifact.github, .aws, .bundle(.gcloud)] {
-        let data = try await downloader.fetch(artifact)
+        let aws = try awsRelease(artifact)
+        let data = try await downloader.fetch(artifact, reviewed: aws?.candidate, aws: aws)
         #expect(!data.isEmpty)
         let messages = Mutex<[String]>([])
-        let cached = try await downloader.fetch(artifact) { message in messages.withLock { $0.append(message) } }
+        let cached = try await downloader.fetch(artifact, reviewed: aws?.candidate, aws: aws) { message in messages.withLock { $0.append(message) } }
         #expect(cached == data)
         #expect(messages.withLock { $0.contains { $0.hasPrefix("Using verified cached") } })
-        let digest = artifact.download.digest
+        let digest = try artifact.download(aws: aws).digest
         try Data("corrupt cache".utf8).write(to: cache.appendingPathComponent(digest))
-        let repaired = try await downloader.fetch(artifact)
+        let repaired = try await downloader.fetch(artifact, reviewed: aws?.candidate, aws: aws)
         #expect(repaired == data)
     }
 }
 
+private func awsRelease(_ artifact: ToolArtifact) throws -> AWSCatalog? {
+    guard case .aws = artifact else { return nil }
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    return try AWSCatalog(cms: Data(contentsOf: root.appendingPathComponent("Native/bru/preparation/core-post-install/pins.cms")))
+}
+
 @Test func toolDownloadBatchUsesReviewedArtifacts() throws {
     for package in ManagedPackage.allCases {
-        guard let catalog = package.candidate else {
+        if package == .jq {
             #expect(ToolArtifact(package: package) == nil)
             continue
         }
         let artifact = try #require(ToolArtifact(package: package))
-        try package.validate(catalog)
         if package == .aws {
-            #expect(artifact.download.digest == AWSCatalog.packageDigest)
+            let aws = try #require(try awsRelease(artifact))
+            #expect(throws: (any Error).self) { try artifact.download() }
+            #expect(try artifact.download(aws: aws).digest == aws.packageDigest)
+            #expect(try artifact.download(aws: aws).url == "https://awscli.amazonaws.com/AWSCLIV2-\(aws.version).pkg")
         } else {
+            let catalog = try #require(package.candidate)
+            try package.validate(catalog)
             #expect(artifact.isotope == package)
-            #expect(artifact.download.digest == catalog.digest)
+            #expect(try artifact.download().digest == catalog.digest)
         }
     }
 }

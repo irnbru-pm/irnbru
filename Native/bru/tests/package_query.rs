@@ -22,7 +22,11 @@ fn query(cms: Option<&[u8]>, args: &[&str]) -> Output {
         input.write_all(&(cms.len() as u32).to_be_bytes()).unwrap();
         input.write_all(cms).unwrap();
     }
-    let inventory = json!({"packages":[{"name":"ca-certificates","version":"0"}]});
+    let inventory = json!({"packages":[
+        {"name":"ca-certificates","version":"0"},
+        {"name":"mise","version":"0"},
+        {"name":"uv","version":"0"}
+    ]});
     let _ = serde_json::to_writer(
         input,
         &json!({"args": args, "inventory": inventory, "managed": {}}),
@@ -51,6 +55,15 @@ fn signed_updates_and_tamper_rejection() {
         source["ca-certificates"]["versions"]["stable"]
     );
     assert_eq!(result["packages"][0]["status"], "available");
+    let vendors: Value = serde_json::from_slice(
+        &std::fs::read("preparation/core-post-install/vendors.json").unwrap()
+    ).unwrap();
+    for name in ["mise", "uv"] {
+        let row = result["packages"].as_array().unwrap().iter()
+            .find(|item| item["name"] == name).unwrap();
+        assert_eq!(row["latest"], vendors[name]["version"]);
+        assert_eq!(row["status"], "available");
+    }
     let named = response(query(Some(&cms), &["upgrade", "gh", "--allow-running"]));
     assert_eq!(named["operation"], "managed-upgrade-running");
     assert_eq!(named["subject"], "gh");

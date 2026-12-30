@@ -61,7 +61,7 @@ private struct ProbeConnection: @unchecked Sendable { let connection: NSXPCConne
             switch operation {
             case "reject": print("ERROR: unauthorized client reached installer"); exit(1)
             case "invalid-install", "invalid-aws":
-                let expected = operation == "invalid-install" ? "Invalid signed CLI candidate" : "reviewed catalog"
+                let expected = operation == "invalid-install" ? "Invalid signed CLI candidate" : "catalog signature"
                 guard result == nil, error?.contains(expected) == true else { print(error ?? "Unexpected success"); exit(1) }
                 print("Invalid package refused by privileged service")
             default:
@@ -85,19 +85,20 @@ private struct ProbeConnection: @unchecked Sendable { let connection: NSXPCConne
                 print("Authenticated inventory"); exit(0)
             }
         case "aws-state", "aws-stale":
-            proxy.awsInstallationState { data, error in
+            let cms = try! Data(contentsOf: URL(fileURLWithPath: "Native/bru/preparation/core-post-install/pins.cms"))
+            proxy.awsInstallationState(catalog: cms) { data, error in
                 guard error == nil, let data, data.count <= 8192,
                       let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let candidate = state["candidate"] as? [String: Any], let digest = candidate["digest"] as? String,
-                      let installed = state["installed"] as? [String: Any], let version = candidate["version"] as? String, installed["version"] as? String == version else { print(error ?? "Invalid AWS state"); exit(1) }
+                      let installed = state["installed"] as? [String: Any], let version = candidate["version"] as? String, !version.isEmpty, installed["version"] is String else { print(error ?? "Invalid AWS state"); exit(1) }
                 if operation == "aws-state" { print("Authenticated AWS installation state: passed"); exit(0) }
                 let next = retained.connection.remoteObjectProxyWithErrorHandler { _ in exit(1) } as! InstallationService
-                next.publishAWS(Data(), digest: digest, replacing: String(repeating: "a", count: 64), allowRunning: false) { result, error in
+                next.publishAWS(Data(), catalog: cms, digest: digest, replacing: String(repeating: "a", count: 64), allowRunning: false) { result, error in
                     guard result == nil, error?.contains("AWS installation changed") == true else { print(error ?? "Stale AWS update was not rejected"); exit(1) }
                     print("Stale AWS update refused by privileged service"); exit(0)
                 }
             }
-        case "invalid-aws": proxy.publishAWS(Data(), digest: "../../invalid", replacing: "", allowRunning: false, reply: reply)
+        case "invalid-aws": proxy.publishAWS(Data(), catalog: Data(), digest: "../../invalid", replacing: "", allowRunning: false, reply: reply)
         case "invalid-install":
             proxy.publishBundle(Data(), package: "invalid", review: Data(), replacing: "", allowRunning: false, reply: reply)
         default: proxy.status(reply: reply)

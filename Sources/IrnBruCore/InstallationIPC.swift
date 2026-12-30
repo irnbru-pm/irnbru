@@ -29,9 +29,9 @@ public enum InstallationIdentity {
     func railwayInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
 
     func flyInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
-    func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
+    func awsInstallationState(catalog: Data, reply: @escaping @Sendable (Data?, String?) -> Void)
     func publishBundle(_ archive: Data, package: String, review: Data, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
-    func publishAWS(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
+    func publishAWS(_ payload: Data, catalog: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func refreshBundledCLI(reply: @escaping @Sendable (String?, String?) -> Void)
     func status(reply: @escaping @Sendable (String?, String?) -> Void)

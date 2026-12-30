@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Sign the reviewed catalog locally, or check it without accessing a signing key."""
 import argparse
+import base64
+import zlib
 import hashlib
 import json
 from pathlib import Path
@@ -28,7 +30,8 @@ if (hashlib.sha256(manifest).hexdigest() != vendors['aws']['manifestDigest']
         or json.loads(manifest)['version'] != vendors['aws']['version']):
     raise SystemExit('AWS manifest differs from vendors.json')
 fields['vendors'] = vendors
-fields['awsManifest'] = manifest.decode()
+encoder = zlib.compressobj(level=9, wbits=-15)
+fields['awsManifestDeflate'] = base64.b64encode(encoder.compress(manifest) + encoder.flush()).decode()
 if args.check:
     cms = target.read_bytes()
 else:
@@ -44,6 +47,11 @@ with tempfile.TemporaryDirectory() as build:
                     root / 'Scripts/internal/VerifyCoreCatalog.swift', '-o', verifier], check=True)
     expected = Path(build) / 'expected.json'
     expected.write_text(json.dumps(fields))
-    subprocess.run([verifier, expected], input=cms, check=True)
+    result = subprocess.run([verifier, expected, root / 'Isotopes/aws/manifest.json'], input=cms)
+    if result.returncode:
+        raise SystemExit(result.returncode)
 if not args.check:
-    target.write_bytes(cms)
+    with tempfile.TemporaryDirectory(dir=directory) as staging:
+        signed = Path(staging) / 'pins.cms'
+        signed.write_bytes(cms)
+        signed.replace(target)

@@ -30,7 +30,7 @@ async fn audit_core_installs() -> crate::Result<()> {
             eligible.insert(name.clone());
         }
         // Let find() select signed pins and special sources as usual.
-        if matches!(name.as_str(), "mise" | "gh") || catalog.pins.get()?.find(&name)?.is_some() {
+        if matches!(name.as_str(), "mise" | "uv" | "gh") || catalog.pins.get()?.find(&name)?.is_some() {
             continue;
         }
         match parse_metadata(metadata) {

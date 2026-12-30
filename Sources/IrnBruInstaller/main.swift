@@ -307,16 +307,18 @@ actor Installer {
         guard let package = SignedCLIPackage(rawValue: name) else { throw InstallError.message("Unknown package.") }
         return try store!.publishBundle(package, archive: archive, replacing: replacing.isEmpty ? nil : replacing, allowRunning: allowRunning, reviewed: candidate)
     }
-    func awsState() throws -> Data {
+    func awsState(catalog: Data) throws -> Data {
+        let release = try AWSCatalog(cms: catalog)
         try setupStore()
-        return try JSONEncoder().encode(store!.awsState())
+        return try JSONEncoder().encode(store!.awsState(release))
     }
-    func publishAWS(_ payload: Data, digest: String, replacing: String, allowRunning: Bool) throws -> String {
-        guard digest == AWSCatalog.artifactDigest, replacing.isEmpty || Catalog.validDigest(replacing) else { throw InstallError.message("AWS package differs from reviewed catalog.") }
+    func publishAWS(_ payload: Data, catalog: Data, digest: String, replacing: String, allowRunning: Bool) throws -> String {
+        let release = try AWSCatalog(cms: catalog)
+        guard digest == release.artifactDigest, replacing.isEmpty || Catalog.validDigest(replacing) else { throw InstallError.message("AWS package differs from reviewed catalog.") }
         try setupStore()
-        let state = try store!.awsState()
+        let state = try store!.awsState(release)
         guard state.installed?.digest == (replacing.isEmpty ? nil : replacing) else { throw InstallError.message("AWS installation changed. Refresh before retrying.") }
-        try AWSCatalog.validatePackage(payload)
+        try release.validatePackage(payload)
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("irnbru-aws-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -331,9 +333,8 @@ actor Installer {
         process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
         try process.run(); process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw InstallError.message("Cannot extract the verified AWS CLI package. Retry installation.") }
-        let manifest = try resource(isotopeResources.appendingPathComponent("aws-manifest.json"), limit: 4 * 1024 * 1024)
         let launcher = try bundledAWSLauncher()
-        return try store!.publishAWS(source: expanded.appendingPathComponent("aws-cli.pkg/Payload/aws-cli"), manifest: manifest, launcher: launcher, replacing: replacing.isEmpty ? nil : replacing) { directory in
+        return try store!.publishAWS(source: expanded.appendingPathComponent("aws-cli.pkg/Payload/aws-cli"), release: release, launcher: launcher, replacing: replacing.isEmpty ? nil : replacing) { directory in
             let running = av_process_running_under(directory)
             guard running >= 0 else { throw InstallError.message("Cannot inspect running AWS tools; update deferred.") }
             return running > 0 && !allowRunning
@@ -447,14 +448,14 @@ final class Session: NSObject, InstallationService, Sendable {
     func flyInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.fly), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func awsInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try await installer.awsState(), nil) } catch { reply(nil, error.localizedDescription) } }
+    func awsInstallationState(catalog: Data, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        Task { do { reply(try await installer.awsState(catalog: catalog), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func publishBundle(_ archive: Data, package: String, review: Data, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         Task { do { reply(try await installer.publishBundle(archive, package: package, review: review, replacing: replacing, allowRunning: allowRunning), nil) } catch { reply(nil, error.localizedDescription) } }
     }
-    func publishAWS(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.publishAWS(payload, digest: digest, replacing: replacing, allowRunning: allowRunning), nil) } catch { reply(nil, error.localizedDescription) } }
+    func publishAWS(_ payload: Data, catalog: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
+        Task { do { reply(try await installer.publishAWS(payload, catalog: catalog, digest: digest, replacing: replacing, allowRunning: allowRunning), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task {

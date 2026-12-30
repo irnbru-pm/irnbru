@@ -1,5 +1,5 @@
 // A clean checkout uses the reviewed launcher pin until a signed launcher is prepared.
-private protocol ReviewedAWSLauncherPin {}
+protocol ReviewedAWSLauncherPin {}
 enum AWSLauncherPin: ReviewedAWSLauncherPin {}
 
 extension ReviewedAWSLauncherPin {

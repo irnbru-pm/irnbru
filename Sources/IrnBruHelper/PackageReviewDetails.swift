@@ -46,7 +46,7 @@ import IrnBruUI
             return ByteCountFormatter.string(fromByteCount: value, countStyle: .binary)
         }
         let managedRows = managed.enumerated().map { index, package in
-            let candidate = catalogs[package] ?? package.candidate!
+            guard let candidate = catalogs[package] ?? package.candidate else { return [package.name, "Unavailable", "", package.source] }
             let size = UInt64(candidate.size)
             if size > 512 << 20 { highRows.insert(index) }
             return [package.name, candidate.version, amount(size), package.source]
@@ -112,7 +112,7 @@ import IrnBruUI
             commands.sorted().map { "/opt/bru/" + $0 + " · " + (SandboxedFormula.qualifiedName(for: name) ?? name) }
         }
         let paths = commandPaths + managed.map(\.command) + (review?.destinations ?? []) + (review?.removedDestinations ?? []).map { (review?.cleaning == true ? "Delete directory: " : "Remove link: ") + $0 }
-        let verification = managed.flatMap { ["\($0.name) · IrnBru credential integration for \($0.rawValue)", "\($0.name) · Candidate: \((catalogs[$0] ?? $0.candidate!).digest)"] } + (review.map { ["Approval: \($0.digest)"] } ?? [])
+        let verification = managed.flatMap { ["\($0.name) · IrnBru credential integration for \($0.rawValue)", "\($0.name) · Candidate: \((catalogs[$0] ?? $0.candidate)?.digest ?? "Unavailable")"] } + (review.map { ["Approval: \($0.digest)"] } ?? [])
         let formulae = (review?.formulaReviews ?? [:]).sorted { $0.key < $1.key }
         sourceLinks = Set(formulae.map { $0.value.source_url })
         let preview = (review?.formulaSources ?? [:]).sorted { $0.key < $1.key }.flatMap { name, source in

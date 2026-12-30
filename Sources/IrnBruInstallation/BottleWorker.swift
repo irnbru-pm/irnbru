@@ -9,6 +9,7 @@ public final class BottleWorker {
     public let source: URL
     public let batch: Bool
     public private(set) var skipped: [String: String] = [:]
+    private let vendors: VendorCatalog
     private let workspace: URL
     private let account: uid_t
     private var nextResourceCheck = ContinuousClock.now
@@ -18,6 +19,7 @@ public final class BottleWorker {
     private var approval: Int32 = -1
     private let store: InstallationStore
     public init(executable: URL, formula: String, inventory: Data, catalog: Data, package: PreparedPackage? = nil, batch: Bool = false) throws {
+        vendors = try VendorCatalog(cms: catalog)
         self.batch = batch
         _ = try BottlePlan.requestedNames(formula)
         guard geteuid() == 0 else { throw BottlePlan.invalid() }
@@ -184,7 +186,7 @@ public final class BottleWorker {
         if fstatat(work, "resolved.json", &info, AT_SYMLINK_NOFOLLOW) != 0 {
             if errno == ENOENT { return nil }; throw InstallationStore.failure()
         }
-        return try ResolvedBottlePlan(data: store.treeRead("resolved.json", parent: work, size: nil, mode: nil, limit: 8 * 1024 * 1024))
+        return try ResolvedBottlePlan(data: store.treeRead("resolved.json", parent: work, size: nil, mode: nil, limit: 8 * 1024 * 1024), vendors: vendors)
     }
     private var downloadReviewIndex = 0
     public func downloadRequest() throws -> DownloadSizeRequest? {
@@ -260,6 +262,7 @@ public final class BottleWorker {
             let manifest = try PreparedGeneration.decode(bytes)
             guard manifest.installDirectory == nil, try manifest.directory == generation,
                   try manifest.descriptor().name == name else { throw BottlePlan.invalid() }
+            try vendors.validate(manifest)
             manifests[name] = bytes
         }
         return manifests

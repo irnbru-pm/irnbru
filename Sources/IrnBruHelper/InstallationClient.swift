@@ -21,16 +21,22 @@ final class InstallationClient: Sendable {
                     }
                 }
                 let progressWindow = window
+                let aws: AWSCatalog?
+                if case .aws = artifact {
+                    let release = try await AWSCatalog.current()
+                    guard reviewed == release.candidate else { throw InstallError.message("AWS release changed. Review it again.") }
+                    aws = release
+                } else { aws = nil }
                 let payload: Data?
                 if let artifact {
-                    payload = try await ToolDownload.shared.fetch(artifact, reviewed: reviewed) { message in
+                    payload = try await ToolDownload.shared.fetch(artifact, reviewed: reviewed, aws: aws) { message in
                         progress(message)
                         Task { @MainActor in progressWindow?.progress(message) }
                     }
                 } else { payload = nil }
                 progress("Installing verified package…")
                 await window?.progress("Installing verified package…")
-                connect(operation, payload: payload, reviewed: reviewed, replacing: replacing, allowRunning: allowRunning) { result, failure in
+                connect(operation, payload: payload, aws: aws, reviewed: reviewed, replacing: replacing, allowRunning: allowRunning) { result, failure in
                     if let warmup = Self.awsWarmup(operation: operation, result: result, failure: failure) {
                         DispatchQueue.global(qos: .utility).async { try? warmup.run() }
                     }
@@ -64,6 +70,7 @@ final class InstallationClient: Sendable {
 
     func state(tool: String = "gh", installedOnly: Bool = false) async throws -> InstallationState {
         guard tool != "jq" else { throw InstallError.message("Use the general bottle inventory for jq.") }
+        let aws = tool == "aws" ? try await AWSCatalog.current() : nil
         let state: InstallationState = try await withCheckedThrowingContinuation { continuation in
             let connection = NSXPCConnection(machServiceName: InstallationIdentity.service, options: .privileged)
             connection.setCodeSigningRequirement(InstallationIdentity.requirement)
@@ -76,21 +83,21 @@ final class InstallationClient: Sendable {
                 do {
                     guard let data, data.count <= 8192 else { throw InstallError.message(failure ?? "Open Packages in IrnBru to enable or update the privileged helper.") }
                     let state = try JSONDecoder().decode(InstallationState.self, from: data)
-                    guard state.candidate == ManagedPackage(rawValue: tool)?.candidate || (tool == "aws" && state.candidate.digest == AWSCatalog.artifactDigest) else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
+                    guard state.candidate == (aws?.candidate ?? ManagedPackage(rawValue: tool)?.candidate) else { throw InstallError.message("Installer catalog differs from this app. Update the installer before continuing.") }
                     continuation.resume(returning: state)
                 } catch { continuation.resume(throwing: error) }
             }
             connection.invalidationHandler = { finish(nil, "Open Packages in IrnBru to enable or update the privileged helper.") }
             connection.activate()
             guard let proxy = connection.remoteObjectProxyWithErrorHandler({ error in finish(nil, "Cannot connect to the IrnBru installer. Open Packages in IrnBru to enable or update the privileged helper. " + error.localizedDescription) }) as? InstallationService else { finish(nil, "Installer unavailable."); return }
-            if tool == "keyring" { proxy.keyringInstallationState(reply: finish) } else if tool == "vercel" { proxy.vercelInstallationState(reply: finish) } else if tool == "firebase" { proxy.firebaseInstallationState(reply: finish) } else if tool == "hog" { proxy.hogInstallationState(reply: finish) } else if tool == "supabase" { proxy.supabaseInstallationState(reply: finish) } else if tool == "railway" { proxy.railwayInstallationState(reply: finish) } else if tool == "az" { proxy.azInstallationState(reply: finish) } else if tool == "doctl" { proxy.doctlInstallationState(reply: finish) } else if tool == "fly" { proxy.flyInstallationState(reply: finish) } else if tool == "cf" { proxy.cfInstallationState(reply: finish) } else if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if tool == "aws" { proxy.awsInstallationState(reply: finish) } else { proxy.installationState(reply: finish) }
+            if tool == "keyring" { proxy.keyringInstallationState(reply: finish) } else if tool == "vercel" { proxy.vercelInstallationState(reply: finish) } else if tool == "firebase" { proxy.firebaseInstallationState(reply: finish) } else if tool == "hog" { proxy.hogInstallationState(reply: finish) } else if tool == "supabase" { proxy.supabaseInstallationState(reply: finish) } else if tool == "railway" { proxy.railwayInstallationState(reply: finish) } else if tool == "az" { proxy.azInstallationState(reply: finish) } else if tool == "doctl" { proxy.doctlInstallationState(reply: finish) } else if tool == "fly" { proxy.flyInstallationState(reply: finish) } else if tool == "cf" { proxy.cfInstallationState(reply: finish) } else if tool == "gcloud" { proxy.gcloudInstallationState(reply: finish) } else if let aws { proxy.awsInstallationState(catalog: aws.cms, reply: finish) } else { proxy.installationState(reply: finish) }
             Task { try? await Task.sleep(for: .seconds(10)); finish(nil, "Installer did not respond. Open Packages in IrnBru to enable or update the privileged helper.") }
         }
         guard let package = ManagedPackage(rawValue: tool) else { throw InstallError.message("Unknown tool.") }
         if installedOnly && state.installed == nil { return state }
         return try await ToolReleases.shared.resolve(state, for: package)
     }
-    private func connect(_ operation: String, payload: Data?, reviewed: Catalog?, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
+    private func connect(_ operation: String, payload: Data?, aws: AWSCatalog?, reviewed: Catalog?, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
         let connection = NSXPCConnection(machServiceName: InstallationIdentity.service, options: .privileged)
         connection.setCodeSigningRequirement(InstallationIdentity.requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: InstallationService.self)
@@ -113,8 +120,8 @@ final class InstallationClient: Sendable {
         } else {
             switch operation {
             case "aws-install", "aws-update":
-                guard let payload else { finish(nil, "Missing package."); return }
-                proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, allowRunning: allowRunning, reply: finish)
+                guard let payload, let aws else { finish(nil, "Missing package."); return }
+                proxy.publishAWS(payload, catalog: aws.cms, digest: aws.artifactDigest, replacing: replacing, allowRunning: allowRunning, reply: finish)
             case "refresh-cli": proxy.refreshBundledCLI(reply: finish)
             case "status": proxy.status(reply: finish)
             default: finish(nil, "Unknown operation.")

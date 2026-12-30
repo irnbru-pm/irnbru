@@ -8,9 +8,11 @@ func uvRejectsNonExactWorkerRequests(_ version: String) {
 }
 
 @Test func uvVendorPinsAndLauncherPublication() throws {
-    let id = PreparedGeneration.Identity(recipe: "full-bottle-v7", name: "uv", version: UVRelease.version,
-        bottle_url: UVRelease.url, bottle_digest: UVRelease.archive, bottle_tag: UVRelease.tag,
-        metadata_digest: UVRelease.archive, dependencies: [], preparation_digest: UVRelease.archive,
+    let vendors = try VendorCatalog(cms: signedVendorFixture())
+    let pin = vendors.uv
+    let id = PreparedGeneration.Identity(recipe: "full-bottle-v7", name: "uv", version: pin.version,
+        bottle_url: UVRelease.url(pin.version), bottle_digest: pin.archive, bottle_tag: UVRelease.tag,
+        metadata_digest: pin.archive, dependencies: [], preparation_digest: pin.archive,
         preparation_notices: nil, keg_only: false)
     func plan(_ pins: [String: String]) throws -> BottlePlan {
         var entries = [PreparedGeneration.Entry(path: "bin", kind: "directory", digest: nil, size: nil, executable: nil, target: nil)]
@@ -18,12 +20,13 @@ func uvRejectsNonExactWorkerRequests(_ version: String) {
             entries.append(.init(path: path, kind: "file", digest: digest, size: 10, executable: true, target: nil))
         }
         let manifest = PreparedGeneration(format: 1, identity: String(decoding: try JSONEncoder().encode(id), as: UTF8.self), entries: entries)
+        try vendors.validate(manifest)
         return try BottlePlan(requested: "uv", manifests: [JSONEncoder().encode(manifest)])
     }
-    let links = try plan(UVRelease.binaries).links
-    #expect(links == ["bin/uv": "bru", "bin/uvx": "bru", "opt/uv": "../pkg/uv/" + UVRelease.version])
-    var tampered = UVRelease.binaries
-    tampered["bin/uv"] = UVRelease.archive
+    let links = try plan(pin.files).links
+    #expect(links == ["bin/uv": "bru", "bin/uvx": "bru", "opt/uv": "../pkg/uv/" + pin.version])
+    var tampered = pin.files
+    tampered["bin/uv"] = pin.archive
     #expect(throws: (any Error).self) { try plan(tampered) }
     tampered.removeValue(forKey: "bin/uv")
     #expect(throws: (any Error).self) { try plan(tampered) }

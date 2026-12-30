@@ -1,5 +1,22 @@
 import Foundation
 import IrnBruInstallation
+import IrnBruCore
+
+extension AWSCatalog {
+    static func current() async throws -> Self {
+        try await Self(cms: ReviewedCatalogCache.shared.snapshot())
+    }
+}
+
+extension ManagedPackage {
+    func validateReview(_ reviewed: Catalog) async throws {
+        if self == .aws {
+            guard try await AWSCatalog.current().candidate == reviewed else {
+                throw InstallError.message("AWS release changed. Review it again.")
+            }
+        } else { try validate(reviewed) }
+    }
+}
 
 enum ToolArtifact {
     case github, aws, bundle(SignedCLIPackage)
@@ -29,11 +46,13 @@ enum ToolArtifact {
         switch self { case .github: "GitHub CLI"; case .aws: "AWS CLI"; case .bundle(let package): package.rawValue }
     }
 
-    var download: (url: String, digest: String, limit: Int) {
+    func download(aws: AWSCatalog? = nil) throws -> (url: String, digest: String, limit: Int) {
         switch self {
-        case .github: (Catalog.downloadURL, Catalog.current.digest, Catalog.current.size)
-        case .aws: ("https://awscli.amazonaws.com/AWSCLIV2-\(AWSCatalog.version).pkg", AWSCatalog.packageDigest, 128 * 1024 * 1024)
-        case .bundle(let package): (package.release.url, package.catalog.digest, package.catalog.size)
+        case .github: return (Catalog.downloadURL, Catalog.current.digest, Catalog.current.size)
+        case .aws:
+            guard let aws else { throw InstallError.message("Missing signed AWS release.") }
+            return ("https://awscli.amazonaws.com/AWSCLIV2-\(aws.version).pkg", aws.packageDigest, 128 * 1024 * 1024)
+        case .bundle(let package): return (package.release.url, package.catalog.digest, package.catalog.size)
         }
     }
 }
@@ -44,10 +63,16 @@ actor ToolDownload {
     init(cache: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("dev.mxcl.irnbru/downloads")) { self.cache = cache }
 
-    func fetch(_ artifact: ToolArtifact, reviewed: Catalog? = nil, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Data {
+    func fetch(_ artifact: ToolArtifact, reviewed: Catalog? = nil, aws: AWSCatalog? = nil, progress: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Data {
         let name = artifact.name
         if let tool = artifact.isotope, let reviewed { try tool.validate(reviewed) }
-        let (address, digest, limit) = reviewed.flatMap { item in item.isotope.map { ($0.url, item.digest, item.size) } } ?? artifact.download
+        let address: String, digest: String, limit: Int
+        if case .aws = artifact {
+            guard let aws, reviewed == aws.candidate else { throw InstallError.message("Missing signed AWS review.") }
+            (address, digest, limit) = try artifact.download(aws: aws)
+        } else if let reviewed, let isotope = reviewed.isotope {
+            (address, digest, limit) = (isotope.url, reviewed.digest, reviewed.size)
+        } else { (address, digest, limit) = try artifact.download() }
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let destination = cache.appendingPathComponent(digest)
         func verified(_ url: URL) throws -> Data {
@@ -55,7 +80,9 @@ actor ToolDownload {
             guard size > 0, size <= limit else { throw InstallError.message("Tool download exceeds its reviewed size.") }
             let data = try Data(contentsOf: url)
             switch artifact {
-            case .aws: try AWSCatalog.validatePackage(data)
+            case .aws:
+                guard let aws else { throw InstallError.message("Missing signed AWS release.") }
+                try aws.validatePackage(data)
             case .bundle(let package): try (reviewed ?? package.catalog).validate(data, requestedDigest: digest)
             case .github:
                 try (reviewed ?? Catalog.current).validate(data, requestedDigest: digest)

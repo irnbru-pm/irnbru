@@ -69,6 +69,8 @@ def check(base, candidate, review=None, version=None):
     paths = changed_inputs(base, candidate) if base else []
     # Reviewed data ships independently of both native executables.
     paths = [p for p in paths if p not in {
+        "Native/bru/preparation/core-post-install/vendors.json",
+        "Isotopes/aws/manifest.json",
         "Native/bru/preparation/core-post-install/pins.json",
         "Native/bru/preparation/core-post-install/pins.cms",
         "Native/bru/preparation/core-post-install/legacy-ca-certificates.json",

@@ -257,7 +257,7 @@ public struct BottlePlan: Sendable {
             try reserve("opt/\(item.identity.name)", for: item.identity.name)
             links["opt/\(item.identity.name)"] = "../" + prefix
             if item.identity.bottle_tag == UVRelease.tag {
-                for path in UVRelease.binaries.keys {
+                for path in UVRelease.paths.sorted() {
                     try reserve(path, for: item.identity.name)
                     links[path] = "bru"
                 }

@@ -1,4 +1,5 @@
 import CryptoKit
+import Compression
 import Foundation
 import Security
 
@@ -50,6 +51,24 @@ public struct ReviewedCatalog: Sendable {
         self.payload = payload
         self.issued = issued
         self.expires = expires
+    }
+
+    // Keep the complete vendor tree in the signed snapshot without making
+    // every core query transfer megabytes of repeated JSON keys and paths.
+    public func awsManifest() throws -> Data {
+        struct Envelope: Decodable { let awsManifestDeflate: Data }
+        let bytes = try JSONDecoder().decode(Envelope.self, from: payload).awsManifestDeflate
+        guard !bytes.isEmpty else { throw Failure.format }
+        var output = Data(count: 4 * 1024 * 1024 + 1)
+        let count = output.withUnsafeMutableBytes { (dest: UnsafeMutableRawBufferPointer) in
+            bytes.withUnsafeBytes { (src: UnsafeRawBufferPointer) in
+                compression_decode_buffer(dest.bindMemory(to: UInt8.self).baseAddress!, dest.count,
+                                          src.bindMemory(to: UInt8.self).baseAddress!, src.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard count > 0, count < output.count else { throw Failure.format }
+        output.count = count
+        return output
     }
 
     private static func isDeveloperID(_ chain: [SecCertificate]) -> Bool {

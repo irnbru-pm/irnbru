@@ -692,7 +692,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             } catch { reply(nil, error.localizedDescription) }
             return
         }
-        if !reviewPackageInstall, let package = ManagedPackage(installName: name), package.candidate != nil {
+        if !reviewPackageInstall, let package = ManagedPackage(installName: name), package != .jq {
             installLatest(package, reply: reply)
             return
         }
@@ -720,7 +720,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 caller.begin("Upgrade " + tool)
                 defer { caller.finish() }
                 let requester = await Self.packageRequester(requesterProcess)
-                if let package = ManagedPackage(rawValue: tool) { try package.validate(state.candidate) }
+                if let package = ManagedPackage(rawValue: tool) { try await package.validateReview(state.candidate) }
                 let automatic = try await automaticPackageApproval(requester)
                 if !automatic {
                     try await PackageReview.confirmManagedUpgrade(tool: tool, state: state, requester: requester?.evidence, authentication: approvals, willPresent: packageApprovalNotice) {
@@ -750,7 +750,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 guard BottlePlan.validName(name) else { reply(nil, "Invalid bottle name."); return }
                 bottles.append(name)
             case .tool(let name, let candidate, let replacing):
-                guard let package = ManagedPackage(rawValue: name), package.candidate != nil, Catalog.validDigest(candidate),
+                guard let package = ManagedPackage(rawValue: name), package != .jq, Catalog.validDigest(candidate),
                       Catalog.validDigest(replacing), tools[package] == nil else {
                     reply(nil, "Invalid managed upgrade or changed candidate."); return
                 }
@@ -783,7 +783,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         let names = items.map { item in
             installing ? (ManagedPackage(installName: item)?.packageName ?? item) : item
         }.filter { !installing || seen.insert($0).inserted }
-        let managed = installing ? names.compactMap(ManagedPackage.init(installName:)).filter { $0.candidate != nil } : ManagedPackage.allCases.filter { toolUpgrades[$0] != nil || requestedTools.contains($0) }
+        let managed = installing ? names.compactMap(ManagedPackage.init(installName:)).filter { $0 != .jq } : ManagedPackage.allCases.filter { toolUpgrades[$0] != nil || requestedTools.contains($0) }
         let managedNames = Set(managed.map(\.packageName))
         let requestedBottles = installing ? names.filter { !managedNames.contains($0) } : names
         let conflictingPair = managedNames.contains("cloudflare-cli") && requestedBottles.contains("cf")
@@ -978,8 +978,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                         for tool in pendingTools {
                             guard let catalog = catalogs[tool], let artifact = ToolArtifact(package: tool) else { continue }
                             downloads[tool] = Task {
-                                guard !Task.isCancelled, (try? tool.validate(catalog)) != nil else { return }
-                                _ = try? await ToolDownload.shared.fetch(artifact, reviewed: catalog)
+                                guard !Task.isCancelled else { return }
+                                let aws = tool == .aws ? try? await AWSCatalog.current() : nil
+                                _ = try? await ToolDownload.shared.fetch(artifact, reviewed: catalog, aws: aws)
                             }
                         }
                     }
@@ -1073,7 +1074,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     }
                     do {
                         guard let candidate = catalogs[package] else { throw InstallError.message("Missing reviewed release.") }
-                        try package.validate(candidate)
+                        try await package.validateReview(candidate)
                         if let replacing = replacements[package]?.replacing {
                             operation.progress("Upgrading \(package.name)…")
                             let result = try await updates.update(candidate: candidate.digest, replacing: replacing, tool: package.rawValue, allowRunning: cliPackageRequest ? allowRunning : nil, foreground: false, requester: requester?.evidence) { message in
@@ -1143,7 +1144,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
     }
     func installPackage(_ name: String, candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        guard let package = ManagedPackage(rawValue: name), package.candidate != nil, Catalog.validDigest(candidate) else {
+        guard let package = ManagedPackage(rawValue: name), package != .jq, Catalog.validDigest(candidate) else {
             reply(nil, "Unsupported package or changed candidate."); return
         }
         guard installingPackage.withLock({ busy in if busy { return false }; busy = true; return true }) else {
@@ -1162,7 +1163,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 caller.begin("Install " + package.name)
                 defer { caller.finish() }
                 let requester = await Self.packageRequester(requesterProcess)
-                try package.validate(state.candidate)
+                try await package.validateReview(state.candidate)
                 let automatic = try await automaticPackageApproval(requester)
                 if reviewPackageInstall && !automatic {
                     try await PackageReview.confirm(package, candidate: state.candidate, requester: requester?.evidence, authentication: approvals, willPresent: packageApprovalNotice) {
