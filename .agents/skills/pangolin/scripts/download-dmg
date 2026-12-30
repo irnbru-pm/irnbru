@@ -1,0 +1,31 @@
+#!/bin/zsh
+set -eu
+vm=${1:?Pass the Tart VM name}
+tart ip "$vm" --wait 120 >/dev/null
+tart exec "$vm" /bin/zsh -c '
+set -euo pipefail
+cd "$HOME/Downloads"
+fetch() {
+    /usr/bin/curl -q -fsSL --proto "=https" --retry 4 --retry-all-errors --connect-timeout 10 --max-time 180 "$@"
+}
+repo=irnbru-pm/irnbru
+release=$(fetch "https://api.github.com/repos/$repo/releases/latest")
+asset=$(echo -E "$release" | /opt/homebrew/bin/jq -er "
+    [.assets[] | select(.name | test(\"^IrnBru-[A-Za-z0-9.+-]+[.]dmg$\"))]
+    | select(length == 1) | .[0] | [.name, .browser_download_url, .digest] | @tsv")
+read -r name url digest <<< "$asset"
+[[ $url == https://github.com/$repo/releases/download/* ]] || exit 1
+verify() {
+    [[ "sha256:$(/usr/bin/shasum -a 256 < "$1" | cut -d" " -f1)" == "$digest" ]]
+}
+if [[ -f $name ]] && verify "$name"; then
+    echo "Already verified $PWD/$name"
+    exit 0
+fi
+tmp=$(mktemp .IrnBru.XXXXXX)
+trap "rm -f -- $tmp" EXIT
+fetch "$url" -o "$tmp"
+verify "$tmp" || { echo "Checksum mismatch for $name" >&2; exit 1; }
+mv -f "$tmp" "$name"
+echo "Verified $PWD/$name"
+'

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pangolin"
+  short_description: "Run the local IrnBru build in a fresh Tart VM"
+  default_prompt: "Use $pangolin to launch a fresh clone with the latest local IrnBru build."

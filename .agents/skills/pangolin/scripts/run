@@ -1,0 +1,79 @@
+#!/bin/bash
+set -euo pipefail
+scripts=$(cd "$(dirname "$0")" && pwd)
+cd "$scripts/../../../.."
+base=pangolin-ready
+prune=false
+for arg in "$@"; do
+    case "$arg" in
+        --clean) base=pangolin-clean ;;
+        --prune) prune=true ;;
+        *) echo "Usage: $0 [--clean] [--prune]" >&2; exit 2 ;;
+    esac
+done
+
+state() {
+    tart get "$1" --format json | plutil -extract State raw -
+}
+
+prune_tests() {
+    local names old
+    names=$(tart list --source local --quiet)
+    while IFS= read -r old; do
+        [[ $old =~ ^pangolin-test-([a-z0-9-]+-)?[0-9]{8}-[0-9]{6}$ ]] || continue
+        if [[ $(state "$old") == running ]]; then
+            # Shutdown may disconnect the guest agent before it can reply.
+            tart exec "$old" /usr/bin/sudo -n /sbin/shutdown -h now || true
+            for ((i=0; i<45; i++)); do
+                [[ $(state "$old") == stopped ]] && break
+                sleep 2
+            done
+        fi
+        if [[ $(state "$old") != stopped ]]; then
+            echo "Could not safely prune $old" >&2
+            return 1
+        fi
+        tart delete "$old"
+        echo "Pruned $old"
+    done <<< "$names"
+}
+
+[[ $(state "$base") == stopped ]] || { echo "Need a stopped $base image" >&2; exit 1; }
+vm=pangolin-test-$(date +%Y%m%d-%H%M%S)
+log="$PWD/Build/tart-pangolin/$vm"
+mkdir -p "$(dirname "$log")"
+echo "Building $(git describe --always --dirty --abbrev=8) for $vm from $base"
+echo "Logs: $log.build and $log.log"
+Scripts/build-app.sh --stage > "$log.build" 2>&1 || { tail -30 "$log.build" >&2; exit 1; }
+app=$(tail -1 "$log.build")
+[[ $app == "$PWD"/Build/staged.*/IrnBru.app ]] || { echo "Unexpected app path: $app" >&2; exit 1; }
+hash=$(shasum -a 256 "$app/Contents/MacOS/IrnBru" | cut -d' ' -f1)
+
+if "$prune"; then prune_tests; fi
+tart clone "$base" "$vm"
+# Keep Tart alive after the calling shell exits and retire the job on shutdown.
+launchctl submit -l "dev.mxcl.$vm" -o "$log.log" -e "$log.log" -- /bin/bash -c '
+    "$1" run --no-clipboard --dir="Build:$2:ro" "$3"
+    launchctl remove "dev.mxcl.$3"
+' run "$(command -v tart)" "$(dirname "$app")" "$vm"
+tart ip "$vm" --resolver agent --wait 120
+"$scripts/download-dmg" "$vm" &
+download=$!
+
+tart exec "$vm" /bin/zsh -c '
+    set -eu
+    app=/Applications/IrnBru.app
+    if [[ -e "$app" || -e /opt/bru ]]; then
+        echo "Expected a fresh clone without IrnBru" >&2
+        exit 1
+    fi
+    ditto "/Volumes/My Shared Files/Build/IrnBru.app" "$app"
+    codesign --verify --deep --strict --verbose "$app"
+    echo "$1  $app/Contents/MacOS/IrnBru" | shasum -a 256 -c -
+    plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
+    open "$app"
+    sleep 4
+    pgrep -fl "IrnBru.app/Contents/MacOS/IrnBru$"
+' verify "$hash"
+wait "$download" || echo "Warning: published DMG download failed for $vm" >&2
+echo "IrnBru launched in $vm"
