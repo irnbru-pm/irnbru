@@ -121,7 +121,11 @@ details p { padding:12px 24px 0 0 }
 footer { border-top:1px solid var(--line) }
 footer a:first-child { margin-right:auto }
 @media (prefers-color-scheme:dark) {
-  :root { --ink:#f5f4fa; --paper:#131318; --secondary:#bdbcc9; --purple:#bea4ff; --line:#40404d; --glass:#30303e; --wash:#35251c; --terminal:#18181f }
+  :root { --ink:#f5f4fa; --paper:#131318; --secondary:#bdbcc9; --purple:#bea4ff; --line:#40404d; --glass:#30303e; --wash:#24242c; --terminal:#18181f }
+  .download,#actions .primary { background:var(--accent); color:var(--paper) }
+  .download:hover,#actions .primary:hover { background:var(--amber); filter:none }
+  .tools button:hover { background:#ffffff12 }
+  #commands>div:has([aria-pressed=true]) { background:var(--glass); box-shadow:inset 3px 0 var(--accent) }
   .marks img { filter:brightness(0) invert(1) }
 }
 @media (max-width:1060px) {
@@ -224,7 +228,7 @@ footer a:first-child { margin-right:auto }
 .source pre { display:block; margin:18px 0; font-size:clamp(14px,1.55vw,17px); color:inherit; white-space:pre-wrap }
 .source pre span { color:var(--amber) }
 .source strong { color:#ffce84; background:#ffbf671a }
-.source button { color:#ffe0bd; background:#513621; width:100% }
+.source button { color:light-dark(#ffe0bd,var(--amber)); background:light-dark(#513621,var(--glass)); width:100% }
 .workbench button { font-size:15px; font-weight:600; border-radius:22px; padding:10px 16px }
 .workbench button:hover { filter:brightness(1.14) }
 #reset { position:absolute; right:0; top:4px; color:var(--amber); font-size:13px; padding-inline:5px }
