@@ -107,7 +107,19 @@ public enum HomebrewCredentialMigration {
         let reference: Data
         let key: String
         let value: String
-        var synchronized = false
+        let synchronized: Bool
+        let service: String
+        let account: String
+
+        init(reference: Data, key: String, value: String, synchronized: Bool = false,
+             service: String = "", account: String = "") {
+            self.reference = reference
+            self.key = key
+            self.value = value
+            self.synchronized = synchronized
+            self.service = service
+            self.account = account
+        }
     }
 
     package static func moveGitHub(confirmCleanup: () -> Bool) throws -> String? {
@@ -116,17 +128,14 @@ public enum HomebrewCredentialMigration {
             save: store.insertCredential, verify: { key, value in
                 guard let data = try store.read(key) else { return false }
                 return try JSONDecoder().decode(CredentialValue.self, from: data).value == value
-            }, remove: { reference in
-                let status = SecItemDelete([kSecValuePersistentRef as String: reference] as CFDictionary)
-                guard status == errSecSuccess || status == errSecItemNotFound else {
-                    throw AuthorizationFailure("A GitHub CLI Keychain item couldn’t be removed.")
-                }
+            }, remove: { item in
+                try LegacyKeychainRead.deletePassword(service: item.service, account: item.account)
             })
     }
 
     static func moveGitHub(path: String, confirmCleanup: () -> Bool, items: (String) throws -> [GitHubItem],
                            save: (String, String) throws -> Void, verify: (String, String) throws -> Bool,
-                           remove: (Data) throws -> Void) throws -> String? {
+                           remove: (GitHubItem) throws -> Void) throws -> String? {
         let original = try AWSProfiles.read(path)
         let file = try githubFile(original)
         let services = file.hosts.sorted().flatMap { [$0, "_refreshable:" + $0] }
@@ -149,7 +158,7 @@ public enum HomebrewCredentialMigration {
             if original != file.cleaned {
                 try Data(file.cleaned.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
             }
-            for item in copied where !item.synchronized { try remove(item.reference) }
+            for item in copied where !item.synchronized { try remove(item) }
             let after = try githubFile(AWSProfiles.read(path))
             var warnings: [String] = []
             if !after.tokens.isEmpty { warnings.append("GitHub tokens remain in hosts.yml.") }
@@ -174,21 +183,24 @@ public enum HomebrewCredentialMigration {
             throw AuthorizationFailure("Could not read GitHub CLI credentials (\(status)).")
         }
         // Password searches can enumerate references, but may only return one secret at a time.
+        var accounts = Set<String>()
         for reference in references {
             let itemQuery: [String: Any] = [
                 kSecValuePersistentRef as String: reference,
-                kSecReturnAttributes as String: true, kSecReturnData as String: true
+                kSecReturnAttributes as String: true
             ]
             var item: CFTypeRef?
-            let readStatus = LegacyKeychainRead.item(itemQuery, result: &item)
+            let readStatus = SecItemCopyMatching(itemQuery as CFDictionary, &item)
             guard readStatus == errSecSuccess else {
                 throw AuthorizationFailure("Could not read GitHub CLI credentials (\(readStatus)).")
             }
-            guard let row = item as? [String: Any],
-                  let data = row[kSecValueData as String] as? Data,
-                  let raw = String(data: data, encoding: .utf8) else { throw AuthorizationFailure("Invalid GitHub Keychain item.") }
+            guard let row = item as? [String: Any] else { throw AuthorizationFailure("Invalid GitHub Keychain item.") }
             // The login Keychain omits the account attribute for gh’s active-account item.
             let account = row[kSecAttrAccount as String] as? String ?? ""
+            guard accounts.insert(account).inserted else {
+                throw AuthorizationFailure("Ambiguous duplicate GitHub CLI Keychain items.")
+            }
+            let raw = try LegacyKeychainRead.password(service: "gh:" + service, account: account)
             let key = GitHubAccount.githubKey(service: service, account: account)
             let value: String
             if raw.hasPrefix("go-keyring-base64:") {
@@ -201,7 +213,8 @@ public enum HomebrewCredentialMigration {
             }
             guard !value.isEmpty else { throw AuthorizationFailure("Empty GitHub credential.") }
             items.append(GitHubItem(reference: reference, key: key, value: value,
-                                    synchronized: row[kSecAttrSynchronizable as String] as? Bool == true))
+                                    synchronized: row[kSecAttrSynchronizable as String] as? Bool == true,
+                                    service: "gh:" + service, account: account))
         }
         return items
     }

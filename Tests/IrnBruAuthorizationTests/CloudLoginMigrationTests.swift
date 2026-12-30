@@ -13,10 +13,10 @@ struct CloudLoginMigrationTests {
         defer { try? FileManager.default.removeItem(at: script) }
         try "#!/bin/sh\n[ \"$1\" = find-generic-password ] && [ \"$2\" = -s ] && [ \"$3\" = 'Supabase CLI' ] && [ \"$4\" = -a ] && [ \"$5\" = supabase ] && [ \"$6\" = -w ] || exit 1\nprintf '%s\\n' 'go-keyring-base64:c2JwX2FiYw=='\n".write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-        let value = try Migration.LocalLoginItem.securityPassword(service: "Supabase CLI", account: "supabase", executable: script.path)
+        let value = try LegacyKeychainRead.password(service: "Supabase CLI", account: "supabase", executable: script.path)
         #expect(value == "go-keyring-base64:c2JwX2FiYw==")
         #expect(throws: (any Error).self) {
-            try Migration.LocalLoginItem.securityPassword(service: "Supabase CLI", account: "other", executable: script.path)
+            try LegacyKeychainRead.password(service: "Supabase CLI", account: "other", executable: script.path)
         }
     }
 

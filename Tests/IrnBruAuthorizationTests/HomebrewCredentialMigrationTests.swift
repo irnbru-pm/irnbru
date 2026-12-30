@@ -49,9 +49,9 @@ import Testing
     func move(_ approve: () -> Bool) throws -> String? {
         try HomebrewCredentialMigration.moveGitHub(path: file.path, confirmCleanup: approve,
             items: { $0 == "github.com" ? items : [] }, save: { _, _ in },
-            verify: { _, _ in verified }, remove: { ref in
-                removed.append(ref)
-                items.removeAll { $0.reference == ref }
+            verify: { _, _ in verified }, remove: { item in
+                removed.append(item.reference)
+                items.removeAll { $0.reference == item.reference }
             })
     }
     #expect(try move { false } != nil)

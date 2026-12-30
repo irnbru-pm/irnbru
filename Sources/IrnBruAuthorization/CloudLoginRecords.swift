@@ -84,7 +84,7 @@ extension CloudLoginMigration {
             }
             let value: String
             if service == "Supabase CLI" {
-                value = try securityPassword(service: service, account: account)
+                value = try LegacyKeychainRead.password(service: service, account: account)
             } else {
                 var secret: CFTypeRef?
                 var secretQuery = query
@@ -103,16 +103,7 @@ extension CloudLoginMigration {
 
         static func remove(_ item: Self) throws {
             if item.service == "Supabase CLI" {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-                process.arguments = ["delete-generic-password", "-s", item.service, "-a", item.account]
-                process.standardOutput = FileHandle.nullDevice
-                process.standardError = FileHandle.nullDevice
-                try process.run()
-                process.waitUntilExit()
-                guard process.terminationStatus == 0 else {
-                    throw AuthorizationFailure("Couldn’t remove the Supabase CLI Keychain item.")
-                }
+                try LegacyKeychainRead.deletePassword(service: item.service, account: item.account)
                 return
             }
             guard SecItemDelete([kSecValuePersistentRef as String: item.reference] as CFDictionary) == errSecSuccess else {
@@ -120,22 +111,6 @@ extension CloudLoginMigration {
             }
         }
 
-        static func securityPassword(service: String, account: String, executable: String = "/usr/bin/security") throws -> String {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = ["find-generic-password", "-s", service, "-a", account, "-w"]
-            let output = Pipe()
-            process.standardOutput = output
-            process.standardError = FileHandle.nullDevice
-            try process.run()
-            let data = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0, data.count <= 65536,
-                  let value = String(data: data, encoding: .utf8) else {
-                throw AuthorizationFailure("Couldn’t read the original CLI Keychain item with macOS security.")
-            }
-            return value.trimmingCharacters(in: .newlines)
-        }
     }
 
     static func supabaseLogin(_ source: String, _ items: [LocalLoginItem]) throws -> Import {
