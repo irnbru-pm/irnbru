@@ -319,69 +319,86 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             reply(nil)
         } catch { reply(error.localizedDescription) } }
     }
-    // The app supplies tool and profile identifiers only. Source paths, destination and
-    // both approval decisions belong to the helper. No credentials cross XPC.
-    func migrateToolCredentials(_ tool: String, ssoProfile: String?, reply: @escaping @Sendable (CredentialMigrationResult, String?, String?) -> Void) {
-        guard let package = ManagedPackage(rawValue: tool), let process = try? scriptRequester() else {
-            reply(.failed, nil, "Open IrnBru to migrate credentials.")
+    // One immutable plan per request. Neither credentials nor reusable grants cross XPC.
+    struct MigrationPlan {
+        let package: ManagedPackage
+        let sso: AWSSSOProfile?
+        let reviewedProject: String?
+        let description: String
+    }
+
+    @MainActor private func planMigration(_ item: CredentialBatch.Item) throws -> MigrationPlan {
+        guard let package = ManagedPackage(rawValue: item.tool) else { throw IPCError.invalidSnapshot }
+        let source: String
+        var reviewedProject: String?
+        let sso: AWSSSOProfile?
+        let title: String
+        if let ssoProfile = item.profile {
+            guard package == .aws else { throw IPCError.invalidSnapshot }
+            let config = try AWSProfiles.read(NSHomeDirectory() + "/.aws/config")
+            guard let profile = try AWSProfileChain.parse(config, selectedProfile: ssoProfile).sso else {
+                throw AuthorizationFailure("AWS SSO profile changed. Review your AWS configuration.")
+            }
+            sso = profile
+            title = "AWS SSO"
+            source = "‘\(profile.sessionName)’ (\(profile.startURL), \(profile.region))"
+        } else {
+            sso = nil
+            title = package.name
+            switch package {
+            case .az:
+                _ = try SignedCLIPackage.az.executable
+                source = "all AzureCloud users, tenants and subscriptions"
+            case .doctl:
+                _ = try SignedCLIPackage.doctl.executable
+                source = "default context and renewal token"
+            case .cf:
+                _ = try SignedCLIPackage.cf.executable
+                source = "default OAuth profile"
+            case .hog:
+                _ = try SignedCLIPackage.hog.executable
+                let project = try CloudLoginMigration.postHogProject(home: NSHomeDirectory())
+                reviewedProject = project
+                source = "Keychain login and settings for \(project)"
+            case .aws: source = "all supported keys in config and credentials"
+            case .gh: source = "configured accounts in hosts.yml and Keychain"
+            case .fly:
+                _ = try SignedCLIPackage.fly.executable
+                source = "account token and login time"
+            case .supabase:
+                _ = try SignedCLIPackage.supabase.executable
+                source = "default Keychain login and fallback token file"
+            case .firebase:
+                _ = try SignedCLIPackage.firebase.executable
+                source = "all accounts and project selections"
+            case .vercel:
+                _ = try SignedCLIPackage.vercel.executable
+                source = "default login"
+            case .railway:
+                _ = try SignedCLIPackage.railway.executable
+                source = "production login and missing project links"
+            case .gcloud:
+                _ = try SignedCLIPackage.gcloud.executable
+                source = "all supported user logins"
+            default: throw IPCError.invalidSnapshot
+            }
+        }
+        return MigrationPlan(package: package, sso: sso, reviewedProject: reviewedProject,
+                             description: "• \(title) — \(source)")
+    }
+
+    func migrateToolCredentials(_ batch: Data, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        guard let process = try? scriptRequester() else {
+            reply(nil, "Open IrnBru to migrate credentials.")
             return
         }
         Task { @MainActor in do {
-            let source: String
-            var reviewedProject: String?
-            let sso: AWSSSOProfile?
-            let title: String
-            if let ssoProfile {
-                guard package == .aws else { throw IPCError.invalidSnapshot }
-                let config = try AWSProfiles.read(NSHomeDirectory() + "/.aws/config")
-                guard let profile = try AWSProfileChain.parse(config, selectedProfile: ssoProfile).sso else {
-                    throw AuthorizationFailure("AWS SSO profile changed. Review your AWS configuration.")
-                }
-                sso = profile
-                title = "AWS SSO"
-                source = "the cached AWS SSO session for ‘\(profile.sessionName)’ (\(profile.startURL), \(profile.region))"
-            } else {
-                sso = nil
-                title = package.name
-                switch package {
-                case .az:
-                    _ = try SignedCLIPackage.az.executable
-                    source = "the entire AzureCloud CLI user cache (all accounts and tenants) and subscription selections from ~/.azure"
-                case .doctl:
-                    _ = try SignedCLIPackage.doctl.executable
-                    source = "the default DigitalOcean context and its renewal credentials from the doctl configuration"
-                case .cf:
-                    _ = try SignedCLIPackage.cf.executable
-                    source = "the default Cloudflare CLI OAuth profile from config/default.json"
-                case .hog:
-                    _ = try SignedCLIPackage.hog.executable
-                    let project = try CloudLoginMigration.postHogProject(home: NSHomeDirectory())
-                    reviewedProject = project
-                    source = "the PostHog CLI Keychain item and project settings for \(project)"
-                case .aws: source = "all supported access key pairs in ~/.aws/config and ~/.aws/credentials"
-                case .gh: source = "the configured GitHub CLI accounts in hosts.yml and macOS Keychain. macOS may ask for access"
-                case .fly:
-                    _ = try SignedCLIPackage.fly.executable
-                    source = "the Fly account token and original login time from ~/.fly/config.yml"
-                case .supabase:
-                    _ = try SignedCLIPackage.supabase.executable
-                    source = "the default Supabase CLI login from Keychain and ~/.supabase/access-token. If Keychain holds the login, macOS may ask for your login Keychain password to let the system security tool read it"
-                case .firebase:
-                    _ = try SignedCLIPackage.firebase.executable
-                    source = "all Firebase CLI accounts and project selections from ~/.config/configstore/firebase-tools.json"
-                case .vercel:
-                    _ = try SignedCLIPackage.vercel.executable
-                    source = "the Vercel login from ~/Library/Application Support/com.vercel.cli/auth.json"
-                case .railway:
-                    _ = try SignedCLIPackage.railway.executable
-                    source = "the production Railway login from ~/.railway/config.json and project links if IrnBru has no Railway settings yet"
-                case .gcloud:
-                    _ = try SignedCLIPackage.gcloud.executable
-                    source = "all supported Google Cloud user logins in ~/.config/gcloud/credentials.db"
-                default: throw IPCError.invalidSnapshot
-                }
-            }
             let requester = try await Self.inspectRequester(process)
+            let request = try JSONDecoder().decode(CredentialBatch.self, from: batch)
+            guard !request.items.isEmpty, Set(request.items).count == request.items.count else {
+                throw IPCError.invalidSnapshot
+            }
+            let plans = try request.items.map { try planMigration($0) }
             let revision = approvals.currentRevision
             let current = { @MainActor in
                 self.connected.withLock { $0 } && self.approvals.isAvailable && self.approvals.currentRevision == revision
@@ -389,89 +406,81 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             guard current(), !PackageReview.reviewing else { throw AuthorizationFailure("Finish the current approval and retry.") }
             PackageReview.reviewing = true
             defer { PackageReview.reviewing = false }
-            let window = ApprovalConfirmation(title: "Import \(title) Credentials?",
-                details: "Copy \(source). Existing IrnBru credentials will never be replaced. Removing local copies is a separate choice.",
-                confirm: "Import", defaultToCancel: true,
+            let remove = request.removeOriginals
+            var details = remove
+                ? "After verifying each import in Keychain, remove its original local credentials. Other tools may need to sign in again."
+                : "Keep the original credentials in place after copying them to IrnBru’s Keychain."
+            if remove && plans.contains(where: { $0.sso != nil }) {
+                details += " Remove matching AWS SSO registrations only if no other session uses them."
+            }
+            if remove && plans.contains(where: { $0.package == .gcloud }) {
+                details += " Redact tokens in Google Cloud logs, including older logins."
+            }
+            details += " macOS may ask for Keychain access."
+            details += "\n\n" + plans.map(\.description).joined(separator: "\n")
+            let window = ApprovalConfirmation(title: remove ? "Migrate Credentials?" : "Import Credentials?",
+                details: details, confirm: remove ? "Migrate and Remove" : "Import",
+                defaultToCancel: true, destructive: remove,
                 context: ApprovalLayout.packageRequester(requester.evidence, width: ApprovalLayout.compactWidth))
-            let response = try await PackageReview.present(window, authentication: approvals, willPresent: packageApprovalNotice, isCurrent: current)
-            guard response == .alertFirstButtonReturn, current() else {
-                reply(.failed, nil, "Import canceled.")
-                return
+            let outcomes = try await Self.runMigration(plans, current: current, approve: {
+                try await PackageReview.present(window, authentication: approvals, willPresent: packageApprovalNotice,
+                                                isCurrent: current) == .alertFirstButtonReturn
+            }, perform: { plan in
+                try migrate(plan, removeOriginals: remove, current: current)
+            })
+            reply(try JSONEncoder().encode(outcomes), nil)
+        } catch { reply(nil, error.localizedDescription) } }
+    }
+
+    @MainActor static func runMigration(_ plans: [MigrationPlan], current: () -> Bool,
+                                       approve: () async throws -> Bool,
+                                       perform: (MigrationPlan) throws -> CredentialBatch.Outcome) async throws -> [CredentialBatch.Outcome] {
+        guard current(), try await approve() else { throw AuthorizationFailure("Import canceled.") }
+        var outcomes: [CredentialBatch.Outcome] = []
+        for plan in plans {
+            do {
+                guard current() else { throw AuthorizationFailure("Approval expired. Review remaining imports.") }
+                outcomes.append(try perform(plan))
+            } catch {
+                outcomes.append(.init(.failed, error: error.localizedDescription))
+                break
             }
-            var removed = false
-            let cleanup = { @MainActor in
-                guard current() else { return false }
-                let details: String
-                switch package {
-                case .gh:
-                    details = "Remove the imported tokens from hosts.yml and the matching original GitHub CLI items from your login Keychain. This can sign other tools out."
-                case .gcloud:
-                    details = "Remove migrated accounts from Google Cloud’s local databases and legacy files. Redact recognizable access, refresh and ID tokens in Google Cloud logs, including older logins. Other log text stays in place."
-                case .az:
-                    details = "Clear the entire original Azure CLI user cache, including all imported tenants. Subscription settings and service principals stay in place."
-                case .doctl:
-                    details = "Remove the default doctl access and refresh tokens. Named contexts stay in place."
-                case .cf:
-                    details = "Clear the original default Cloudflare CLI OAuth profile. Encrypted and named profiles stay in place."
-                case .hog:
-                    details = "Remove the matching PostHog CLI project login and its original Keychain item."
-                case .fly:
-                    details = "Remove the account token from ~/.fly/config.yml. Other Fly settings stay in place."
-                case .firebase:
-                    details = "Remove all imported Firebase CLI accounts. Project settings and Google application default credentials stay in place."
-                case .vercel:
-                    details = "Remove the default Vercel login from auth.json. Team and project settings stay in place."
-                case .supabase:
-                    details = "Remove matching default Supabase CLI Keychain items and the fallback token file. Project passwords stay in place."
-                case .railway:
-                    details = "Remove the production login tokens from ~/.railway/config.json. Project links and other settings stay in place."
-                case .aws where sso != nil:
-                    details = "Remove the selected session file. Other AWS tools may need to sign in again. Your profiles stay in place."
-                default:
-                    details = "Remove matching access keys from the local AWS profile files. Other tools may lose access."
-                }
-                let panel = ApprovalConfirmation(title: "Remove Local Copies for \(title)?",
-                    details: "IrnBru verified the protected copies in Keychain. " + details,
-                    confirm: "Remove Local Copies", cancel: "Keep Originals", defaultToCancel: true, destructive: true)
-                NSApp.activate()
-                defer { panel.orderOut(nil) }
-                removed = NSApp.runModal(for: panel) == .alertFirstButtonReturn && current()
-                return removed
+        }
+        return outcomes
+    }
+
+    @MainActor private func migrate(_ plan: MigrationPlan, removeOriginals: Bool,
+                                    current: @escaping @MainActor () -> Bool) throws -> CredentialBatch.Outcome {
+        let package = plan.package
+        let reviewedProject = plan.reviewedProject
+        var removed = false
+        let cleanup = { @MainActor in
+            removed = removeOriginals && current()
+            return removed
+        }
+        if let sso = plan.sso {
+            guard let deleted = try AWSSessionImport.migrate(profile: sso, confirmCleanup: cleanup) else {
+                return .init(.signInOnFirstUse)
             }
-            if let sso {
-                guard let deleted = try AWSSessionImport.migrate(profile: sso, confirmCleanup: cleanup) else {
-                    reply(.signInOnFirstUse, nil, nil)
-                    return
-                }
-                let warning = AWSSessionImport.audit(profile: sso, removed: deleted) {
-                    guard current() else { return false }
-                    let panel = ApprovalConfirmation(title: "Remove Duplicate AWS Registration?",
-                        details: "The same client registration is in IrnBru’s Keychain. No other cached AWS SSO session uses it. Removing the local copy may require other tools to register again.",
-                        confirm: "Remove Registration", cancel: "Keep Registration", defaultToCancel: true, destructive: true)
-                    NSApp.activate()
-                    defer { panel.orderOut(nil) }
-                    return NSApp.runModal(for: panel) == .alertFirstButtonReturn && current()
-                }
-                reply(deleted ? .removed : .kept, warning, nil)
-                return
-            }
-            let warning: String?
-            switch package {
-            case .aws:
-                try HomebrewCredentialMigration.moveAWS(confirmCleanup: cleanup)
-                warning = HomebrewCredentialMigration.auditAWSKeys()
-            case .fly, .railway, .supabase, .firebase, .vercel, .az, .doctl, .cf, .hog:
-                guard let provider = CloudLoginMigration(rawValue: package.rawValue),
-                      let target = SignedCLIPackage(rawValue: package.rawValue) else { throw IPCError.invalidSnapshot }
-                _ = try target.executable
-                let policy = try gate(package.rawValue)
-                warning = try provider.migrate(reviewedProject: reviewedProject, didSave: { policy.closeApprovalWindows() }, confirmCleanup: cleanup)
-            case .gh: warning = try HomebrewCredentialMigration.moveGitHub(confirmCleanup: cleanup)
-            case .gcloud: warning = try HomebrewCredentialMigration.moveGcloud(confirmCleanup: cleanup)
-            default: throw IPCError.invalidSnapshot
-            }
-            reply(removed ? .removed : .kept, warning, nil)
-        } catch { reply(.failed, nil, error.localizedDescription) } }
+            let warning = AWSSessionImport.audit(profile: sso, removed: deleted) { removeOriginals && current() }
+            return .init(deleted ? .removed : .kept, warning: warning)
+        }
+        let warning: String?
+        switch package {
+        case .aws:
+            try HomebrewCredentialMigration.moveAWS(confirmCleanup: cleanup)
+            warning = HomebrewCredentialMigration.auditAWSKeys()
+        case .fly, .railway, .supabase, .firebase, .vercel, .az, .doctl, .cf, .hog:
+            guard let provider = CloudLoginMigration(rawValue: package.rawValue),
+                  let target = SignedCLIPackage(rawValue: package.rawValue) else { throw IPCError.invalidSnapshot }
+            _ = try target.executable
+            let policy = try gate(package.rawValue)
+            warning = try provider.migrate(reviewedProject: reviewedProject, didSave: { policy.closeApprovalWindows() }, confirmCleanup: cleanup)
+        case .gh: warning = try HomebrewCredentialMigration.moveGitHub(confirmCleanup: cleanup)
+        case .gcloud: warning = try HomebrewCredentialMigration.moveGcloud(confirmCleanup: cleanup)
+        default: throw IPCError.invalidSnapshot
+        }
+        return .init(removed ? .removed : .kept, warning: warning)
     }
 
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void) {

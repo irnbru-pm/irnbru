@@ -75,7 +75,9 @@ extension ManagedPackage {
 }
 
 @MainActor final class CredentialMigrationReview: NSObject {
-    typealias Import = (ManagedPackage, String?, @escaping @Sendable (CredentialMigrationResult, String?, String?) -> Void) -> Void
+    typealias Import = ([CredentialBatch.Item], Bool, @escaping @Sendable ([CredentialBatch.Outcome], String?) -> Void) -> Void
+    private let removal = NSButton(checkboxWithTitle: "Remove original credentials after verified import", target: nil, action: nil)
+    var removeOriginals: Bool { removal.state == .on }
     private let importer: Import
     let views = NSStackView()
     private let details = NSPopover()
@@ -113,7 +115,6 @@ extension ManagedPackage {
     }
     private var rows: [Row] = []
     private var request: UUID?
-    private var activeIndex: Int?
     private(set) var stopped = false
     var changed: () -> Void = {}
     var busy: Bool { request != nil }
@@ -135,9 +136,9 @@ extension ManagedPackage {
         }
         let candidates = Set(tools.filter { $0.importScope != nil && canImport($0) })
         intro.stringValue = !signIns.isEmpty
-            ? "AWS SSO sessions can be renewed on first use. You’ll review each import and decide separately whether to remove local copies."
+            ? "Review your selections together. AWS SSO sessions can be renewed on first use."
             : !candidates.isEmpty
-            ? "Keep your accounts in IrnBru’s protected Keychain. You’ll review each import and decide separately whether to remove local copies."
+            ? "Choose which accounts to protect in IrnBru’s Keychain. You’ll review them together."
             : "Sign in with your new tools to protect your credentials in IrnBru’s Keychain. Your existing logins stay in place."
         intro.alignment = .center
         intro.font = .systemFont(ofSize: 15)
@@ -231,6 +232,13 @@ extension ManagedPackage {
             card.contentView = list
         }
         add(card)
+        if !selected.isEmpty {
+            removal.state = .on
+            removal.target = self
+            removal.action = #selector(update)
+            removal.toolTip = "Keeping originals lets other tools use them outside IrnBru."
+            add(removal)
+        }
         summary.font = .systemFont(ofSize: 12, weight: .medium)
         summary.alignment = .center
         add(summary)
@@ -279,6 +287,8 @@ extension ManagedPackage {
     }
 
     @objc private func update() {
+        removal.isEnabled = !busy && !selected.isEmpty
+        removal.isHidden = rows.allSatisfy { $0.box == nil || $0.result != nil }
         for row in rows {
             row.box?.isEnabled = !busy && row.result == nil
             let help = row.status.stringValue + " " + (row.error ?? row.warning ?? row.help)
@@ -302,67 +312,80 @@ extension ManagedPackage {
                 row.status.toolTip = row.signIn?.session
             }
         }
-        run(selectedIndices[...])
-    }
-
-    private func run(_ remaining: ArraySlice<Int>) {
-        guard let index = remaining.first else {
-            request = nil
-            activeIndex = nil
-            intro.stringValue = "Selected imports finished"
-            summary.stringValue = rows.contains { $0.warning != nil }
-                ? "Select ⓘ beside each highlighted item to review what remains."
-                : rows.contains { $0.result == .signInOnFirstUse }
-                ? "No cached session was found for some AWS profiles. Sign in when you first use them."
-                : "Selected credentials are now in Keychain. Check each account before relying on it."
-            update()
-            return
-        }
-        let tool = rows[index].tool
-        let signIn = rows[index].signIn
+        let indices = selectedIndices
+        let items = indices.map { CredentialBatch.Item(tool: rows[$0].tool.rawValue, profile: rows[$0].signIn?.profile) }
         let id = UUID()
         request = id
-        activeIndex = index
-        let row = rows[index]
-        intro.stringValue = "Importing " + row.name.stringValue
-        row.show("In progress", symbol: "arrow.triangle.2.circlepath", tint: .controlAccentColor)
-        row.container.scrollToVisible(row.container.bounds)
-        summary.stringValue = "Review the import for \(signIn?.session ?? tool.name) in IrnBru Helper."
+        intro.stringValue = "Review the selected credentials in IrnBru Helper."
+        summary.stringValue = "Waiting for approval and import…"
         update()
-        importer(tool, signIn?.profile) { [weak self] result, warning, error in
+        importer(items, removeOriginals) { [weak self] outcomes, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
-                if error != nil || result == .failed {
-                    self.stop(error ?? "The helper couldn’t complete this import.")
+                self.request = nil
+                if let error {
+                    self.batchStopped(error)
                     return
                 }
-                self.rows[index].error = nil
-                self.rows[index].result = result
-                self.rows[index].box?.state = .off
-                self.rows[index].warning = warning
-                let completed = self.rows[index]
-                if result == .signInOnFirstUse {
-                    completed.show("Sign in on first use", symbol: "person.crop.circle", tint: .secondaryLabelColor)
-                } else if let warning {
-                    completed.show("Imported · Review cleanup", symbol: "exclamationmark.triangle.fill",
-                                   tint: .reviewWarning, detail: warning)
-                } else {
-                    completed.show(result == .removed ? "Imported · Local copies removed" : "Imported · Originals kept",
-                                   symbol: "checkmark.circle.fill", tint: .systemGreen)
-                }
-                self.run(remaining.dropFirst())
+                self.finish(indices, outcomes)
             }
         }
     }
 
-    private func stop(_ message: String, uncertain: Bool = false) {
-        guard let index = activeIndex else { return }
-        request = nil
-        activeIndex = nil
+    private func finish(_ indices: [Int], _ outcomes: [CredentialBatch.Outcome]) {
+        for (offset, index) in indices.enumerated() {
+            guard offset < outcomes.count else {
+                batchStopped("Incomplete response. Check your accounts before retrying.", uncertain: true)
+                return
+            }
+            let outcome = outcomes[offset]
+            let result = outcome.result
+            let warning = outcome.warning
+            guard result != .failed else {
+                stop(at: index, outcome.error ?? "The helper couldn’t complete this import.")
+                return
+            }
+            rows[index].error = nil
+            rows[index].result = result
+            rows[index].box?.state = .off
+            rows[index].warning = warning
+            let completed = rows[index]
+            if result == .signInOnFirstUse {
+                completed.show("Sign in on first use", symbol: "person.crop.circle", tint: .secondaryLabelColor)
+            } else if let warning {
+                completed.show("Imported · Review cleanup", symbol: "exclamationmark.triangle.fill",
+                               tint: .reviewWarning, detail: warning)
+            } else {
+                completed.show(result == .removed ? "Imported · Local copies removed" : "Imported · Originals kept",
+                               symbol: "checkmark.circle.fill", tint: .systemGreen)
+            }
+        }
+        intro.stringValue = "Selected imports finished"
+        summary.stringValue = rows.contains { $0.warning != nil }
+            ? "Select ⓘ beside each highlighted item to review what remains."
+            : rows.contains { $0.result == .signInOnFirstUse }
+            ? "No cached session was found for some AWS profiles. Sign in when you first use them."
+            : "Selected credentials are now in Keychain. Check each account before relying on it."
+        update()
+
+    }
+
+    private func batchStopped(_ message: String, uncertain: Bool = false) {
+        stopped = true
+        intro.stringValue = uncertain ? "Import interrupted" : "Import didn’t start"
+        summary.stringValue = message
+        for index in selectedIndices {
+            rows[index].error = message
+            rows[index].show(uncertain ? "Check status" : "Not started", symbol: uncertain ? "questionmark.circle" : "clock", tint: .secondaryLabelColor)
+        }
+        update()
+    }
+
+    private func stop(at index: Int, _ message: String) {
         stopped = true
         rows[index].error = message
         let failed = rows[index]
-        failed.show(uncertain ? "Check status" : "Failed", symbol: "xmark.circle.fill", tint: .systemRed, detail: message)
+        failed.show("Failed", symbol: "xmark.circle.fill", tint: .systemRed, detail: message)
         for i in selectedIndices where i > index && rows[i].error == nil {
             rows[i].show("Not started", symbol: "clock", tint: .secondaryLabelColor)
         }
@@ -378,6 +401,8 @@ extension ManagedPackage {
     }
 
     func disconnected() {
-        stop("Connection lost. Check your accounts before retrying.", uncertain: true)
+        guard busy else { return }
+        request = nil
+        batchStopped("Connection lost. Check your accounts before retrying.", uncertain: true)
     }
 }

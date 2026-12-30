@@ -800,10 +800,11 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
 
 @Test @MainActor func credentialMigrationStopsOnFailureAndRetriesOnlyUnfinishedTools() async throws {
     startTestApplication()
-    var calls: [ManagedPackage] = []
-    let review = CredentialMigrationReview(tools: [.aws, .gh, .gcloud, .fly], canImport: { $0 != .gcloud }) { tool, _, reply in
-        calls.append(tool)
-        reply(.kept, nil, calls.count == 2 ? "Canceled" : nil)
+    var calls: [[String]] = []
+    let review = CredentialMigrationReview(tools: [.aws, .gh, .gcloud, .fly], canImport: { $0 != .gcloud }) { items, remove, reply in
+        calls.append(items.map(\.tool))
+        #expect(remove)
+        reply(calls.count == 1 ? [.init(.kept), .init(.failed, error: "Canceled")] : [.init(.removed), .init(.removed)], nil)
     }
     #expect(review.selected == [.aws, .gh, .fly])
     #expect(calls.isEmpty)
@@ -811,7 +812,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     review.start()
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
     #expect(review.retrying && review.stopped && review.selected == [.gh, .fly])
-    #expect(calls == [.aws, .gh])
+    #expect(calls == [["aws", "gh", "fly"]])
     let heading = try #require(review.views.arrangedSubviews.first as? NSTextField)
     #expect(heading.stringValue == "Import stopped at GitHub CLI")
     let labels = migrationLabels(review.views)
@@ -821,7 +822,7 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     #expect(labels.contains { $0.stringValue == "AWS CLI" && !$0.isHidden })
     review.start()
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(calls == [.aws, .gh, .gh, .fly])
+    #expect(calls == [["aws", "gh", "fly"], ["gh", "fly"]])
     #expect(!review.stopped && !heading.stringValue.contains("stopped"))
     #expect(!migrationLabels(review.views).contains { ["Failed", "Not started"].contains($0.stringValue) })
     #expect(!review.busy && review.selected.isEmpty)
@@ -831,6 +832,27 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     root.subviews.compactMap { $0 as? NSTextField } + root.subviews.flatMap { migrationLabels($0) }
 }
 
+@Test @MainActor func credentialMigrationCanKeepOriginalsAndCancelBatch() async throws {
+    startTestApplication()
+    var calls = 0
+    let review = CredentialMigrationReview(tools: [.gh, .gcloud], canImport: { _ in true }) { items, remove, reply in
+        calls += 1
+        #expect(!remove)
+        #expect(items.map(\.tool) == ["gh", "gcloud"])
+        reply([], "Import canceled.")
+    }
+    let removal = try #require(migrationButtons(review.views).first { $0.title.hasPrefix("Remove original") })
+    #expect(removal.state == .on)
+    removal.clickForTest()
+    review.start()
+    #expect(!removal.isEnabled)
+    for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(calls == 1)
+    #expect(review.selected == [.gh, .gcloud])
+    #expect(removal.isEnabled && removal.state == .off)
+    #expect(migrationLabels(review.views).filter { $0.stringValue == "Not started" }.count == 2)
+}
+
 @Test @MainActor func credentialMigrationDisconnectedDuringReview() {
     startTestApplication()
     let review = CredentialMigrationReview(tools: [.az, .firebase], canImport: { _ in true }) { _, _, _ in }
@@ -838,9 +860,8 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     review.disconnected()
     #expect(review.stopped && review.retrying && !review.busy)
     let labels = migrationLabels(review.views)
-    #expect(labels.contains { $0.stringValue == "Import stopped at Azure CLI" })
-    #expect(labels.contains { $0.stringValue == "Check status" })
-    #expect(labels.contains { $0.stringValue == "Not started" })
+    #expect(labels.contains { $0.stringValue == "Import interrupted" })
+    #expect(labels.filter { $0.stringValue == "Check status" }.count == 2)
 }
 
 @Test func migrationLoginRequiresSavedAccountEvidence() throws {
@@ -1277,9 +1298,9 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     }
     #expect(onlySSO.selected == [.aws, .aws])
     var calls: [String] = []
-    let review = CredentialMigrationReview(tools: [.aws], canImport: { _ in true }, signIns: sessions) { tool, profile, reply in
-        calls.append(profile ?? tool.rawValue)
-        reply(profile == "admin" ? .signInOnFirstUse : .kept, nil, calls.count == 3 ? "Canceled" : nil)
+    let review = CredentialMigrationReview(tools: [.aws], canImport: { _ in true }, signIns: sessions) { items, _, reply in
+        calls += items.map { $0.profile ?? $0.tool }
+        reply(calls.count == 3 ? [.init(.kept), .init(.signInOnFirstUse), .init(.failed, error: "Canceled")] : [.init(.kept)], nil)
     }
     #expect(calls.isEmpty)
     review.start()
@@ -1296,9 +1317,9 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
 @Test @MainActor func credentialMigrationCleanupWarningKeepsImportAndContinues() async throws {
     startTestApplication()
     var calls: [ManagedPackage] = []
-    let review = CredentialMigrationReview(tools: [.gh, .gcloud], canImport: { _ in true }) { tool, _, reply in
-        calls.append(tool)
-        reply(.removed, tool == .gh ? "Original Keychain items remain." : nil, nil)
+    let review = CredentialMigrationReview(tools: [.gh, .gcloud], canImport: { _ in true }) { items, _, reply in
+        calls += items.compactMap { ManagedPackage(rawValue: $0.tool) }
+        reply([.init(.removed, warning: "Original Keychain items remain."), .init(.removed)], nil)
     }
     review.start()
     for _ in 0..<100 where review.busy { try await Task.sleep(for: .milliseconds(10)) }

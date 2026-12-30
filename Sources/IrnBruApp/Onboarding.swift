@@ -787,9 +787,14 @@ struct OnboardingDiscovery {
         let tools = Set(installed.compactMap(ManagedPackage.init(installName:))).subtracting([.jq])
         guard !tools.isEmpty else { return }
         let signIns = tools.contains(.aws) ? ssoSignIns() : []
-        let review = CredentialMigrationReview(tools: tools.sorted { $0.name < $1.name }, canImport: canImport, signIns: signIns, hasLogin: hasLogin) { [weak self] tool, profile, reply in
-            guard let helper = self?.peer() else { reply(.failed, nil, "Reconnect to IrnBru Helper and retry."); return }
-            helper.migrateToolCredentials(tool.rawValue, ssoProfile: profile, reply: reply)
+        let review = CredentialMigrationReview(tools: tools.sorted { $0.name < $1.name }, canImport: canImport, signIns: signIns, hasLogin: hasLogin) { [weak self] items, remove, reply in
+            guard let helper = self?.peer() else { reply([], "Reconnect to IrnBru Helper and retry."); return }
+            let batch = CredentialBatch(items: items, removeOriginals: remove)
+            guard let data = try? JSONEncoder().encode(batch) else { reply([], "Couldn’t prepare the import."); return }
+            helper.migrateToolCredentials(data) { data, error in
+                let outcomes = data.flatMap { try? JSONDecoder().decode([CredentialBatch.Outcome].self, from: $0) }
+                reply(outcomes ?? [], error)
+            }
         }
         review.changed = { [weak self] in self?.updateMigrationControls() }
         credentials = review
@@ -917,7 +922,7 @@ struct OnboardingDiscovery {
             else if credentials.stopped {
                 skip.title = "Skip Remaining"
                 title = credentials.retrying ? "Retry & Resume" : "Resume Import"
-            } else { title = "Migrate Credentials" }
+            } else { title = credentials.removeOriginals ? "Migrate Credentials" : "Import Credentials" }
         case .finish where !helperEnabled: title = "Enable Helper…"
         case .finish where model.shell == .updating: title = "Updating…"
         case .finish:

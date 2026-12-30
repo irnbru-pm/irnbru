@@ -1,6 +1,38 @@
 import Foundation
 
-@objc public enum CredentialMigrationResult: Int, Sendable { case failed, kept, removed, signInOnFirstUse }
+@objc public enum CredentialMigrationResult: Int, Sendable, Codable { case failed, kept, removed, signInOnFirstUse }
+
+package struct CredentialBatch: Codable, Sendable {
+    package struct Item: Codable, Hashable, Sendable {
+        package let tool: String
+        package let profile: String?
+
+        package init(tool: String, profile: String? = nil) {
+            self.tool = tool
+            self.profile = profile
+        }
+    }
+
+    package let items: [Item]
+    package let removeOriginals: Bool
+
+    package init(items: [Item], removeOriginals: Bool) {
+        self.items = items
+        self.removeOriginals = removeOriginals
+    }
+
+    package struct Outcome: Codable, Sendable {
+        package let result: CredentialMigrationResult
+        package let warning: String?
+        package let error: String?
+
+        package init(_ result: CredentialMigrationResult, warning: String? = nil, error: String? = nil) {
+            self.result = result
+            self.warning = warning
+            self.error = error
+        }
+    }
+}
 
 public enum Identity {
     public static let app = "dev.mxcl.irnbru"
@@ -60,7 +92,7 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func keychainDefaults(reply: @escaping @Sendable (Data?, String?, String?) -> Void)
     /// A nil approval revision leaves the machine’s Touch ID policy unchanged.
     func setKeychainDefaults(_ data: Data, requireTouchID: Bool, approvalRevision: String?, reply: @escaping @Sendable (String?) -> Void)
-    func migrateToolCredentials(_ tool: String, ssoProfile: String?, reply: @escaping @Sendable (CredentialMigrationResult, String?, String?) -> Void)
+    func migrateToolCredentials(_ batch: Data, reply: @escaping @Sendable (Data?, String?) -> Void)
     func awsProfiles(reply: @escaping @Sendable (Data?, String?) -> Void)
     func importAWSProfile(_ profile: String, digest: String, reply: @escaping @Sendable (String?) -> Void)
     func deleteAWSCredential(_ profile: String, reply: @escaping @Sendable (String?) -> Void)
