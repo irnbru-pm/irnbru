@@ -31,13 +31,13 @@ final class LifecycleSession: NSObject, InstallerLifecycleService, Sendable {
             reply("The installer changed before bru could be refreshed."); return
         }
         Task {
-            do { _ = try await installer.perform("refresh-cli"); reply(nil) }
+            do { _ = try await installer.refreshCLI(); reply(nil) }
             catch { reply(error.localizedDescription) }
         }
     }
 
     func waitForIdle(retiring: Bool, reply: @escaping @Sendable (String?) -> Void) {
-        guard !retiring || installer == nil else { reply("This service cannot retire itself."); return }
+        guard retiring == (installer == nil) else { reply("Wrong installer service for this lifecycle request."); return }
         work.enter()
         Task {
             let id = UUID()

@@ -16,8 +16,6 @@ public enum InstallationIdentity {
     func prepareBottleUpgrade(_ name: String, catalog: Data, reply: @escaping @Sendable (Data?, String?) -> Void)
     func approveBottleStep(_ job: String, digest: String, hooks: String, reply: @escaping @Sendable (Data?, String?) -> Void)
 
-    func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
-    func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void)
     func gcloudInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func cfInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
     func azInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void)
@@ -35,11 +33,8 @@ public enum InstallationIdentity {
     func publishBundle(_ archive: Data, package: String, review: Data, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
     func publishAWS(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
     func installationState(reply: @escaping @Sendable (Data?, String?) -> Void)
-    func updateGH(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void)
     func refreshBundledCLI(reply: @escaping @Sendable (String?, String?) -> Void)
     func status(reply: @escaping @Sendable (String?, String?) -> Void)
-    func installGH(_ payload: Data, digest: String, reply: @escaping @Sendable (String?, String?) -> Void)
-    func removeGH(digest: String, reply: @escaping @Sendable (String?, String?) -> Void)
 }
 
 @objc public protocol InstallationProgress {

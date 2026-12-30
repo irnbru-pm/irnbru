@@ -90,10 +90,10 @@ private func fixture(_ test: (URL, InstallationStore) throws -> Void) throws {
     }
 }
 
-@Test func removalIsDisabledWithoutChangingFilesOrModes() throws {
+@Test func unchangedUpdateRefusedWithoutChangingFilesOrModes() throws {
     try fixture { root, store in
         _ = try store.install(payload, digest: catalog.digest)
-        #expect(throws: (any Error).self) { try store.remove(digest: catalog.digest) }
+        #expect(throws: (any Error).self) { try store.update(payload, digest: catalog.digest, replacing: catalog.digest) { _ in false } }
         #expect(try Data(contentsOf: root.appendingPathComponent("managed/bin/gh")) == payload)
         let attributes = try FileManager.default.attributesOfItem(atPath: root.appendingPathComponent("managed/pkg/gh/\(catalog.version)/gh").path)
         #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o555)

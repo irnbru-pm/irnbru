@@ -109,7 +109,6 @@ public enum PackageUpgrade: Codable, Sendable, Equatable {
     func refreshBundledCLI(reply: @escaping @Sendable (String?, String?) -> Void)
     func ghStatus(reply: @escaping @Sendable (String?, String?) -> Void)
     func installGH(reply: @escaping @Sendable (String?, String?) -> Void)
-    func removeGH(reply: @escaping @Sendable (String?, String?) -> Void)
     func snapshot(version: Int, reply: @escaping @Sendable (Data?, String?) -> Void)
     func setLoginEnabled(_ enabled: Bool, version: Int, reply: @escaping @Sendable (Data?, String?) -> Void)
 }

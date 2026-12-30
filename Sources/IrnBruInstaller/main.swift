@@ -285,12 +285,6 @@ actor Installer {
         guard store == nil else { return }
         store = try InstallationStore(catalog: .current)
     }
-    func jqState() throws -> Data {
-        throw InstallError.message("Use the general bottle inventory for jq.")
-    }
-    func installJQ(candidate: String) throws -> String {
-        throw InstallError.message("The legacy jq installer is disabled. Use bru install jq with the current app.")
-    }
 
     func bundleState(_ package: SignedCLIPackage) throws -> Data {
         try setupStore()
@@ -367,35 +361,16 @@ actor Installer {
         try setupStore()
         return try JSONEncoder().encode(store!.state())
     }
-    func perform(_ operation: String, data: Data? = nil, digest: String = "", replacing: String = "", allowRunning: Bool = false) throws -> String {
-        guard operation != "remove" else {
-            throw InstallError.message("This legacy removal endpoint is disabled. Use the reviewed uninstall or cleanup flow.")
-        }
-        if operation == "install" || operation == "update" {
-            guard let data else { throw InstallError.message("Missing artifact.") }
-            try Catalog.current.validate(data, requestedDigest: digest)
-        }
+    func refreshCLI() throws -> String {
         try setupStore()
         guard let store else { throw InstallError.message("Installer unavailable.") }
-        switch operation {
-        case "refresh-cli":
-            try store.installBundledCLI()
-            try store.refreshAWSLauncher(bundledAWSLauncher)
-            return "bru is current."
-        case "status": return try store.status()
-        case "install":
-            guard let data else { throw InstallError.message("Missing artifact.") }
-            return try store.install(data, digest: digest)
-        case "update":
-            guard let data else { throw InstallError.message("Missing artifact.") }
-            return try store.update(data, digest: digest, replacing: replacing) { directory in
-                let running = av_process_running_under(directory)
-                guard running >= 0 else { throw InstallError.message("Cannot check running tools; update deferred.") }
-                return running > 0 && !allowRunning
-            }
-        case "remove": return try store.remove(digest: digest)
-        default: throw InstallError.message("Unsupported installer operation.")
-        }
+        try store.installBundledCLI()
+        try store.refreshAWSLauncher(bundledAWSLauncher)
+        return "bru is current."
+    }
+    func status() throws -> String {
+        try setupStore()
+        return try store!.status()
     }
 }
 
@@ -437,12 +412,6 @@ final class Session: NSObject, InstallationService, Sendable {
     }
     func bottleInventory(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bottleInventory(), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
-    func jqInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
-        Task { do { reply(try await installer.jqState(), nil) } catch { reply(nil, error.localizedDescription) } }
-    }
-    func installJQ(candidate: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task { do { reply(try await installer.installJQ(candidate: candidate), nil) } catch { reply(nil, error.localizedDescription) } }
     }
     func gcloudInstallationState(reply: @escaping @Sendable (Data?, String?) -> Void) {
         Task { do { reply(try await installer.bundleState(.gcloud), nil) } catch { reply(nil, error.localizedDescription) } }
@@ -493,33 +462,15 @@ final class Session: NSObject, InstallationService, Sendable {
             catch { reply(nil, error.localizedDescription) }
         }
     }
-    func updateGH(_ payload: Data, digest: String, replacing: String, allowRunning: Bool, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task {
-            do { reply(try await installer.perform("update", data: payload, digest: digest, replacing: replacing, allowRunning: allowRunning), nil) }
-            catch { reply(nil, error.localizedDescription) }
-        }
-    }
     func refreshBundledCLI(reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
-            do { reply(try await installer.perform("refresh-cli"), nil) }
+            do { reply(try await installer.refreshCLI(), nil) }
             catch { reply(nil, error.localizedDescription) }
         }
     }
     func status(reply: @escaping @Sendable (String?, String?) -> Void) {
         Task {
-            do { reply(try await installer.perform("status"), nil) }
-            catch { reply(nil, error.localizedDescription) }
-        }
-    }
-    func installGH(_ payload: Data, digest: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task {
-            do { reply(try await installer.perform("install", data: payload, digest: digest), nil) }
-            catch { reply(nil, error.localizedDescription) }
-        }
-    }
-    func removeGH(digest: String, reply: @escaping @Sendable (String?, String?) -> Void) {
-        Task {
-            do { reply(try await installer.perform("remove", digest: digest), nil) }
+            do { reply(try await installer.status(), nil) }
             catch { reply(nil, error.localizedDescription) }
         }
     }
@@ -554,6 +505,7 @@ guard geteuid() == 0 else {
     exit(1)
 }
 let maintenance = CommandLine.arguments.dropFirst() == ["--retire-installer"]
+guard maintenance || CommandLine.arguments.count == 1 else { exit(EX_USAGE) }
 let lifecycle = NSXPCListener(machServiceName: maintenance ? InstallationIdentity.maintenance : InstallationIdentity.lifecycle)
 let delegate = Delegate()
 let lifecycleDelegate = LifecycleDelegate(installer: maintenance ? nil : delegate.installer)

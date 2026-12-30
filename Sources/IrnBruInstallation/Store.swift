@@ -248,10 +248,6 @@ public final class InstallationStore {
         }
     }
 
-    public func remove(digest: String) throws -> String {
-        throw InstallError.message("This legacy removal operation is disabled; use reviewed link removal. Installed package files are kept for running processes.")
-    }
-
     private func validateGeneration(_ fd: Int32, directory: String, catalog: Catalog) throws {
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_uid == owner, info.st_mode & 0o022 == 0, Self.hasNoACL(fd) else {

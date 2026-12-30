@@ -117,13 +117,6 @@ final class InstallationClient: Sendable {
                 proxy.publishAWS(payload, digest: AWSCatalog.artifactDigest, replacing: replacing, allowRunning: allowRunning, reply: finish)
             case "refresh-cli": proxy.refreshBundledCLI(reply: finish)
             case "status": proxy.status(reply: finish)
-            case "install":
-                guard let payload else { finish(nil, "Missing package."); return }
-                proxy.installGH(payload, digest: Catalog.current.digest, reply: finish)
-            case "update":
-                guard let payload else { finish(nil, "Missing package."); return }
-                proxy.updateGH(payload, digest: Catalog.current.digest, replacing: replacing, allowRunning: allowRunning, reply: finish)
-            case "remove": proxy.removeGH(digest: Catalog.current.digest, reply: finish)
             default: finish(nil, "Unknown operation.")
             }
         }
