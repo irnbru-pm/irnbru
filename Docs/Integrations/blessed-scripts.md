@@ -51,7 +51,7 @@ An ordinary Bash script can use IrnBru when it is available on PATH.
 # policies:
 #   gh: write
 #   aws: read-only
-#   gpg-signing: local-write
+#   gpg: sign
 # ---
 
 if [ -z "${BRU_RUN:-}" ] && command -v bru >/dev/null 2>&1; then
@@ -99,7 +99,7 @@ subsequent gated operations require Approval.
 
 ## Manifest fields
 
-`policies` maps tool names to permission levels. `secrets` lists the individual entries a script can read, such as `keyring/deploy/production`. A secrets-only manifest is valid. The `capabilities` field also accepts tool grants.
+`policies` maps tool names to permission levels. `secrets` lists the individual entries a script can read, such as `keyring/deploy/production`. A secrets-only manifest is valid.
 
 The `tools` field is reserved for future private tool installation. The runner currently rejects it.
 
@@ -110,15 +110,19 @@ The `tools` field is reserved for future private tool installation. The runner c
 | `gh` | `read-only`, `local-write`, `write`, `full` | GitHub CLI |
 | `aws`, `az`, `gcloud` | `read-only`, `write`, `full` | AWS, Azure and Google Cloud CLIs |
 | `cf`, `doctl`, `fly` | `read-only`, `write`, `full` | Cloudflare, DigitalOcean and Fly.io CLIs |
-| `firebase`, `railway`, `supabase`, `vercel` | `read-only`, `write`, `full` | The corresponding service’s CLI |
-| `git-ssh` | `read-only`, `write` | Apple or IrnBru Git using IrnBru’s managed SSH transport |
-| `gpg-signing` | `local-write` | GPG signing with the selected key, including the default key |
-| `ssh-agent` | `trusted` | SSH authentication with any enrolled key, across destinations |
-| `ssh-agent/<UUID>` | `trusted` | SSH authentication with one enrolled key, across destinations |
-| `secret/<NAME>` (`capabilities` only) | `full` | Read one named secret. Use the `secrets` list for individual entries. |
+| `firebase`, `hog`, `railway`, `supabase`, `vercel` | `read-only`, `write`, `full` | The corresponding service’s CLI |
+| `git-ssh` | `fetch`, `push` | Apple or IrnBru Git using IrnBru’s managed SSH transport |
+| `gpg` | `sign` | GPG signing with the selected key, including the default key |
+| `ssh-agent` | `authenticate` | SSH authentication with any enrolled key, across destinations |
+| `ssh-agent/<UUID>` | `authenticate` | SSH authentication with one enrolled key, across destinations |
 
-`trusted` and `write` are aliases wherever either is accepted. For the CLI
-policies, `read-only` grants recognized reads, `local-write` adds local changes,
+Replace `gpg-signing: local-write` with `gpg: sign`. For Git over SSH, replace
+`read-only` with `fetch` and `write` with `push`. For SSH keys, use
+`authenticate`. For CLI policies, use `write` in place of `trusted`.
+Use `policies` and `secrets` under `# --- irnbru`, then run `bru bless` again.
+Endorsements from obsolete declarations do not carry over.
+
+For CLI policies, `read-only` grants recognized reads, `local-write` adds local changes,
 and `write` adds remote changes. `full` also grants recognized secret disclosure
 and elevated AWS credential use. Unknown operations require approval at every level.
 Explicit gate denials still apply. To restrict a script to one key, find its `ssh-agent/<UUID>`
@@ -133,13 +137,13 @@ fetches from an SSH remote can declare just the Git operation:
 #!/bin/bash
 # --- irnbru
 # policies:
-#   git-ssh: read-only
+#   git-ssh: fetch
 # ---
 /usr/bin/git fetch origin || exit $?
 ```
 
-`read-only` covers clone, fetch, pull, ref listing and remote archives.
-`write` also covers pushes, including force pushes and ref deletion where the
+`fetch` covers clone, fetch, pull, ref listing and remote archives.
+`push` also covers pushes, including force pushes and ref deletion where the
 server permits them. Both levels apply across repositories. For a verified Git operation, the running
 script’s grant covers authentication with the selected SSH key. An explicit
 Git denial for that launcher and key still blocks the operation. Other SSH connections follow

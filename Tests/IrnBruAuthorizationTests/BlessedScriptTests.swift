@@ -7,7 +7,7 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
 }
 
 @Test(arguments: ["bru", "av"]) func ordinaryAndRunnerShebangsHaveIdenticalDeclarations(_ command: String) throws {
-    let manifest = "# capabilities:\n#   gh: write\n#   aws: read-only\n#   gpg-signing: local-write"
+    let manifest = "# policies:\n#   gh: write\n#   aws: read-only\n#   gpg: sign"
     let plain = try ScriptDeclaration(contents: script(manifest))
     let direct = try ScriptDeclaration(contents: script(manifest, shebang: "#!/opt/bru/bin/\(command) run -- /bin/sh"))
     #expect(plain == direct)
@@ -18,27 +18,27 @@ private func script(_ manifest: String, shebang: String = "#!/bin/sh") -> Data {
 }
 
 @Test(arguments: [
-    "# capabilities:\n#   gh: write\n#   gh: full",
-    "# capabilities:\n#   brew: write",
-    "# capabilities:\n#   ssh-agent: read-only",
-    "# capabilities:\n#   ssh-agent/invalid: trusted",
-    "# capabilities:\n#   aws: local-write",
-    "# capabilities:\n#   gpg-signing: write",
-    "# capabilities:\n#   gh: whatever",
-    "# capabilities:\n#   secret/NAME: write",
-    "# capabilities:\n#   secret/../NAME: full",
-    "# capabilities:",
-    "# capabilities: { inherit: false }",
-    "# capabilities: {}\n# secrets: [GH_TOKEN]"
+    "# policies:\n#   gh: write\n#   gh: full",
+    "# policies:\n#   brew: write",
+    "# policies:\n#   ssh-agent: read-only",
+    "# policies:\n#   ssh-agent/invalid: authenticate",
+    "# policies:\n#   aws: local-write",
+    "# policies:\n#   gpg-signing: write",
+    "# policies:\n#   gh: whatever",
+    "# policies:\n#   secret/NAME: write",
+    "# policies:\n#   secret/../NAME: full",
+    "# policies:",
+    "# policies: { inherit: false }",
+    "# policies: {}\n# secrets: [GH_TOKEN]"
 ]) func invalidDeclarationsFailClosed(_ manifest: String) {
     #expect(throws: (any Error).self) { try ScriptDeclaration(contents: script(manifest)) }
 }
 
 @Test func declarationCannotBeOmittedOrSmuggled() {
     #expect(throws: (any Error).self) { try ScriptDeclaration(contents: Data("#!/bin/sh\necho hello".utf8)) }
-    #expect(throws: (any Error).self) { try ScriptDeclaration(contents: script("# capabilities: {}", shebang: "#!/bin/sh -c")) }
-    #expect(throws: (any Error).self) { try ScriptDeclaration(contents: script("# capabilities: {}", shebang: "#!/usr/bin/env sh")) }
-    #expect(throws: (any Error).self) { try ScriptDeclaration(contents: script("# capabilities: {}") + Data([0])) }
+    #expect(throws: (any Error).self) { try ScriptDeclaration(contents: script("# policies: {}", shebang: "#!/bin/sh -c")) }
+    #expect(throws: (any Error).self) { try ScriptDeclaration(contents: script("# policies: {}", shebang: "#!/usr/bin/env sh")) }
+    #expect(throws: (any Error).self) { try ScriptDeclaration(contents: script("# policies: {}") + Data([0])) }
     #expect(throws: (any Error).self) { try ScriptDeclaration(contents: Data(repeating: 65, count: blessedScriptMaximumBytes + 1)) }
 }
 
@@ -58,16 +58,16 @@ func otherInterpretersWarnAndReceiveTheScriptPath(_ shebang: String) throws {
 }
 
 @Test func nestedCeilingsDoNotLeakLauncherAuthority() throws {
-    let read = try ScriptDeclaration(contents: script("# capabilities:\n#   gh: read-only"))
-    let write = try ScriptDeclaration(contents: script("# capabilities:\n#   gh: write"))
-    let empty = try ScriptDeclaration(contents: script("# capabilities: {}"))
-    let inherit = try ScriptDeclaration(contents: script("# capabilities: { inherit: true }"))
+    let read = try ScriptDeclaration(contents: script("# policies:\n#   gh: read-only"))
+    let write = try ScriptDeclaration(contents: script("# policies:\n#   gh: write"))
+    let empty = try ScriptDeclaration(contents: script("# policies: {}"))
+    let inherit = try ScriptDeclaration(contents: script("# policies: { inherit: true }"))
     #expect(ScriptCapabilityDecision.resolve([inherit], gate: "gh", classification: .mutating) == .ordinaryPolicy)
     #expect(ScriptCapabilityDecision.resolve([write, inherit], gate: "gh", classification: .mutating) == .allow)
     #expect(ScriptCapabilityDecision.resolve([read, write], gate: "gh", classification: .mutating) == .approvalRequired)
     #expect(ScriptCapabilityDecision.resolve([write, empty, inherit], gate: "gh", classification: .readOnly) == .approvalRequired)
     #expect(ScriptCapabilityDecision.resolve([write], gate: "aws", classification: .readOnly) == .approvalRequired)
-    let full = try ScriptDeclaration(contents: script("# capabilities:\n#   gh: full"))
+    let full = try ScriptDeclaration(contents: script("# policies:\n#   gh: full"))
     #expect(ScriptCapabilityDecision.resolve([full], gate: "gh", classification: .unknown) == .approvalRequired)
 }
 
@@ -77,8 +77,8 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     let gate = tool == .ssh ? "ssh-agent/AV_SSH_CREDENTIAL_" + key : tool.rawValue
     let policy: String
     switch tool {
-    case .gpg: policy = "gpg-signing: local-write"
-    case .ssh: policy = "ssh-agent: trusted"
+    case .gpg: policy = "gpg: sign"
+    case .ssh: policy = "ssh-agent: authenticate"
     default: policy = tool.rawValue + ": write"
     }
     let grant = try ScriptDeclaration(contents: script("# policies:\n#   \(policy)"))
@@ -98,14 +98,14 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
 }
 
 @Test func sshCapabilityCoversLegacyKey() throws {
-    let declaration = try ScriptDeclaration(contents: script("# policies:\n#   ssh-agent: trusted"))
+    let declaration = try ScriptDeclaration(contents: script("# policies:\n#   ssh-agent: authenticate"))
     #expect(declaration.allows(gate: "ssh-agent/AV_SSH_CREDENTIAL", classification: .mutating))
     #expect(!declaration.allows(gate: "gpg", classification: .localWrite))
 }
 
 @Test func keySpecificSSHCapabilityIsBoundToOneKey() throws {
     let key = "ssh-agent/" + UUID().uuidString
-    let declaration = try ScriptDeclaration(contents: script("# capabilities:\n#   \(key): trusted"))
+    let declaration = try ScriptDeclaration(contents: script("# policies:\n#   \(key): authenticate"))
     #expect(declaration.allows(gate: key, classification: .mutating))
     #expect(declaration.allows(gate: key.replacingOccurrences(of: "ssh-agent/", with: "ssh-agent/AV_SSH_CREDENTIAL_"), classification: .mutating))
     #expect(!declaration.allows(gate: "ssh-agent/" + UUID().uuidString, classification: .mutating))
@@ -116,7 +116,7 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let path = directory.appendingPathComponent("script.sh").path
-    let contents = script("# capabilities: {}")
+    let contents = script("# policies: {}")
     try contents.write(to: URL(fileURLWithPath: path))
     let blessing = try ScriptBlessing(path: path, contents: contents, endorsedLaunchers: ["specific-launcher": .hardened])
     try blessing.validateFile()
@@ -148,7 +148,7 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
 }
 
 @Test func removingScriptLauncherPreservesOtherEndorsementsAndReviewedBytes() throws {
-    let original = try ScriptBlessing(path: "/script", contents: script("# capabilities: {}"),
+    let original = try ScriptBlessing(path: "/script", contents: script("# policies: {}"),
                                       endorsedLaunchers: ["terminal": .hardened, "editor": .hardened])
     let updated = try original.removingEndorsement("editor")
     #expect(updated.revision != original.revision)
@@ -158,7 +158,7 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
 }
 
 @Test func endorsementRequiresTheReviewedRuntimeProtection() throws {
-    let blessing = try ScriptBlessing(path: "/script", contents: script("# capabilities: {}"), endorsedLaunchers: ["launcher": .hardened])
+    let blessing = try ScriptBlessing(path: "/script", contents: script("# policies: {}"), endorsedLaunchers: ["launcher": .hardened])
     #expect(blessing.endorses(requirement: "launcher", runtime: .hardened))
     #expect(!blessing.endorses(requirement: "sibling", runtime: .hardened))
     #expect(!blessing.endorses(requirement: "launcher", runtime: .hardenedWithLibraryValidationDisabled))
@@ -172,15 +172,15 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     #expect(throws: (any Error).self) { try readBlessedScript(path: path) }
 }
 
-@Test func legacyScriptHeaderKeepsItsCapabilityMeaning() throws {
-    let current = script("# capabilities:\n#   gh: read-only")
+@Test func legacyScriptHeaderIsRejected() throws {
+    let current = script("# policies:\n#   gh: read-only")
     let legacy = Data(String(decoding: current, as: UTF8.self).replacingOccurrences(of: "# --- irnbru", with: "# --- automic-vault").utf8)
-    #expect(try ScriptDeclaration(contents: current) == ScriptDeclaration(contents: legacy))
+    #expect(throws: AuthorizationFailure.self) { try ScriptDeclaration(contents: legacy) }
 }
 
 @Test func disclosureRequiresTheExactNamedSecretInEachCeiling() throws {
-    let named = try ScriptDeclaration(contents: script("# capabilities:\n#   secret/APPLE_PASSWORD: full"))
-    let other = try ScriptDeclaration(contents: script("# capabilities:\n#   secret/OTHER: full"))
+    let named = try ScriptDeclaration(contents: script("# secrets:\n#   - APPLE_PASSWORD"))
+    let other = try ScriptDeclaration(contents: script("# secrets:\n#   - OTHER"))
     #expect(ScriptCapabilityDecision.resolve([], gate: "secret/APPLE_PASSWORD", classification: .secretDump) != .allow)
     #expect(ScriptCapabilityDecision.resolve([named], gate: "secret/APPLE_PASSWORD", classification: .secretDump) == .allow)
     #expect(ScriptCapabilityDecision.resolve([named, other], gate: "secret/APPLE_PASSWORD", classification: .secretDump) != .allow)
@@ -196,7 +196,7 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     #expect(combined.allows(gate: "secret/APPLE_PASSWORD", classification: .secretDump))
     #expect(!combined.allows(gate: "secret/OTHER", classification: .secretDump))
     let old = "# capabilities:\n#   gh: write\n#   secret/APPLE_PASSWORD: full"
-    #expect(try ScriptDeclaration(contents: script(old)) == combined)
+    #expect(throws: AuthorizationFailure.self) { try ScriptDeclaration(contents: script(old)) }
 }
 
 @Test(arguments: [
@@ -250,4 +250,51 @@ func declaredCredentialUseNeedsNoLauncherGrant(_ tool: CredentialTool) throws {
     for invalid in ["keyring", "keyring/deploy/*", "keyring/deploy/a/b", "keyring//user", "keyring/../user"] {
         #expect(!KeyringEntry.validGrant(invalid))
     }
+}
+
+@Test(arguments: [
+    "gpg-signing: local-write", "gpg: local-write", "gpg: full", "gpg: write",
+    "git-ssh: read-only", "git-ssh: write", "git-ssh: trusted", "git-ssh: sign",
+    "ssh-agent: trusted", "ssh-agent: write", "ssh-agent: sign", "ssh-agent: full",
+    "ssh-agent/\(UUID().uuidString): trusted", "gh: trusted", "aws: trusted",
+    "gh: sign", "gh: push", "gh: authenticate", "aws: fetch"
+])
+func scriptActionsAreSpecificToTheirTool(_ policy: String) {
+    #expect(throws: AuthorizationFailure.self) {
+        try ScriptDeclaration(contents: script("# policies:\n#   " + policy))
+    }
+}
+
+@Test func reviewDescribesSigningPushAndEachAuthenticationKey() throws {
+    let key = UUID().uuidString
+    let declaration = try ScriptDeclaration(contents: script("""
+    # policies:
+    #   gpg: sign
+    #   git-ssh: push
+    #   ssh-agent: authenticate
+    #   ssh-agent/\(key): authenticate
+    #   gh: write
+    """))
+    let rows = Dictionary(uniqueKeysWithValues: declaration.reviewedPermissions.map { ($0.id, $0.access) })
+    #expect(rows["gpg"] == "Sign with the selected key")
+    #expect(rows["git-ssh"]?.contains("force pushes and ref deletion") == true)
+    #expect(rows["ssh-agent"]?.contains("any enrolled key") == true)
+    #expect(rows["ssh-agent/" + key]?.contains(key) == true)
+    #expect(rows["gh"] == "Read and write")
+    #expect(declaration.allows(gate: "gpg/default", classification: .localWrite))
+    #expect(!declaration.allows(gate: "gpg/default", classification: .secretDump))
+    #expect(!declaration.allows(gate: "gpg/default", classification: .mutating))
+}
+
+@Test func obsoleteGrantRequiresFreshReviewAndEndorsement() throws {
+    let current = script("# policies:\n#   git-ssh: push")
+    let valid = try ScriptBlessing(path: "/script", contents: current, endorsedLaunchers: ["terminal": .hardened])
+    var record = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(valid)) as? [String: Any])
+    record["contents"] = script("# policies:\n#   git-ssh: write").base64EncodedString()
+    let obsolete = try JSONDecoder().decode(ScriptBlessing.self, from: JSONSerialization.data(withJSONObject: record))
+    #expect(!obsolete.hasValidDeclaration)
+    let replacement = try #require(try ScriptBlessing.replacement(at: "/script", contents: current, existing: obsolete))
+    #expect(replacement.hasValidDeclaration)
+    #expect(replacement.endorsedLaunchers.isEmpty)
+    #expect(replacement.revision != obsolete.revision)
 }

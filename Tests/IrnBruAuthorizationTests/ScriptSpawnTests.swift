@@ -10,7 +10,7 @@ func snapshotRunnerPreservesArgumentsAndHasAnOriginalParent(_ interpreter: Strin
     var fds: [Int32] = [0, 0]
     #expect(pipe(&fds) == 0)
     defer { close(fds[0]); close(fds[1]) }
-    let declaration = try ScriptDeclaration(contents: Data("#!\(interpreter)\n# --- irnbru\n# capabilities: {}\n# ---\n".utf8))
+    let declaration = try ScriptDeclaration(contents: Data("#!\(interpreter)\n# --- irnbru\n# policies: {}\n# ---\n".utf8))
     let arguments = [interpreter] + (try declaration.interpreterArguments(["two words", "$(false)"], scriptPath: "/example"))
     let argv = arguments.map { strdup($0) } + [nil]
     let envp = [strdup("AV_RUN=1"), nil]

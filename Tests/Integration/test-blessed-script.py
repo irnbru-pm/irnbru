@@ -10,7 +10,7 @@ cli = root / 'Build/bin/bru'
 env = os.environ | {'PATH': str(cli.parent) + ':/usr/bin:/bin'}
 body = '''
 # --- irnbru
-# capabilities: {}
+# policies: {}
 # ---
 if [ -z "${BRU_RUN:-}" ] && command -v bru >/dev/null 2>&1; then
   exec bru run "$0" "$@"

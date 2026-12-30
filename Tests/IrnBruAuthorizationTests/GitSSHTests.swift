@@ -155,11 +155,11 @@ import Testing
     }
     let key = UUID().uuidString
     let gate = SSHAgentCredential(id: key, name: "work", publicKey: "").gateID
-    let exact = "#   ssh-agent/" + key + ": trusted"
-    let reader = try declaration("#   git-ssh: read-only")
-    let writer = try declaration("#   git-ssh: write")
+    let exact = "#   ssh-agent/" + key + ": authenticate"
+    let reader = try declaration("#   git-ssh: fetch")
+    let writer = try declaration("#   git-ssh: push")
     let keyOnly = try declaration(exact)
-    let both = try declaration(exact + "\n#   git-ssh: read-only")
+    let both = try declaration(exact + "\n#   git-ssh: fetch")
     let read = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-upload-pack 'repo'"])
     let push = try GitSSHOperation.parse(GitSSHOperation.transport + ["host", "git-receive-pack 'repo'"])
     func decide(_ scopes: [ScriptDeclaration], _ git: GitSSHOperation?) -> ScriptCapabilityDecision {

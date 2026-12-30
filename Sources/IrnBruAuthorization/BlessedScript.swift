@@ -87,20 +87,17 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
         interpreter = target
         var index = 1
         while index < lines.count && lines[index].trimmingCharacters(in: .whitespaces).isEmpty { index += 1 }
-        guard index < lines.count, ["# --- irnbru", "# --- automic-vault"].contains(lines[index]) else { throw AuthorizationFailure("A Blessed Script manifest is required immediately after the shebang and optional blank lines.") }
+        guard index < lines.count, lines[index] == "# --- irnbru" else { throw AuthorizationFailure("A Blessed Script manifest is required immediately after the shebang and optional blank lines.") }
         index += 1
-        guard index < lines.count else { throw AuthorizationFailure("Missing capabilities declaration.") }
+        guard index < lines.count else { throw AuthorizationFailure("Missing policies or secrets declaration.") }
         var capabilities: [String: SecretGateProtection] = [:]
         var inherit = false
-        let legacy = lines[index].hasPrefix("# capabilities:")
         var sections = Set<String>()
         while index < lines.count, lines[index] != "# ---" {
             let start = index
             let header = lines[index]
             let section = String(header.prefix(while: { $0 != ":" }))
-            guard sections.insert(section).inserted,
-                  !legacy || sections.count == 1,
-                  legacy || section != "# capabilities" else { throw AuthorizationFailure("Mixed or duplicate script manifest sections.") }
+            guard sections.insert(section).inserted else { throw AuthorizationFailure("Duplicate script manifest section.") }
             if section == "# tools" { throw AuthorizationFailure("Blessed Script tool preparation is not supported yet.") }
             if header == "# secrets:" {
                 index += 1
@@ -118,27 +115,17 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
                 continue
             }
             switch lines[index] {
-            case "# capabilities: {}", "# policies: {}": index += 1
-            case "# capabilities: { inherit: true }", "# policies: { inherit: true }": inherit = true; index += 1
-            case "# capabilities:", "# policies:":
+            case "# capabilities:", "# capabilities: {}", "# capabilities: { inherit: true }":
+                throw AuthorizationFailure("Use policies for tools and secrets for named entries.")
+            case "# policies: {}": index += 1
+            case "# policies: { inherit: true }": inherit = true; index += 1
+            case "# policies:":
                 index += 1
                 while index < lines.count, lines[index].hasPrefix("#   ") {
                     let parts = lines[index].dropFirst(4).components(separatedBy: ": ")
-                    guard parts.count == 2, capabilities[parts[0]] == nil else { throw AuthorizationFailure("Invalid or duplicate capability.") }
-                    let gate = parts[0]
-                    let level: SecretGateProtection
-                    switch parts[1] {
-                    case "read-only": level = .readOnly
-                    case "local-write": level = .readOnlyAndLocalWrites
-                    case "write", "trusted": level = .fullExceptSecretDumps
-                    case "full": level = .fullIncludingSecretDumps
-                    default: throw AuthorizationFailure("Unknown capability level: \(parts[1]).")
-                    }
-                    let ssh = gate == "ssh-agent" || gate.hasPrefix("ssh-agent/") && UUID(uuidString: String(gate.dropFirst("ssh-agent/".count)))?.uuidString == String(gate.dropFirst("ssh-agent/".count))
-                    let secret = legacy && gate.hasPrefix("secret/") && VaultStore.validSecretName(String(gate.dropFirst("secret/".count)))
-                    let gitSSH = gate == "git-ssh" && (level == .readOnly || level == .fullExceptSecretDumps)
-                    guard gitSSH || (secret && level == .fullIncludingSecretDumps) || gate == "gh" || (["aws", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "fly", "cf", "gcloud"].contains(gate) && level != .readOnlyAndLocalWrites) || (gate == "gpg-signing" && level == .readOnlyAndLocalWrites) || (ssh && level == .fullExceptSecretDumps) else { throw AuthorizationFailure("Unsupported gate or capability: \(gate).") }
-                    capabilities[gate] = level; index += 1
+                    guard parts.count == 2, capabilities[parts[0]] == nil else { throw AuthorizationFailure("Invalid or duplicate policy.") }
+                    capabilities[parts[0]] = try Self.permission(for: parts[0], action: parts[1])
+                    index += 1
                 }
                 guard index > start + 1 else { throw AuthorizationFailure("Use an empty mapping for a policy section with no entries.") }
             default: throw AuthorizationFailure("Unsupported Blessed Script manifest field.")
@@ -148,6 +135,72 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
               !inherit || !sections.contains("# secrets") else { throw AuthorizationFailure("Incomplete or incompatible script manifest.") }
         self.capabilities = capabilities; self.inherit = inherit
     }
+
+    private static func permission(for gate: String, action: String) throws -> SecretGateProtection {
+        let choices: [(String, SecretGateProtection)]
+        switch gate {
+        case "gpg":
+            choices = [("sign", .readOnlyAndLocalWrites)]
+        case "git-ssh":
+            choices = [("fetch", .readOnly), ("push", .fullExceptSecretDumps)]
+        case let key where key == "ssh-agent" || key.hasPrefix("ssh-agent/"):
+            if gate != "ssh-agent" {
+                let id = String(gate.dropFirst("ssh-agent/".count))
+                guard UUID(uuidString: id)?.uuidString == id else {
+                    throw AuthorizationFailure("Use ssh-agent/<UUID> for one SSH key.")
+                }
+            }
+            choices = [("authenticate", .fullExceptSecretDumps)]
+        case "gh", "aws", "az", "doctl", "vercel", "firebase", "hog", "supabase", "railway", "fly", "cf", "gcloud":
+            var levels: [(String, SecretGateProtection)] = [("read-only", .readOnly)]
+            if gate == "gh" { levels.append(("local-write", .readOnlyAndLocalWrites)) }
+            choices = levels + [("write", .fullExceptSecretDumps), ("full", .fullIncludingSecretDumps)]
+        case "gpg-signing":
+            throw AuthorizationFailure("Use gpg: sign to sign with the selected key.")
+        default:
+            throw AuthorizationFailure("Unknown Blessed Script policy ‘\(gate)’.")
+        }
+        guard let permission = choices.first(where: { $0.0 == action }) else {
+            let examples = choices.map { "\(gate): \($0.0)" }.joined(separator: " or ")
+            throw AuthorizationFailure("Invalid policy ‘\(gate): \(action)’. Use \(examples).")
+        }
+        return permission.1
+    }
+
+    public struct ReviewedPermission: Identifiable, Sendable {
+        public let id: String
+        public let tool: String
+        public let access: String
+    }
+
+    public var reviewedPermissions: [ReviewedPermission] {
+        capabilities.sorted { $0.key < $1.key }.map { gate, level in
+            func row(_ tool: String, _ access: String) -> ReviewedPermission {
+                ReviewedPermission(id: gate, tool: tool, access: access)
+            }
+            switch gate {
+            case "gpg": return row("GPG", "Sign with the selected key")
+            case "git-ssh":
+                return row("Git over SSH", level == .readOnly ? "Fetch from any repository"
+                    : "Fetch and push to any repository, including force pushes and ref deletion")
+            case "ssh-agent": return row("SSH Agent", "Authenticate with any enrolled key at any destination")
+            case let key where key.hasPrefix("ssh-agent/"):
+                return row("SSH Agent", "Authenticate with key \(key.dropFirst("ssh-agent/".count)) at any destination")
+            case let name where name.hasPrefix("secret/") || name.hasPrefix("keyring/"):
+                return row(name, "Read this secret")
+            default:
+                let access = switch level {
+                case .readOnly: "Read only"
+                case .readOnlyAndLocalWrites: "Read and write locally"
+                case .fullExceptSecretDumps: "Read and write"
+                case .fullIncludingSecretDumps: "Full access, including secret disclosure"
+                default: level.title
+                }
+                return row(gate == "gh" ? "GitHub" : gate, access)
+            }
+        }
+    }
+
     public var usesShellSnapshot: Bool {
         ["/bin/sh", "/bin/bash", "/bin/zsh", "/opt/bru/bin/sh", "/opt/bru/bin/bash", "/opt/bru/bin/zsh"].contains(interpreter)
     }
@@ -191,7 +244,7 @@ public struct ScriptDeclaration: Codable, Equatable, Sendable {
             return level.allows(classification)
         }
         // SSH policy storage retains its credential-name key; declarations use the public per-key gate ID.
-        let declaredGate = gate.hasPrefix("ssh-agent/AV_SSH_CREDENTIAL_") ? "ssh-agent/" + gate.dropFirst("ssh-agent/AV_SSH_CREDENTIAL_".count) : ((gate == "gpg" || gate.hasPrefix("gpg/")) ? "gpg-signing" : gate)
+        let declaredGate = gate.hasPrefix("ssh-agent/AV_SSH_CREDENTIAL_") ? "ssh-agent/" + gate.dropFirst("ssh-agent/AV_SSH_CREDENTIAL_".count) : (gate.hasPrefix("gpg/") ? "gpg" : gate)
         return capabilities[declaredGate]?.allows(classification) == true
     }
 }
@@ -229,8 +282,9 @@ public struct ScriptBlessing: Codable, Equatable, Sendable {
     /// existing revision go through the separate endorsement operation.
     public static func replacement(at path: String, contents: Data, existing: Self?,
                                    adding endorsements: () throws -> [String: LauncherRuntimeRequirement] = { [:] }) throws -> Self? {
-        if existing?.contents == contents { return nil }
-        let launchers = (existing?.endorsedLaunchers ?? [:]).merging(try endorsements()) { _, new in new }
+        if let existing, existing.contents == contents, existing.hasValidDeclaration { return nil }
+        let retained = existing.flatMap { $0.hasValidDeclaration ? $0.endorsedLaunchers : nil }
+        let launchers = (retained ?? [:]).merging(try endorsements()) { _, new in new }
         return try Self(path: path, contents: contents, endorsedLaunchers: launchers)
     }
 
@@ -251,7 +305,12 @@ public struct ScriptBlessing: Codable, Equatable, Sendable {
         return expected == runtime.secretGateAdmissionRequirement
     }
     public var digest: String { SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined() }
+    public var hasValidDeclaration: Bool {
+        (try? ScriptDeclaration(contents: contents)) == declaration
+    }
+
     public func validateFile() throws {
+        guard hasValidDeclaration else { throw AuthorizationFailure("Invalid script permissions. Update the manifest and run bru bless again.") }
         guard try readBlessedScript(path: path) == contents else { throw AuthorizationFailure("Script changed. Run bru bless again to review it.") }
     }
 }

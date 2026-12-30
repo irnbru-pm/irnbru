@@ -1,9 +1,9 @@
 #!/bin/bash
 # --- irnbru
-# capabilities:
+# policies:
 #   gh: write
-#   gpg-signing: local-write
-#   git-ssh: write
+#   gpg: sign
+#   git-ssh: push
 # ---
 # Adapted from av.tap/scripts/build-isotopes.sh: discover, hand off, resume.
 set -euo pipefail

@@ -351,16 +351,14 @@ private struct ScriptLauncherChoice: Identifiable {
                     } else if record.declaration.capabilities.isEmpty {
                         Text("Tool requests require approval.")
                     } else {
-                        let permissions = record.declaration.capabilities.map {
-                            PermissionRow(gate: $0.key, access: $0.value.title)
-                        }.sorted { $0.gate < $1.gate }
-                        let gateWidth = (["Gate"] + permissions.map(\.gate)).map {
+                        let permissions = record.declaration.reviewedPermissions
+                        let gateWidth = (["Tool"] + permissions.map(\.tool)).map {
                             ($0 as NSString).size(withAttributes: [.font: NSFont.preferredFont(forTextStyle: .body)]).width
                         }.max() ?? 0
                         Table(permissions) {
-                            TableColumn("Gate") { Text(verbatim: $0.gate).help($0.gate) }
+                            TableColumn("Tool") { Text(verbatim: $0.tool).help($0.tool) }
                                 .width(ceil(gateWidth) + 24)
-                            TableColumn("Access", value: \.access)
+                            TableColumn("Access") { Text(verbatim: $0.access).help($0.access) }
                         }
                         .accessibilityLabel("Declared permissions")
                         .scrollDisabled(true)
@@ -488,12 +486,6 @@ private struct ScriptLauncherIdentity: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSView, context: Context) {}
-}
-
-private struct PermissionRow: Identifiable {
-    let gate: String
-    let access: String
-    var id: String { gate }
 }
 
 private struct ScriptSectionStyle: GroupBoxStyle {

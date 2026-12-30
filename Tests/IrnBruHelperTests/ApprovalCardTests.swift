@@ -525,11 +525,37 @@ private final class TestApprovalCard: ApprovalCard {
         }
     }
 
+    @Test func scriptReviewShowsSigningAndDestructiveGitAccess() throws {
+        _ = NSApplication.shared
+        let source = """
+        #!/bin/sh
+        # --- irnbru
+        # policies:
+        #   gpg: sign
+        #   git-ssh: push
+        #   ssh-agent: authenticate
+        # ---
+        """
+        let script = try ScriptBlessing(path: "/work/release.sh", contents: Data(source.utf8))
+        let panel = ScriptReview(title: "Bless Script?", details: "Review this script.", caller: "Terminal",
+                                 invocation: nil, requesterName: "Terminal", verifiedLauncher: nil,
+                                 blessing: script, previous: nil, confirm: "Bless Script", offersWindowChoice: false, approvalDuration: .ten) { _ in }
+        defer { panel.close() }
+        func labels(_ view: NSView) -> [String] {
+            if let label = view as? NSTextField { return [label.stringValue] }
+            return view.subviews.flatMap(labels)
+        }
+        let text = labels(try #require(panel.contentView)).joined(separator: "\n")
+        #expect(text.contains("GPG: Sign with the selected key"))
+        #expect(text.contains("force pushes and ref deletion"))
+        #expect(text.contains("Authenticate with any enrolled key at any destination"))
+    }
+
     @Test func scriptReviewFitsShortSourceAndScrollsLongSourceWithTheReview() throws {
         _ = NSApplication.shared
         let longScript = Int((NSScreen.main?.visibleFrame.height ?? 700) / 12) + 100
         for lines in [8, longScript] {
-            let source = "#!/bin/sh\n# --- irnbru\n# capabilities: { inherit: true }\n# ---\n" + String(repeating: "echo hello\n", count: lines)
+            let source = "#!/bin/sh\n# --- irnbru\n# policies: { inherit: true }\n# ---\n" + String(repeating: "echo hello\n", count: lines)
             let script = try ScriptBlessing(path: "/work/install.sh", contents: Data(source.utf8))
             let panel = ScriptReview(title: "Bless Script?", details: "Review this script.", caller: "Terminal",
                                      invocation: nil, requesterName: "Terminal", verifiedLauncher: nil,

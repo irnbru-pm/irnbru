@@ -72,10 +72,10 @@ private final class ScriptPeer: @unchecked Sendable {
         if let listener { xpc_connection_cancel(listener) }
     }
     private func account(_ path: String) -> String { SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined() }
-    private func load(_ path: String) throws -> ScriptBlessing? {
+    private func load(_ path: String, requireValid: Bool = true) throws -> ScriptBlessing? {
         guard let data = try store.read(account(path)) else { return nil }
         var value = try PropertyListDecoder().decode(ScriptBlessing.self, from: data)
-        guard value.path == path, try ScriptDeclaration(contents: value.contents) == value.declaration else { throw AuthorizationFailure("Invalid Blessing record.") }
+        guard value.path == path, !requireValid || value.hasValidDeclaration else { throw AuthorizationFailure("Invalid Blessing record.") }
         let old = value
         try value.upgradeLauncherKeys(in: LauncherSettings.load())
         if value != old { try store.write(encode(value), account: account(path)) }
@@ -97,7 +97,7 @@ private final class ScriptPeer: @unchecked Sendable {
             blessing.upgradeLauncherKeys(in: settings)
             let status: ScriptBlessingSummary.FileStatus
             if let contents = try? readBlessedScript(path: blessing.path) {
-                status = contents == blessing.contents ? .reviewed : .changed
+                status = contents == blessing.contents && blessing.hasValidDeclaration ? .reviewed : .changed
             } else {
                 status = .unavailable
             }
@@ -107,13 +107,13 @@ private final class ScriptPeer: @unchecked Sendable {
     }
     func revoke(path: String, revision: UUID, verification: ExecutionEvidence.Verification, caller: CallerReview, validateRequester: @escaping () throws -> Void) async throws {
         let evidence = verification.evidence
-        guard let authentication, let old = try load(path), old.revision == revision, reviews.count < 8 else { throw AuthorizationFailure("Blessing changed or is unavailable.") }
+        guard let authentication, let old = try load(path, requireValid: false), old.revision == revision, reviews.count < 8 else { throw AuthorizationFailure("Blessing changed or is unavailable.") }
         defer { caller.finish() }
         let authRevision = authentication.currentRevision
         let check = { [self] in
             try evidence.validateProcess()
             try validateRequester()
-            guard !stopped, authentication.currentRevision == authRevision, try load(path)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
+            guard !stopped, authentication.currentRevision == authRevision, try load(path, requireValid: false)?.revision == revision else { throw AuthorizationFailure("Blessing changed during revocation.") }
         }
         let decision = try await review(title: "Revoke Blessed Script?", details: "Revokes this Blessing and all its Launcher Endorsements.", blessing: old, evidence: evidence, confirm: "Revoke Blessed Script", revision: revision, caller: caller, validate: check)
         try await verification.revalidate()
@@ -332,12 +332,12 @@ private final class ScriptPeer: @unchecked Sendable {
         guard !peer.registered, peer.prepared == nil, ["bless", "run", "unbless"].contains(request.operation), request.path.hasPrefix("/"), request.path.utf8.count < 4096,
               request.path == URL(fileURLWithPath: request.path).standardizedFileURL.resolvingSymlinksInPath().path,
               request.arguments.count < 1024, request.arguments.joined().utf8.count < 128 * 1024 else { throw AuthorizationFailure("Invalid script command.") }
-        let old = try load(request.path), revision = authentication.currentRevision
+        let old = try load(request.path, requireValid: request.operation == "run"), revision = authentication.currentRevision
         let caller = CallerReview { (try? peer.cancellation.validate()) != nil && (try? evidence.target.validate()) != nil }
         defer { caller.finish() }
         let check = { [self] in
             try evidence.validateProcess(); try peer.cancellation.validate()
-            guard !stopped, authentication.currentRevision == revision, try load(request.path)?.revision == old?.revision else { throw AuthorizationFailure("Script or authentication settings changed during review.") }
+            guard !stopped, authentication.currentRevision == revision, try load(request.path, requireValid: request.operation == "run")?.revision == old?.revision else { throw AuthorizationFailure("Script or authentication settings changed during review.") }
         }
         if request.operation == "unbless" {
             guard let old else { throw AuthorizationFailure("No Blessing for this path.") }

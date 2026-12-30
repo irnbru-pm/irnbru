@@ -68,11 +68,11 @@ import IrnBruUI
             let title = ApprovalLayout.section("Changes since this script was blessed")
             sections.append(vertical([title, codeView(rows: rows, diff: true)], spacing: 8))
         }
-        let capabilities = blessing.declaration.inherit ? "Inherit execution context" : blessing.declaration.capabilities.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value.title)" }.joined(separator: "\n")
+        let capabilities = blessing.declaration.inherit ? "Inherit execution context" : blessing.declaration.reviewedPermissions.map { "\($0.tool): \($0.access)" }.joined(separator: "\n")
         sections.append(vertical([
             metadata("Path", blessing.path), metadata("SHA-256", blessing.digest),
             metadata("Interpreter", blessing.declaration.interpreter),
-            metadata("Capabilities", capabilities.isEmpty ? "Empty ceiling — later gated operations require Approval" : capabilities, monospaced: false)
+            metadata("Permissions", capabilities.isEmpty ? "Empty ceiling — later gated operations require Approval" : capabilities, monospaced: false)
         ], spacing: 6))
         let endorsements = blessing.endorsedLaunchers.sorted { $0.key < $1.key }.map { "\($0.key)\n\($0.value.title)" }.joined(separator: "\n\n")
         sections.append(metadata("Endorsements", endorsements.isEmpty ? "None" : endorsements, monospaced: false))
