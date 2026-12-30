@@ -79,6 +79,7 @@ extension ManagedPackage {
     private let importer: Import
     let views = NSStackView()
     private let details = NSPopover()
+    private let intro = NSTextField(wrappingLabelWithString: "")
     private let summary = NSTextField(wrappingLabelWithString: "")
     private struct Row {
         let tool: ManagedPackage
@@ -90,12 +91,30 @@ extension ManagedPackage {
         }
         let box: NSButton?
         let status: NSTextField
+        let icon: NSImageView
+        let name: NSTextField
+        let originalStatus: String
+        let container: NSStackView
+
+        @MainActor func show(_ text: String, symbol: String, tint: NSColor, detail: String? = nil) {
+            icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            icon.contentTintColor = tint
+            icon.isHidden = false
+            status.stringValue = text + (signIn.map { " · " + $0.session } ?? "")
+            status.toolTip = detail ?? status.stringValue
+            status.font = .systemFont(ofSize: 13, weight: .medium)
+            status.textColor = .labelColor
+            box?.isHidden = result != nil
+            name.isHidden = result == nil
+        }
         var result: CredentialMigrationResult?
         var warning: String?
         var error: String?
     }
     private var rows: [Row] = []
     private var request: UUID?
+    private var activeIndex: Int?
+    private(set) var stopped = false
     var changed: () -> Void = {}
     var busy: Bool { request != nil }
     private var selectedIndices: [Int] { rows.indices.filter { rows[$0].result == nil && rows[$0].box?.state == .on } }
@@ -115,11 +134,11 @@ extension ManagedPackage {
             view.widthAnchor.constraint(equalTo: views.widthAnchor).isActive = true
         }
         let candidates = Set(tools.filter { $0.importScope != nil && canImport($0) })
-        let intro = NSTextField(wrappingLabelWithString: !signIns.isEmpty
+        intro.stringValue = !signIns.isEmpty
             ? "AWS SSO sessions can be renewed on first use. You’ll review each import and decide separately whether to remove local copies."
             : !candidates.isEmpty
             ? "Keep your accounts in IrnBru’s protected Keychain. You’ll review each import and decide separately whether to remove local copies."
-            : "Sign in with your new tools to protect your credentials in IrnBru’s Keychain. Your existing logins stay in place.")
+            : "Sign in with your new tools to protect your credentials in IrnBru’s Keychain. Your existing logins stay in place."
         intro.alignment = .center
         intro.font = .systemFont(ofSize: 15)
         intro.preferredMaxLayoutWidth = 660
@@ -170,19 +189,27 @@ extension ManagedPackage {
             info.contentTintColor = .secondaryLabelColor
             let name = NSTextField(labelWithString: tool.name)
             name.font = box.font
-            let label: NSView = available ? box : name
-            let row = NSStackView(views: [mark, label, NSView(), status, info])
+            let icon = NSImageView()
+            icon.isHidden = true
+            icon.setAccessibilityElement(false)
+            icon.symbolConfiguration = .init(pointSize: 15, weight: .semibold)
+            name.stringValue = box.title
+            name.isHidden = available
+            box.isHidden = !available
+            let row = NSStackView(views: [mark, box, name, NSView(), icon, status, info])
+            row.setCustomSpacing(5, after: icon)
             if !available && [.cf, .az, .doctl, .hog].contains(tool) {
                 let signInButton = NSButton(title: "Sign In…", target: self, action: #selector(openLogin))
                 signInButton.tag = index
                 signInButton.toolTip = "Open the managed login in Terminal. Your original account stays in place."
-                row.insertArrangedSubview(signInButton, at: 4)
+                row.insertArrangedSubview(signInButton, at: 6)
             }
             row.spacing = 12
             list.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -32).isActive = true
             row.heightAnchor.constraint(equalToConstant: height).isActive = true
-            rows.append(Row(tool: tool, signIn: signIn, box: available ? box : nil, status: status))
+            rows.append(Row(tool: tool, signIn: signIn, box: available ? box : nil, status: status,
+                            icon: icon, name: name, originalStatus: status.stringValue, container: row))
         }
         let card = NSBox()
         card.boxType = .custom
@@ -254,19 +281,35 @@ extension ManagedPackage {
     @objc private func update() {
         for row in rows {
             row.box?.isEnabled = !busy && row.result == nil
-            row.box?.setAccessibilityHelp(row.status.stringValue + " " + (row.warning ?? row.help))
+            let help = row.status.stringValue + " " + (row.error ?? row.warning ?? row.help)
+            row.box?.setAccessibilityHelp(help)
+            row.name.setAccessibilityHelp(help)
         }
         changed()
     }
 
     func start() {
         guard !busy, !selected.isEmpty else { return }
+        stopped = false
+        intro.font = .systemFont(ofSize: 15, weight: .medium)
+        intro.textColor = .labelColor
+        for row in rows where row.result == nil && row.box != nil {
+            if row.box?.state == .on {
+                row.show("Waiting", symbol: "clock", tint: .secondaryLabelColor)
+            } else if row.error == nil {
+                row.icon.isHidden = true
+                row.status.stringValue = row.originalStatus
+                row.status.toolTip = row.signIn?.session
+            }
+        }
         run(selectedIndices[...])
     }
 
     private func run(_ remaining: ArraySlice<Int>) {
         guard let index = remaining.first else {
             request = nil
+            activeIndex = nil
+            intro.stringValue = "Selected imports finished"
             summary.stringValue = rows.contains { $0.warning != nil }
                 ? "Select ⓘ beside each highlighted item to review what remains."
                 : rows.contains { $0.result == .signInOnFirstUse }
@@ -279,45 +322,62 @@ extension ManagedPackage {
         let signIn = rows[index].signIn
         let id = UUID()
         request = id
+        activeIndex = index
+        let row = rows[index]
+        intro.stringValue = "Importing " + row.name.stringValue
+        row.show("In progress", symbol: "arrow.triangle.2.circlepath", tint: .controlAccentColor)
+        row.container.scrollToVisible(row.container.bounds)
         summary.stringValue = "Review the import for \(signIn?.session ?? tool.name) in IrnBru Helper."
         update()
         importer(tool, signIn?.profile) { [weak self] result, warning, error in
             Task { @MainActor in
                 guard let self, self.request == id else { return }
-                self.rows[index].error = error
-                if let error {
-                    self.request = nil
-                    self.rows[index].status.stringValue = signIn.map { "Retry · " + $0.session } ?? "Review needed"
-                    self.rows[index].status.textColor = .reviewWarning
-                    self.summary.stringValue = error
-                    self.update()
+                if error != nil || result == .failed {
+                    self.stop(error ?? "The helper couldn’t complete this import.")
                     return
                 }
+                self.rows[index].error = nil
                 self.rows[index].result = result
                 self.rows[index].box?.state = .off
                 self.rows[index].warning = warning
-                let status = self.rows[index].status
-                let suffix = signIn.map { " · " + $0.session } ?? ""
+                let completed = self.rows[index]
                 if result == .signInOnFirstUse {
-                    status.stringValue = "Sign in on first use" + suffix
-                    status.toolTip = "No cached session was found."
+                    completed.show("Sign in on first use", symbol: "person.crop.circle", tint: .secondaryLabelColor)
                 } else if let warning {
-                    status.stringValue = "Imported · Review cleanup" + suffix
-                    status.toolTip = warning
-                    status.textColor = .reviewWarning
+                    completed.show("Imported · Review cleanup", symbol: "exclamationmark.triangle.fill",
+                                   tint: .reviewWarning, detail: warning)
                 } else {
-                    status.stringValue = (result == .removed ? "Imported · Local copies removed" : "Imported · Originals kept") + suffix
-                    status.textColor = .secondaryLabelColor
+                    completed.show(result == .removed ? "Imported · Local copies removed" : "Imported · Originals kept",
+                                   symbol: "checkmark.circle.fill", tint: .systemGreen)
                 }
                 self.run(remaining.dropFirst())
             }
         }
     }
 
-    func disconnected() {
-        guard busy else { return }
+    private func stop(_ message: String, uncertain: Bool = false) {
+        guard let index = activeIndex else { return }
         request = nil
-        summary.stringValue = "Connection lost. Check your accounts before retrying."
+        activeIndex = nil
+        stopped = true
+        rows[index].error = message
+        let failed = rows[index]
+        failed.show(uncertain ? "Check status" : "Failed", symbol: "xmark.circle.fill", tint: .systemRed, detail: message)
+        for i in selectedIndices where i > index && rows[i].error == nil {
+            rows[i].show("Not started", symbol: "clock", tint: .secondaryLabelColor)
+        }
+        intro.font = .systemFont(ofSize: 15, weight: .semibold)
+        intro.textColor = .labelColor
+        intro.stringValue = "Import stopped at " + failed.name.stringValue
+        summary.stringValue = message
+        failed.container.scrollToVisible(failed.container.bounds)
         update()
+        NSAccessibility.post(element: views, notification: .announcementRequested,
+                             userInfo: [.announcement: intro.stringValue + ". " + message,
+                                        .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    func disconnected() {
+        stop("Connection lost. Check your accounts before retrying.", uncertain: true)
     }
 }

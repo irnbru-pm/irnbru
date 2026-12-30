@@ -902,7 +902,10 @@ struct OnboardingDiscovery {
             skip.isHidden = credentials.busy || credentials.selected.isEmpty
             if credentials.busy { title = "Migrating…" }
             else if credentials.selected.isEmpty { title = "Continue" }
-            else { title = credentials.retrying ? "Retry Import" : "Migrate Credentials" }
+            else if credentials.stopped {
+                skip.title = "Skip Remaining"
+                title = credentials.retrying ? "Retry & Resume" : "Resume Import"
+            } else { title = "Migrate Credentials" }
         case .finish where model.shell == .updating: title = "Updating…"
         case .finish:
             if case .offer(let edit) = model.shell {

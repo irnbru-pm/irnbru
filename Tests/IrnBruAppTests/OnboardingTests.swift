@@ -779,11 +779,37 @@ func onboardingMigrationListsPackagesAndUpdatesPrimaryAction(count: Int) throws 
     review.start()
     review.start()
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(review.retrying && review.selected == [.gh, .fly])
+    #expect(review.retrying && review.stopped && review.selected == [.gh, .fly])
+    #expect(calls == [.aws, .gh])
+    let heading = try #require(review.views.arrangedSubviews.first as? NSTextField)
+    #expect(heading.stringValue == "Import stopped at GitHub CLI")
+    let labels = migrationLabels(review.views)
+    #expect(labels.contains { $0.stringValue == "Failed" })
+    #expect(labels.contains { $0.stringValue == "Not started" })
+    #expect(labels.contains { $0.stringValue == "Imported · Originals kept" })
+    #expect(labels.contains { $0.stringValue == "AWS CLI" && !$0.isHidden })
     review.start()
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
     #expect(calls == [.aws, .gh, .gh, .fly])
+    #expect(!review.stopped && !heading.stringValue.contains("stopped"))
+    #expect(!migrationLabels(review.views).contains { ["Failed", "Not started"].contains($0.stringValue) })
     #expect(!review.busy && review.selected.isEmpty)
+}
+
+@MainActor private func migrationLabels(_ root: NSView) -> [NSTextField] {
+    root.subviews.compactMap { $0 as? NSTextField } + root.subviews.flatMap { migrationLabels($0) }
+}
+
+@Test @MainActor func credentialMigrationDisconnectedDuringReview() {
+    startTestApplication()
+    let review = CredentialMigrationReview(tools: [.az, .firebase], canImport: { _ in true }) { _, _, _ in }
+    review.start()
+    review.disconnected()
+    #expect(review.stopped && review.retrying && !review.busy)
+    let labels = migrationLabels(review.views)
+    #expect(labels.contains { $0.stringValue == "Import stopped at Azure CLI" })
+    #expect(labels.contains { $0.stringValue == "Check status" })
+    #expect(labels.contains { $0.stringValue == "Not started" })
 }
 
 @Test func migrationLoginRequiresSavedAccountEvidence() throws {
