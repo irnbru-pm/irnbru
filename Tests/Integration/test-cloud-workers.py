@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise packaged Phase 2 workers with an isolated home and a disposable broker."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -107,16 +108,21 @@ def check(tool, archive):
         status, requests, output = run(worker, command, home, False)
         assert status != 0 and requests and all(r['op'] == 'use' for r in requests), (tool, 'denied use', status, output[-800:])
         if tool == 'vercel':
+            auth = home / 'Library/Application Support/com.vercel.cli/auth.json'
+            profile = 'cli-' + hashlib.sha256(str(auth).encode()).hexdigest()[:16]
+            assert requests[0]['profile'] == profile, (requests[0]['profile'], profile)
             # Exercise the same public store used by upstream device login, refresh and logout.
             store = contents / 'Resources/vercel/node_modules/@vercel/cli-auth/credentials-store.js'
             script = """const store = require(process.argv[1]);
-              store.writeCredentials(process.cwd(), {token: 'fixture-first'});
-              if (store.readCredentials(process.cwd()).token !== 'fixture-first') process.exit(1);
-              store.writeCredentials(process.cwd(), {token: 'fixture-refreshed'});
-              store.clearAllCredentialsStrict(process.cwd());"""
-            records = {}
-            status, requests, output = run([worker[0], '--no-global-search-paths', '-e', script, store], [], home, True, records)
-            assert status == 0 and not records and [r['op'] for r in requests] == ['use', 'save', 'use', 'save', 'delete'], (tool, status, output[-500:])
+              const dir = process.argv[2];
+              if (store.readCredentials(dir).refreshToken !== 'fixture-refresh') process.exit(1);
+              store.writeCredentials(dir, {token: 'fixture-first'});
+              if (store.readCredentials(dir).token !== 'fixture-first') process.exit(1);
+              store.writeCredentials(dir, {token: 'fixture-refreshed'});
+              store.clearAllCredentialsStrict(dir);"""
+            records = {profile: json.dumps({'token': 'fixture', 'refreshToken': 'fixture-refresh', 'expiresAt': 123})}
+            status, requests, output = run([worker[0], '--no-global-search-paths', '-e', script, store, auth.parent], [], home, True, records)
+            assert status == 0 and not records and [r['op'] for r in requests] == ['use', 'save', 'use', 'save', 'delete'], (tool, status, [r['op'] for r in requests], output[-500:])
         if tool == 'railway':
             records = {'default': json.dumps({'accessToken': 'fixture-access', 'refreshToken': 'fixture-refresh'})}
             status, requests, output = run(worker, ['logout'], home, True, records)
@@ -125,8 +131,11 @@ def check(tool, archive):
             assert not prefs['user']
         if tool == 'firebase':
             records = {'default': json.dumps({'user': {'email': 'test@example.invalid'},
-                                              'tokens': {'refresh_token': 'fixture-refresh'}})}
+                                              'tokens': {'refresh_token': 'fixture-refresh'},
+                                              'additionalAccounts': [{'user': {'email': 'extra@example.invalid'},
+                                                                      'tokens': {'refresh_token': 'fixture-other'}}]})}
             status, _, output = run(worker, ['login:list'], home, True, records)
+            assert b'extra@example.invalid' in output and b'fixture-other' not in output
             assert status == 0 and b'test@example.invalid' in output and b'fixture-refresh' not in output
         if tool == 'supabase':
             # Permit the fixture write while keeping the upstream best-effort telemetry lookup offline.

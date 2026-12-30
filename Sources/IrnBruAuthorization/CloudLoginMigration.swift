@@ -1,17 +1,42 @@
+import CryptoKit
 import Darwin
 import Foundation
 
 /// The helper derives both source and destination from the approved tool.
-package enum FlyRailwayMigration {
-    case fly, railway
+package enum CloudLoginMigration: String {
+    case fly, railway, firebase, vercel, supabase
 
-    private var service: VaultStore.CredentialService { self == .fly ? .fly : .railway }
-    var key: String {
-        get throws {
-            switch self {
-            case .fly: FlyContext(app: nil, command: nil).key
-            case .railway: try CloudSessionContext(profile: "default").key(for: .railway)
-            }
+    private var service: VaultStore.CredentialService {
+        switch self {
+        case .fly: .fly
+        case .railway: .railway
+        case .firebase: .firebase
+        case .vercel: .vercel
+        case .supabase: .supabase
+        }
+    }
+
+    var sourcePath: String {
+        switch self {
+        case .fly: "/.fly/config.yml"
+        case .railway: "/.railway/config.json"
+        case .firebase: "/.config/configstore/firebase-tools.json"
+        case .vercel: "/Library/Application Support/com.vercel.cli/auth.json"
+        case .supabase: "/.supabase/access-token"
+        }
+    }
+
+    func account(home: String) throws -> String {
+        switch self {
+        case .fly: return FlyContext(app: nil, command: nil).key
+        case .railway: return try CloudSessionContext(profile: "default").key(for: .railway)
+        case .firebase: return try CloudSessionContext(profile: "default").key(for: .firebase)
+        case .supabase: return try CloudSessionContext(profile: "supabase").key(for: .supabase)
+        case .vercel:
+            // Match @vercel/cli-auth's directory-specific getKeyringAccount.
+            let digest = SHA256.hash(data: Data((home + sourcePath).utf8))
+            let profile = "cli-" + digest.prefix(8).map { String(format: "%02x", $0) }.joined()
+            return try CloudSessionContext(profile: profile).key(for: .vercel)
         }
     }
 
@@ -62,17 +87,9 @@ package enum FlyRailwayMigration {
         return Import(value: Data(token.utf8), cleaned: Data(kept.joined(separator: "\n").utf8), projects: nil, flyLoginTime: loginTime)
     }
 
-    private struct User: Codable {
-        let id, token, accessToken, refreshToken: String?
-        let tokenExpiresAt: Int64?
-    }
-
-    static func railwayLogin(_ source: String) throws -> Import {
-        let invalid = AuthorizationFailure("Incomplete or unsupported Railway login. Review the production account or sign in again.")
-        let data = Data(source.utf8)
-        guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let fields = root["user"] as? [String: Any],
-              Set(fields.keys).isSubset(of: ["id", "token", "accessToken", "refreshToken", "tokenExpiresAt"]) else { throw invalid }
+    static func object(_ source: String) throws -> [String: Any] {
+        let invalid = AuthorizationFailure("Ambiguous or invalid login file.")
+        guard let root = try? JSONSerialization.jsonObject(with: Data(source.utf8)) as? [String: Any] else { throw invalid }
         // Foundation collapses duplicate keys. Count object members in the input
         // before rewriting anything, including escaped keys and nested objects.
         func members(_ object: Any) -> Int {
@@ -82,6 +99,19 @@ package enum FlyRailwayMigration {
         }
         let strings = source.matches(of: #/"(?:[^"\\]|\\.)*"\s*(:)?/#)
         guard strings.lazy.filter({ $0.1 != nil }).count == members(root) else { throw invalid }
+        return root
+    }
+
+    private struct User: Codable {
+        let id, token, accessToken, refreshToken: String?
+        let tokenExpiresAt: Int64?
+    }
+
+    static func railwayLogin(_ source: String) throws -> Import {
+        let invalid = AuthorizationFailure("Incomplete or unsupported Railway login. Review the production account or sign in again.")
+        guard var root = try? object(source),
+              let fields = root["user"] as? [String: Any],
+              Set(fields.keys).isSubset(of: ["id", "token", "accessToken", "refreshToken", "tokenExpiresAt"]) else { throw invalid }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let raw = try JSONSerialization.data(withJSONObject: fields)
@@ -124,15 +154,24 @@ package enum FlyRailwayMigration {
     }
 
     func migrate(home: String, insert: (Data, String) throws -> Void, read: (String) throws -> Data?,
-                 didSave: () -> Void, confirmCleanup: () -> Bool) throws -> String? {
-        let path = home + (self == .fly ? "/.fly/config.yml" : "/.railway/config.json")
+                 didSave: () -> Void, confirmCleanup: () -> Bool,
+                 items: () throws -> [SupabaseItem] = SupabaseItem.load,
+                 remove: (Data) throws -> Void = SupabaseItem.remove) throws -> String? {
+        let path = home + sourcePath
         let original = try AWSProfiles.read(path, strictCacheFile: true)
-        let login = try self == .fly ? Self.flyLogin(original) : Self.railwayLogin(original)
-        let account = try key
+        let originals = self == .supabase ? try items() : []
+        let login = switch self {
+        case .fly: try Self.flyLogin(original)
+        case .railway: try Self.railwayLogin(original)
+        case .firebase: try Self.firebaseLogin(original)
+        case .vercel: try Self.vercelLogin(original)
+        case .supabase: try Self.supabaseLogin(original, originals)
+        }
+        let account = try account(home: home)
         func verify() throws {
             guard let stored = try read(account) else { throw AuthorizationFailure("Unable to verify the protected login.") }
             if stored == login.value { return }
-            if self == .railway,
+            if self != .fly,
                let existing = try? JSONSerialization.jsonObject(with: stored) as? NSDictionary,
                existing == (try JSONSerialization.jsonObject(with: login.value) as? NSDictionary) { return }
             throw AuthorizationFailure("IrnBru has a different login. The original was kept.")
@@ -163,21 +202,44 @@ package enum FlyRailwayMigration {
         catch { return "Couldn’t verify the Fly login time. The original was kept. Sign in again with fly auth login." }
         var warnings = [String]()
         if let projects = login.projects {
-            let dir = URL(fileURLWithPath: home).appendingPathComponent(".railway-irnbru")
+            let firebase = self == .firebase
+            let dir = URL(fileURLWithPath: home).appendingPathComponent(firebase ? ".config/configstore" : ".railway-irnbru")
             do {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-                let file = dir.appendingPathComponent("config.json")
+                let file = dir.appendingPathComponent(firebase ? "firebase-tools-irnbru.json" : "config.json")
                 let fd = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW_ANY, 0o600)
-                guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
-                let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-                try handle.write(contentsOf: projects)
-                try handle.close()
-            } catch { warnings.append("Project links stayed in the stock Railway config. Check your projects before use.") }
+                if fd >= 0 {
+                    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                    try handle.write(contentsOf: projects)
+                    try handle.close()
+                } else {
+                    guard errno == EEXIST,
+                          try Self.object(AWSProfiles.read(file.path, strictCacheFile: true)) as NSDictionary
+                            == JSONSerialization.jsonObject(with: projects) as? NSDictionary else {
+                        throw CocoaError(.fileWriteNoPermission)
+                    }
+                }
+            } catch { warnings.append("Check your project settings. IrnBru kept the existing preferences.") }
         }
         if confirmCleanup() {
             do {
                 try verify()
                 try checkFlyTime(create: false)
+                if self == .supabase {
+                    guard try items() == originals,
+                          try AWSProfiles.read(path, strictCacheFile: true).utf8.elementsEqual(original.utf8) else {
+                        return "Supabase credentials changed. The originals were kept."
+                    }
+                    for item in originals { try remove(item.reference) }
+                    if !original.isEmpty {
+                        guard try AWSProfiles.read(path, strictCacheFile: true).utf8.elementsEqual(original.utf8),
+                              unlink(path) == 0 else { return "Check the original Supabase token file." }
+                    }
+                    guard try items().isEmpty, try AWSProfiles.read(path, strictCacheFile: true).isEmpty else {
+                        return "Check the original Supabase login. Local credentials remain."
+                    }
+                    return nil
+                }
                 // Stage only sanitized data, with private permissions even under a permissive umask.
                 let temporary = path + "." + UUID().uuidString
                 let fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW_ANY, 0o600)

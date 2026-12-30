@@ -348,6 +348,15 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 case .fly:
                     _ = try SignedCLIPackage.fly.executable
                     source = "the Fly account token and original login time from ~/.fly/config.yml"
+                case .supabase:
+                    _ = try SignedCLIPackage.supabase.executable
+                    source = "the default Supabase CLI login from Keychain and ~/.supabase/access-token"
+                case .firebase:
+                    _ = try SignedCLIPackage.firebase.executable
+                    source = "all Firebase CLI accounts and project selections from ~/.config/configstore/firebase-tools.json"
+                case .vercel:
+                    _ = try SignedCLIPackage.vercel.executable
+                    source = "the Vercel login from ~/Library/Application Support/com.vercel.cli/auth.json"
                 case .railway:
                     _ = try SignedCLIPackage.railway.executable
                     source = "the production Railway login from ~/.railway/config.json and project links if IrnBru has no Railway settings yet"
@@ -385,6 +394,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     details = "Remove migrated accounts from Google Cloud’s local databases and legacy files. Redact recognizable access, refresh and ID tokens in Google Cloud logs, including older logins. Other log text stays in place."
                 case .fly:
                     details = "Remove the account token from ~/.fly/config.yml. Other Fly settings stay in place."
+                case .firebase:
+                    details = "Remove all imported Firebase CLI accounts. Project settings and Google application default credentials stay in place."
+                case .vercel:
+                    details = "Remove the default Vercel login from auth.json. Team and project settings stay in place."
+                case .supabase:
+                    details = "Remove matching default Supabase CLI Keychain items and the fallback token file. Project passwords stay in place."
                 case .railway:
                     details = "Remove the production login tokens from ~/.railway/config.json. Project links and other settings stay in place."
                 case .aws where sso != nil:
@@ -422,9 +437,9 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             case .aws:
                 try HomebrewCredentialMigration.moveAWS(confirmCleanup: cleanup)
                 warning = HomebrewCredentialMigration.auditAWSKeys()
-            case .fly, .railway:
-                let provider: FlyRailwayMigration = package == .fly ? .fly : .railway
-                let target: SignedCLIPackage = package == .fly ? .fly : .railway
+            case .fly, .railway, .supabase, .firebase, .vercel:
+                guard let provider = CloudLoginMigration(rawValue: package.rawValue),
+                      let target = SignedCLIPackage(rawValue: package.rawValue) else { throw IPCError.invalidSnapshot }
                 _ = try target.executable
                 let policy = try gate(package.rawValue)
                 warning = try provider.migrate(didSave: { policy.closeApprovalWindows() }, confirmCleanup: cleanup)

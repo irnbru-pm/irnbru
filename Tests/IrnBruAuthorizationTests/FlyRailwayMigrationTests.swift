@@ -3,7 +3,7 @@ import Testing
 @testable import IrnBruAuthorization
 
 struct FlyRailwayMigrationTests {
-    typealias Migration = FlyRailwayMigration
+    typealias Migration = CloudLoginMigration
     let fly = "region: iad\nlast_login: 2025-01-01T00:00:00.123456789Z\naccess_token: 'FlyV1 synthetic=='\nother: true\n"
     let railway = #"{"editor":"custom","projects":{"/app":{"projectPath":"/app","project":"example","extra":"private"}},"user":{"id":"me","token":null,"accessToken":"abc","refreshToken":"xyz","tokenExpiresAt":1}}"#
 

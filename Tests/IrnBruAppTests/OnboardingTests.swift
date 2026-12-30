@@ -1259,7 +1259,21 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     var login = MigrationLogin(home: root.path, hasSupabaseItem: { false }, environment: [:])
     #expect(!login.contains(.supabase))
     login.hasSupabaseItem = { true }
-    #expect(login.contains(.supabase))
+    #expect(login.canImport(.supabase))
+    login.environment["SUPABASE_HOME"] = "/other"
+    #expect(!login.canImport(.supabase))
+    for (tool, path, json, override) in [
+        (ManagedPackage.firebase, ".config/configstore/firebase-tools.json", #"{"tokens":{"refresh_token":"test"}}"#, "XDG_CONFIG_HOME"),
+        (.vercel, "Library/Application Support/com.vercel.cli/auth.json", #"{"token":"test"}"#, "XDG_DATA_HOME")
+    ] {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: url)
+        #expect(login.canImport(tool))
+        login.environment[override] = "/other"
+        #expect(!login.canImport(tool))
+        login.environment[override] = nil
+    }
     for (tool, path, text) in [
         (ManagedPackage.az, ".azure/msal_token_cache.json", #"{"Account":{"entry":{"home_account_id":"test"}}}"#),
         (.cf, "Library/Preferences/cloudflare/config/default.enc", "fixture"),

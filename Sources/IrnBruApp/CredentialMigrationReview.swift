@@ -8,6 +8,9 @@ import IrnBruUI
 extension ManagedPackage {
     var importScope: String? {
         switch self {
+        case .supabase: "Default profile"
+        case .firebase: "All Firebase accounts"
+        case .vercel: "Default Vercel login"
         case .fly: "Fly account"
         case .railway: "Production account"
         case .gh: "Saved GitHub accounts"
@@ -32,6 +35,9 @@ extension ManagedPackage {
         case .aws: "Import supported access key pairs from ~/.aws/credentials and ~/.aws/config. Named SSO sessions appear separately. Renew console sessions in AWS CLI."
         case .gh: "Import configured accounts from hosts.yml and Keychain. macOS may request access. After verification, you can remove the original GitHub CLI Keychain entries."
         case .gcloud: "Import standard user logins from the default configuration. Service accounts and application default credentials stay separate."
+        case .supabase: "Import the default CLI token from Keychain or the fallback file. macOS may ask for access. Project passwords stay separate."
+        case .firebase: "Import all saved accounts together. Project selections are copied if managed settings are absent. Google application default credentials stay separate."
+        case .vercel: "Import the login in the default macOS configuration directory. Custom directories and team settings stay in place."
         case .fly: "Import the saved Fly login. You can remove just the account token after verification."
         case .railway: "Import the production login and copy project links if you have no managed settings yet. Staging and development logins stay separate."
         case .keyring: "Add the entries you need in IrnBru’s Keyring."

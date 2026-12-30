@@ -45,6 +45,11 @@ struct MigrationLogin {
             guard environment["CLOUDSDK_CONFIG"] == nil, environment["XDG_CONFIG_HOME"] == nil else { return false }
             return contains(package)
         case .gh, .fly: return contains(package)
+        case .supabase: return environment["SUPABASE_HOME"] == nil && contains(package)
+        case .firebase: return environment["XDG_CONFIG_HOME"] == nil && contains(package)
+        case .vercel:
+            return environment["XDG_DATA_HOME"] == nil && environment["VERCEL_TOKEN_STORAGE"] == nil
+                && json(home + "/Library/Application Support/com.vercel.cli/auth.json", keys: ["token"])
         case .railway: return (environment["RAILWAY_ENV"] ?? "production") == "production" && contains(package)
         default: return false
         }

@@ -9,6 +9,9 @@ After package installation, **Migrate Credentials** lists the hardened tools Irn
 | Google Cloud CLI | Supported user logins in the default CLI database. Service accounts and application default credentials are separate. |
 | Fly | The account token from `~/.fly/config.yml`. Cleanup keeps other Fly settings. Separate deploy tokens stay where they are. |
 | Railway | The production account from `~/.railway/config.json`, including refresh credentials when present. IrnBru copies project links only if its own settings file is absent. Cleanup keeps your project links and other settings. |
+| Firebase | The default account and additional accounts in `~/.config/configstore/firebase-tools.json` move together. Existing managed project preferences take priority. Google application default credentials stay separate. |
+| Supabase | The default Supabase CLI Keychain login and matching `~/.supabase/access-token` file. Conflicting tokens stop the import. Project passwords stay in place. |
+| Vercel | The login in `~/Library/Application Support/com.vercel.cli/auth.json`. Other configuration directories and team settings stay in place. |
 
 Other tools show how to sign in again. Use the ⓘ button to find the command under `/opt/bru/bin`. Keyring entries can be added individually in IrnBru.
 
