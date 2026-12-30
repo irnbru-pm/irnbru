@@ -56,7 +56,7 @@ These records describe specific designs and builds.
 - **Package surveys** · [Binary casks](Packages/binary-cask-validation-2026-12-10.md) · Random taps on [December 5](Packages/random-tap-survey-2026-12-05.md) and [December 6](Packages/random-tap-survey-2026-12-06.md)
 - **Automic Vault comparisons** · [Compatibility audit](Planning/automic-vault-parity.md) · [0.3](Planning/isotope-security-0.3.md) · [1.0](Planning/vault-1.0.md) · [RC1](Planning/vault-rc1.md) ([inventory CSV](Planning/vault-inventory-rc1.csv)) · [Process decisions](Planning/vault-process-decisions.md)
 - **0.4 and 0.5** · [0.4 validation](Planning/v0.4-validation.md) · [Approval accessibility](Planning/v0.5-approval-accessibility.md) · [Responsiveness](Planning/v0.5-approval-burst.md) ([timings CSV](Planning/v0.5-approval-burst.csv))
-- **1.0** · [Accessibility](Planning/v1.0-accessibility.md) · [Tart regression](Planning/v1.0-tart-regression.md) · [RC1 distribution review](Planning/v1.0-release-review.md) · [RC5 release notes](ReleaseNotes/1.0.0-rc.5.md)
+- **1.0** · [Privileged installer](Planning/privileged-installer-review.md) · [Accessibility](Planning/v1.0-accessibility.md) · [Tart regression](Planning/v1.0-tart-regression.md) · [RC1 distribution review](Planning/v1.0-release-review.md) · [RC5 release notes](ReleaseNotes/1.0.0-rc.5.md)
 - **Isotope checks** · [Sign-out](Planning/sign-out-66.md) · [Railway](Planning/railway-67.md) · [Independent updates](Planning/isotope-updates-68.md)
 
 [Historical archive](https://github.com/irnbru-pm/irnbru/tree/4d45003e3689f4ab806e80608c29b3e00ee017d2/Docs/Archive) includes older plans, decisions, test reports and the pkgx source review.
