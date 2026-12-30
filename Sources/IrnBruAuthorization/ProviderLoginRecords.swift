@@ -177,7 +177,19 @@ extension CloudLoginMigration {
         if rows.isEmpty {
             guard accounts.count == 1, let account = accounts.first,
                   let name = account["username"] as? String, !name.isEmpty,
-                  let tenant = account["realm"] as? String, UUID(uuidString: tenant) != nil else { throw invalid }
+                  let realm = account["realm"] as? String else { throw invalid }
+            let tenant: String
+            if realm == "organizations" {
+                // MSAL can cache the authority alias instead of a tenant UUID.
+                // Its home account ID stores client_info as uid.utid.
+                guard let id = account["home_account_id"] as? String else { throw invalid }
+                let parts = id.components(separatedBy: ".")
+                guard parts.count == 2, parts.allSatisfy({ UUID(uuidString: $0) != nil }) else { throw invalid }
+                tenant = parts[1]
+            } else {
+                guard UUID(uuidString: realm) != nil else { throw invalid }
+                tenant = realm
+            }
             rows.append(["name": "N/A(tenant level account)", "id": tenant, "tenantId": tenant, "state": "Enabled",
                          "isDefault": true, "environmentName": "AzureCloud", "user": ["name": name, "type": "user"]])
         }

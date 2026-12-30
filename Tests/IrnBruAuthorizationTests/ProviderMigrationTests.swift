@@ -25,6 +25,24 @@ struct ProviderMigrationTests {
         #"{"Account":{"a":{"environment":"login.windows.net","username":"test@example.invalid","home_account_id":"one","realm":"\#(tenant)"}},"RefreshToken":{"r":{"environment":"login.windows.net","client_id":"04b07795-8ddb-461a-bbee-02f9e1bf7b46","home_account_id":"one","secret":"fixture","credential_type":"RefreshToken"}}}"#
     }
 
+    @Test func azureOrganizationsWithoutSubscriptions() throws {
+        let owner = "22222222-2222-2222-2222-222222222222." + tenant
+        let source = azure.replacingOccurrences(of: tenant, with: "organizations")
+            .replacingOccurrences(of: "one", with: owner)
+        let login = try Migration.azureLogin(source, profile: #"{"subscriptions":[]}"#)
+        let profile = try Migration.object(String(decoding: #require(login.projects), as: UTF8.self))
+        let rows = try #require(profile["subscriptions"] as? [[String: Any]])
+        #expect(rows.count == 1)
+        #expect(rows.first?["tenantId"] as? String == tenant)
+        #expect(rows.first?["id"] as? String == tenant)
+        #expect(String(decoding: login.value, as: UTF8.self).contains("organizations"))
+        for bad in ["one", "bad." + tenant, owner + ".extra", String(owner.prefix(37)) + "bad"] {
+            #expect(throws: (any Error).self) {
+                try Migration.azureLogin(source.replacingOccurrences(of: owner, with: bad), profile: "")
+            }
+        }
+    }
+
     @Test func wholeAzureCache() throws {
         let login = try Migration.azureLogin(azure, profile: "")
         let profile = try Migration.object(String(decoding: #require(login.projects), as: UTF8.self))
