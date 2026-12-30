@@ -140,12 +140,18 @@ public struct GPGConfiguration: Codable, Sendable {
 public struct GPGSigningSelection: Equatable, Sendable {
     public let slot: Int
     public let automaticSigner: String?
+    public let usesDefault: Bool
 
-    public init(requestedSlot: Int?, launcherIDs: [String], settings: LauncherSettings, defaultSlot: Int = 1) {
+    public init(requestedSlot: Int?, launcherIDs: [String], settings: LauncherSettings, defaultSlot: Int = 1,
+                suggestedLauncherID: String? = nil) {
         let launcher = launcherIDs.first { settings.launchers[$0]?.automaticSigningSlot != nil }
         let assigned = launcher.flatMap { settings.launchers[$0]?.automaticSigningSlot }
-        slot = requestedSlot ?? assigned ?? defaultSlot
+        // A verified app behind blocked intermediaries can suggest its key,
+        // but must not become an automatic signer for this request.
+        let suggested = suggestedLauncherID.flatMap { settings.launchers[$0]?.automaticSigningSlot }
+        slot = requestedSlot ?? assigned ?? suggested ?? defaultSlot
         automaticSigner = assigned == slot ? launcher : nil
+        usesDefault = requestedSlot == nil && assigned == nil && suggested == nil
     }
 }
 public struct GPGSnapshot: Codable, Sendable {

@@ -259,7 +259,9 @@ private final class GPGPeer: @unchecked Sendable {
                         let candidates = approvals.resolvedLaunchers(evidence).filter { launcher in
                             evidence.launchers.contains(launcher) || evidence.settings.launchers[launcher.requirement]?.detached == true
                         }
-                        return GPGSigningSelection(requestedSlot: requestedSlot, launcherIDs: candidates.map(\.requirement), settings: evidence.settings, defaultSlot: configuration.keySlots.first ?? 1)
+                        return GPGSigningSelection(requestedSlot: requestedSlot, launcherIDs: candidates.map(\.requirement), settings: evidence.settings,
+                                                   defaultSlot: configuration.keySlots.first ?? 1,
+                                                   suggestedLauncherID: evidence.exceedsIntermediaryLimit ? evidence.launcherBehindIntermediary?.requirement : nil)
                     }
                     let payloadDigest = await digest
                     let prepared = try await approvals.prepareRequest(verification)
@@ -277,7 +279,7 @@ private final class GPGPeer: @unchecked Sendable {
                         }
                     }
                     let review = try GPGSigningReview(configuration: configuration, initial: initial, available: available,
-                        requested: requested, usesDefault: requested == nil && selected.automaticSigner == nil)
+                        requested: requested, usesDefault: selected.usesDefault)
                     try validate(generation, revision)
                     let check = { [self] in
                         try validate(generation, revision); try peer.cancellation.validate(); try evidence.validateProcess()
