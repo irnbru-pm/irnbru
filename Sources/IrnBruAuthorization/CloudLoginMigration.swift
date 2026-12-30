@@ -173,9 +173,16 @@ package enum CloudLoginMigration: String {
                  didSave: () -> Void, confirmCleanup: () -> Bool,
                  items: () throws -> [LocalLoginItem] = LocalLoginItem.supabase,
                  projectItem: (String) throws -> LocalLoginItem? = { try LocalLoginItem.load(service: "com.posthog.hog", account: $0) },
-                 remove: (LocalLoginItem) throws -> Void = LocalLoginItem.remove) throws -> String? {
-        let path = home + sourcePath
+                 remove: (LocalLoginItem) throws -> Void = LocalLoginItem.remove,
+                 cfKey: () throws -> String? = { try LegacyKeychainRead.passwordIfPresent(service: "cloudflare", account: "default") },
+                 removeCfKey: () throws -> Void = { try LegacyKeychainRead.deletePassword(service: "cloudflare", account: "default") }) throws -> String? {
+        let encrypted = self == .cf && FileManager.default.fileExists(atPath: home + sourcePath.replacingOccurrences(of: ".json", with: ".enc"))
+        let path = home + (encrypted ? sourcePath.replacingOccurrences(of: ".json", with: ".enc") : sourcePath)
+        if encrypted && FileManager.default.fileExists(atPath: home + sourcePath) {
+            throw AuthorizationFailure("Cloudflare has both encrypted and plaintext default profiles. Review them before importing.")
+        }
         let original = try AWSProfiles.read(path, strictCacheFile: true)
+        let originalCfKey = encrypted ? try cfKey() : nil
         let originals = self == .supabase ? try items() : []
         let project = self == .hog ? try PostHogProject(original) : nil
         guard project?.item == reviewedProject else { throw AuthorizationFailure("PostHog project changed. Review it again.") }
@@ -183,7 +190,11 @@ package enum CloudLoginMigration: String {
         let login = switch self {
         case .az: try Self.azureLogin(original, profile: AWSProfiles.read(home + "/.azure/azureProfile.json", strictCacheFile: true))
         case .doctl: try Self.digitalOceanLogin(original)
-        case .cf: try Self.cloudflareLogin(original)
+        case .cf:
+            if encrypted {
+                if let originalCfKey { try Self.cloudflareEncryptedLogin(original, keyEnvelope: originalCfKey) }
+                else { throw AuthorizationFailure("Cloudflare’s default Keychain key is missing.") }
+            } else { try Self.cloudflareLogin(original) }
         case .hog:
             if let project { try project.login(item) }
             else { throw AuthorizationFailure("Missing PostHog project.") }
@@ -289,6 +300,16 @@ package enum CloudLoginMigration: String {
                     guard try items().isEmpty, try AWSProfiles.read(path, strictCacheFile: true).isEmpty else {
                         return "Check the original Supabase login. Local credentials remain."
                     }
+                    return nil
+                }
+                if encrypted {
+                    guard try cfKey() == originalCfKey,
+                          try AWSProfiles.read(path, strictCacheFile: true) == original else {
+                        return "Cloudflare’s encrypted profile changed. The original was kept."
+                    }
+                    guard unlink(path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+                    try removeCfKey()
+                    guard try cfKey() == nil else { return "Review the original Cloudflare Keychain key." }
                     return nil
                 }
                 // Stage only sanitized data, with private permissions even under a permissive umask.

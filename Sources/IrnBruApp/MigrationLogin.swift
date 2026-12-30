@@ -52,8 +52,13 @@ struct MigrationLogin {
             return environment["DIGITALOCEAN_CONFIG"] == nil &&
                 matches(home + "/Library/Application Support/doctl/config.yaml", #"(?m)^access-token:\h*["']?do[op]_v1_"#)
         case .cf:
+            guard environment["XDG_CONFIG_HOME"] == nil else { return false }
             let base = home + "/Library/Preferences/cloudflare/config/default"
-            return !FileManager.default.fileExists(atPath: base + ".enc") && json(base + ".json", keys: ["oauth_token"])
+            if FileManager.default.fileExists(atPath: base + ".enc") {
+                return !FileManager.default.fileExists(atPath: base + ".json") &&
+                    json(base + ".enc", keys: ["iv", "tag", "ciphertext"])
+            }
+            return json(base + ".json", keys: ["oauth_token"])
         case .hog: return (try? CloudLoginMigration.postHogProject(home: home)) != nil
         case .gh, .fly: return contains(package)
         case .supabase: return environment["SUPABASE_HOME"] == nil && contains(package)

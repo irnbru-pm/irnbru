@@ -39,7 +39,7 @@ extension ManagedPackage {
         case .az: "Import the entire AzureCloud CLI user cache and subscription selections together. Service principals stay separate."
         case .doctl: "Import the default context and its renewal token together. Use doctl auth login --context NAME for named contexts."
         case .hog: "Import a single US or EU Cloud project from Keychain. Shared or custom logins require a new sign-in."
-        case .cf: "Only the default unencrypted OAuth profile can be imported. Sign in through the managed CLI for encrypted profiles. The original stays in place."
+        case .cf: "Import the default OAuth profile from Cloudflare’s encrypted or plaintext storage. Named profiles stay separate. After verification, you can remove the original default profile."
         case .aws: "Import supported access key pairs from ~/.aws/credentials and ~/.aws/config. Named SSO sessions appear separately. Renew console sessions in AWS CLI."
         case .gh: "Import configured accounts from hosts.yml and Keychain. macOS asks only when an item requires approval. After verification, you can remove the original GitHub CLI Keychain entries."
         case .gcloud: "Import standard user logins from the default configuration. Service accounts and application default credentials stay separate."

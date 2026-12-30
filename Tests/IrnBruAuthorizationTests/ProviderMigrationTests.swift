@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import IrnBruAuthorization
@@ -115,6 +116,39 @@ struct ProviderMigrationTests {
         #expect(try run { true } == nil)
         #expect(try Data(contentsOf: file) != original)
         #expect((item == nil) == (tool == .hog))
+    }
+
+    @Test func encryptedCloudflareDefault() throws {
+        let home = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = URL(fileURLWithPath: home.path + Migration.cf.sourcePath.replacingOccurrences(of: ".json", with: ".enc"))
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let key = Data(repeating: 7, count: 32)
+        let nonce = try AES.GCM.Nonce(data: Data(repeating: 3, count: 12))
+        let box = try AES.GCM.seal(Data(cf.utf8), using: SymmetricKey(data: key), nonce: nonce)
+        let envelope: [String: Any] = ["v": 1, "alg": "AES-256-GCM", "iv": Data(nonce).base64EncodedString(),
+                                       "tag": box.tag.base64EncodedString(), "ciphertext": box.ciphertext.base64EncodedString()]
+        let original = try JSONSerialization.data(withJSONObject: envelope)
+        try original.write(to: file)
+        var keyEnvelope: String? = #"{"v":1,"key":"\#(key.base64EncodedString())","created":"2026-12-30T00:00:00.000Z"}"#
+        var saved: Data?
+        func run(_ cleanup: () -> Bool) throws -> String? {
+            try Migration.cf.migrate(home: home.path, insert: { data, _ in saved = data }, read: { _ in saved },
+                                     didSave: {}, confirmCleanup: cleanup, cfKey: { keyEnvelope },
+                                     removeCfKey: { keyEnvelope = nil })
+        }
+        #expect(try run { false } == nil)
+        #expect(try Data(contentsOf: file) == original)
+        #expect(try run { keyEnvelope = #"{"v":1,"key":"\#(Data(repeating: 8, count: 32).base64EncodedString())"}"#; return true } != nil)
+        #expect(try Data(contentsOf: file) == original)
+        keyEnvelope = #"{"v":1,"key":"\#(key.base64EncodedString())"}"#
+        #expect(try run { true } == nil)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(keyEnvelope == nil)
+        #expect(throws: (any Error).self) {
+            try Migration.cloudflareEncryptedLogin(String(decoding: original, as: UTF8.self),
+                                                    keyEnvelope: #"{"v":1,"key":"\#(Data(repeating: 8, count: 32).base64EncodedString())"}"#)
+        }
     }
 
     @Test func postHogRemovalFailureNamesStage() throws {

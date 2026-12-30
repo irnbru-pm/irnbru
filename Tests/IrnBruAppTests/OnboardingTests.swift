@@ -1343,6 +1343,15 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
         #expect(login.contains(tool))
         #expect(!login.canImport(tool))
     }
+    let cloudflare = root.appendingPathComponent("Library/Preferences/cloudflare/config/default.enc")
+    try Data(#"{"v":1,"alg":"AES-256-GCM","iv":"nonce","tag":"tag","ciphertext":"encrypted"}"#.utf8).write(to: cloudflare)
+    #expect(login.canImport(.cf))
+    login.environment["XDG_CONFIG_HOME"] = "/other"
+    #expect(!login.canImport(.cf))
+    login.environment["XDG_CONFIG_HOME"] = nil
+    let plaintext = cloudflare.deletingPathExtension().appendingPathExtension("json")
+    try Data(#"{"oauth_token":"duplicate"}"#.utf8).write(to: plaintext)
+    #expect(!login.canImport(.cf))
 }
 
 @Test func onboardingDiscoveryMatchesOfficialPostHogAndCasks() throws {

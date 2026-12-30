@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 extension CloudLoginMigration {
@@ -35,6 +36,26 @@ extension CloudLoginMigration {
         try CloudflareContext.validateCredential(source)
         let root = try object(source)
         return try record(root, keys: Set(root.keys))
+    }
+
+    static func cloudflareEncryptedLogin(_ source: String, keyEnvelope: String) throws -> Import {
+        let invalid = AuthorizationFailure("Couldn’t decrypt the default Cloudflare profile. Sign in again with cf auth login.")
+        guard let keyRecord = try? object(keyEnvelope), keyRecord["v"] as? Int == 1,
+              let encodedKey = keyRecord["key"] as? String,
+              let key = Data(base64Encoded: encodedKey), key.count == 32,
+              let envelope = try? object(source), envelope["v"] as? Int == 1,
+              envelope["alg"] as? String == "AES-256-GCM",
+              let encodedIV = envelope["iv"] as? String,
+              let encodedTag = envelope["tag"] as? String,
+              let encodedCiphertext = envelope["ciphertext"] as? String,
+              let iv = Data(base64Encoded: encodedIV), iv.count == 12,
+              let tag = Data(base64Encoded: encodedTag), tag.count == 16,
+              let ciphertext = Data(base64Encoded: encodedCiphertext),
+              let nonce = try? AES.GCM.Nonce(data: iv),
+              let box = try? AES.GCM.SealedBox(nonce: nonce, ciphertext: ciphertext, tag: tag),
+              let plaintext = try? AES.GCM.open(box, using: SymmetricKey(data: key)),
+              let login = String(data: plaintext, encoding: .utf8) else { throw invalid }
+        return try cloudflareLogin(login)
     }
 
     // Read only the scalar layout written by doctl. Preserve every line outside
