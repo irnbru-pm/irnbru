@@ -144,14 +144,8 @@ pub(crate) fn validate_package(package: &mut crate::catalog::Package) -> Result<
     if package.source != PackageSource::Homebrew {
         return Err("Isotopes use their reviewed source; bottle preparation cannot replace gh".into());
     }
-    if package.formula.name == "mise" {
-        *package = crate::mise::package()?;
-        return Ok(());
-    }
-    if package.formula.name == "uv" {
-        package.metadata = serde_json::json!({"name":"uv", "versions":{"stable":crate::uv::VERSION},
-            "dependencies":[], "bottle":{"stable":{"files":{}}}});
-        package.formula = serde_json::from_value(package.metadata.clone())?;
+    if matches!(package.formula.name.as_str(), "mise" | "uv") {
+        package.archive()?;
         return Ok(());
     }
     package.formula.post_install_steps = hooks::validate(&package.formula.name, &package.metadata)?;

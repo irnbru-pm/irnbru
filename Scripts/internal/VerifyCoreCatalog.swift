@@ -10,6 +10,8 @@ import Foundation
             let envelope = try JSONSerialization.jsonObject(with: catalog.payload) as? NSDictionary
             guard let pins = expected?["pins"] as? NSDictionary,
                   pins == envelope?["pins"] as? NSDictionary,
+                  expected?["vendors"] as? NSDictionary == envelope?["vendors"] as? NSDictionary,
+                  expected?["awsManifest"] as? String == envelope?["awsManifest"] as? String,
                   expected?["caCertificates"] as? NSDictionary == envelope?["caCertificates"] as? NSDictionary else {
                 throw VerificationFailure("Signed catalog differs from pins.json.")
             }

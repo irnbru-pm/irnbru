@@ -87,7 +87,8 @@ fn plan(query: Query) -> Result<Value> {
                     PackageSource::Formula(_) => (package.formula.effective_version(), "third-party formula"),
                     PackageSource::Isotope => ("version selected by IrnBru".to_owned(), "IrnBru Isotope"),
                     PackageSource::Cask(_) => (package.formula.effective_version(), "homebrew/cask"),
-                    PackageSource::Homebrew if package.formula.name == "mise" => (crate::mise::VERSION.to_owned(), "jdx/mise"),
+                    PackageSource::Homebrew if package.formula.name == "mise" => (package.formula.effective_version(), "jdx/mise"),
+                    PackageSource::Homebrew if package.formula.name == "uv" => (package.formula.effective_version(), "astral-sh/uv"),
                     PackageSource::Homebrew => (package.formula.effective_version(), "homebrew/core"),
                 };
                 let name = package.formula.name;
@@ -484,9 +485,6 @@ async fn check_updates_using(inventory: Value, catalog: Catalog) -> Result<Value
 }
 
 async fn core_update(catalog: &Catalog, name: &str) -> std::result::Result<(String, Value), String> {
-    if name == "uv" {
-        return Ok((crate::uv::VERSION.to_owned(), serde_json::json!({"desc":"Signed Astral Python package manager","license":"MIT OR Apache-2.0"})));
-    }
     let package = catalog.fetch_for_update(name).await?;
     let metadata = package.metadata;
     if metadata.get("version_scheme").is_some_and(|v| !v.is_u64())

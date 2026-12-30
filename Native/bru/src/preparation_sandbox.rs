@@ -82,7 +82,7 @@ fn enter_with_network(job: &Path, network: bool) -> std::io::Result<()> {
         rules
     } else if job.join("uv-request.json").is_file() {
         let binary = Path::new(crate::uv::MANAGER).canonicalize()?;
-        if binary != Path::new("/opt/bru/pkg/uv").join(crate::uv::VERSION).join("bin/uv") {
+        if binary != Path::new("/opt/bru/pkg/uv").join(crate::catalog::reviewed_uv_version().map_err(std::io::Error::other)?).join("bin/uv") {
             return Err(std::io::Error::other("Run bru upgrade uv to install the signed manager."));
         }
         format!(r#"(allow file-read* file-map-executable process-exec (literal "{}"))"#, binary.display())

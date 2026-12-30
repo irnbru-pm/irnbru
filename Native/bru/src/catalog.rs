@@ -33,9 +33,7 @@ impl Package {
             PackageSource::Formula(archive) => Ok(archive.clone()),
             PackageSource::Cask(cask) => Ok(cask.archive.clone()),
             #[cfg(feature = "integrated")]
-            PackageSource::Homebrew if self.formula.name == "mise" => Ok(crate::mise::archive()),
-            #[cfg(feature = "integrated")]
-            PackageSource::Homebrew if self.formula.name == "uv" => Ok(crate::uv::archive()),
+            PackageSource::Homebrew if matches!(self.formula.name.as_str(), "mise" | "uv") => vendors::archive(self),
             _ => policy::core_bottle(&self.formula),
         }
     }
@@ -66,6 +64,12 @@ mod migration;
 
 mod tap_head;
 mod core_pins;
+#[cfg(feature = "integrated")]
+mod vendors;
+#[cfg(feature = "integrated")]
+pub(crate) fn reviewed_uv_version() -> Result<String, String> {
+    Ok(core_pins::Pins::current().get()?.vendor("uv")?.formula.effective_version())
+}
 pub use core_pins::{receive_catalog, use_checkout_catalog};
 #[cfg(feature = "integrated")]
 mod core_post_install;
@@ -119,7 +123,7 @@ impl Catalog {
     pub async fn fetch_for_update(&self, name: &str) -> Result<Package, String> {
         policy::core_name(name)?;
         #[cfg(feature = "integrated")]
-        if name == "mise" { return crate::mise::package(); }
+        if matches!(name, "mise" | "uv") { return self.pins.get()?.vendor(name); }
         if let Some(package) = self.pins.get()?.find(name)? {
             return Ok(package);
         }
@@ -211,7 +215,7 @@ impl Catalog {
         if crate::tap::homebrew::qualified(name).is_some() {return Err("qualified formula requires its isolated runner".into())}
         policy::core_name(name)?;
         #[cfg(feature = "integrated")]
-        if name == "mise" { return crate::mise::package().map(Some); }
+        if matches!(name, "mise" | "uv") { return self.pins.get()?.vendor(name).map(Some); }
         if cfg!(feature = "integrated") && name == "gh" {
             return gh_isotope().map(Some);
         }

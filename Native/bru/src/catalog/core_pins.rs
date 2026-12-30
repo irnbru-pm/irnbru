@@ -28,13 +28,16 @@ fn signed_snapshot(payload: &[u8]) -> Result<Snapshot, String> {
         pins: BTreeMap<String, Value>,
         #[serde(default, rename = "caCertificates")]
         ca_certificates: Option<Value>,
+        #[serde(default)]
+        vendors: Value,
     }
     let mut envelope: Envelope = serde_json::from_slice(payload).map_err(|e| e.to_string())?;
     let ca = envelope.pins.get_mut("ca-certificates").ok_or("Missing CA pin")?;
     if let Some(updated) = envelope.ca_certificates {
         *ca = updated;
     }
-    let snapshot = Snapshot::checked(envelope.pins)?;
+    let mut snapshot = Snapshot::checked(envelope.pins)?;
+    snapshot.vendors = envelope.vendors;
     #[cfg(feature = "integrated")]
     {
         let package = snapshot.find("ca-certificates")?.ok_or("Missing CA pin")?;
@@ -89,9 +92,17 @@ impl Pins {
 #[derive(Clone)]
 pub(super) struct Snapshot {
     pub(super) entries: BTreeMap<String, Value>,
+    vendors: Value,
 }
 
 impl Snapshot {
+    #[cfg(feature = "integrated")]
+    pub(super) fn vendor(&self, name: &str) -> Result<Package, String> {
+        let pin: vendors::Release = serde_json::from_value(self.vendors[name].clone())
+            .map_err(|_| format!("Missing or invalid signed {name} release"))?;
+        pin.package(name)
+    }
+
     pub(super) fn parse(body: &str) -> Result<Self, String> {
         let entries: BTreeMap<String, Value> =
             serde_json::from_str(body).map_err(|e| e.to_string())?;
@@ -108,7 +119,7 @@ impl Snapshot {
                 return Err(format!("invalid reviewed formula identity for {name}"));
             }
         }
-        Ok(Self { entries })
+        Ok(Self { entries, vendors: Value::Null })
     }
 
     pub(super) fn find(&self, name: &str) -> Result<Option<Package>, String> {
@@ -147,10 +158,12 @@ impl Snapshot {
 pub(super) fn fixture() -> &'static Snapshot {
     static ENTRIES: std::sync::OnceLock<Snapshot> = std::sync::OnceLock::new();
     ENTRIES.get_or_init(|| {
-        Snapshot::parse(
+        let mut snapshot = Snapshot::parse(
             &std::fs::read_to_string("preparation/core-post-install/pins.json").unwrap(),
         )
-        .unwrap()
+        .unwrap();
+        snapshot.vendors = serde_json::from_slice(&std::fs::read("preparation/core-post-install/vendors.json").unwrap()).unwrap();
+        snapshot
     })
 }
 

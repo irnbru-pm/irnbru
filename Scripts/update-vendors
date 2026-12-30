@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Refresh stable vendor releases on a signing Mac. Never execute downloaded tools."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from Isotopes.aws import prepare
+
+PINS = ROOT / 'Native/bru/preparation/core-post-install/vendors.json'
+MANIFEST = ROOT / 'Isotopes/aws/manifest.json'
+MISE_KEY = 'RWTC3g8W3z4RZK3V3qv7fa1QY4JEWyBtqIHW+85QlJpZc5yG+uNYNBSZ'
+
+
+def fetch(url, limit=128 << 20):
+    return subprocess.check_output(['curl', '-q', '-fsSL', '--proto', '=https', '--retry', '3',
+                                    '--max-time', '240', '--max-filesize', str(limit), url])
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def version(text):
+    if not re.fullmatch(r'(0|[1-9][0-9]{0,7})(\.(0|[1-9][0-9]{0,7})){2}', text):
+        raise ValueError(f'Not a stable release: {text}')
+    return tuple(map(int, text.split('.')))
+
+
+def github(repo, path):
+    return json.loads(fetch(f'https://api.github.com/repos/{repo}/{path}', 4 << 20))
+
+
+def binary(path, data, team, identifier):
+    path.write_bytes(data)
+    requirement = f'=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "{team}" and identifier "{identifier}"'
+    subprocess.run(['codesign', '--verify', '--strict', '-R', requirement, path], check=True)
+    subprocess.run(['lipo', path, '-verify_arch', 'arm64'], check=True)
+
+
+def archive_pin(tmp, name, release, tag, v):
+    mise = name == 'mise'
+    repo = 'jdx/mise' if mise else 'astral-sh/uv'
+    asset = f'mise-{tag}-macos-arm64.tar.gz' if mise else 'uv-aarch64-apple-darwin.tar.gz'
+    base = f'https://github.com/{repo}/releases/download/{tag}/'
+    data = fetch(base + asset)
+    digest = sha(data)
+    if not any(a['name'] == asset and a['digest'] == 'sha256:' + digest for a in release['assets']):
+        raise ValueError(f'{asset} digest mismatch')
+    if mise:
+        for filename in ['SHASUMS256.txt', 'SHASUMS256.txt.minisig']:
+            (tmp / filename).write_bytes(fetch(base + filename, 4 << 20))
+        checksums = tmp / 'SHASUMS256.txt'
+        subprocess.run(['minisign', '-Vm', checksums, '-P', MISE_KEY], check=True)
+        if f'{digest}  ./{asset}' not in checksums.read_text().splitlines():
+            raise ValueError('mise checksum mismatch')
+    archive = tmp / asset
+    archive.write_bytes(data)
+    files = {}
+    with tarfile.open(archive) as tar:
+        def read(member):
+            entry = tar.getmember(member)
+            if not entry.isfile() or not 0 < entry.size <= 256 << 20:
+                raise ValueError(member)
+            return tar.extractfile(entry).read()
+        if mise:
+            files['bin/mise'] = read('mise/bin/mise')
+            binary(tmp / 'mise', files['bin/mise'], '4993Y37DX6', 'dev.jdx.mise')
+            files['LICENSE'] = read('mise/LICENSE')
+            files['share/man/man1/mise.1'] = read('mise/man/man1/mise.1')
+            files['lib/mise/mise-self-update-instructions.toml'] = b'message = "Run bru upgrade mise"\n'
+        else:
+            for tool in ['uv', 'uvx']:
+                payload = read('uv-aarch64-apple-darwin/' + tool)
+                binary(tmp / tool, payload, '2DC432GLL2', 'sh.astral.' + tool)
+                files['bin/' + tool] = payload
+    return dict(version=v, archive=digest, files={k: sha(b) for k, b in files.items()})
+
+
+def refresh(tmp, pins, check):
+    manifest = MANIFEST.read_bytes()
+    for name, repo in [('mise', 'jdx/mise'), ('uv', 'astral-sh/uv'), ('aws', 'aws/aws-cli')]:
+        if name == 'aws':
+            tags = github(repo, 'tags?per_page=100')
+            v = max((t['name'] for t in tags if re.fullmatch(r'2\.\d+\.\d+', t['name'])), key=version)
+        else:
+            release = github(repo, 'releases/latest')
+            tag = release['tag_name']
+            v = tag.removeprefix('v') if name == 'mise' else tag
+            if release['draft'] or release['prerelease'] or tag != ('v' if name == 'mise' else '') + v:
+                raise ValueError(tag)
+        old = pins[name]['version']
+        print(f'{name}: catalog {old}, upstream {v}', flush=True)
+        if version(v) < version(old):
+            raise ValueError(f'{name} moved backwards')
+        if check or v == old:
+            continue
+        if name == 'aws':
+            data = fetch(f'https://awscli.amazonaws.com/AWSCLIV2-{v}.pkg')
+            package = tmp / 'AWSCLIV2.pkg'
+            package.write_bytes(data)
+            _, manifest = prepare.verify(package, tmp, v)
+            pins[name] = dict(version=v, packageDigest=sha(data), manifestDigest=sha(manifest))
+        else:
+            pins[name] = archive_pin(tmp, name, release, tag, v)
+    return manifest
+
+
+if __name__ == '__main__':
+    if not __debug__:
+        raise SystemExit('AWS verification requires Python assertions')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='only report release versions')
+    args = parser.parse_args()
+    original = PINS.read_bytes()
+    previous = MANIFEST.read_bytes()
+    pins = json.loads(original)
+    with tempfile.TemporaryDirectory() as d:
+        manifest = refresh(Path(d), pins, args.check)
+    if not args.check and pins != json.loads(original):
+        try:
+            PINS.write_text(json.dumps(pins, indent=2) + '\n')
+            MANIFEST.write_bytes(manifest)
+            subprocess.run([ROOT / 'Scripts/sign-core-catalog'], check=True)
+        except BaseException:
+            PINS.write_bytes(original)
+            MANIFEST.write_bytes(previous)
+            raise
