@@ -297,11 +297,10 @@ extension ManagedPackage {
     @objc private func update() {
         intro.isHidden = intro.stringValue.isEmpty
         summary.isHidden = summary.stringValue.isEmpty
-        // Reserve space for the status messages only while they're shown.
-        let visibleRows = intro.isHidden ? min(rows.count, 6) : 4
-        listHeight?.constant = CGFloat(visibleRows) * (rowHeight + 1)
         removal.isEnabled = !busy && !selected.isEmpty
         removalRow.isHidden = rows.allSatisfy { $0.box == nil || $0.result != nil }
+        let capacity = intro.isHidden ? (removalRow.isHidden ? 7 : 6) : 4
+        listHeight?.constant = CGFloat(min(rows.count, capacity)) * (rowHeight + 1)
         for row in rows {
             row.box?.isEnabled = !busy && row.result == nil
             let help = row.status.stringValue + " " + (row.error ?? row.warning ?? row.help)
@@ -373,14 +372,9 @@ extension ManagedPackage {
                                symbol: "checkmark.circle.fill", tint: .systemGreen)
             }
         }
-        intro.stringValue = "Selected imports finished"
-        summary.stringValue = rows.contains { $0.warning != nil }
-            ? "Select ⓘ beside each highlighted item to review what remains."
-            : rows.contains { $0.result == .signInOnFirstUse }
-            ? "No cached session was found for some AWS profiles. Sign in when you first use them."
-            : "Selected credentials are now in Keychain. Check each account before relying on it."
+        intro.stringValue = ""
+        summary.stringValue = ""
         update()
-
     }
 
     private func batchStopped(_ message: String, uncertain: Bool = false) {

@@ -1262,6 +1262,25 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     }
 }
 
+@Test @MainActor func credentialMigrationResultsFillReview() async throws {
+    startTestApplication()
+    let review = CredentialMigrationReview(tools: [.aws, .gh, .gcloud, .fly, .railway, .az, .cf, .hog],
+                                           canImport: { _ in true }) { items, _, reply in
+        reply(items.map { _ in .init(.removed) }, nil)
+    }
+    let view = review.views
+    view.widthAnchor.constraint(equalToConstant: 692).isActive = true
+    let scroll = try #require(migrationButtons(view).first { $0.title == "AWS CLI" }?.enclosingScrollView)
+    review.start()
+    for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
+    view.setFrameSize(view.fittingSize)
+    view.layoutSubtreeIfNeeded()
+    #expect(!review.busy && review.selected.isEmpty)
+    #expect(view.arrangedSubviews.filter { !$0.isHidden }.count == 1)
+    #expect(scroll.contentSize.height >= 360)
+    #expect(view.frame.height <= 366)
+}
+
 @Test @MainActor func credentialMigrationGroupsAWSSSOAndRetriesOnlyFailedSession() async throws {
     startTestApplication()
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -1311,8 +1330,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     #expect(review.retrying && review.selected == [.aws])
     review.start()
     for _ in 0..<50 where review.busy { try await Task.sleep(for: .milliseconds(10)) }
-    let summary = try #require(review.views.arrangedSubviews.last as? NSTextField)
-    #expect(summary.stringValue.contains("Sign in when you first use"))
+    #expect(migrationLabels(review.views).contains { $0.stringValue.hasPrefix("Sign in on first use") })
     #expect(calls == ["aws", "admin", "staging", "staging"])
     #expect(!review.busy && review.selected.isEmpty)
 }
@@ -1330,8 +1348,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     #expect(!review.busy && !review.retrying && review.selected.isEmpty)
     let github = try #require(migrationButtons(review.views).first { $0.title == "GitHub CLI" })
     #expect(github.accessibilityHelp()?.contains("Original Keychain items remain.") == true)
-    let summary = try #require(review.views.arrangedSubviews.last as? NSTextField)
-    #expect(summary.stringValue.contains("review what remains"))
+    #expect(migrationLabels(review.views).contains { $0.stringValue == "Imported · Review cleanup" })
 }
 
 @Test func migrationRecognizesCloudStoresWithoutReadingKeychainValues() throws {
