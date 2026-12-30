@@ -228,7 +228,14 @@ $ bru upgrade</code></pre>
       <a class="download" href="https://github.com/irnbru-pm/irnbru/releases/latest">Download for Mac</a>
       <small>Release candidate · Apple silicon · macOS 27+</small>
     </div>
-    <a id="screenshot" href="app.webp"><img src="app.webp" width="3028" height="2210" loading="lazy" alt="IrnBru’s Packages window with Bun selected and available updates highlighted in orange. Click for full size."></a>
+    <a id="screenshot" href="app-light.webp">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="app-dark.webp">
+        <img src="app-light.webp" width="3028" height="2210" loading="lazy"
+             onload="this.closest('a').href = this.currentSrc"
+             alt="IrnBru’s Packages window with Claude Code selected and five available updates highlighted in orange. Click for full size.">
+      </picture>
+    </a>
   </main>
   <footer>
     <a href="https://mxcl.dev/">Max Howell</a>
