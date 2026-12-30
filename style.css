@@ -4,6 +4,7 @@
   --ink: #191921;
   --secondary: #575764;
   --purple: #6841cc;
+  --orange: #bf4a03;
   --line: #dddde8;
   --glass: #ffffff;
   --wash: #ede8ff;
@@ -33,8 +34,8 @@ h3 { font-size:25px; letter-spacing:-.018em }
 p, small, figcaption { color:var(--secondary) }
 .hero { display:grid; grid-template-columns:45% 55%; align-items:center; padding:58px 0 94px }
 .intro p { margin:24px 0 30px; max-width:395px; font-size:clamp(19px,1.65vw,23px); line-height:1.43; letter-spacing:-.01em }
-.download { width:fit-content; gap:10px; font-weight:620; padding:14px 24px; border-radius:14px; background:#653acd; color:white; box-shadow:inset 0 1px #ffffff40,0 4px 10px #46269420 }
-.download:hover { background:#532ab8; color:white }
+.download { width:fit-content; gap:10px; font-weight:620; padding:14px 24px; border-radius:14px; background:var(--orange); color:white; box-shadow:inset 0 1px #ffffff40,0 4px 10px #8a310020 }
+.download:hover { background:#a33e02; color:white }
 small { display:block; margin-top:14px; font-size:14px }
 .demo {
   position:relative; isolation:isolate; padding:38px 7% 25px;
@@ -73,7 +74,7 @@ code, pre, #commands button { font-family:ui-monospace, Menlo, monospace }
 #actions { border-top:1px solid var(--line); padding-top:13px; margin-top:10px; gap:6px }
 #actions button { font-size:15px; font-weight:600; padding:8px 13px; border-radius:22px; background:#89899925 }
 #actions button:first-child { margin-right:auto }
-#actions .primary { margin-left:0; color:white; background:#0768da }
+#actions .primary { margin-left:0; color:white; background:var(--orange) }
 @container (max-width:420px) {
   #actions button { font-size:14px; padding:9px 10px }
   .app span { font-size:12px }
@@ -118,7 +119,6 @@ footer a:first-child { margin-right:auto }
 @media (prefers-color-scheme:dark) {
   :root { --ink:#f5f4fa; --paper:#131318; --secondary:#bdbcc9; --purple:#bea4ff; --line:#40404d; --glass:#30303e; --wash:#29233e; --terminal:#18181f }
   .marks img { filter:brightness(0) invert(1) }
-  .download { background:#7141da }
 }
 @media (max-width:1060px) {
   .hero { grid-template-columns:44% 56% }
