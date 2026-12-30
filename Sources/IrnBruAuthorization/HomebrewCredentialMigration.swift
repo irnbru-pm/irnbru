@@ -180,7 +180,7 @@ public enum HomebrewCredentialMigration {
                 kSecReturnAttributes as String: true, kSecReturnData as String: true
             ]
             var item: CFTypeRef?
-            let readStatus = SecItemCopyMatching(itemQuery as CFDictionary, &item)
+            let readStatus = LegacyKeychainRead.item(itemQuery, result: &item)
             guard readStatus == errSecSuccess else {
                 throw AuthorizationFailure("Could not read GitHub CLI credentials (\(readStatus)).")
             }

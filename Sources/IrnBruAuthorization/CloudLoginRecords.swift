@@ -66,7 +66,7 @@ extension CloudLoginMigration {
                 kSecReturnData as String: true, kSecReturnAttributes as String: true
             ]
             var result: CFTypeRef?
-            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            let status = LegacyKeychainRead.item(query, result: &result)
             if status == errSecItemNotFound { return nil }
             guard status == errSecSuccess, let row = result as? [String: Any],
                   row[kSecAttrSynchronizable as String] as? Bool != true,
