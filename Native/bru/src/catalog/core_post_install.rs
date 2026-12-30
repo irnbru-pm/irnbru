@@ -80,20 +80,21 @@ fn custom_staging(name: &str) -> Option<&'static str> {
     }
 }
 
-fn compare(
-    changes: &mut BTreeMap<String, Change>,
-    field: &str,
-    reviewed: &Value,
-    upstream: &Value,
-) {
-    if reviewed != upstream {
-        changes.insert(
-            field.into(),
-            Change {
-                reviewed: reviewed.clone(),
-                upstream: upstream.clone(),
-            },
-        );
+// Compare sparse pins and the Homebrew index using the same macOS defaults.
+fn review_value(metadata: &Value, field: &str) -> Value {
+    if let Some(value) = metadata.get(field) {
+        let mut value = value.clone();
+        if field == "variations" && let Some(platforms) = value.as_object_mut() {
+            platforms.retain(|platform, _| !platform.ends_with("_linux"));
+        }
+        return value;
+    }
+    match field {
+        "aliases" | "oldnames" | "requirements" | "build_dependencies" | "uses_from_macos"
+        | "post_install_steps" => json!([]),
+        "variations" => json!({}),
+        "keg_only" | "post_install_defined" => json!(false),
+        _ => Value::Null,
     }
 }
 
@@ -280,7 +281,11 @@ impl Catalog {
                 "aliases",
                 "oldnames",
             ] {
-                compare(&mut changes, field, &reviewed[field], &current[field]);
+                let reviewed = review_value(reviewed, field);
+                let upstream = review_value(current, field);
+                if reviewed != upstream {
+                    changes.insert(field.into(), Change { reviewed, upstream });
+                }
             }
             let current = *current;
             let current_formula = core_formula(current);
@@ -434,6 +439,24 @@ async fn bottle_scripts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sparse_pins_ignore_linux_overrides_but_detect_macos_changes() {
+        let pin = json!({});
+        let mut upstream = json!({
+            "aliases": [], "keg_only": false,
+            "variations": {"arm64_linux": {"dependencies": ["glibc"]}, "x86_64_linux": {}}
+        });
+        for field in ["aliases", "keg_only", "variations"] {
+            assert_eq!(review_value(&pin, field), review_value(&upstream, field));
+        }
+        upstream["aliases"] = json!(["new-alias"]);
+        upstream["keg_only"] = json!(true);
+        upstream["variations"]["arm64_tahoe"] = json!({"dependencies": ["libpng"]});
+        for field in ["aliases", "keg_only", "variations"] {
+            assert_ne!(review_value(&pin, field), review_value(&upstream, field));
+        }
+    }
 
     #[test]
     fn every_reviewed_recipe_passes_preflight() {

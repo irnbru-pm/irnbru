@@ -204,7 +204,11 @@ code or credential policies still require an app release.
 
 To publish a reviewed version or bottle change, edit
 [pins.json](../../Native/bru/preparation/core-post-install/pins.json) and run
-the audit above from the repository root. Review the changes before signing.
+the audit above from the repository root. Keep one field per line and only
+the selected bottle. Omit Linux variants, empty optional lists, empty
+`variations`, null fields and false `keg_only` and `post_install_defined` flags.
+Keep `dependencies` even when empty. The audit ignores Linux variants and
+compares omitted fields using their defaults. Review the changes before signing.
 
 ```sh
 Scripts/sign-core-catalog
