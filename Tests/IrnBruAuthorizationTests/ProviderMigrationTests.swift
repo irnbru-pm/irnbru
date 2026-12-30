@@ -84,7 +84,7 @@ struct ProviderMigrationTests {
                     #expect(name == project)
                     return item
                 }, remove: { ref in
-                    #expect(ref == item?.reference)
+                    #expect(ref.reference == item?.reference)
                     item = nil
                 })
         }

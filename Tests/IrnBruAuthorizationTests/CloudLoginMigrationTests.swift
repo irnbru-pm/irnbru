@@ -8,6 +8,18 @@ struct CloudLoginMigrationTests {
     let vercel = #"{"token":"fixture","refreshToken":"refresh","expiresAt":1800000000,"userId":"fixture","cachedUser":{"id":"fixture"},"// Note":"keep","// Docs":"docs"}"#
     let token = "sbp_" + String(repeating: "a", count: 40)
 
+    @Test func supabaseReadsThroughSecurityTool() throws {
+        let script = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("irnbru-security-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: script) }
+        try "#!/bin/sh\n[ \"$1\" = find-generic-password ] && [ \"$2\" = -s ] && [ \"$3\" = 'Supabase CLI' ] && [ \"$4\" = -a ] && [ \"$5\" = supabase ] && [ \"$6\" = -w ] || exit 1\nprintf '%s\\n' 'go-keyring-base64:c2JwX2FiYw=='\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        let value = try Migration.LocalLoginItem.securityPassword(service: "Supabase CLI", account: "supabase", executable: script.path)
+        #expect(value == "go-keyring-base64:c2JwX2FiYw==")
+        #expect(throws: (any Error).self) {
+            try Migration.LocalLoginItem.securityPassword(service: "Supabase CLI", account: "other", executable: script.path)
+        }
+    }
+
     @Test func vercelCachedUser() throws {
         let source = #"{"token":"fixture","cachedUser":{"id":"example"}}"#
         let login = try Migration.vercelLogin(source)
@@ -48,7 +60,7 @@ struct CloudLoginMigrationTests {
         func run(_ confirm: () -> Bool) throws -> String? {
             try tool.migrate(home: dir.path, insert: { data, _ in saved = saved ?? data },
                 read: { _ in saved }, didSave: {}, confirmCleanup: confirm,
-                items: { items }, remove: { ref in items.removeAll { $0.reference == ref } })
+                items: { items }, remove: { item in items.removeAll { $0.reference == item.reference } })
         }
         #expect(try run { false } == nil)
         #expect(try Data(contentsOf: url) == original)

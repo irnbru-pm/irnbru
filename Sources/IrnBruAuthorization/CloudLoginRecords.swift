@@ -52,6 +52,15 @@ extension CloudLoginMigration {
     struct LocalLoginItem: Equatable {
         let reference: Data
         let value: String
+        let service: String
+        let account: String
+
+        init(reference: Data, value: String, service: String = "Supabase CLI", account: String = "supabase") {
+            self.reference = reference
+            self.value = value
+            self.service = service
+            self.account = account
+        }
 
         static func supabase() throws -> [Self] {
             try ["supabase", "access-token"].compactMap { account in
@@ -63,25 +72,69 @@ extension CloudLoginMigration {
             let query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                 kSecAttrAccount as String: account, kSecReturnPersistentRef as String: true,
-                kSecReturnData as String: true, kSecReturnAttributes as String: true
+                kSecReturnAttributes as String: true
             ]
             var result: CFTypeRef?
-            let status = LegacyKeychainRead.item(query, result: &result)
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
             if status == errSecItemNotFound { return nil }
             guard status == errSecSuccess, let row = result as? [String: Any],
                   row[kSecAttrSynchronizable as String] as? Bool != true,
-                  let ref = row[kSecValuePersistentRef as String] as? Data,
-                  let bytes = row[kSecValueData as String] as? Data,
-                  let value = String(data: bytes, encoding: .utf8) else {
+                  let ref = row[kSecValuePersistentRef as String] as? Data else {
                 throw AuthorizationFailure("Couldn’t verify the original CLI Keychain item.")
             }
-            return Self(reference: ref, value: value)
+            let value: String
+            if service == "Supabase CLI" {
+                value = try securityPassword(service: service, account: account)
+            } else {
+                var secret: CFTypeRef?
+                var secretQuery = query
+                secretQuery[kSecReturnAttributes as String] = false
+                secretQuery[kSecReturnPersistentRef as String] = false
+                secretQuery[kSecReturnData as String] = true
+                guard LegacyKeychainRead.item(secretQuery, result: &secret) == errSecSuccess,
+                      let bytes = secret as? Data,
+                      let decoded = String(data: bytes, encoding: .utf8) else {
+                    throw AuthorizationFailure("Couldn’t read the original CLI Keychain item.")
+                }
+                value = decoded
+            }
+            return Self(reference: ref, value: value, service: service, account: account)
         }
 
-        static func remove(_ reference: Data) throws {
-            guard SecItemDelete([kSecValuePersistentRef as String: reference] as CFDictionary) == errSecSuccess else {
-                throw AuthorizationFailure("Couldn’t remove the Supabase CLI item.")
+        static func remove(_ item: Self) throws {
+            if item.service == "Supabase CLI" {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+                process.arguments = ["delete-generic-password", "-s", item.service, "-a", item.account]
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                try process.run()
+                process.waitUntilExit()
+                guard process.terminationStatus == 0 else {
+                    throw AuthorizationFailure("Couldn’t remove the Supabase CLI Keychain item.")
+                }
+                return
             }
+            guard SecItemDelete([kSecValuePersistentRef as String: item.reference] as CFDictionary) == errSecSuccess else {
+                throw AuthorizationFailure("Couldn’t remove the original CLI Keychain item.")
+            }
+        }
+
+        static func securityPassword(service: String, account: String, executable: String = "/usr/bin/security") throws -> String {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: executable)
+            process.arguments = ["find-generic-password", "-s", service, "-a", account, "-w"]
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0, data.count <= 65536,
+                  let value = String(data: data, encoding: .utf8) else {
+                throw AuthorizationFailure("Couldn’t read the original CLI Keychain item with macOS security.")
+            }
+            return value.trimmingCharacters(in: .newlines)
         }
     }
 

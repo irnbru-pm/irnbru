@@ -173,7 +173,7 @@ package enum CloudLoginMigration: String {
                  didSave: () -> Void, confirmCleanup: () -> Bool,
                  items: () throws -> [LocalLoginItem] = LocalLoginItem.supabase,
                  projectItem: (String) throws -> LocalLoginItem? = { try LocalLoginItem.load(service: "com.posthog.hog", account: $0) },
-                 remove: (Data) throws -> Void = LocalLoginItem.remove) throws -> String? {
+                 remove: (LocalLoginItem) throws -> Void = LocalLoginItem.remove) throws -> String? {
         let path = home + sourcePath
         let original = try AWSProfiles.read(path, strictCacheFile: true)
         let originals = self == .supabase ? try items() : []
@@ -270,7 +270,7 @@ package enum CloudLoginMigration: String {
                           try AWSProfiles.read(path, strictCacheFile: true).utf8.elementsEqual(original.utf8) else {
                         return "PostHog settings changed. The original login was kept."
                     }
-                    try remove(item.reference)
+                    try remove(item)
                     guard try projectItem(project.item) == nil else { return "Review the original PostHog Keychain entry." }
                 }
                 if self == .supabase {
@@ -278,7 +278,7 @@ package enum CloudLoginMigration: String {
                           try AWSProfiles.read(path, strictCacheFile: true).utf8.elementsEqual(original.utf8) else {
                         return "Supabase credentials changed. The originals were kept."
                     }
-                    for item in originals { try remove(item.reference) }
+                    for item in originals { try remove(item) }
                     if !original.isEmpty {
                         guard try AWSProfiles.read(path, strictCacheFile: true).utf8.elementsEqual(original.utf8),
                               unlink(path) == 0 else { return "Check the original Supabase token file." }
