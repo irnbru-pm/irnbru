@@ -69,6 +69,10 @@ extension CloudLoginMigration {
         }
 
         static func load(service: String, account: String) throws -> Self? {
+            if service == "Supabase CLI" {
+                guard let value = try LegacyKeychainRead.passwordIfPresent(service: service, account: account) else { return nil }
+                return Self(reference: Data(), value: value, service: service, account: account)
+            }
             let query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                 kSecAttrAccount as String: account, kSecReturnPersistentRef as String: true,
@@ -82,27 +86,21 @@ extension CloudLoginMigration {
                   let ref = row[kSecValuePersistentRef as String] as? Data else {
                 throw AuthorizationFailure("Couldn’t verify the original CLI Keychain item.")
             }
-            let value: String
-            if service == "Supabase CLI" {
-                value = try LegacyKeychainRead.password(service: service, account: account)
-            } else {
-                var secret: CFTypeRef?
-                var secretQuery = query
-                secretQuery[kSecReturnAttributes as String] = false
-                secretQuery[kSecReturnPersistentRef as String] = false
-                secretQuery[kSecReturnData as String] = true
-                guard LegacyKeychainRead.item(secretQuery, result: &secret) == errSecSuccess,
-                      let bytes = secret as? Data,
-                      let decoded = String(data: bytes, encoding: .utf8) else {
-                    throw AuthorizationFailure("Couldn’t read the original CLI Keychain item.")
-                }
-                value = decoded
+            var secret: CFTypeRef?
+            var secretQuery = query
+            secretQuery[kSecReturnAttributes as String] = false
+            secretQuery[kSecReturnPersistentRef as String] = false
+            secretQuery[kSecReturnData as String] = true
+            guard LegacyKeychainRead.item(secretQuery, result: &secret) == errSecSuccess,
+                  let bytes = secret as? Data,
+                  let value = String(data: bytes, encoding: .utf8) else {
+                throw AuthorizationFailure("Couldn’t read the original CLI Keychain item.")
             }
             return Self(reference: ref, value: value, service: service, account: account)
         }
 
         static func remove(_ item: Self) throws {
-            if item.service == "Supabase CLI" {
+            if item.service == "Supabase CLI" || item.service == "com.posthog.hog" {
                 try LegacyKeychainRead.deletePassword(service: item.service, account: item.account)
                 return
             }

@@ -261,6 +261,7 @@ package enum CloudLoginMigration: String {
             }
         }
         if confirmCleanup() {
+            var postHogCleanupStage = "verification"
             do {
                 try verify()
                 try checkFlyTime(create: false)
@@ -270,8 +271,10 @@ package enum CloudLoginMigration: String {
                           try AWSProfiles.read(path, strictCacheFile: true).utf8.elementsEqual(original.utf8) else {
                         return "PostHog settings changed. The original login was kept."
                     }
+                    postHogCleanupStage = "Keychain removal"
                     try remove(item)
                     guard try projectItem(project.item) == nil else { return "Review the original PostHog Keychain entry." }
+                    postHogCleanupStage = "settings cleanup"
                 }
                 if self == .supabase {
                     guard try items() == originals,
@@ -303,7 +306,13 @@ package enum CloudLoginMigration: String {
                 guard try Data(AWSProfiles.read(path, strictCacheFile: true).utf8) == login.cleaned else {
                     return "Couldn’t verify local cleanup. Review the original configuration."
                 }
-            } catch { warnings.append("Couldn’t safely remove the original login. Review the stock configuration.") }
+            } catch {
+                if self == .hog {
+                    warnings.append("PostHog \(postHogCleanupStage) failed. Review the original Keychain entry and settings.")
+                } else {
+                    warnings.append("Couldn’t safely remove the original login. Review the stock configuration.")
+                }
+            }
         }
         return warnings.isEmpty ? nil : warnings.joined(separator: " ")
     }

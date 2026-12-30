@@ -116,4 +116,20 @@ struct ProviderMigrationTests {
         #expect(try Data(contentsOf: file) != original)
         #expect((item == nil) == (tool == .hog))
     }
+
+    @Test func postHogRemovalFailureNamesStage() throws {
+        let home = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = URL(fileURLWithPath: home.path + Migration.hog.sourcePath)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(hog.utf8).write(to: file)
+        let project = try Migration.postHogProject(home: home.path)
+        let item = Migration.LocalLoginItem(reference: Data([1]), value: #"{"accessToken":"pha_test","refreshToken":"phr_test"}"#)
+        var saved: Data?
+        let warning = try Migration.hog.migrate(home: home.path, reviewedProject: project,
+            insert: { value, _ in saved = value }, read: { _ in saved }, didSave: {}, confirmCleanup: { true },
+            projectItem: { _ in item }, remove: { _ in throw CancellationError() })
+        #expect(warning?.contains("Keychain removal failed") == true)
+        #expect(try Data(contentsOf: file) == Data(hog.utf8))
+    }
 }

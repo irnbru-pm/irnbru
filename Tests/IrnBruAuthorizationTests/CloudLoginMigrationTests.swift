@@ -15,8 +15,28 @@ struct CloudLoginMigrationTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         let value = try LegacyKeychainRead.password(service: "Supabase CLI", account: "supabase", executable: script.path)
         #expect(value == "go-keyring-base64:c2JwX2FiYw==")
+        #expect(try LegacyKeychainRead.passwordIfPresent(service: "Supabase CLI", account: "supabase", executable: script.path) == value)
         #expect(throws: (any Error).self) {
             try LegacyKeychainRead.password(service: "Supabase CLI", account: "other", executable: script.path)
+        }
+    }
+
+    @Test func absentSupabaseKeychainItem() throws {
+        let script = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("irnbru-security-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: script) }
+        try "#!/bin/sh\nexit 44\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        #expect(try LegacyKeychainRead.passwordIfPresent(service: "Supabase CLI", account: "supabase", executable: script.path) == nil)
+    }
+
+    @Test func postHogCleanupUsesSecurityTool() throws {
+        let script = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("irnbru-security-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: script) }
+        try "#!/bin/sh\n[ \"$1\" = delete-generic-password ] && [ \"$2\" = -s ] && [ \"$3\" = com.posthog.hog ] && [ \"$4\" = -a ] && [ \"$5\" = 'https://us.posthog.com#42' ] || exit 1\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        try LegacyKeychainRead.deletePassword(service: "com.posthog.hog", account: "https://us.posthog.com#42", executable: script.path)
+        #expect(throws: (any Error).self) {
+            try LegacyKeychainRead.deletePassword(service: "com.posthog.hog", account: "other", executable: script.path)
         }
     }
 

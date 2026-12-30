@@ -5,6 +5,13 @@ import Security
 /// Ask macOS only after it reports that interaction is required.
 enum LegacyKeychainRead {
     static func password(service: String, account: String, executable: String = "/usr/bin/security") throws -> String {
+        guard let value = try passwordIfPresent(service: service, account: account, executable: executable) else {
+            throw AuthorizationFailure("Couldn’t read the original CLI Keychain item with macOS security.")
+        }
+        return value
+    }
+
+    static func passwordIfPresent(service: String, account: String, executable: String = "/usr/bin/security") throws -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = ["find-generic-password", "-s", service, "-a", account, "-w"]
@@ -14,6 +21,7 @@ enum LegacyKeychainRead {
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
+        if process.terminationStatus == 44 { return nil } // errSecItemNotFound
         guard process.terminationStatus == 0, data.count <= 65536,
               let value = String(data: data, encoding: .utf8) else {
             throw AuthorizationFailure("Couldn’t read the original CLI Keychain item with macOS security.")
@@ -21,9 +29,9 @@ enum LegacyKeychainRead {
         return value.trimmingCharacters(in: .newlines)
     }
 
-    static func deletePassword(service: String, account: String) throws {
+    static func deletePassword(service: String, account: String, executable: String = "/usr/bin/security") throws {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = ["delete-generic-password", "-s", service, "-a", account]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
