@@ -118,11 +118,16 @@ def check(tool, archive):
               if (store.readCredentials(dir).refreshToken !== 'fixture-refresh') process.exit(1);
               store.writeCredentials(dir, {token: 'fixture-first'});
               if (store.readCredentials(dir).token !== 'fixture-first') process.exit(1);
-              store.writeCredentials(dir, {token: 'fixture-refreshed'});
-              store.clearAllCredentialsStrict(dir);"""
+              store.writeCredentials(dir, {token: 'fixture-refreshed'});"""
             records = {profile: json.dumps({'token': 'fixture', 'refreshToken': 'fixture-refresh', 'expiresAt': 123})}
             status, requests, output = run([worker[0], '--no-global-search-paths', '-e', script, store, auth.parent], [], home, True, records)
-            assert status == 0 and not records and [r['op'] for r in requests] == ['use', 'save', 'use', 'save', 'delete'], (tool, status, [r['op'] for r in requests], output[-500:])
+            assert status == 0 and [r['op'] for r in requests] == ['use', 'save', 'use', 'save']
+            script = """const store = require(process.argv[1]);
+              const dir = process.argv[2];
+              if (store.readCredentials(dir).token !== 'fixture-refreshed') process.exit(1);
+              store.clearAllCredentialsStrict(dir);"""
+            status, requests, _ = run([worker[0], '--no-global-search-paths', '-e', script, store, auth.parent], [], home, True, records)
+            assert status == 0 and not records and [r['op'] for r in requests] == ['use', 'delete']
         if tool == 'railway':
             records = {'default': json.dumps({'accessToken': 'fixture-access', 'refreshToken': 'fixture-refresh'})}
             status, requests, output = run(worker, ['logout'], home, True, records)
@@ -145,7 +150,9 @@ def check(tool, archive):
             status, requests, output = run(offline, ['login', '--token', token], home, True, records)
             assert status == 0 and any(r['op'] == 'save' for r in requests), (tool, 'save', status, output[-500:])
             assert json.loads(records['supabase']) == {'token': token}
-            assert not (home / '.supabase/access-token').exists()
+            status, requests, output = run(offline, ['projects', 'list'], home, True, records)
+            assert status != 0 and any(r['op'] == 'use' and r['profile'] == 'supabase' for r in requests)
+            assert token.encode() not in output and not (home / '.supabase/access-token').exists()
         print(f'{tool}: passed packaged credential checks', flush=True)
 
 
