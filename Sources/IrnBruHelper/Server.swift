@@ -365,7 +365,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     source = "the Fly account token and original login time from ~/.fly/config.yml"
                 case .supabase:
                     _ = try SignedCLIPackage.supabase.executable
-                    source = "the default Supabase CLI login from Keychain and ~/.supabase/access-token"
+                    source = "the default Supabase CLI login from Keychain and ~/.supabase/access-token. If Keychain holds the login, macOS may ask for your login Keychain password to let the system security tool read it"
                 case .firebase:
                     _ = try SignedCLIPackage.firebase.executable
                     source = "all Firebase CLI accounts and project selections from ~/.config/configstore/firebase-tools.json"
