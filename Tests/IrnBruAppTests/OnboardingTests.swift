@@ -1239,7 +1239,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     #expect(moved == approve)
 }
 
-@Test(arguments: [3, 7]) @MainActor func credentialListFitsReview(count: Int) throws {
+@Test(arguments: [3, 6, 7]) @MainActor func credentialListFitsReview(count: Int) throws {
     startTestApplication()
     let packages: [ManagedPackage] = [.aws, .gh, .gcloud, .fly, .railway, .az, .cf]
     let review = CredentialMigrationReview(tools: Array(packages.prefix(count)), canImport: { _ in true }) { _, _, _ in
@@ -1253,9 +1253,12 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     #expect(view.frame.height < 350)
     let first = try #require(migrationButtons(view).first { $0.title == "AWS CLI" })
     #expect((first.enclosingScrollView != nil) == (count > 4))
+    let removal = try #require(migrationButtons(view).first { $0.title.hasPrefix("Remove original") })
+    #expect(removal.convert(removal.bounds, to: view).minX >= 14)
+    #expect(!migrationLabels(view).contains { $0.stringValue.contains("review them together") })
     #expect(first.visibleRect.height > 10)
     if let scroll = first.enclosingScrollView {
-        #expect(scroll.documentView!.frame.height > scroll.contentSize.height)
+        #expect((scroll.documentView!.frame.height > scroll.contentSize.height) == (count > 6))
     }
 }
 

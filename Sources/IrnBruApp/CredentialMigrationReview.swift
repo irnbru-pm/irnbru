@@ -76,6 +76,9 @@ extension ManagedPackage {
 
 @MainActor final class CredentialMigrationReview: NSObject {
     typealias Import = ([CredentialBatch.Item], Bool, @escaping @Sendable ([CredentialBatch.Outcome], String?) -> Void) -> Void
+    private let removalRow = NSStackView()
+    private var listHeight: NSLayoutConstraint?
+    private var rowHeight: CGFloat = 54
     private let removal = NSButton(checkboxWithTitle: "Remove original credentials after verified import", target: nil, action: nil)
     var removeOriginals: Bool { removal.state == .on }
     private let importer: Import
@@ -135,11 +138,10 @@ extension ManagedPackage {
             view.widthAnchor.constraint(equalTo: views.widthAnchor).isActive = true
         }
         let candidates = Set(tools.filter { $0.importScope != nil && canImport($0) })
-        intro.stringValue = !signIns.isEmpty
-            ? "Review your selections together. AWS SSO sessions can be renewed on first use."
-            : !candidates.isEmpty
-            ? "Choose which accounts to protect in IrnBru’s Keychain. You’ll review them together."
-            : "Sign in with your new tools to protect your credentials in IrnBru’s Keychain. Your existing logins stay in place."
+        if candidates.isEmpty && signIns.isEmpty {
+            intro.stringValue = "Sign in with your new tools to protect your credentials in IrnBru’s Keychain. Your existing logins stay in place."
+        }
+        intro.isHidden = intro.stringValue.isEmpty
         intro.alignment = .center
         intro.font = .systemFont(ofSize: 15)
         intro.preferredMaxLayoutWidth = 660
@@ -149,7 +151,6 @@ extension ManagedPackage {
         let list = NSStackView()
         list.orientation = .vertical
         list.spacing = 0
-        let height: CGFloat = 54
         var entries: [(ManagedPackage, AWSProfiles.SignIn?)] = []
         for tool in tools {
             if tool == .aws && !signIns.isEmpty {
@@ -159,6 +160,7 @@ extension ManagedPackage {
                 entries.append((tool, nil))
             }
         }
+        if intro.isHidden && entries.count > 4 { rowHeight = 51 }
         for (index, entry) in entries.enumerated() {
             let (tool, signIn) = entry
             if index > 0 {
@@ -208,7 +210,7 @@ extension ManagedPackage {
             row.spacing = 12
             list.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -32).isActive = true
-            row.heightAnchor.constraint(equalToConstant: height).isActive = true
+            row.heightAnchor.constraint(equalToConstant: rowHeight).isActive = true
             rows.append(Row(tool: tool, signIn: signIn, box: available ? box : nil, status: status,
                             icon: icon, name: name, originalStatus: status.stringValue, container: row))
         }
@@ -226,7 +228,8 @@ extension ManagedPackage {
             scroll.documentView = list
             list.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true
             list.topAnchor.constraint(equalTo: scroll.contentView.topAnchor).isActive = true
-            scroll.heightAnchor.constraint(equalToConstant: height * 4 + 6).isActive = true
+            listHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
+            listHeight?.isActive = true
             card.contentView = scroll
         } else {
             card.contentView = list
@@ -237,10 +240,15 @@ extension ManagedPackage {
             removal.target = self
             removal.action = #selector(update)
             removal.toolTip = "Keeping originals lets other tools use them outside IrnBru."
-            add(removal)
+            removalRow.addArrangedSubview(removal)
+            removalRow.addArrangedSubview(NSView())
+            removalRow.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 0)
+            add(removalRow)
+            views.setCustomSpacing(18, after: card)
         }
         summary.font = .systemFont(ofSize: 12, weight: .medium)
         summary.alignment = .center
+        summary.isHidden = true
         add(summary)
         details.behavior = .transient
         update()
@@ -287,8 +295,13 @@ extension ManagedPackage {
     }
 
     @objc private func update() {
+        intro.isHidden = intro.stringValue.isEmpty
+        summary.isHidden = summary.stringValue.isEmpty
+        // Reserve space for the status messages only while they're shown.
+        let visibleRows = intro.isHidden ? min(rows.count, 6) : 4
+        listHeight?.constant = CGFloat(visibleRows) * (rowHeight + 1)
         removal.isEnabled = !busy && !selected.isEmpty
-        removal.isHidden = rows.allSatisfy { $0.box == nil || $0.result != nil }
+        removalRow.isHidden = rows.allSatisfy { $0.box == nil || $0.result != nil }
         for row in rows {
             row.box?.isEnabled = !busy && row.result == nil
             let help = row.status.stringValue + " " + (row.error ?? row.warning ?? row.help)
