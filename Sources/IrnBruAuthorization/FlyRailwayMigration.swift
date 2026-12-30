@@ -19,15 +19,27 @@ package enum FlyRailwayMigration {
         let value: Data
         let cleaned: Data
         let projects: Data?
+        let flyLoginTime: String?
     }
 
     static func flyLogin(_ source: String) throws -> Import {
         let invalid = AuthorizationFailure("Unsupported Fly login. Check ~/.fly/config.yml or sign in again.")
         var token: String?
+        var loginTime: String?
         var kept = [String]()
-        // Only accept the single top-level scalar emitted by flyctl.
+        // Accept only the top-level scalars emitted by flyctl.
         for line in source.components(separatedBy: "\n") {
             let field = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Fly checks the original login age separately from the Keychain token.
+            // Never reset the 30-day clock or copy arbitrary stock YAML into the worker.
+            if !field.hasPrefix("#"), field.lowercased().contains("last_login") {
+                guard loginTime == nil, line.hasPrefix("last_login:") else { throw invalid }
+                let stamp = field.dropFirst("last_login:".count).trimmingCharacters(in: .whitespaces)
+                guard stamp.wholeMatch(of: #/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})/#) != nil,
+                      let date = try? Date(stamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: stamp.contains("."))),
+                      date <= Date() else { throw invalid }
+                loginTime = stamp
+            }
             if field.hasPrefix("#") || !field.lowercased().contains("access_token") {
                 kept.append(line)
                 continue
@@ -44,7 +56,10 @@ package enum FlyRailwayMigration {
             token = value
         }
         guard let token else { throw invalid }
-        return Import(value: Data(token.utf8), cleaned: Data(kept.joined(separator: "\n").utf8), projects: nil)
+        guard let loginTime else {
+            throw AuthorizationFailure("Fly has no saved login time. Sign in again with fly auth login.")
+        }
+        return Import(value: Data(token.utf8), cleaned: Data(kept.joined(separator: "\n").utf8), projects: nil, flyLoginTime: loginTime)
     }
 
     private struct User: Codable {
@@ -99,7 +114,7 @@ package enum FlyRailwayMigration {
                   decoded.allSatisfy({ $0.key == $0.value.projectPath && $0.key.hasPrefix("/") }) else { throw invalid }
             projects = try encoder.encode(Preferences(projects: decoded))
         }
-        return Import(value: value, cleaned: cleaned, projects: projects)
+        return Import(value: value, cleaned: cleaned, projects: projects, flyLoginTime: nil)
     }
 
     package func migrate(didSave: () -> Void, confirmCleanup: () -> Bool) throws -> String? {
@@ -122,9 +137,30 @@ package enum FlyRailwayMigration {
                existing == (try JSONSerialization.jsonObject(with: login.value) as? NSDictionary) { return }
             throw AuthorizationFailure("IrnBru has a different login. The original was kept.")
         }
+        func checkFlyTime(create: Bool) throws {
+            guard let stamp = login.flyLoginTime else { return }
+            let directory = URL(fileURLWithPath: home).appendingPathComponent(".fly/irnbru")
+            let config = directory.appendingPathComponent("config.yml").path
+            let metadata = Data("last_login: \(stamp)\n".utf8)
+            if create {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
+                let fd = open(config, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW_ANY, 0o600)
+                if fd >= 0 {
+                    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                    try handle.write(contentsOf: metadata)
+                    try handle.close()
+                } else if errno != EEXIST { throw CocoaError(.fileWriteNoPermission) }
+            }
+            guard try Data(AWSProfiles.read(config, strictCacheFile: true).utf8) == metadata else {
+                throw AuthorizationFailure("Fly login time could not be verified.")
+            }
+        }
         try insert(login.value, account)
         try verify()
         didSave()
+        do { try checkFlyTime(create: true) }
+        catch { return "Couldn’t verify the Fly login time. The original was kept. Sign in again with fly auth login." }
         var warnings = [String]()
         if let projects = login.projects {
             let dir = URL(fileURLWithPath: home).appendingPathComponent(".railway-irnbru")
@@ -141,6 +177,7 @@ package enum FlyRailwayMigration {
         if confirmCleanup() {
             do {
                 try verify()
+                try checkFlyTime(create: false)
                 // Stage only sanitized data, with private permissions even under a permissive umask.
                 let temporary = path + "." + UUID().uuidString
                 let fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW_ANY, 0o600)

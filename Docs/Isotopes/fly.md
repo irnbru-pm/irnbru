@@ -20,6 +20,8 @@ flyctl auth logout
 
 Fly issues its normal login session with the account's permissions. The signed worker sends it to IrnBru’s helper, which requests approval and saves it under `FLY_ACCESS_TOKEN` in its private Keychain group. Reads, refresh writes, login replacements and logout deletion use the same broker. The helper checks the live launcher, arguments, working directory, installed generation and current credential before completing a pending approval. A denied or failed read ends the command. Logout uses Fly’s upstream revocation flow, followed by a separately approved local removal. A local denial after successful remote revocation can leave a revoked session in Keychain.
 
+During migration, IrnBru saves the account token in Keychain and copies only the original `last_login` timestamp to `~/.fly/irnbru/config.yml`. Fly checks that date against its 30-day session limit. Migration does not extend the session. If the timestamp is missing or invalid, sign in again with `fly auth login`. IrnBru keeps the original login if it cannot verify the managed timestamp.
+
 The worker runs in the caller’s working directory, so Fly can resolve the project’s `fly.toml`. Its own configuration lives in `~/.fly/irnbru`. Signing in through the managed binary leaves the stock CLI’s configuration and any existing login under `~/.fly` alone. A caller-supplied `FLY_API_TOKEN`, `FLY_ACCESS_TOKEN`, or `--access-token` uses upstream token precedence for service commands and skips the managed session. To remove an app-scoped IrnBru entry, use `flyctl auth forget --app APP`.
 
 ## Execution control

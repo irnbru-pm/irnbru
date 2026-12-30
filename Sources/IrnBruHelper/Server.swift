@@ -347,7 +347,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 case .gh: source = "the configured GitHub CLI accounts in hosts.yml and macOS Keychain. macOS may ask for access"
                 case .fly:
                     _ = try SignedCLIPackage.fly.executable
-                    source = "the Fly account login from ~/.fly/config.yml"
+                    source = "the Fly account token and original login time from ~/.fly/config.yml"
                 case .railway:
                     _ = try SignedCLIPackage.railway.executable
                     source = "the production Railway login from ~/.railway/config.json and project links if IrnBru has no Railway settings yet"
