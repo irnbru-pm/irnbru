@@ -2,6 +2,7 @@ import AppKitTestSupport
 import IrnBruInstallation
 
 import AppKit
+import IrnBruUI
 import ServiceManagement
 import IrnBruCore
 import SwiftUI
@@ -635,7 +636,7 @@ func bulkUpgradeSubmitsAllOutdatedSourcesTogether(useMenuCommand: Bool) async th
     #expect(value.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == .labelColor)
     let target = installed.utf16.count + " → ".utf16.count
     #expect(value.attribute(.foregroundColor, at: target - 2, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
-    #expect(value.attribute(.foregroundColor, at: target, effectiveRange: nil) as? NSColor == .systemOrange)
+    #expect(value.attribute(.foregroundColor, at: target, effectiveRange: nil) as? NSColor == .irnBruOrangeInk)
     for index in 1..<installed.utf16.count {
         #expect(value.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor == .tertiaryLabelColor)
     }

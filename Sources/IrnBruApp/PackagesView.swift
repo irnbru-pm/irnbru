@@ -1,4 +1,5 @@
 import AppKit
+import IrnBruUI
 import IrnBruCore
 import IrnBruInstallation
 import ServiceManagement
@@ -889,7 +890,7 @@ import SwiftUI
         }
         if column.identifier.rawValue == "Installed", let version = item.updateVersion {
             value.append(NSAttributedString(string: " → ", attributes: [.foregroundColor: NSColor.secondaryLabelColor]))
-            value.append(NSAttributedString(string: version, attributes: [.foregroundColor: NSColor.systemOrange]))
+            value.append(NSAttributedString(string: version, attributes: [.foregroundColor: NSColor.irnBruOrangeInk]))
             colorRevisionSuffix(of: version, color: VersionCell.upgradeRevisionColor)
         }
         let font = isSize
@@ -921,9 +922,9 @@ private final class VersionCell: NSTableCellView {
         var color = NSColor.tertiaryLabelColor
         appearance.performAsCurrentDrawingAppearance {
             // Blending with opaque orange doubles the alpha. Compensate only for the tint’s contrast loss.
-            let adjustment = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1.12 : 1.28
+            let adjustment = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1.16 : 1.14
             let alpha = min(1, color.alphaComponent * adjustment)
-            color = color.blended(withFraction: 0.35, of: .systemOrange)?.withAlphaComponent(alpha) ?? color
+            color = color.blended(withFraction: 0.35, of: .irnBruOrangeInk)?.withAlphaComponent(alpha) ?? color
         }
         return color
     }
@@ -945,7 +946,7 @@ private final class VersionCell: NSTableCellView {
         let range = NSRange(location: 0, length: version.length)
         // A custom foreground color prevents AppKit from adapting the label colors for selection.
         version.enumerateAttribute(.foregroundColor, in: range) { color, run, _ in
-            if color as? NSColor == .systemOrange {
+            if color as? NSColor == .irnBruOrangeInk {
                 selected.addAttribute(.foregroundColor, value: NSColor.labelColor, range: run)
             } else if color as? NSColor == Self.upgradeRevisionColor {
                 selected.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: run)

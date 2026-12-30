@@ -1,11 +1,12 @@
 import AppKit
+import IrnBruUI
 
 @MainActor enum CountBadge {
     enum Kind { case outdated, openGrants }
 
     static func image(count: Int, kind: Kind, leftPadding: CGFloat = 0) -> NSImage? {
         guard count > 0 else { return nil }
-        let fill: NSColor = kind == .openGrants ? .systemBlue : .systemOrange
+        let fill: NSColor = kind == .openGrants ? .systemBlue : .irnBruAmber
         let ink: NSColor = kind == .openGrants ? .white : (fill.blended(withFraction: 0.76, of: .black) ?? .labelColor)
         let number = NSAttributedString(string: count.formatted(), attributes: [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold),
