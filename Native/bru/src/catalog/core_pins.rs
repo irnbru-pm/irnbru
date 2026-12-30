@@ -20,8 +20,8 @@ fn verify(cms: &[u8]) -> Result<Snapshot, String> {
     signed_snapshot(&output[..size])
 }
 
-// Older workers deserialize only "pins". When the reviewed CA script changes,
-// its complete replacement pin travels inside the same authenticated envelope.
+// Keep compatible records in "pins" for workers that predate a script or
+// recipe change. Each replacement is a complete pin in the same signed payload.
 fn signed_snapshot(payload: &[u8]) -> Result<Snapshot, String> {
     #[derive(serde::Deserialize)]
     struct Envelope {
@@ -29,12 +29,17 @@ fn signed_snapshot(payload: &[u8]) -> Result<Snapshot, String> {
         #[serde(default, rename = "caCertificates")]
         ca_certificates: Option<Value>,
         #[serde(default)]
+        fontconfig: Option<Value>,
+        #[serde(default)]
         vendors: Value,
     }
     let mut envelope: Envelope = serde_json::from_slice(payload).map_err(|e| e.to_string())?;
     let ca = envelope.pins.get_mut("ca-certificates").ok_or("Missing CA pin")?;
     if let Some(updated) = envelope.ca_certificates {
         *ca = updated;
+    }
+    if let Some(updated) = envelope.fontconfig {
+        *envelope.pins.get_mut("fontconfig").ok_or("Missing fontconfig pin")? = updated;
     }
     let mut snapshot = Snapshot::checked(envelope.pins)?;
     snapshot.vendors = envelope.vendors;
@@ -174,6 +179,29 @@ mod tests {
         Mock, MockServer, ResponseTemplate,
         matchers::{method, path},
     };
+
+    #[test]
+    fn fontconfig_replacement_requires_a_matching_pin() {
+        let current = &fixture().entries["fontconfig"];
+        let old: Value = serde_json::from_str(include_str!(
+            "../../preparation/core-post-install/legacy-fontconfig.json"
+        )).unwrap();
+        assert_ne!(old["post_install_steps"], current["post_install_steps"]);
+        let mut envelope = serde_json::json!({
+            "pins": {"ca-certificates": fixture().entries["ca-certificates"], "fontconfig": old},
+            "fontconfig": current
+        });
+        let parse = |body: &Value| signed_snapshot(&serde_json::to_vec(body).unwrap());
+        assert_eq!(parse(&envelope).unwrap().entries["fontconfig"], *current);
+        let mut previous = envelope.clone();
+        previous.as_object_mut().unwrap().remove("fontconfig");
+        assert_eq!(parse(&previous).unwrap().entries["fontconfig"], old);
+        envelope["fontconfig"]["name"] = "other".into();
+        assert!(parse(&envelope).is_err());
+        envelope["fontconfig"] = current.clone();
+        envelope["pins"].as_object_mut().unwrap().remove("fontconfig");
+        assert!(parse(&envelope).is_err());
+    }
 
     #[cfg(feature = "integrated")]
     #[test]

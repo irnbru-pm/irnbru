@@ -11,6 +11,7 @@ import Foundation
             let manifest = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
             guard let pins = expected?["pins"] as? NSDictionary,
                   pins == envelope?["pins"] as? NSDictionary,
+                  expected?["fontconfig"] as? NSDictionary == envelope?["fontconfig"] as? NSDictionary,
                   expected?["vendors"] as? NSDictionary == envelope?["vendors"] as? NSDictionary,
                   try catalog.awsManifest() == manifest,
                   expected?["caCertificates"] as? NSDictionary == envelope?["caCertificates"] as? NSDictionary else {

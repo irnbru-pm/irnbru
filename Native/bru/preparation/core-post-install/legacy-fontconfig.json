@@ -1,0 +1,16 @@
+{
+  "name":"fontconfig",
+  "tap":"homebrew/core",
+  "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+  "ruby_source_path":"Formula/f/fontconfig.rb",
+  "ruby_source_checksum":{"sha256":"dd461c799fdc2b9c5986f0d369414c4047fbd21c0de483ebb5d1752adb1021e2"},
+  "disabled":false,
+  "versions":{"stable":"2.18.4","head":"HEAD","bottle":true},
+  "version_scheme":0,
+  "revision":0,
+  "dependencies":["freetype","gettext"],
+  "build_dependencies":["gettext","meson","ninja","pkgconf"],
+  "uses_from_macos":[{"gperf":"build"},{"python":"build"},"expat"],
+  "post_install_steps":[{"command":{"base":"bin","path":"fc-cache"},"type":"run","args":["--force","--really-force","--verbose"]}],
+  "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/fontconfig/blobs/sha256:824ffef57aa041532e77a53bdbe901520024407d24e12db562a7dcc1eb9eaa6f","sha256":"824ffef57aa041532e77a53bdbe901520024407d24e12db562a7dcc1eb9eaa6f"}}}}
+}

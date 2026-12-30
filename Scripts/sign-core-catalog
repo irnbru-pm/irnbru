@@ -24,6 +24,16 @@ try:
     fields = catalog_fields(pins, directory, None if args.check else download)
 except (ValueError, KeyError, TypeError, OSError, EOFError, tarfile.TarError, subprocess.CalledProcessError) as error:
     raise SystemExit(f"Cannot verify ca-certificates pin: {error}") from error
+# Released workers can defer the original fc-cache invocation only. Keep
+# that entire bottle and recipe together for those workers.
+legacy = json.loads((directory / 'legacy-fontconfig.json').read_bytes())
+if (legacy['name'] != 'fontconfig' or legacy['tap'] != 'homebrew/core' or legacy['disabled']
+        or legacy['post_install_steps'] != [
+            {'type': 'run', 'command': {'base': 'bin', 'path': 'fc-cache'},
+             'args': ['--force', '--really-force', '--verbose']}]):
+    raise SystemExit('Incompatible legacy fontconfig pin')
+fields['fontconfig'] = pins['fontconfig']
+fields['pins'] = {**fields['pins'], 'fontconfig': legacy}
 vendors = json.loads((directory / 'vendors.json').read_bytes())
 manifest = (root / 'Isotopes/aws/manifest.json').read_bytes()
 if (hashlib.sha256(manifest).hexdigest() != vendors['aws']['manifestDigest']

@@ -2,17 +2,17 @@
   "abricate":{
     "name":"abricate",
     "tap":"homebrew/core",
-    "tap_git_head":"2973948405bf6036a456694c2117cb9b9a87978c",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/a/abricate.rb",
-    "ruby_source_checksum":{"sha256":"42cf03096141812b46d6135b5fe9be3083c3f2da9d6de4d8fb7164d5428f5a50"},
+    "ruby_source_checksum":{"sha256":"4a812c4460d6477df533e450d7fce46ddfd11429689776dacb27ffb221556b49"},
     "disabled":false,
-    "versions":{"stable":"1.4.0","head":"HEAD","bottle":true},
+    "versions":{"bottle":true,"head":"HEAD","stable":"2.2.0"},
     "version_scheme":0,
-    "revision":1,
+    "revision":0,
     "dependencies":["any2fasta","bioperl","blast"],
     "uses_from_macos":["perl","unzip"],
     "post_install_steps":[{"command":{"base":"bin","path":"abricate"},"type":"run","args":["--setupdb"]}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any_skip_relocation","url":"https://ghcr.io/v2/homebrew/core/abricate/blobs/sha256:1eef5c438e80be125abc851ee95f69ece83f458dc909453be814c2449858ae90","sha256":"1eef5c438e80be125abc851ee95f69ece83f458dc909453be814c2449858ae90"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any_skip_relocation","url":"https://ghcr.io/v2/homebrew/core/abricate/blobs/sha256:82dd7028606fe31e339c4c1ae5c0a14e4db4c1ea44a102e0ae6e4950a5950b97","sha256":"82dd7028606fe31e339c4c1ae5c0a14e4db4c1ea44a102e0ae6e4950a5950b97"}}}}
   },
   "aravis":{
     "name":"aravis",
@@ -129,17 +129,17 @@
   "ca-certificates":{
     "name":"ca-certificates",
     "tap":"homebrew/core",
-    "tap_git_head":"116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/c/ca-certificates.rb",
-    "ruby_source_checksum":{"sha256":"6b5650a4921f053ea7ed595a72ba5b51c3de3988f412086909e246db9535051e"},
+    "ruby_source_checksum":{"sha256":"ef17f03e525312f11a8a4e141dad8f761d0f7a4a719b35e7b97b64630c9b5b07"},
     "disabled":false,
     "versions":{"stable":"2026-12-03","head":null,"bottle":true},
     "version_scheme":0,
     "revision":0,
     "dependencies":[],
     "post_install_steps":[{"command":{"base":"libexec","path":"post-install"},"type":"run","args":["{{pkgshare}}/cacert.pem","{{pkgetc}}/cert.pem"]}],
-    "bottle":{"stable":{"files":{"all":{"cellar":":any_skip_relocation","url":"https://ghcr.io/v2/homebrew/core/ca-certificates/blobs/sha256:e1aab6afe1de59785c1f8ae904b26146abab439ff21954bc3bca35002c5b2eac","sha256":"e1aab6afe1de59785c1f8ae904b26146abab439ff21954bc3bca35002c5b2eac"}}}},
-    "irnbru_reviewed_scripts":{"libexec/post-install":"da9391b40cabf30802bab7f27cfbdd4292bbc79155a4731e671526351ee24825"}
+    "bottle":{"stable":{"files":{"all":{"cellar":":any_skip_relocation","url":"https://ghcr.io/v2/homebrew/core/ca-certificates/blobs/sha256:82eb52f6bfef137aa2110e1b6fd0f4cdc85f38e135d145859370693332c4c36b","sha256":"82eb52f6bfef137aa2110e1b6fd0f4cdc85f38e135d145859370693332c4c36b"}}}},
+    "irnbru_reviewed_scripts":{"libexec/post-install":"d3a3471db9478b73a52a7fe1c9c9170b264742f934b6e0cfb94a705e92219eb1"}
   },
   "cayley":{
     "name":"cayley",
@@ -218,16 +218,15 @@
   "czkawka":{
     "name":"czkawka",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/c/czkawka.rb",
-    "ruby_source_checksum":{"sha256":"44c99b918c07ee0cb1fd4e90ba5341c1c0e28b3706401b7e35627b473191a229"},
+    "ruby_source_checksum":{"sha256":"a0fb6bee690414e3e02c38f85e569ea8ebc792fc11ec301b3da6ddcf1b3fb6e0"},
     "disabled":false,
     "versions":{"stable":"12.0.2","head":"HEAD","bottle":true},
     "version_scheme":0,
     "revision":0,
     "dependencies":["adwaita-icon-theme","cairo","dav1d","ffmpeg","gdk-pixbuf","glib","gtk4","libheif","librsvg","pango","pkgconf","webp-pixbuf-loader","gettext","graphene","harfbuzz"],
     "build_dependencies":["rust"],
-    "uses_from_macos":["bzip2"],
     "post_install_steps":[{"path":{"base":"homebrew_prefix","path":"share/glib-2.0/schemas"},"type":"compile_gsettings_schemas"}],
     "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any","url":"https://ghcr.io/v2/homebrew/core/czkawka/blobs/sha256:11a32f82785ff96537f5bb64a72be6b1829f585e137e786375bd8d483e96e4f8","sha256":"11a32f82785ff96537f5bb64a72be6b1829f585e137e786375bd8d483e96e4f8"}}}}
   },
@@ -375,16 +374,16 @@
   "fastlane":{
     "name":"fastlane",
     "tap":"homebrew/core",
-    "tap_git_head":"da493688742816ea38e5a754760422b8874a78a2",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/f/fastlane.rb",
-    "ruby_source_checksum":{"sha256":"f8799e6e0b4e6e94d355ba50ab1dd92ecf1167333fd0d96e30568f68ffcde96b"},
+    "ruby_source_checksum":{"sha256":"c4f2894d0197c95465e3ec262dc734ed68aaf61dc3f8f713d02e01221f14126b"},
     "disabled":false,
-    "versions":{"stable":"2.243.0","head":"HEAD","bottle":true},
+    "versions":{"bottle":true,"head":"HEAD","stable":"2.243.1"},
     "version_scheme":0,
     "revision":0,
     "dependencies":["openssl@4","ruby","terminal-notifier"],
     "requirements":[{"name":"xcode","cask":null,"download":null,"version":null,"contexts":["build"],"specs":["stable","head"]}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any","url":"https://ghcr.io/v2/homebrew/core/fastlane/blobs/sha256:fe1a212353ec74ae9a24caa9cf793414a1f3b2a161311146a4631db3f09892cf","sha256":"fe1a212353ec74ae9a24caa9cf793414a1f3b2a161311146a4631db3f09892cf"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any","url":"https://ghcr.io/v2/homebrew/core/fastlane/blobs/sha256:b508b271107396f4fda5695a7c6fdd314df30fba3b40ed68013b67f7b7916ee9","sha256":"b508b271107396f4fda5695a7c6fdd314df30fba3b40ed68013b67f7b7916ee9"}}}}
   },
   "file-roller":{
     "name":"file-roller",
@@ -404,18 +403,18 @@
   "fontconfig":{
     "name":"fontconfig",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/f/fontconfig.rb",
-    "ruby_source_checksum":{"sha256":"dd461c799fdc2b9c5986f0d369414c4047fbd21c0de483ebb5d1752adb1021e2"},
+    "ruby_source_checksum":{"sha256":"354247ef4df29b53ffa1e23c1f587f9fa2ace95862b77d8de610272c305cf1d1"},
     "disabled":false,
-    "versions":{"stable":"2.18.4","head":"HEAD","bottle":true},
+    "versions":{"bottle":true,"head":"HEAD","stable":"2.19.0"},
     "version_scheme":0,
     "revision":0,
     "dependencies":["freetype","gettext"],
     "build_dependencies":["gettext","meson","ninja","pkgconf"],
     "uses_from_macos":[{"gperf":"build"},{"python":"build"},"expat"],
-    "post_install_steps":[{"command":{"base":"bin","path":"fc-cache"},"type":"run","args":["--force","--really-force","--verbose"]}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/fontconfig/blobs/sha256:824ffef57aa041532e77a53bdbe901520024407d24e12db562a7dcc1eb9eaa6f","sha256":"824ffef57aa041532e77a53bdbe901520024407d24e12db562a7dcc1eb9eaa6f"}}}}
+    "post_install_steps":[{"paths":[{"base":"var","path":"cache/fontconfig/*.cache-*"}],"type":"remove"},{"args":["--verbose"],"command":{"base":"bin","path":"fc-cache"},"type":"run"}],
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/fontconfig/blobs/sha256:bfc5035207cdc8a5bbae89cad5916f60e7ddf639df58c74979d7069a909ac764","sha256":"bfc5035207cdc8a5bbae89cad5916f60e7ddf639df58c74979d7069a909ac764"}}}}
   },
   "gcc":{
     "name":"gcc",
@@ -542,11 +541,11 @@
   "ghc":{
     "name":"ghc",
     "tap":"homebrew/core",
-    "tap_git_head":"e1cb15fa13437900c4d0cab594d01bace311da88",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/g/ghc.rb",
-    "ruby_source_checksum":{"sha256":"ff55833d86c51f4e8f86a167c9cca356477ce35d5508836ce1f9d9c34aed79fc"},
+    "ruby_source_checksum":{"sha256":"a9d0fce7b7cfd54c4b1cea0bf8e68ef65f687105327748efa2e8c27d8e64fc5b"},
     "disabled":false,
-    "versions":{"stable":"9.14.1","head":"HEAD","bottle":true},
+    "versions":{"bottle":true,"head":"HEAD","stable":"9.14.2"},
     "version_scheme":0,
     "revision":0,
     "dependencies":["gmp"],
@@ -554,7 +553,7 @@
     "uses_from_macos":[{"m4":"build"},"libffi","ncurses"],
     "aliases":["ghc@9","ghc@9.14"],
     "post_install_steps":[{"command":{"base":"bin","path":"ghc-pkg"},"type":"run","args":["recache"]}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any","url":"https://ghcr.io/v2/homebrew/core/ghc/blobs/sha256:565e34ed6aaf94070fcf84defa03abf37620c607723ea3e0006c6cebe0ec0b9f","sha256":"565e34ed6aaf94070fcf84defa03abf37620c607723ea3e0006c6cebe0ec0b9f"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any","url":"https://ghcr.io/v2/homebrew/core/ghc/blobs/sha256:8c0b9f25669e2af51e3a8807c719744ec1402dff2e89a77dd7ee9609ace54470","sha256":"8c0b9f25669e2af51e3a8807c719744ec1402dff2e89a77dd7ee9609ace54470"}}}}
   },
   "ghc@9.10":{
     "name":"ghc@9.10",
@@ -610,18 +609,18 @@
   "gitg":{
     "name":"gitg",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/g/gitg.rb",
-    "ruby_source_checksum":{"sha256":"05fcf57256f8ebb975361fd1b7c7752254662935aa7e3b80303e710ea689d2e9"},
+    "ruby_source_checksum":{"sha256":"914753937d470a6b93862f1deffa7c28ce8cc07b13d3e061c7b1ee7fe40480a9"},
     "disabled":false,
     "versions":{"stable":"50","head":null,"bottle":true},
     "version_scheme":0,
-    "revision":0,
-    "dependencies":["adwaita-icon-theme","cairo","gdk-pixbuf","glib","gobject-introspection","gpgme","gspell","gtk+3","gtksourceview4","hicolor-icon-theme","json-glib","libdazzle","libgee","libgit2","libgit2-glib","libhandy","libpeas@1","libsecret","pango","gettext"],
+    "revision":1,
+    "dependencies":["adwaita-icon-theme","cairo","gdk-pixbuf","glib","gobject-introspection","gpgme","gspell","gtk+3","gtksourceview4","hicolor-icon-theme","json-glib","libdazzle","libgee","libgit2-glib","libgit2@1.9","libhandy","libpeas@1","libsecret","pango","gettext"],
     "build_dependencies":["gettext","meson","ninja","pkgconf","vala"],
     "uses_from_macos":["libxml2"],
     "post_install_steps":[{"path":{"base":"homebrew_prefix","path":"share/glib-2.0/schemas"},"type":"compile_gsettings_schemas"},{"path":{"base":"homebrew_prefix","path":"share/icons/hicolor"},"type":"gtk_update_icon_cache"}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/gitg/blobs/sha256:cf8bbcbdcf258286243965dea44f4ce5e049f5366f4b4373420ecc75909c749e","sha256":"cf8bbcbdcf258286243965dea44f4ce5e049f5366f4b4373420ecc75909c749e"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/gitg/blobs/sha256:81b795411f52f6988880ebda2c850e2955d3e2716f27abbf57e88b7909249105","sha256":"81b795411f52f6988880ebda2c850e2955d3e2716f27abbf57e88b7909249105"}}}}
   },
   "gjs":{
     "name":"gjs",
@@ -688,18 +687,18 @@
   "gnome-builder":{
     "name":"gnome-builder",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/g/gnome-builder.rb",
-    "ruby_source_checksum":{"sha256":"68f8d5dc8f0edb06f2fee42889e941c3c2ee7377801fe877284e61610a3b329a"},
+    "ruby_source_checksum":{"sha256":"297fefc42f578ee1447011073f16ea1b5a1c09906d3a493e672809e7ec83d095"},
     "disabled":false,
     "versions":{"stable":"50.0","head":"HEAD","bottle":true},
     "version_scheme":0,
-    "revision":0,
-    "dependencies":["adwaita-icon-theme","cairo","cmark","editorconfig","glib","gobject-introspection","gtk4","gtksourceview5","json-glib","jsonrpc-glib","libadwaita","libdex","libgit2","libgit2-glib","libpanel","libpeas","libspelling","libyaml","llvm","pango","template-glib","vte3","gettext"],
+    "revision":1,
+    "dependencies":["adwaita-icon-theme","cairo","cmark","editorconfig","glib","gobject-introspection","gtk4","gtksourceview5","json-glib","jsonrpc-glib","libadwaita","libdex","libgit2-glib","libgit2@1.9","libpanel","libpeas","libspelling","libyaml","llvm","pango","template-glib","vte3","gettext"],
     "build_dependencies":["desktop-file-utils","gettext","meson","ninja"],
     "uses_from_macos":["libxml2"],
     "post_install_steps":[{"path":{"base":"homebrew_prefix","path":"share/glib-2.0/schemas"},"type":"compile_gsettings_schemas"},{"path":{"base":"homebrew_prefix","path":"share/icons/hicolor"},"type":"gtk_update_icon_cache"}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/gnome-builder/blobs/sha256:555c22b9b54b91bbe0dfa54315d3db399de78a27156e79783c31e1b782fa6c24","sha256":"555c22b9b54b91bbe0dfa54315d3db399de78a27156e79783c31e1b782fa6c24"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/gnome-builder/blobs/sha256:cefdf2aade8e41c420aa7c41dc27e47421eff853984eb83af58e62643c02ab2f","sha256":"cefdf2aade8e41c420aa7c41dc27e47421eff853984eb83af58e62643c02ab2f"}}}}
   },
   "gnome-online-accounts":{
     "name":"gnome-online-accounts",
@@ -1056,18 +1055,18 @@
   "macvim":{
     "name":"macvim",
     "tap":"homebrew/core",
-    "tap_git_head":"2973948405bf6036a456694c2117cb9b9a87978c",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/m/macvim.rb",
-    "ruby_source_checksum":{"sha256":"e51ac5ea0404a52f4ad9f35cb83a89cb74e3ab621cce03e8845b6ddcc847a94b"},
+    "ruby_source_checksum":{"sha256":"a037fea60a49743dd1084cbde7dfde5eb30129c133423aa0de6270703a8a96e5"},
     "disabled":false,
     "versions":{"stable":"9.2.1252","head":"HEAD","bottle":true},
     "version_scheme":0,
-    "revision":0,
+    "revision":1,
     "dependencies":["cscope","lua","python@3.15","ruby"],
     "build_dependencies":["gettext","libsodium","pixman","pkgconf"],
     "requirements":[{"name":"xcode","cask":null,"download":null,"version":null,"contexts":["build"],"specs":["stable","head"]},{"name":"macos","cask":null,"download":null,"version":null,"contexts":[],"specs":["stable","head"]}],
     "post_install_steps":[{"command":{"base":"libexec","path":"sign-developer-id"},"type":"run","args":["--adhoc","{{prefix}}/MacVim.app","{{pkgshare}}/MacVim.entitlements"]}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any","url":"https://ghcr.io/v2/homebrew/core/macvim/blobs/sha256:f2f13a2bb108ffe8e8281820d2e2b9ac641489a8aded2352d9f892cf536185ab","sha256":"f2f13a2bb108ffe8e8281820d2e2b9ac641489a8aded2352d9f892cf536185ab"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any","url":"https://ghcr.io/v2/homebrew/core/macvim/blobs/sha256:df63c5832eca44927f8e535a0993feb075cb8832095efebfc66bf89985259ddf","sha256":"df63c5832eca44927f8e535a0993feb075cb8832095efebfc66bf89985259ddf"}}}}
   },
   "mariadb":{
     "name":"mariadb",
@@ -1109,9 +1108,9 @@
   "mariadb@10.6":{
     "name":"mariadb@10.6",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/m/mariadb@10.6.rb",
-    "ruby_source_checksum":{"sha256":"8e817fe48f436e8f57e2914892fc39ebdf742d95f1eb8285700e89a79a51e77f"},
+    "ruby_source_checksum":{"sha256":"335ffbe727ce1a739c0aa72f62d4f5d6895de40b5c68ff8a32b858f27413970c"},
     "disabled":false,
     "versions":{"stable":"10.6.28","head":null,"bottle":true},
     "version_scheme":0,
@@ -1185,17 +1184,17 @@
   "minimal-racket":{
     "name":"minimal-racket",
     "tap":"homebrew/core",
-    "tap_git_head":"2973948405bf6036a456694c2117cb9b9a87978c",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/m/minimal-racket.rb",
-    "ruby_source_checksum":{"sha256":"e219cf625c9862ffa762e3db5e9c839d05faf3b935775678d29d41bcb747b745"},
+    "ruby_source_checksum":{"sha256":"a23fd36ff065079bf0079aadd25a324f17d4a65bb763fd28fb86fe61708f70be"},
     "disabled":false,
-    "versions":{"stable":"9.3","head":null,"bottle":true},
+    "versions":{"bottle":true,"head":null,"stable":"9.4"},
     "version_scheme":0,
-    "revision":1,
+    "revision":0,
     "dependencies":["openssl@4"],
     "uses_from_macos":["libffi"],
     "post_install_steps":[{"command":{"base":"bin","path":"raco"},"type":"run","args":["setup"]},{"path":{"base":"etc","path":"racket/config.rktd"},"regexp":true,"skip_audit":true,"type":"inreplace","after":"{{opt_prefix}}","before":"{{HOMEBREW_CELLAR}}/minimal-racket/[^/]"}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/minimal-racket/blobs/sha256:b2348768dd8bf3c68b2d0809d00ba96c282db1bffd28e9f48ded2229cd17ce3d","sha256":"b2348768dd8bf3c68b2d0809d00ba96c282db1bffd28e9f48ded2229cd17ce3d"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/minimal-racket/blobs/sha256:0c5a5224fe49c0a10e01b2d9afa30e321a509ea4d89227243eb2d36e6572bf9d","sha256":"0c5a5224fe49c0a10e01b2d9afa30e321a509ea4d89227243eb2d36e6572bf9d"}}}}
   },
   "mono":{
     "name":"mono",
@@ -1217,9 +1216,9 @@
   "morpheus":{
     "name":"morpheus",
     "tap":"homebrew/core",
-    "tap_git_head":"2973948405bf6036a456694c2117cb9b9a87978c",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/m/morpheus.rb",
-    "ruby_source_checksum":{"sha256":"fa73926c59817f9d39a5a03547b54462026ad00ebdf6b92ad96b0d3d5cbb54ff"},
+    "ruby_source_checksum":{"sha256":"832a04d40f46d9e8f546dac453e3c94810852936d4ef2acc56d5cfd3d3c4d7e3"},
     "disabled":false,
     "versions":{"stable":"2.4.1","head":null,"bottle":true},
     "version_scheme":0,
@@ -1252,13 +1251,13 @@
   "mysql@8.0":{
     "name":"mysql@8.0",
     "tap":"homebrew/core",
-    "tap_git_head":"ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/m/mysql@8.0.rb",
-    "ruby_source_checksum":{"sha256":"4701fb603e2eb9068781d87cfd44ee26e490f37106f89031f776469c99e217a5"},
+    "ruby_source_checksum":{"sha256":"94e7cbde630eec55185c9a6d53e0e1f916552e6d3724cd11d6653efaa60a0392"},
     "disabled":false,
     "versions":{"stable":"8.0.46","head":null,"bottle":true},
     "version_scheme":0,
-    "revision":7,
+    "revision":8,
     "dependencies":["abseil","icu4c@79","libevent","libfido2","lz4","openssl@3","protobuf","zlib-ng-compat","zstd"],
     "build_dependencies":["bison","cmake","pkgconf"],
     "uses_from_macos":["curl","cyrus-sasl","libedit"],
@@ -1266,18 +1265,18 @@
     "keg_only_reason":{"reason":":versioned_formula","explanation":""},
     "post_install_steps":[{"path":{"base":"var","path":"mysql"},"using":"mysql_initialize","type":"init_data_dir"}],
     "service":{"run":["$HOMEBREW_PREFIX/opt/mysql@8.0/bin/mysqld_safe","--datadir=$HOMEBREW_PREFIX/var/mysql"],"run_type":"immediate","keep_alive":{"always":true},"working_dir":"$HOMEBREW_PREFIX/var/mysql"},
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/mysql/8.0/blobs/sha256:d47564e7bfb71b6c03b8118558ea91c48b70f6d71793db2ee901431f9cc919c2","sha256":"d47564e7bfb71b6c03b8118558ea91c48b70f6d71793db2ee901431f9cc919c2"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/mysql/8.0/blobs/sha256:f943f81551728342401ed19ea7aad35217e6944ba15e9e0294035f497f772318","sha256":"f943f81551728342401ed19ea7aad35217e6944ba15e9e0294035f497f772318"}}}}
   },
   "mysql@8.4":{
     "name":"mysql@8.4",
     "tap":"homebrew/core",
-    "tap_git_head":"ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/m/mysql@8.4.rb",
-    "ruby_source_checksum":{"sha256":"09cb7c30cd2fc227e1b1f72b3f815a79783c64d10ed9590718e4db960be29297"},
+    "ruby_source_checksum":{"sha256":"aaf325a15dbea066a46d22bd9a469f52093c6bd0480d5a1d4187df3b448628e7"},
     "disabled":false,
     "versions":{"stable":"8.4.13.1","head":null,"bottle":true},
     "version_scheme":0,
-    "revision":1,
+    "revision":2,
     "dependencies":["abseil","icu4c@79","lz4","openssl@4","protobuf","zlib-ng-compat","zstd"],
     "build_dependencies":["bison","cmake","pkgconf"],
     "uses_from_macos":["curl","cyrus-sasl","libedit"],
@@ -1286,7 +1285,7 @@
     "keg_only_reason":{"reason":":versioned_formula","explanation":""},
     "post_install_steps":[{"path":{"base":"var","path":"mysql"},"using":"mysql_initialize","type":"init_data_dir"}],
     "service":{"run":["$HOMEBREW_PREFIX/opt/mysql@8.4/bin/mysqld_safe","--datadir=$HOMEBREW_PREFIX/var/mysql"],"run_type":"immediate","keep_alive":{"always":true},"working_dir":"$HOMEBREW_PREFIX/var/mysql"},
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/mysql/8.4/blobs/sha256:f2717a65b9ac864d4109f3183dfde3e29473ca30912d189f54200ae5b8fa989d","sha256":"f2717a65b9ac864d4109f3183dfde3e29473ca30912d189f54200ae5b8fa989d"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/mysql/8.4/blobs/sha256:31a679a58c67e8dec7d4505983b1f24ca859726dad597a971f973d68a370c645","sha256":"31a679a58c67e8dec7d4505983b1f24ca859726dad597a971f973d68a370c645"}}}}
   },
   "mysql@9.7":{
     "name":"mysql@9.7",
@@ -1373,18 +1372,18 @@
   "openssh":{
     "name":"openssh",
     "tap":"homebrew/core",
-    "tap_git_head":"ef6dd5aebfcf2ae0044ccfa96be41f2a1c9a0c34",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/o/openssh.rb",
-    "ruby_source_checksum":{"sha256":"59339695b7648bf1a2bb0c33269e9614e1656b572604528aa76780bccbeefbf0"},
+    "ruby_source_checksum":{"sha256":"706c46737f780941d87c9408c3e313ae5eb4a38b69ae3733d43600a0504d0425"},
     "disabled":false,
-    "versions":{"stable":"10.6p2","head":"HEAD","bottle":true},
+    "versions":{"bottle":true,"head":"HEAD","stable":"10.7p2"},
     "version_scheme":0,
     "revision":0,
     "dependencies":["ldns","libfido2","openssl@4"],
     "build_dependencies":["pkgconf"],
     "uses_from_macos":[{"mandoc":"build"},{"lsof":"test"},"krb5","libedit","libxcrypt"],
     "post_install_steps":[{"path":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"}],"type":"mkdir_p"},{"paths":[{"base":"var","path":"lib/openssh/host-keys-backup"}],"permissions":"0700","non_recursive":true,"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"}],"type":"set_permissions"},{"source":{"base":"etc","path":"ssh/ssh_host_dsa_key"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_dsa_key","condition":"if_exists","id":"2"}],"type":"move","overwrite":false},{"source":{"base":"etc","path":"ssh/ssh_host_dsa_key.pub"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_dsa_key.pub","condition":"if_exists","id":"3"}],"type":"move","overwrite":false},{"source":{"base":"etc","path":"ssh/ssh_host_ecdsa_key"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_ecdsa_key","condition":"if_exists","id":"4"}],"type":"move","overwrite":false},{"source":{"base":"etc","path":"ssh/ssh_host_ecdsa_key.pub"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_ecdsa_key.pub","condition":"if_exists","id":"5"}],"type":"move","overwrite":false},{"source":{"base":"etc","path":"ssh/ssh_host_ed25519_key"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_ed25519_key","condition":"if_exists","id":"6"}],"type":"move","overwrite":false},{"source":{"base":"etc","path":"ssh/ssh_host_ed25519_key.pub"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_ed25519_key.pub","condition":"if_exists","id":"7"}],"type":"move","overwrite":false},{"source":{"base":"etc","path":"ssh/ssh_host_mldsa44_ed25519_key"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_mldsa44_ed25519_key","condition":"if_exists","id":"8"}],"type":"move","overwrite":false},{"source":{"base":"etc","path":"ssh/ssh_host_mldsa44_ed25519_key.pub"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_mldsa44_ed25519_key.pub","condition":"if_exists","id":"9"}],"type":"move","overwrite":false},{"source":{"base":"etc","path":"ssh/ssh_host_rsa_key"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_rsa_key","condition":"if_exists","id":"10"}],"type":"move","overwrite":false},{"source":{"base":"etc","path":"ssh/ssh_host_rsa_key.pub"},"target":{"base":"var","path":"lib/openssh/host-keys-backup"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"},{"base":"etc","path":"ssh/ssh_host_rsa_key.pub","condition":"if_exists","id":"11"}],"type":"move","overwrite":false},{"path":{"base":"var","path":"lib/openssh/host-keys-migrated-v1"},"guards":[{"base":"var","path":"lib/openssh/host-keys-migrated-v1","condition":"unless_exists","id":"1"}],"type":"touch"},{"command":{"base":"bin","path":"ssh-keygen"},"type":"run","args":["-A"]}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/openssh/blobs/sha256:c420fda22de5514ea105cf753099f41ff47a31fb2bb5ecd041e3debbe451373f","sha256":"c420fda22de5514ea105cf753099f41ff47a31fb2bb5ecd041e3debbe451373f"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/openssh/blobs/sha256:5c971b6be87b61cd8aea068f06fd0b5150e55ba0404b59cd2e0c6a2b2b1bb76f","sha256":"5c971b6be87b61cd8aea068f06fd0b5150e55ba0404b59cd2e0c6a2b2b1bb76f"}}}}
   },
   "orientdb":{
     "name":"orientdb",
@@ -1592,25 +1591,25 @@
   "planetiler":{
     "name":"planetiler",
     "tap":"homebrew/core",
-    "tap_git_head":"116469397122f5840805627cc091d76c93744dff",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/p/planetiler.rb",
-    "ruby_source_checksum":{"sha256":"1fce6b0b86cb78a1700b74265e201a17e041a0d6f65511df2215d3ba3094a13e"},
+    "ruby_source_checksum":{"sha256":"486a0e56d09f84b4859b37e2e39351da76e4cb7bc74f7153a13597e3ed53289a"},
     "disabled":false,
-    "versions":{"stable":"0.11.2","head":null,"bottle":true},
+    "versions":{"bottle":true,"head":null,"stable":"0.12.0"},
     "version_scheme":0,
     "revision":0,
     "dependencies":["openjdk"],
     "build_dependencies":["go","maven"],
     "post_install_steps":[{"command":{"base":"bin","path":"planetiler"},"type":"run","args":["setup"]}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any_skip_relocation","url":"https://ghcr.io/v2/homebrew/core/planetiler/blobs/sha256:7834d18c4a400ed2dee80e9477f627de67c1f94358c35b3656464a344aeb09f4","sha256":"7834d18c4a400ed2dee80e9477f627de67c1f94358c35b3656464a344aeb09f4"}}}},
-    "irnbru_reviewed_scripts":{"bin/planetiler":"15bd9c3b646652972db4859251b6227eb6a86ae4fa277d5432992c853ff90cc5"}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any_skip_relocation","url":"https://ghcr.io/v2/homebrew/core/planetiler/blobs/sha256:8f5d0c4d633c42c6789f1deee3af074e6dea0373caae0b393c9ff40074c1b2b4","sha256":"8f5d0c4d633c42c6789f1deee3af074e6dea0373caae0b393c9ff40074c1b2b4"}}}},
+    "irnbru_reviewed_scripts":{"bin/planetiler":"b678bcc75b8b117ba8af82375559d3d5ba18509c216d3c8a3b29e27f2dd24469"}
   },
   "postgresql@15":{
     "name":"postgresql@15",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/p/postgresql@15.rb",
-    "ruby_source_checksum":{"sha256":"1bb3d202de3de0d5b95c6c5442ee66e9e75ce8a1576bd51b30af7d6776fc7f35"},
+    "ruby_source_checksum":{"sha256":"aefb54888269e9ba09cdda6efc2a93adfdb4b944d7a5dba0ec6b63dd95283ed5"},
     "disabled":false,
     "versions":{"stable":"15.20","head":null,"bottle":true},
     "version_scheme":0,
@@ -1622,14 +1621,14 @@
     "keg_only_reason":{"reason":":versioned_formula","explanation":""},
     "post_install_steps":[{"path":{"base":"var","path":"log"},"type":"mkdir_p"},{"path":{"base":"var","path":"postgresql@15"},"using":"postgresql_initdb","type":"init_data_dir"}],
     "service":{"run":["$HOMEBREW_PREFIX/opt/postgresql@15/bin/postgres","-D","$HOMEBREW_PREFIX/var/postgresql@15"],"run_type":"immediate","keep_alive":{"always":true},"environment_variables":{"LC_ALL":"en_US.UTF-8"},"working_dir":"$HOMEBREW_PREFIX","log_path":"$HOMEBREW_PREFIX/var/log/postgresql@15.log","error_log_path":"$HOMEBREW_PREFIX/var/log/postgresql@15.log","stop_timeout":120},
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/15/blobs/sha256:50f9d3526b91adc9adc45ad0c4ad896c37d78431e7c99598d4000de7a5639055","sha256":"50f9d3526b91adc9adc45ad0c4ad896c37d78431e7c99598d4000de7a5639055"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/15/blobs/sha256:780d8313d071d4c80c9363d06cc6bb367fbb98a17677d4b02de05fae65c4cf70","sha256":"780d8313d071d4c80c9363d06cc6bb367fbb98a17677d4b02de05fae65c4cf70"}}}}
   },
   "postgresql@16":{
     "name":"postgresql@16",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/p/postgresql@16.rb",
-    "ruby_source_checksum":{"sha256":"5eb3aa4f3d73fce1640a6440265260168297b86b5e2b944ef6d0b85cc17e4385"},
+    "ruby_source_checksum":{"sha256":"e5b126e652be5bab94c2ccfa3369554b9cc5103aeadf8ea3e7e0be1b62bcd88b"},
     "disabled":false,
     "versions":{"stable":"16.16","head":null,"bottle":true},
     "version_scheme":0,
@@ -1641,14 +1640,14 @@
     "keg_only_reason":{"reason":":versioned_formula","explanation":""},
     "post_install_steps":[{"path":{"base":"var","path":"log"},"type":"mkdir_p"},{"path":{"base":"var","path":"postgresql@16"},"using":"postgresql_initdb","type":"init_data_dir"}],
     "service":{"run":["$HOMEBREW_PREFIX/opt/postgresql@16/bin/postgres","-D","$HOMEBREW_PREFIX/var/postgresql@16"],"run_type":"immediate","keep_alive":{"always":true},"environment_variables":{"LC_ALL":"en_US.UTF-8"},"working_dir":"$HOMEBREW_PREFIX","log_path":"$HOMEBREW_PREFIX/var/log/postgresql@16.log","error_log_path":"$HOMEBREW_PREFIX/var/log/postgresql@16.log","stop_timeout":120},
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/16/blobs/sha256:d8d1d22d2e6cdadb2d69591d2e663973d5c002b32e7dffddf316a42a4db29c70","sha256":"d8d1d22d2e6cdadb2d69591d2e663973d5c002b32e7dffddf316a42a4db29c70"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/16/blobs/sha256:94b1b4b8661e215603c1e3f500c6695fd43f43b1075b37c76580768245acc750","sha256":"94b1b4b8661e215603c1e3f500c6695fd43f43b1075b37c76580768245acc750"}}}}
   },
   "postgresql@17":{
     "name":"postgresql@17",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/p/postgresql@17.rb",
-    "ruby_source_checksum":{"sha256":"b056b9bdc383d3ad3cd614f4e727ef29f542190e84c3a2cc69820cb7085e4402"},
+    "ruby_source_checksum":{"sha256":"83b1eb0ce03397554bce813008c6450e860a363c50a1b47c4531a0016a5e7394"},
     "disabled":false,
     "versions":{"stable":"17.12","head":null,"bottle":true},
     "version_scheme":0,
@@ -1660,14 +1659,14 @@
     "keg_only_reason":{"reason":":versioned_formula","explanation":""},
     "post_install_steps":[{"path":{"base":"var","path":"log"},"type":"mkdir_p"},{"source":{"base":"prefix","path":"include/postgresql"},"target":{"base":"homebrew_prefix","path":"include/{{formula_name}}"},"type":"link_dir"},{"source":{"base":"prefix","path":"lib/postgresql"},"target":{"base":"homebrew_prefix","path":"lib/{{formula_name}}"},"type":"link_dir"},{"source":{"base":"prefix","path":"share/postgresql"},"target":{"base":"homebrew_prefix","path":"share/{{formula_name}}"},"type":"link_dir"},{"source":{"base":"prefix","path":"bin"},"target":{"base":"homebrew_prefix","path":"bin"},"suffix":"-{{version.major}}","type":"link_children"},{"path":{"base":"var","path":"{{formula_name}}"},"using":"postgresql_initdb","type":"init_data_dir"}],
     "service":{"run":["$HOMEBREW_PREFIX/opt/postgresql@17/bin/postgres","-D","$HOMEBREW_PREFIX/var/postgresql@17"],"run_type":"immediate","keep_alive":{"always":true},"environment_variables":{"LC_ALL":"en_US.UTF-8"},"working_dir":"$HOMEBREW_PREFIX","log_path":"$HOMEBREW_PREFIX/var/log/postgresql@17.log","error_log_path":"$HOMEBREW_PREFIX/var/log/postgresql@17.log","stop_timeout":120},
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/17/blobs/sha256:11db98ebfada77d52ed6bf142e0646f5bcbc05f599e698ce22b3582cf6e79dd1","sha256":"11db98ebfada77d52ed6bf142e0646f5bcbc05f599e698ce22b3582cf6e79dd1"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/17/blobs/sha256:08e0e556e600b1c3ca3a19540b0767e275e65a432d70b16c87ab780151f288ca","sha256":"08e0e556e600b1c3ca3a19540b0767e275e65a432d70b16c87ab780151f288ca"}}}}
   },
   "postgresql@18":{
     "name":"postgresql@18",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/p/postgresql@18.rb",
-    "ruby_source_checksum":{"sha256":"ab879c0ad22c989d3767809cc4886b2bd8294920f48524586442740248c0fcea"},
+    "ruby_source_checksum":{"sha256":"0286a3f61705eea27a34113109b0b90829cd51493af89469537aae1fdb5688bb"},
     "disabled":false,
     "versions":{"stable":"18.7","head":null,"bottle":true},
     "version_scheme":0,
@@ -1679,14 +1678,14 @@
     "keg_only_reason":{"reason":":versioned_formula","explanation":""},
     "post_install_steps":[{"path":{"base":"var","path":"log"},"type":"mkdir_p"},{"source":{"base":"prefix","path":"include/postgresql"},"target":{"base":"homebrew_prefix","path":"include/{{formula_name}}"},"type":"link_dir"},{"source":{"base":"prefix","path":"lib/postgresql"},"target":{"base":"homebrew_prefix","path":"lib/{{formula_name}}"},"type":"link_dir"},{"source":{"base":"prefix","path":"share/postgresql"},"target":{"base":"homebrew_prefix","path":"share/{{formula_name}}"},"type":"link_dir"},{"source":{"base":"prefix","path":"bin"},"target":{"base":"homebrew_prefix","path":"bin"},"suffix":"-{{version.major}}","type":"link_children"},{"path":{"base":"var","path":"{{formula_name}}"},"using":"postgresql_initdb","type":"init_data_dir"}],
     "service":{"run":["$HOMEBREW_PREFIX/opt/postgresql@18/bin/postgres","-D","$HOMEBREW_PREFIX/var/postgresql@18"],"run_type":"immediate","keep_alive":{"crashed":true},"environment_variables":{"LC_ALL":"en_US.UTF-8"},"working_dir":"$HOMEBREW_PREFIX","log_path":"$HOMEBREW_PREFIX/var/log/postgresql@18.log","error_log_path":"$HOMEBREW_PREFIX/var/log/postgresql@18.log","stop_timeout":120},
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/18/blobs/sha256:50d1ee512ef7b30ff5faa6f4fd4d76bca286f34bfbab23b0b8a929651e2fff4f","sha256":"50d1ee512ef7b30ff5faa6f4fd4d76bca286f34bfbab23b0b8a929651e2fff4f"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/18/blobs/sha256:94a0888d08e5a435426cb42552fa29e5e2b8eb8600a3cb02d6ae9770d9ea23ee","sha256":"94a0888d08e5a435426cb42552fa29e5e2b8eb8600a3cb02d6ae9770d9ea23ee"}}}}
   },
   "postgresql@19":{
     "name":"postgresql@19",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/p/postgresql@19.rb",
-    "ruby_source_checksum":{"sha256":"1d88720450ddde8caa031f5d1a4fb3308563d1d13b42ffe0e773c6dd9a27927a"},
+    "ruby_source_checksum":{"sha256":"d1d72baf820a1977df7e7508a50187911d1e1c92deb7e877c59ee6f5175c1ea2"},
     "disabled":false,
     "versions":{"stable":"19.0","head":null,"bottle":true},
     "version_scheme":0,
@@ -1699,7 +1698,7 @@
     "aliases":["postgres","postgresql"],
     "post_install_steps":[{"path":{"base":"var","path":"log"},"type":"mkdir_p"},{"source":{"base":"prefix","path":"include/postgresql"},"target":{"base":"homebrew_prefix","path":"include/{{formula_name}}"},"type":"link_dir"},{"source":{"base":"prefix","path":"lib/postgresql"},"target":{"base":"homebrew_prefix","path":"lib/{{formula_name}}"},"type":"link_dir"},{"source":{"base":"prefix","path":"share/postgresql"},"target":{"base":"homebrew_prefix","path":"share/{{formula_name}}"},"type":"link_dir"},{"source":{"base":"prefix","path":"bin"},"target":{"base":"homebrew_prefix","path":"bin"},"suffix":"-{{version.major}}","type":"link_children"},{"path":{"base":"var","path":"{{formula_name}}"},"using":"postgresql_initdb","type":"init_data_dir"}],
     "service":{"run":["$HOMEBREW_PREFIX/opt/postgresql@19/bin/postgres","-D","$HOMEBREW_PREFIX/var/postgresql@19"],"run_type":"immediate","keep_alive":{"crashed":true},"environment_variables":{"LC_ALL":"en_US.UTF-8"},"working_dir":"$HOMEBREW_PREFIX","log_path":"$HOMEBREW_PREFIX/var/log/postgresql@19.log","error_log_path":"$HOMEBREW_PREFIX/var/log/postgresql@19.log","stop_timeout":120},
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/19/blobs/sha256:60df5616bed49a1c85903b5d32cfcbf1f274fd6ef5d3d7d19536d5f9155b75eb","sha256":"60df5616bed49a1c85903b5d32cfcbf1f274fd6ef5d3d7d19536d5f9155b75eb"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/postgresql/19/blobs/sha256:ebdd6a3a8d9ce99e62c0c1d4bf1bee48f26fe8c84d190259a70930ce9f656daf","sha256":"ebdd6a3a8d9ce99e62c0c1d4bf1bee48f26fe8c84d190259a70930ce9f656daf"}}}}
   },
   "prefixsuffix":{
     "name":"prefixsuffix",
@@ -1816,19 +1815,19 @@
   "ruby":{
     "name":"ruby",
     "tap":"homebrew/core",
-    "tap_git_head":"2973948405bf6036a456694c2117cb9b9a87978c",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/r/ruby.rb",
-    "ruby_source_checksum":{"sha256":"09724e30d715ef5be45d5d3b310577f962c85678370d3d3061fb61a5d035a2c7"},
+    "ruby_source_checksum":{"sha256":"c3b7a44becfae35c31ed6e189e78c95aa248f99589743efec60971f9ad0a72d9"},
     "disabled":false,
-    "versions":{"stable":"4.0.10","head":"HEAD","bottle":true},
+    "versions":{"bottle":true,"head":"HEAD","stable":"4.1.0"},
     "version_scheme":0,
-    "revision":1,
+    "revision":0,
     "dependencies":["libyaml","openssl@4"],
     "build_dependencies":["pkgconf","rust"],
     "uses_from_macos":["libffi","libxcrypt"],
-    "aliases":["ruby@4","ruby@4.0"],
-    "post_install_steps":[{"paths":[{"path":"{{HOMEBREW_PREFIX}}/lib/ruby/gems/{{version.major_minor}}.0/gems/bundler-*"}],"recursive":true,"type":"remove"},{"source":{"base":"prefix","path":"lib/libruby.dylib"},"id":"{{HOMEBREW_PREFIX}}/opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib","resolve_source":true,"guards":[{"condition":"on","value":"macos","id":"1"},{"base":"homebrew_prefix","path":"opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib","condition":"if_exists","id":"2"}],"type":"change_dylib_id"}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/ruby/blobs/sha256:d3faceed902033ab658e1e46ac6e389b5ce0ee348a2f808d68aab0a729d9bfcb","sha256":"d3faceed902033ab658e1e46ac6e389b5ce0ee348a2f808d68aab0a729d9bfcb"}}}}
+    "aliases":["ruby@4","ruby@4.1"],
+    "post_install_steps":[{"guards":[{"condition":"on","id":"1","value":"macos"},{"base":"homebrew_prefix","condition":"if_exists","id":"2","path":"opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib"}],"id":"{{HOMEBREW_PREFIX}}/opt/ruby@{{version.major_minor}}/lib/libruby.{{version.major_minor}}.dylib","resolve_source":true,"source":{"base":"prefix","path":"lib/libruby.dylib"},"type":"change_dylib_id"}],
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/ruby/blobs/sha256:3800b0d59143225aa48916078777ce72b5ac3c35be28c7ca330db3854073b89e","sha256":"3800b0d59143225aa48916078777ce72b5ac3c35be28c7ca330db3854073b89e"}}}}
   },
   "rustup":{
     "name":"rustup",
@@ -1867,9 +1866,9 @@
   "shared-mime-info":{
     "name":"shared-mime-info",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/s/shared-mime-info.rb",
-    "ruby_source_checksum":{"sha256":"bd3bb8137aac7544188395628070682846581f3c1ee876434cf069d16645b1d1"},
+    "ruby_source_checksum":{"sha256":"36cae1c8285639e4a4681b81c8770e4ac4555057da2c398936a8449beb84fea2"},
     "disabled":false,
     "versions":{"stable":"2.5.1","head":"HEAD","bottle":true},
     "version_scheme":0,
@@ -1898,16 +1897,16 @@
   "sugarjar":{
     "name":"sugarjar",
     "tap":"homebrew/core",
-    "tap_git_head":"2973948405bf6036a456694c2117cb9b9a87978c",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/s/sugarjar.rb",
-    "ruby_source_checksum":{"sha256":"5d51ecc3bcec8ebc391d1a6315a6f3926a7f86466a9187ef12c0720e9f82f137"},
+    "ruby_source_checksum":{"sha256":"7310f5c04a162aaccd5b0642fc3989b833839aca1e074606b5ff9470a7e5888b"},
     "disabled":false,
     "versions":{"stable":"4.0.0","head":null,"bottle":true},
     "version_scheme":0,
-    "revision":0,
+    "revision":1,
     "dependencies":["gh","glab","ruby"],
     "uses_from_macos":["libffi"],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any","url":"https://ghcr.io/v2/homebrew/core/sugarjar/blobs/sha256:4c37b2cc50e82a1c5176c584923ee7bf48941f7a7a3d99b03e448d4160c65eea","sha256":"4c37b2cc50e82a1c5176c584923ee7bf48941f7a7a3d99b03e448d4160c65eea"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":":any","url":"https://ghcr.io/v2/homebrew/core/sugarjar/blobs/sha256:a47cb296c7e01b41b1d3484cf55f48f9a27f895cc61236b32822680c20445763","sha256":"a47cb296c7e01b41b1d3484cf55f48f9a27f895cc61236b32822680c20445763"}}}}
   },
   "terminal-notifier":{
     "name":"terminal-notifier",
@@ -1986,9 +1985,9 @@
   "webp-pixbuf-loader":{
     "name":"webp-pixbuf-loader",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"7636340a951213b36e6df96239e964bdac7b9d13",
     "ruby_source_path":"Formula/w/webp-pixbuf-loader.rb",
-    "ruby_source_checksum":{"sha256":"bd009027cd744a48ba3d73fbd1445f9957b00e19c6865a5f3d9acad0f8053aed"},
+    "ruby_source_checksum":{"sha256":"32718a721c16386aa78eb173c13cec7d7a5e4bb965a0969cdebd58dec66e3b9e"},
     "disabled":false,
     "versions":{"stable":"0.2.7","head":"HEAD","bottle":true},
     "version_scheme":0,

@@ -74,6 +74,7 @@ def check(base, candidate, review=None, version=None):
         "Native/bru/preparation/core-post-install/pins.json",
         "Native/bru/preparation/core-post-install/pins.cms",
         "Native/bru/preparation/core-post-install/legacy-ca-certificates.json",
+        "Native/bru/preparation/core-post-install/legacy-fontconfig.json",
     }]
     requested = set()
     if review is not None:

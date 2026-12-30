@@ -97,6 +97,17 @@ pub(super) fn context(
     }
 }
 
+fn is_fontconfig_cache_recipe(steps: &serde_json::Value) -> bool {
+    use serde_json::json;
+    let command = json!({"base": "bin", "path": "fc-cache"});
+    steps == &json!([{
+        "type": "run", "command": command, "args": ["--force", "--really-force", "--verbose"]
+    }]) || steps == &json!([
+        {"type": "remove", "paths": [{"base": "var", "path": "cache/fontconfig/*.cache-*"}]},
+        {"type": "run", "command": command, "args": ["--verbose"]}
+    ])
+}
+
 pub(super) fn validate(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostInstallStep>> {
     validate_recipe(name, metadata).map_err(|error| format!("{name}: {error}").into())
 }
@@ -162,12 +173,9 @@ fn validate_recipe(name: &str, metadata: &serde_json::Value) -> Result<Vec<PostI
             },
         }]);
     }
-    // fc-cache only warms runtime state. A cache built as the preparation user
-    // cannot represent the installing user's fonts or live in their cache.
-    if name == "fontconfig" && metadata["post_install_steps"] == serde_json::json!([{
-        "type": "run", "command": {"base": "bin", "path": "fc-cache"},
-        "args": ["--force", "--really-force", "--verbose"]
-    }]) {
+    // Neither delete shared caches nor warm a cache as the preparation user.
+    // Fontconfig 2.19 split invalidation and warming into two operations.
+    if name == "fontconfig" && is_fontconfig_cache_recipe(&metadata["post_install_steps"]) {
         return Ok(vec![PostInstallStep {
             guards: vec![],
             action: StepAction::Warn {
@@ -589,6 +597,29 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         prepare_files("fontconfig", "2.18.4", root.path(), &steps, None).unwrap();
     }
+    #[test]
+    fn fontconfig_cache_removal_is_deferred_only_for_the_exact_recipe() {
+        let mut recipe = serde_json::json!({"post_install_steps": [
+            {"type":"remove", "paths":[{"base":"var","path":"cache/fontconfig/*.cache-*"}]},
+            {"type":"run","command":{"base":"bin","path":"fc-cache"},"args":["--verbose"]}
+        ]});
+        let steps = validate("fontconfig", &recipe).unwrap();
+        assert_eq!(steps.len(), 1);
+        assert!(notices(&steps).unwrap()[0].contains("first use"));
+        assert!(validate("other", &recipe).is_err());
+        let root = tempfile::tempdir().unwrap();
+        let cache = root.path().join("var/cache/fontconfig");
+        fs::create_dir_all(&cache).unwrap();
+        fs::write(cache.join("example.cache-8"), b"keep").unwrap();
+        prepare_files("fontconfig", "2.19.0", root.path(), &steps, None).unwrap();
+        assert_eq!(fs::read(cache.join("example.cache-8")).unwrap(), b"keep");
+        let mut changed = recipe.clone();
+        changed["post_install_steps"][0]["paths"][0]["path"] = "cache/*".into();
+        assert!(validate("fontconfig", &changed).is_err());
+        recipe["post_install_steps"][1]["args"][0] = "--force".into();
+        assert!(validate("fontconfig", &recipe).is_err());
+    }
+
     #[test]
     fn real_node_file_recipe_uses_the_generic_runner() {
         let Ok(source) = std::env::var("IRNBRU_NODE_HOOK_FIXTURE") else {

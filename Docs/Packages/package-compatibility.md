@@ -378,14 +378,17 @@ exact-content and exact-invocation exemption; the CA bundle script is the first.
 It runs as the isolated preparation account within the job sandbox, without user-Keychain access. Scripts inherit the worker’s job-wide writes and download network permissions; exact-code review must account for both. Generated
 configuration templates are installed under `/opt/bru/etc`.
 
-For GnuPG, the review explains how to restart your own agent after an upgrade. For PostgreSQL, the review gives an `initdb` command for creating a new cluster as its intended owner in a user-writable directory. PostgreSQL 17–19 also install versioned commands such as `psql-17` and versioned include, library, and share paths. Ruby’s review explains how to remove an obsolete Bundler from a gem home you manage if it shadows the bundled version. These instructions appear for direct installs and dependencies.
+For GnuPG, the review explains how to restart your own agent after an upgrade. For PostgreSQL, the review gives an `initdb` command for creating a new cluster as its intended owner in a user-writable directory. PostgreSQL 17–19 also install versioned commands such as `psql-17` and versioned include, library, and share paths. Ruby 4.1 no longer requests removal of older Bundler installations. These instructions appear for direct installs and dependencies.
 
 For fontconfig, the install review reports that font cache creation is deferred
 until first use. To use the bottle's supplied font directories and matching
 rules, set `FONTCONFIG_PATH=/opt/bru/etc/fonts` in the
 environment of the application using fontconfig. The first font lookup can
-then populate the user's cache. Only Homebrew's exact cache-warming recipe
-is handled this way.
+then populate the user's cache. IrnBru recognizes the exact 2.18 and 2.19
+recipes and skips both shared cache deletion and cache warming. The signed
+catalog keeps the 2.18 bottle and recipe from `legacy-fontconfig.json` in
+`pins` for older workers. Updated workers select the complete `fontconfig`
+record from the same signed payload.
 
 Relocation preserves the bottle's path conventions. Public prefix references
 remain public, `opt` references select the active formula, and explicit Cellar
