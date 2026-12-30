@@ -45,8 +45,8 @@ check. `bru upgrade` always prepares a fresh plan.
 
 A higher `+bru.N` revision can fix a tool without changing its upstream
 version. Run `bru upgrade doctl` to review a compatible signed release
-independently of the app. AWS still uses the bundled launcher and pinned
-vendor distribution. If a check fails, retry before assuming the tool is current.
+independently of the app. AWS uses the bundled launcher and the vendor release
+from the signed catalog. If a check fails, retry before assuming the tool is current.
 
 Run `bru cleanup` to review old versions of installed Homebrew formulae,
 binary casks and AWS CLI revisions. Limit the review with `bru cleanup jq tree`
@@ -168,6 +168,37 @@ Linux, as `abi-dumper` and `wayland-protocols` do.
   service. [Nagios main configuration](https://assets.nagios.com/downloads/nagioscore/docs/nagioscore/4/en/configmain.html)
 - For wemux, list the accounts allowed to host sessions in `host_list` in
   `/etc/wemux.conf` before starting a server. [wemux configuration](https://github.com/zolrath/wemux/blob/master/wemux.conf.example)
+
+### Vendor releases
+
+`bru upgrade mise`, `bru upgrade uv` and `bru upgrade awscli` follow the
+[vendor pins](../../Native/bru/preparation/core-post-install/vendors.json) in the signed catalog.
+The helper and privileged installer authenticate the same snapshot. The
+installer checks the archive identity and the files being published.
+Installed generations keep their own receipts when the catalog advances.
+
+On the signing Mac, run the following from the checkout with Python 3,
+Minisign, Xcode and the catalog signing identity available.
+
+```sh
+Scripts/update-vendors --check
+Scripts/update-vendors
+Scripts/sign-core-catalog --check
+```
+
+The first command reports stable releases without changing files. The second
+verifies the existing signed inputs and downloads changed releases. It checks
+the GitHub asset digests and Developer ID signatures for mise, uv and uvx,
+plus the signed mise checksums. For AWS it verifies Amazon’s notarized
+installer, package version and native payload before building the file
+manifest. It never runs a vendor installer. A failed verification stops the
+update. The updater also renews a valid catalog in its final week.
+An expired catalog requires manual review and `Scripts/sign-core-catalog`.
+
+Commit `vendors.json`, `pins.cms` and any changed `Isotopes/aws/manifest.json`
+together. Publishing that commit on `main` makes the releases available on
+the helper’s next catalog refresh. Changes to allowed file layouts, launcher
+code or credential policies still require an app release.
 
 ### Reviewed release pins
 

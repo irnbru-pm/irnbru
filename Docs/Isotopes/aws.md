@@ -8,8 +8,9 @@
 
 Install AWS CLI through IrnBru and run `command -v aws` to check that your
 shell selects `/opt/bru/bin/aws`. This is IrnBru’s signed launcher for the
-Amazon-signed CLI. First installation downloads and verifies the pinned vendor
-package. Keep the IrnBru menu bar app running to handle credential requests.
+Amazon-signed CLI. Run `bru upgrade awscli` to install the version in the
+[signed vendor catalog](../Packages/package-compatibility.md#vendor-releases).
+The installer verifies the package and its contents against that catalog. Keep the IrnBru menu bar app running to handle credential requests.
 
 When a new IrnBru build supplies a newer launcher, setup verifies the installed
 Amazon files and uses them to prepare another revision without downloading the

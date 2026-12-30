@@ -45,7 +45,8 @@ explicitly, use its full path, for example
 
 ## Updates and removal
 
-Use `bru upgrade uv` for the manager. Repeat `uv python install 3.13` to
+Use `bru upgrade uv` for the manager and uvx. Both come from the
+[signed vendor catalog](../Packages/package-compatibility.md#vendor-releases). Repeat `uv python install 3.13` to
 install the latest stable 3.13 patch known to that release. Existing
 environments can still depend on earlier patches. Check `bru list` and
 remove a protected version with `bru uninstall uv-python@3.13.18`.

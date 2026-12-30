@@ -12,7 +12,7 @@ The manifest is release metadata, not a separate signed attestation. GitHub cont
 
 ## Compatibility exceptions
 
-- AWS uses Amazon’s installer, the app’s file manifest and the bundled signed launcher. It retains its existing update path. Homebrew packages such as jq use bottle updates.
+- AWS uses the [signed vendor catalog](../Docs/Packages/package-compatibility.md#vendor-releases) and the bundled signed launcher. Homebrew packages such as jq use bottle updates.
 - GitHub CLI is a standalone signed executable. Its tag and revision come from the release manifest. Cloudflare and Fly encode revisions in the bundle build number. Fly omits the code hash from its manifest, so the helper reads it from the protected active binary.
 - Google Cloud’s schema 1 manifest omits the approval service, architecture and minimum OS. The app fixes those values for its arm64 build. The signed SDK bundle records the upstream version and the manifest supplies the revision and code hash.
 - Railway’s published 5.90.8-irnbru.1 predates the #67 fix. Keep the reviewed 5.75.0-irnbru.5 baseline until a compatible release at or above 5.90.8-irnbru.2 is available.
@@ -37,6 +37,6 @@ Raw XPC clients authenticate the helper before accepting a reply. Each connectio
 | Vercel CLI | [vercel/release.json](vercel/release.json) |
 | AWS CLI | [Vendor file manifest](aws/manifest.json) |
 
-The AWS installer assembles Amazon’s pinned distribution with IrnBru’s signed launcher stub. The app carries the stub and the file manifest. The gcloud release maintainer assembles the pinned Google SDK and CPython runtime using the [packaging recipe](gcloud/scripts/build.py), then publishes the signed archive to [irnbru-pm/gcloud](https://github.com/irnbru-pm/gcloud).
+The AWS installer assembles Amazon’s pinned distribution with IrnBru’s signed launcher stub. The app carries the stub. The signed catalog carries the package digest and compressed file manifest. The gcloud release maintainer assembles the pinned Google SDK and CPython runtime using the [packaging recipe](gcloud/scripts/build.py), then publishes the signed archive to [irnbru-pm/gcloud](https://github.com/irnbru-pm/gcloud).
 
 To raise the minimum supported release, review the published asset and manifest, update the command’s release pin, and run `python3 Scripts/internal/isotope-catalog.py`. For gh, run `Isotopes/gh/prepare.py` to verify the standalone executable and refresh its Swift catalog. Source development and signing happen in independent maintenance checkouts. [Release workflow](../Docs/Isotopes/isotope-builder.md)
