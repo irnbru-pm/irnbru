@@ -38,8 +38,9 @@ extension CloudLoginMigration {
 
     static func vercelLogin(_ source: String) throws -> Import {
         let root = try object(source)
-        let keys: Set<String> = ["token", "userId", "refreshToken", "expiresAt", "user"]
+        let keys: Set<String> = ["token", "userId", "refreshToken", "expiresAt", "user", "cachedUser"]
         guard Set(root.keys).subtracting(keys).isSubset(of: ["// Note", "// Docs"]),
+              root["cachedUser"] == nil || root["cachedUser"] is [String: Any],
               token(root["token"]), root["refreshToken"] == nil || token(root["refreshToken"]),
               root["userId"] == nil || token(root["userId"]),
               root["expiresAt"] == nil || (root["expiresAt"] is NSNumber && !(root["expiresAt"] is Bool)) else {

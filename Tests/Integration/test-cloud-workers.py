@@ -119,7 +119,8 @@ def check(tool, archive):
               store.writeCredentials(dir, {token: 'fixture-first'});
               if (store.readCredentials(dir).token !== 'fixture-first') process.exit(1);
               store.writeCredentials(dir, {token: 'fixture-refreshed'});"""
-            records = {profile: json.dumps({'token': 'fixture', 'refreshToken': 'fixture-refresh', 'expiresAt': 123})}
+            records = {profile: json.dumps({'token': 'fixture', 'refreshToken': 'fixture-refresh', 'expiresAt': 1800000000,
+                                            'userId': 'example', 'cachedUser': {'id': 'example'}})}
             status, requests, output = run([worker[0], '--no-global-search-paths', '-e', script, store, auth.parent], [], home, True, records)
             assert status == 0 and [r['op'] for r in requests] == ['use', 'save', 'use', 'save']
             script = """const store = require(process.argv[1]);

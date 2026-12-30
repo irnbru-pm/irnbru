@@ -5,8 +5,17 @@ import Testing
 struct CloudLoginMigrationTests {
     typealias Migration = CloudLoginMigration
     let firebase = #"{"user":{"email":"first@example.invalid"},"tokens":{"refresh_token":"one"},"additionalAccounts":[{"user":{"email":"second@example.invalid"},"tokens":{"refresh_token":"two"}}],"activeAccounts":{"/app":"second@example.invalid"},"unrelated":42}"#
-    let vercel = #"{"token":"fixture","refreshToken":"refresh","expiresAt":123,"user":{"id":"fixture"},"// Note":"keep"}"#
+    let vercel = #"{"token":"fixture","refreshToken":"refresh","expiresAt":1800000000,"userId":"fixture","cachedUser":{"id":"fixture"},"// Note":"keep","// Docs":"docs"}"#
     let token = "sbp_" + String(repeating: "a", count: 40)
+
+    @Test func vercelCachedUser() throws {
+        let source = #"{"token":"fixture","cachedUser":{"id":"example"}}"#
+        let login = try Migration.vercelLogin(source)
+        let protected = try Migration.object(String(decoding: login.value, as: UTF8.self))
+        #expect((protected["cachedUser"] as? [String: String])?["id"] == "example")
+        #expect(try Migration.object(String(decoding: login.cleaned, as: UTF8.self)).isEmpty)
+        #expect(throws: (any Error).self) { try Migration.vercelLogin(#"{"token":"fixture","cachedUser":"invalid"}"#) }
+    }
 
     @Test func sharedAccounts() throws {
         let login = try Migration.firebaseLogin(firebase)
@@ -56,7 +65,7 @@ struct CloudLoginMigrationTests {
             #expect(items.isEmpty && !FileManager.default.fileExists(atPath: url.path))
         } else {
             let cleaned = try Migration.object(String(contentsOf: url, encoding: .utf8))
-            #expect(Set(cleaned.keys) == (tool == .firebase ? ["activeAccounts", "unrelated"] : ["// Note"]))
+            #expect(Set(cleaned.keys) == (tool == .firebase ? ["activeAccounts", "unrelated"] : ["// Note", "// Docs"]))
         }
         try? FileManager.default.removeItem(at: url)
         try FileManager.default.createSymbolicLink(at: url, withDestinationURL: dir)
