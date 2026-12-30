@@ -4,6 +4,10 @@ After package installation, **Migrate Credentials** lists the hardened tools Irn
 
 | Tool | What you can bring along |
 | --- | --- |
+| Azure CLI | The complete public cloud CLI user cache with matching subscription selections. A single tenant without subscriptions can use a tenant-level account. Service principals, mixed clouds and other applications’ caches stay separate. |
+| Cloudflare CLI | A default plaintext OAuth record in `~/Library/Preferences/cloudflare/config/default.json`. Encrypted and named profiles require sign-in. |
+| DigitalOcean CLI | The default doctl personal token or OAuth access and refresh pair in the standard macOS config. Named contexts stay in place. |
+| PostHog CLI | A single US or EU Cloud project with a project-specific Keychain item. Multiple projects, custom hosts, file-backed logins and legacy host-wide entries require sign-in. |
 | AWS CLI | Long-lived key pairs from the standard AWS config and credentials files. Import a [named SSO session](aws-sso.md) from the AWS CLI cache or sign in on first use. Renew console sessions separately. |
 | GitHub CLI | Accounts configured in `hosts.yml`. macOS may ask for permission to read GitHub CLI’s Keychain items. Cleanup removes matching local Keychain items and plaintext tokens after verification. |
 | Google Cloud CLI | Supported user logins in the default CLI database. Service accounts and application default credentials are separate. |
@@ -13,7 +17,7 @@ After package installation, **Migrate Credentials** lists the hardened tools Irn
 | Supabase | The default Supabase CLI Keychain login and matching `~/.supabase/access-token` file. Conflicting tokens stop the import. Project passwords stay in place. |
 | Vercel | The login in `~/Library/Application Support/com.vercel.cli/auth.json`. Other configuration directories and team settings stay in place. |
 
-Other tools show how to sign in again. Use the ⓘ button to find the command under `/opt/bru/bin`. Keyring entries can be added individually in IrnBru.
+For an encrypted Cloudflare profile or another unsupported login, choose **Sign In…** when available. Terminal opens the managed tool. Finish there or press Control-C to cancel. You can continue onboarding either way. The ⓘ button lists the command under `/opt/bru/bin`. Keyring entries can be added individually in IrnBru.
 
 IrnBru reads back the protected copy before offering to remove matching local copies. **Keep Originals** is the default. Removing local credentials may interrupt other apps. If an import stops, check the reported tool and retry. Earlier accounts may already have been copied. IrnBru leaves conflicting Keychain entries untouched.
 

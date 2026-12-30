@@ -14,7 +14,7 @@ cf zones list --profile Work
 cf auth logout --profile Work
 ```
 
-Open the printed Cloudflare verification URL to authorize the device. Omit `--profile` to use the default profile. Enroll existing accounts by signing in again. Select account and zone IDs explicitly for commands that require them. Use `cf --help` to see the packaged commands or append `--dry-run` to preview a generated API request.
+Open the printed Cloudflare verification URL to authorize the device. Omit `--profile` to use the default profile. Onboarding can [import a default plaintext OAuth record](sign-out.md). Choose **Sign In…** for an encrypted profile. Select account and zone IDs explicitly for commands that require them. Use `cf --help` to see the packaged commands or append `--dry-run` to preview a generated API request.
 
 ## What the helper approves
 

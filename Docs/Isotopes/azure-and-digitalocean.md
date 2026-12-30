@@ -13,7 +13,7 @@
 
 Install either tool from Packages or with `bru install azure-cli` and `bru install doctl`. Start the IrnBru helper, then use the provider’s ordinary login from your terminal.
 
-Before migrating doctl, [review each original context](sign-out.md) and revoke exposed tokens in DigitalOcean.
+Onboarding can [import the AzureCloud user cache or default doctl context](sign-out.md). For a named DigitalOcean context, use `doctl auth login --context NAME`. For a new Azure login without a subscription, use `az login --allow-no-subscriptions`.
 
 The Azure CLI and doctl sidebar pages use the same launcher policies and approval windows as AWS and GitHub. Selecting a subscription guides the Azure command. The worker still receives the entire AzureCloud user cache. DigitalOcean receives the access token and any refresh token for the requested context. An authorized command can renew an existing session automatically. Adding an Azure cache entry, changing permissions, replacing a personal token or deleting a login requires review. Denying a refreshed credential write can require a fresh login if the provider already rotated its refresh token.
 
