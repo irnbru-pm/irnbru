@@ -44,7 +44,7 @@ struct CloudLoginMigrationTests {
         let original = Data((tool == .firebase ? firebase : tool == .vercel ? vercel : token).utf8)
         try original.write(to: url)
         var saved: Data?
-        var items = [Migration.SupabaseItem(reference: Data([1]), value: "go-keyring-base64:" + original.base64EncodedString())]
+        var items = [Migration.LocalLoginItem(reference: Data([1]), value: "go-keyring-base64:" + original.base64EncodedString())]
         func run(_ confirm: () -> Bool) throws -> String? {
             try tool.migrate(home: dir.path, insert: { data, _ in saved = saved ?? data },
                 read: { _ in saved }, didSave: {}, confirmCleanup: confirm,
@@ -73,7 +73,7 @@ struct CloudLoginMigrationTests {
     }
 
     @Test func supabaseConflictsAndDenial() {
-        let item = Migration.SupabaseItem(reference: Data(), value: token)
+        let item = Migration.LocalLoginItem(reference: Data(), value: token)
         #expect(throws: (any Error).self) { try Migration.supabaseLogin(token.replacingOccurrences(of: "a", with: "b"), [item]) }
         #expect(throws: (any Error).self) {
             try Migration.supabase.migrate(home: "/missing", insert: { _, _ in Issue.record("Unexpected write") },

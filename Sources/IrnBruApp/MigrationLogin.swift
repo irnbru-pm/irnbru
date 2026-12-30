@@ -44,6 +44,17 @@ struct MigrationLogin {
         case .gcloud:
             guard environment["CLOUDSDK_CONFIG"] == nil, environment["XDG_CONFIG_HOME"] == nil else { return false }
             return contains(package)
+        case .az:
+            return environment["AZURE_CONFIG_DIR"] == nil &&
+                json(home + "/.azure/msal_token_cache.json", keys: ["home_account_id"], under: "Account") &&
+                json(home + "/.azure/msal_token_cache.json", keys: ["secret"], under: "RefreshToken")
+        case .doctl:
+            return environment["DIGITALOCEAN_CONFIG"] == nil &&
+                matches(home + "/Library/Application Support/doctl/config.yaml", #"(?m)^access-token:\h*["']?do[op]_v1_"#)
+        case .cf:
+            let base = home + "/Library/Preferences/cloudflare/config/default"
+            return !FileManager.default.fileExists(atPath: base + ".enc") && json(base + ".json", keys: ["oauth_token"])
+        case .hog: return (try? CloudLoginMigration.postHogProject(home: home)) != nil
         case .gh, .fly: return contains(package)
         case .supabase: return environment["SUPABASE_HOME"] == nil && contains(package)
         case .firebase: return environment["XDG_CONFIG_HOME"] == nil && contains(package)

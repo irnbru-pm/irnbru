@@ -1167,7 +1167,7 @@ func onboardingConfirmsHomebrewTrashWithCaveats(approve: Bool) async throws {
     let review = CredentialMigrationReview(tools: Array(packages.prefix(count)), canImport: { _ in true }) { _, _, _ in
         Issue.record("Rendering must not trigger import")
     }
-    #expect(review.selected == Array(packages.prefix(min(count, 5))))
+    #expect(review.selected == Array(packages.prefix(count)))
     let view = review.views
     view.widthAnchor.constraint(equalToConstant: 692).isActive = true
     view.setFrameSize(view.fittingSize)

@@ -4,10 +4,14 @@ import Foundation
 
 /// The helper derives both source and destination from the approved tool.
 package enum CloudLoginMigration: String {
-    case fly, railway, firebase, vercel, supabase
+    case fly, railway, firebase, vercel, supabase, az, doctl, cf, hog
 
     private var service: VaultStore.CredentialService {
         switch self {
+        case .az: .az
+        case .doctl: .doctl
+        case .cf: .cf
+        case .hog: .hog
         case .fly: .fly
         case .railway: .railway
         case .firebase: .firebase
@@ -18,6 +22,10 @@ package enum CloudLoginMigration: String {
 
     var sourcePath: String {
         switch self {
+        case .az: "/.azure/msal_token_cache.json"
+        case .doctl: "/Library/Application Support/doctl/config.yaml"
+        case .cf: "/Library/Preferences/cloudflare/config/default.json"
+        case .hog: "/Library/Application Support/hog/settings.json"
         case .fly: "/.fly/config.yml"
         case .railway: "/.railway/config.json"
         case .firebase: "/.config/configstore/firebase-tools.json"
@@ -28,6 +36,10 @@ package enum CloudLoginMigration: String {
 
     func account(home: String) throws -> String {
         switch self {
+        case .az: return try CloudSessionContext(profile: "AzureCloud").key(for: .az)
+        case .doctl: return try CloudSessionContext(profile: "default").key(for: .doctl)
+        case .cf: return CloudflareContext(profile: "default", account: "", zone: "", operation: "").key
+        case .hog: throw AuthorizationFailure("Select a PostHog Cloud project.")
         case .fly: return FlyContext(app: nil, command: nil).key
         case .railway: return try CloudSessionContext(profile: "default").key(for: .railway)
         case .firebase: return try CloudSessionContext(profile: "default").key(for: .firebase)
@@ -147,27 +159,41 @@ package enum CloudLoginMigration: String {
         return Import(value: value, cleaned: cleaned, projects: projects, flyLoginTime: nil)
     }
 
-    package func migrate(didSave: () -> Void, confirmCleanup: () -> Bool) throws -> String? {
+    package static func postHogProject(home: String) throws -> String {
+        try PostHogProject(AWSProfiles.read(home + Self.hog.sourcePath, strictCacheFile: true)).item
+    }
+
+    package func migrate(reviewedProject: String? = nil, didSave: () -> Void, confirmCleanup: () -> Bool) throws -> String? {
         let store = service.store
-        return try migrate(home: NSHomeDirectory(), insert: store.insertIfAbsent, read: store.read,
+        return try migrate(home: NSHomeDirectory(), reviewedProject: reviewedProject, insert: store.insertIfAbsent, read: store.read,
                            didSave: didSave, confirmCleanup: confirmCleanup)
     }
 
-    func migrate(home: String, insert: (Data, String) throws -> Void, read: (String) throws -> Data?,
+    func migrate(home: String, reviewedProject: String? = nil, insert: (Data, String) throws -> Void, read: (String) throws -> Data?,
                  didSave: () -> Void, confirmCleanup: () -> Bool,
-                 items: () throws -> [SupabaseItem] = SupabaseItem.load,
-                 remove: (Data) throws -> Void = SupabaseItem.remove) throws -> String? {
+                 items: () throws -> [LocalLoginItem] = LocalLoginItem.supabase,
+                 projectItem: (String) throws -> LocalLoginItem? = { try LocalLoginItem.load(service: "com.posthog.hog", account: $0) },
+                 remove: (Data) throws -> Void = LocalLoginItem.remove) throws -> String? {
         let path = home + sourcePath
         let original = try AWSProfiles.read(path, strictCacheFile: true)
         let originals = self == .supabase ? try items() : []
+        let project = self == .hog ? try PostHogProject(original) : nil
+        guard project?.item == reviewedProject else { throw AuthorizationFailure("PostHog project changed. Review it again.") }
+        let item = try project.flatMap { try projectItem($0.item) }
         let login = switch self {
+        case .az: try Self.azureLogin(original, profile: AWSProfiles.read(home + "/.azure/azureProfile.json", strictCacheFile: true))
+        case .doctl: try Self.digitalOceanLogin(original)
+        case .cf: try Self.cloudflareLogin(original)
+        case .hog:
+            if let project { try project.login(item) }
+            else { throw AuthorizationFailure("Missing PostHog project.") }
         case .fly: try Self.flyLogin(original)
         case .railway: try Self.railwayLogin(original)
         case .firebase: try Self.firebaseLogin(original)
         case .vercel: try Self.vercelLogin(original)
         case .supabase: try Self.supabaseLogin(original, originals)
         }
-        let account = try account(home: home)
+        let account = try project?.key ?? account(home: home)
         func verify() throws {
             guard let stored = try read(account) else { throw AuthorizationFailure("Unable to verify the protected login.") }
             if stored == login.value { return }
@@ -201,30 +227,52 @@ package enum CloudLoginMigration: String {
         do { try checkFlyTime(create: true) }
         catch { return "Couldn’t verify the Fly login time. The original was kept. Sign in again with fly auth login." }
         var warnings = [String]()
+        var requiredMetadata: (String, Data)?
+        func verifyMetadata(_ path: String, _ value: Data) throws {
+            guard try Self.object(AWSProfiles.read(path, strictCacheFile: true)) as NSDictionary
+                        == JSONSerialization.jsonObject(with: value) as? NSDictionary else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        }
         if let projects = login.projects {
-            let firebase = self == .firebase
-            let dir = URL(fileURLWithPath: home).appendingPathComponent(firebase ? ".config/configstore" : ".railway-irnbru")
+            let relative: String
+            switch self {
+            case .az: relative = ".azure-irnbru/azureProfile.json"
+            case .hog: relative = "Library/Application Support/hog-irnbru/settings.json"
+            case .firebase: relative = ".config/configstore/firebase-tools-irnbru.json"
+            case .railway: relative = ".railway-irnbru/config.json"
+            default: throw AuthorizationFailure("Unexpected project metadata.")
+            }
+            let file = URL(fileURLWithPath: home).appendingPathComponent(relative)
+            let dir = file.deletingLastPathComponent()
             do {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-                let file = dir.appendingPathComponent(firebase ? "firebase-tools-irnbru.json" : "config.json")
                 let fd = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW_ANY, 0o600)
                 if fd >= 0 {
                     let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
                     try handle.write(contentsOf: projects)
                     try handle.close()
-                } else {
-                    guard errno == EEXIST,
-                          try Self.object(AWSProfiles.read(file.path, strictCacheFile: true)) as NSDictionary
-                            == JSONSerialization.jsonObject(with: projects) as? NSDictionary else {
-                        throw CocoaError(.fileWriteNoPermission)
-                    }
-                }
-            } catch { warnings.append("Check your project settings. IrnBru kept the existing preferences.") }
+                } else if errno != EEXIST { throw CocoaError(.fileWriteNoPermission) }
+                try verifyMetadata(file.path, projects)
+                if self == .az || self == .hog { requiredMetadata = (file.path, projects) }
+            } catch {
+                if self == .az || self == .hog { return "Couldn’t verify managed account settings. The original login was kept." }
+                warnings.append("Check your project settings. IrnBru kept the existing preferences.")
+            }
         }
         if confirmCleanup() {
             do {
                 try verify()
                 try checkFlyTime(create: false)
+                if let (path, data) = requiredMetadata { try verifyMetadata(path, data) }
+                if let project, let item {
+                    guard try projectItem(project.item) == item,
+                          try AWSProfiles.read(path, strictCacheFile: true).utf8.elementsEqual(original.utf8) else {
+                        return "PostHog settings changed. The original login was kept."
+                    }
+                    try remove(item.reference)
+                    guard try projectItem(project.item) == nil else { return "Review the original PostHog Keychain entry." }
+                }
                 if self == .supabase {
                     guard try items() == originals,
                           try AWSProfiles.read(path, strictCacheFile: true).utf8.elementsEqual(original.utf8) else {

@@ -8,6 +8,10 @@ import IrnBruUI
 extension ManagedPackage {
     var importScope: String? {
         switch self {
+        case .az: "All AzureCloud users"
+        case .cf: "Default OAuth profile"
+        case .doctl: "Default context"
+        case .hog: "PostHog Cloud project"
         case .supabase: "Default profile"
         case .firebase: "All Firebase accounts"
         case .vercel: "Default Vercel login"
@@ -32,6 +36,10 @@ extension ManagedPackage {
 
     var migrationHelp: String {
         let details = switch self {
+        case .az: "Import the entire AzureCloud CLI user cache and subscription selections together. Service principals stay separate."
+        case .doctl: "Import the default context and its renewal token together. Use doctl auth login --context NAME for named contexts."
+        case .hog: "Import a single US or EU Cloud project from Keychain. Shared or custom logins require a new sign-in."
+        case .cf: "Only the default unencrypted OAuth profile can be imported. Sign in through the managed CLI for encrypted profiles. The original stays in place."
         case .aws: "Import supported access key pairs from ~/.aws/credentials and ~/.aws/config. Named SSO sessions appear separately. Renew console sessions in AWS CLI."
         case .gh: "Import configured accounts from hosts.yml and Keychain. macOS may request access. After verification, you can remove the original GitHub CLI Keychain entries."
         case .gcloud: "Import standard user logins from the default configuration. Service accounts and application default credentials stay separate."
@@ -52,11 +60,11 @@ extension ManagedPackage {
         case .aws: "Other apps running as you can read plaintext access keys in ~/.aws/credentials and use them outside IrnBru."
         case .gcloud: "A script running as you can ask the original gcloud for an access token using your saved Google Cloud login."
         case .az: "A script running as you can use your cached Azure login to request an access token with az account get-access-token."
-        case .cf: "Any process that can read your Cloudflare profile can copy its saved tokens and make API requests as you."
+        case .cf: "The original Cloudflare CLI can use your saved profile outside IrnBru’s approval rules."
         case .firebase: "A script that reads your Firebase CLI settings can use the saved refresh token to get new access tokens."
         case .fly: "Other apps running as you can copy the access token from ~/.fly/config.yml and reuse it to access Fly."
         case .railway: "A script that reads the login token in ~/.railway/config.json can access Railway as you."
-        case .hog: "A process that can read PostHog’s credentials.json can copy your API key and use it outside the CLI."
+        case .hog: "The original PostHog CLI can use a saved project login outside IrnBru’s approval rules."
         case .supabase: "If the CLI saved your token in ~/.supabase/access-token, other apps running as you can copy it and access your projects."
         case .vercel: "A script that reads the token in Vercel’s auth.json can use it to access your account."
         case .doctl: "Other apps running as you can copy access tokens from doctl’s configuration and reuse them for the corresponding accounts."
@@ -164,6 +172,12 @@ extension ManagedPackage {
             name.font = box.font
             let label: NSView = available ? box : name
             let row = NSStackView(views: [mark, label, NSView(), status, info])
+            if !available && [.cf, .az, .doctl, .hog].contains(tool) {
+                let signInButton = NSButton(title: "Sign In…", target: self, action: #selector(openLogin))
+                signInButton.tag = index
+                signInButton.toolTip = "Open the managed login in Terminal. Your original account stays in place."
+                row.insertArrangedSubview(signInButton, at: 4)
+            }
             row.spacing = 12
             list.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -32).isActive = true
@@ -195,6 +209,24 @@ extension ManagedPackage {
         add(summary)
         details.behavior = .transient
         update()
+    }
+
+    @objc private func openLogin(_ sender: NSButton) {
+        let tool = rows[sender.tag].tool
+        guard !busy else { return }
+        guard let url = Bundle.main.url(forResource: "Login-" + tool.rawValue, withExtension: "command") else {
+            summary.stringValue = "Run /opt/bru/bin/" + tool.signIn + " in Terminal."
+            return
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"),
+                                configuration: .init()) { [weak self] _, error in
+            Task { @MainActor in
+                guard let self, !self.busy else { return }
+                self.summary.stringValue = error == nil
+                    ? "Finish sign-in in Terminal or press Control-C to cancel. You can continue here at any time."
+                    : "Run /opt/bru/bin/" + tool.signIn + " in Terminal."
+            }
+        }
     }
 
     @objc private func showDetails(_ sender: NSButton) {

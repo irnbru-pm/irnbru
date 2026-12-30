@@ -45,6 +45,17 @@ app="$output/IrnBru.app"
 helper="$app/Contents/Library/LoginItems/IrnBru Helper.app"
 mkdir -p "$app/Contents/MacOS" "$helper/Contents/MacOS" "$app/Contents/Library/LaunchDaemons" "$app/Contents/Library/PrivilegedHelperTools" "$app/Contents/Resources/Isotopes"
 mkdir -p "$helper/Contents/Resources"
+# Terminal opens only these fixed commands from the signed bundle.
+for tool in az cf doctl hog; do
+    command_file="$app/Contents/Resources/Login-$tool.command"
+    case "$tool" in
+        az) args="login --allow-no-subscriptions" ;;
+        hog) args="auth login --read-only" ;;
+        *) args="auth login" ;;
+    esac
+    printf '#!/bin/sh\nexec /opt/bru/bin/%s %s\n' "$tool" "$args" > "$command_file"
+    chmod 755 "$command_file"
+done
 python3 Scripts/internal/prepare-formula-ruby.py "$app/Contents/Helpers/FormulaRuby.app" "$identity"
 swift Scripts/prepare-app-icon.swift
 swift Scripts/prepare-menu-icon.swift

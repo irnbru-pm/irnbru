@@ -2,12 +2,12 @@ import Foundation
 import Security
 
 extension CloudLoginMigration {
-    private static func token(_ value: Any?) -> Bool {
+    static func token(_ value: Any?) -> Bool {
         guard let s = value as? String, !s.isEmpty, s != "@av" else { return false }
         return s.utf8.allSatisfy { (33...126).contains($0) }
     }
 
-    private static func record(_ root: [String: Any], keys: Set<String>, projects: Data? = nil) throws -> Import {
+    static func record(_ root: [String: Any], keys: Set<String>, projects: Data? = nil) throws -> Import {
         let value = try JSONSerialization.data(withJSONObject: root.filter { keys.contains($0.key) }, options: [.sortedKeys])
         guard value.count <= 65536 else { throw AuthorizationFailure("Login exceeds the protected worker’s size limit.") }
         let cleaned = try JSONSerialization.data(withJSONObject: root.filter { !keys.contains($0.key) },
@@ -49,29 +49,33 @@ extension CloudLoginMigration {
         return try record(root, keys: keys)
     }
 
-    struct SupabaseItem: Equatable {
+    struct LocalLoginItem: Equatable {
         let reference: Data
         let value: String
 
-        static func load() throws -> [Self] {
+        static func supabase() throws -> [Self] {
             try ["supabase", "access-token"].compactMap { account in
-                let query: [String: Any] = [
-                    kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Supabase CLI",
-                    kSecAttrAccount as String: account, kSecReturnPersistentRef as String: true,
-                    kSecReturnData as String: true, kSecReturnAttributes as String: true
-                ]
-                var result: CFTypeRef?
-                let status = SecItemCopyMatching(query as CFDictionary, &result)
-                if status == errSecItemNotFound { return nil }
-                guard status == errSecSuccess, let row = result as? [String: Any],
-                      row[kSecAttrSynchronizable as String] as? Bool != true,
-                      let ref = row[kSecValuePersistentRef as String] as? Data,
-                      let bytes = row[kSecValueData as String] as? Data,
-                      let value = String(data: bytes, encoding: .utf8) else {
-                    throw AuthorizationFailure("Couldn’t verify the Supabase CLI Keychain item.")
-                }
-                return Self(reference: ref, value: value)
+                try load(service: "Supabase CLI", account: account)
             }
+        }
+
+        static func load(service: String, account: String) throws -> Self? {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                kSecAttrAccount as String: account, kSecReturnPersistentRef as String: true,
+                kSecReturnData as String: true, kSecReturnAttributes as String: true
+            ]
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            if status == errSecItemNotFound { return nil }
+            guard status == errSecSuccess, let row = result as? [String: Any],
+                  row[kSecAttrSynchronizable as String] as? Bool != true,
+                  let ref = row[kSecValuePersistentRef as String] as? Data,
+                  let bytes = row[kSecValueData as String] as? Data,
+                  let value = String(data: bytes, encoding: .utf8) else {
+                throw AuthorizationFailure("Couldn’t verify the original CLI Keychain item.")
+            }
+            return Self(reference: ref, value: value)
         }
 
         static func remove(_ reference: Data) throws {
@@ -81,7 +85,7 @@ extension CloudLoginMigration {
         }
     }
 
-    static func supabaseLogin(_ source: String, _ items: [SupabaseItem]) throws -> Import {
+    static func supabaseLogin(_ source: String, _ items: [LocalLoginItem]) throws -> Import {
         let prefix = "go-keyring-base64:"
         var tokens = Set(items.map { item in
             if item.value.hasPrefix(prefix), let data = Data(base64Encoded: String(item.value.dropFirst(prefix.count))) {

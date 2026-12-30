@@ -328,6 +328,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
         }
         Task { @MainActor in do {
             let source: String
+            var reviewedProject: String?
             let sso: AWSSSOProfile?
             let title: String
             if let ssoProfile {
@@ -343,6 +344,20 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                 sso = nil
                 title = package.name
                 switch package {
+                case .az:
+                    _ = try SignedCLIPackage.az.executable
+                    source = "the entire AzureCloud CLI user cache (all accounts and tenants) and subscription selections from ~/.azure"
+                case .doctl:
+                    _ = try SignedCLIPackage.doctl.executable
+                    source = "the default DigitalOcean context and its renewal credentials from the doctl configuration"
+                case .cf:
+                    _ = try SignedCLIPackage.cf.executable
+                    source = "the default Cloudflare CLI OAuth profile from config/default.json"
+                case .hog:
+                    _ = try SignedCLIPackage.hog.executable
+                    let project = try CloudLoginMigration.postHogProject(home: NSHomeDirectory())
+                    reviewedProject = project
+                    source = "the PostHog CLI Keychain item and project settings for \(project)"
                 case .aws: source = "all supported access key pairs in ~/.aws/config and ~/.aws/credentials"
                 case .gh: source = "the configured GitHub CLI accounts in hosts.yml and macOS Keychain. macOS may ask for access"
                 case .fly:
@@ -392,6 +407,14 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     details = "Remove the imported tokens from hosts.yml and the matching original GitHub CLI items from your login Keychain. This can sign other tools out."
                 case .gcloud:
                     details = "Remove migrated accounts from Google Cloud’s local databases and legacy files. Redact recognizable access, refresh and ID tokens in Google Cloud logs, including older logins. Other log text stays in place."
+                case .az:
+                    details = "Clear the entire original Azure CLI user cache, including all imported tenants. Subscription settings and service principals stay in place."
+                case .doctl:
+                    details = "Remove the default doctl access and refresh tokens. Named contexts stay in place."
+                case .cf:
+                    details = "Clear the original default Cloudflare CLI OAuth profile. Encrypted and named profiles stay in place."
+                case .hog:
+                    details = "Remove the matching PostHog CLI project login and its original Keychain item."
                 case .fly:
                     details = "Remove the account token from ~/.fly/config.yml. Other Fly settings stay in place."
                 case .firebase:
@@ -437,12 +460,12 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
             case .aws:
                 try HomebrewCredentialMigration.moveAWS(confirmCleanup: cleanup)
                 warning = HomebrewCredentialMigration.auditAWSKeys()
-            case .fly, .railway, .supabase, .firebase, .vercel:
+            case .fly, .railway, .supabase, .firebase, .vercel, .az, .doctl, .cf, .hog:
                 guard let provider = CloudLoginMigration(rawValue: package.rawValue),
                       let target = SignedCLIPackage(rawValue: package.rawValue) else { throw IPCError.invalidSnapshot }
                 _ = try target.executable
                 let policy = try gate(package.rawValue)
-                warning = try provider.migrate(didSave: { policy.closeApprovalWindows() }, confirmCleanup: cleanup)
+                warning = try provider.migrate(reviewedProject: reviewedProject, didSave: { policy.closeApprovalWindows() }, confirmCleanup: cleanup)
             case .gh: warning = try HomebrewCredentialMigration.moveGitHub(confirmCleanup: cleanup)
             case .gcloud: warning = try HomebrewCredentialMigration.moveGcloud(confirmCleanup: cleanup)
             default: throw IPCError.invalidSnapshot
