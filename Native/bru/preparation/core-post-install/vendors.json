@@ -1,11 +1,11 @@
 {
   "mise": {
-    "version": "2026.12.22",
-    "archive": "5f069de9007abb83030a9044e1c5e421fc42e2608b7ead4a60b7409ac359802d",
+    "version": "2026.12.23",
+    "archive": "5c835c0f3e5705081981ab4e60eb53a7dfe9a16c92b63f3109af35c10b54ccaf",
     "files": {
-      "bin/mise": "5c0511fd41caaf74e774a1dc87d6058ea179b0e1002a361902c54a3d9acec7d1",
+      "bin/mise": "144b5238e8a40674f4044ee95d4587fbb35f4b551c11f7656b7cd29071803ac3",
       "LICENSE": "4d22d6f9222adef0a45ef895bfdd6f71d6394b1784b1001a4bebb4298b8ddc69",
-      "share/man/man1/mise.1": "c666b0ba4ec8c64db04752fb476f3736d28396f9314dc07c22012e2f2e608b4e",
+      "share/man/man1/mise.1": "97af7731be40899e0b5ca83df68c915041ac5cc6d883d132b5d87e3166b72223",
       "lib/mise/mise-self-update-instructions.toml": "2fa91c86443dd1ccee8b80db0ef48db61f49176f33c881414780eae374f8d49e"
     }
   },
@@ -18,8 +18,8 @@
     }
   },
   "aws": {
-    "version": "2.44.10",
-    "packageDigest": "8a885a000d5231cd92ca4a3e24ee1453940b26855167fbd71ff5e11ee65e5540",
-    "manifestDigest": "b0f7e8c3801df4425c9946bed48a65e1de4ff5c525bd4ae009ab25824b18b71d"
+    "version": "2.44.11",
+    "packageDigest": "0b10ae63dc56f1b45fbff90b3c1b65ae9bd4ce96a2daeba710c6775eea33548b",
+    "manifestDigest": "764cfc90e169e83891b3981566bfae33ea398175f5a03925013434b3c4f5b11b"
   }
 }
