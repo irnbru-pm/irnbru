@@ -1129,6 +1129,51 @@ private func versionedBottle(_ name: String = "example", version: String = "1.0"
     }
 }
 
+@Test func rebuiltCertificateDependencySurvivesCleanupAndReceiptOnlyRetry() throws {
+    try fixture { root, store, source, _ in
+        let name = "ca-certificates"
+        func bundle(_ contents: String) throws -> Data {
+            let bytes = Data(contents.utf8)
+            let directory = source.appendingPathComponent("pkg/ca-certificates/1.0/etc/ca-certificates")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try bytes.write(to: directory.appendingPathComponent("cert.pem"))
+            var manifest = try #require(JSONSerialization.jsonObject(with: versionedBottle(name, content: bytes)) as? [String: Any])
+            let digest = TreeManifest.hash(bytes)
+            manifest["identity"] = (manifest["identity"] as! String).replacingOccurrences(of: String(repeating: "a", count: 64), with: digest)
+            manifest["entries"] = [
+                ["path": "etc", "kind": "directory"], ["path": "etc/ca-certificates", "kind": "directory"],
+                ["path": "etc/ca-certificates/cert.pem", "kind": "file", "digest": digest, "size": bytes.count, "executable": false]
+            ]
+            return try JSONSerialization.data(withJSONObject: manifest)
+        }
+        let old = try BottlePlan(requested: name, manifests: [bundle("original")])
+        _ = try store.publishBottle(old, source: source, expectedState: store.bottleState(for: old)) { true }
+        let ca = try bundle("rebuilt")
+        var app = try #require(JSONSerialization.jsonObject(with: versionedBottle("rsync")) as? [String: Any])
+        var identity = try #require(JSONSerialization.jsonObject(with: Data((app["identity"] as! String).utf8)) as? [String: Any])
+        identity["dependencies"] = [["name": name]]
+        app["identity"] = String(decoding: try JSONSerialization.data(withJSONObject: identity), as: UTF8.self)
+        let plan = try BottlePlan(requested: "rsync", manifests: [ca, JSONSerialization.data(withJSONObject: app)])
+        let tools = source.appendingPathComponent("pkg/rsync/1.0/bin")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: tools.appendingPathComponent("rsync"))
+        let review = try store.bottleReview(plan, job: UUID())
+        _ = try store.publishBottle(plan, source: source, expectedState: review.state) { true }
+        #expect(try store.publicLink("opt/ca-certificates") == "../pkg/ca-certificates/1.0_2")
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/etc/ca-certificates/cert.pem")) == Data("rebuilt".utf8))
+        #expect(try Data(contentsOf: root.appendingPathComponent("store/pkg/ca-certificates/1.0/etc/ca-certificates/cert.pem")) == Data("original".utf8))
+        #expect(try store.cleanupPlan([name]).items.isEmpty)
+        _ = try store.uninstall(store.removalPlan(["rsync"]), connected: { true }, isRunning: { _ in false })
+        let cleanup = try store.cleanupPlan([name])
+        #expect(cleanup.items.map(\.directory) == ["1.0"])
+        _ = try store.clean(cleanup) { true }
+        try FileManager.default.removeItem(at: source)
+        let retry = try BottlePlan(requested: name, manifests: [ca], upgrading: true)
+        #expect(try store.bottleReview(retry, job: UUID()).current)
+        _ = try store.publishBottle(retry, source: source, expectedState: store.bottleState(for: retry)) { true }
+    }
+}
+
 @Test func versionedBottleReusesVerifiedContentsAfterFormulaMetadataChanges() throws {
     try fixture { root, store, source, _ in
         let bin = source.appendingPathComponent("pkg/example/1.0/bin")

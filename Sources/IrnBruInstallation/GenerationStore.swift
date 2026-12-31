@@ -39,10 +39,11 @@ extension InstallationStore {
             // Add the installer-selected path without discarding unrecognized receipt fields.
             guard var receipt = try JSONSerialization.jsonObject(with: item.data) as? [String: Any] else { throw BottlePlan.invalid() }
             func encoded(_ directory: String) throws -> Data {
+                if item.identity.isVersioned && directory == item.identity.version { return item.data }
                 receipt["installDirectory"] = directory
                 return try JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
             }
-            let selected = try selectInstallDirectory(version: item.identity.version) { candidate in
+            func matches(_ candidate: String) throws -> Bool? {
                 guard rack >= 0 else { return nil }
                 let fd = openat(rack, candidate, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 if fd < 0 && errno == ENOENT { return nil }
@@ -52,7 +53,15 @@ extension InstallationStore {
                 let existing = try treeRead(".irnbru-receipt.json", parent: fd, size: nil, mode: 0o444, limit: PreparedGeneration.maximumReceiptBytes)
                 return try PreparedGeneration.reusableReceipt(existing, for: encoded(candidate))
             }
-            return try encoded(selected)
+            // Cleanup can leave a hole before the active revision. A retained
+            // worker receipt has no staged files to copy into that hole.
+            if item.identity.isVersioned, let link = try publicLink("opt/" + item.identity.name),
+               let active = link.components(separatedBy: "/").last,
+               PreparedGeneration.isInstallDirectory(active, version: item.identity.version),
+               try matches(active) == true {
+                return try encoded(active)
+            }
+            return try encoded(selectInstallDirectory(version: item.identity.version, inspect: matches))
         }
         return try BottlePlan(requested: plan.requested, manifests: manifests, upgrading: plan.upgrading)
     }

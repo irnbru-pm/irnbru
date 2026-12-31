@@ -19,7 +19,10 @@ public struct PreparedGeneration: Codable, Sendable {
     public struct Identity: Codable, Sendable {
         var isVersioned: Bool { recipe == "uv-python-v1" || recipe == "full-bottle-v7" || recipe == "binary-cask-v1" || recipe == "homebrew-formula-v1" }
         var usesInstallRevision: Bool {
-            ["npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(recipe)
+            // CA bottles can be rebuilt with a new reviewed script at the same
+            // version. Unlike relocated binaries, their data uses no fixed keg path.
+            (recipe == "full-bottle-v7" && name == "ca-certificates") ||
+                ["npm-global-v1", "go-tool-v1", "cargo-tool-v1", "rust-toolchain-v1"].contains(recipe)
         }
         let recipe: String
         let name: String

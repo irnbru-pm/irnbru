@@ -375,7 +375,7 @@ on every upgrade. A rejected upgrade leaves the installed version active.
 
 Installed packages use version directories under `/opt/bru/pkg/<name>`.
 Homebrew includes the formula revision in its version, and IrnBru releases include
-their integration revision. npm, Go, Cargo, Rust toolchains, and managed tools
+their integration revision. Rebuilt `ca-certificates` bottles, npm, Go, Cargo, Rust toolchains, and managed tools
 that ship different contents under the same version get a separate directory
 with an install revision such as `1.100.1_2`. This layout also applies to
 gcloud. The `bru` command itself is installed in `/opt/bru/bin`.
