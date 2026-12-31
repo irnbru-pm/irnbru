@@ -9,6 +9,39 @@ struct SignerError: LocalizedError {
     init(_ message: String) { errorDescription = message }
 }
 
+enum CatalogLauncher {
+    // The app can launch the signer through Codex helpers, a shell and Python.
+    // Only the main app qualifies. Never trust a process name or caller-supplied PID.
+    private static func chatGPTAncestor() -> AVProcessIdentity? {
+        var child = AVProcessIdentity()
+        guard av_process_identity(getpid(), &child), child.pidversion > 0 else { return nil }
+        for _ in 0..<32 {
+            var parent = AVProcessIdentity()
+            guard av_original_parent_identity(&child, &parent) else { return nil }
+            let matches = withUnsafeBytes(of: parent.path) {
+                $0.starts(with: "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT\0".utf8)
+            }
+            if matches { return parent }
+            child = parent
+        }
+        return nil
+    }
+
+    static func verifiedChatGPT() -> Bool {
+        let rule = #"anchor apple generic and (identifier "com.openai.codex" or identifier "com.openai.chat") and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "2DC432GLL2""#
+        var requirement: SecRequirement?
+        var code: SecCode?
+        guard let before = chatGPTAncestor(),
+              SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess, let requirement,
+              SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: NSNumber(value: before.pid)] as CFDictionary,
+                                             [], &code) == errSecSuccess, let code,
+              SecCodeCheckValidity(code, [], requirement) == errSecSuccess,
+              // Repeat the original-parent walk to bind the signature to the same live execution.
+              let after = chatGPTAncestor() else { return false }
+        return before.pid == after.pid && before.pidversion == after.pidversion && before.start_usec == after.start_usec
+    }
+}
+
 struct CatalogCandidate {
     typealias Object = [String: Any]
     let fields: Object
@@ -87,15 +120,14 @@ struct CatalogCandidate {
         try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
     }
 
-    // A valid signature over identical fields in its final week is the only
-    // case where an unattended signature may be issued.
-    func reviewText(previous cms: Data, now: Date) throws -> String? {
+    func reviewText(previous cms: Data, now: Date, verifiedChatGPT: Bool = false) throws -> String? {
         let previous: ReviewedCatalog
         do {
             previous = try ReviewedCatalog(cms, now: now)
         } catch ReviewedCatalog.Failure.expired {
             return "The previous catalog is outside its validity period. Review all sources before signing."
         }
+        if verifiedChatGPT { return nil }
         if try payload(issued: previous.issued) == Self.json(JSONSerialization.jsonObject(with: previous.payload)) {
             return Double(previous.expires) - now.timeIntervalSince1970 <= 7 * 86400
                 ? nil : "No catalog changes. Renew the signature early?"
@@ -145,6 +177,7 @@ struct CatalogCandidate {
             let candidate = try loadCandidate()
             if !args.isEmpty {
                 print("Validated \(candidate.pins.count) Homebrew pins and vendor releases without signing.")
+                print("Verified ChatGPT ancestor: \(CatalogLauncher.verifiedChatGPT())")
                 return
             }
             let path = root.appendingPathComponent("Native/bru/preparation/core-post-install/pins.cms")
@@ -187,7 +220,8 @@ struct CatalogCandidate {
     }
 
     @MainActor static func review(_ candidate: CatalogCandidate, _ cms: Data, _ now: Date) throws {
-        guard let description = try candidate.reviewText(previous: cms, now: now) else { return }
+        guard let description = try candidate.reviewText(previous: cms, now: now,
+                                                         verifiedChatGPT: CatalogLauncher.verifiedChatGPT()) else { return }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.activate()

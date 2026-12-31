@@ -20,10 +20,15 @@ import Foundation
         let automatic = try candidate.reviewText(previous: cms, now: renewal)
         let expired = try candidate.reviewText(previous: cms, now: expires)
         precondition(early != nil && automatic == nil && expired != nil)
-        do {
-            _ = try candidate.reviewText(previous: Data("invalid".utf8), now: renewal)
-            fatalError("Accepted unauthenticated prior catalog")
-        } catch ReviewedCatalog.Failure.signature {}
+        let launchedEarly = try candidate.reviewText(previous: cms, now: issued, verifiedChatGPT: true)
+        let launchedExpired = try candidate.reviewText(previous: cms, now: expires, verifiedChatGPT: true)
+        precondition(launchedEarly == nil && launchedExpired != nil)
+        for verified in [false, true] {
+            do {
+                _ = try candidate.reviewText(previous: Data("invalid".utf8), now: renewal, verifiedChatGPT: verified)
+                fatalError("Accepted unauthenticated prior catalog")
+            } catch ReviewedCatalog.Failure.signature {}
+        }
 
         let original = try JSONSerialization.jsonObject(with: fields) as! CatalogCandidate.Object
         func parse(_ value: CatalogCandidate.Object) throws -> CatalogCandidate {
@@ -58,6 +63,8 @@ import Foundation
         changed["pins"] = pins
         let review = try parse(changed).reviewText(previous: cms, now: renewal)
         precondition(review?.contains("Updated ruby (revision)") == true)
+        let unattended = try parse(changed).reviewText(previous: cms, now: renewal, verifiedChatGPT: true)
+        precondition(unattended == nil)
         changed = original
         changed["fontconfig"] = candidate.pins["fontconfig"]
         let replacement = try parse(changed).reviewText(previous: cms, now: renewal)

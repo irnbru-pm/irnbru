@@ -22,7 +22,12 @@ with tempfile.TemporaryDirectory(dir=directory) as build:
     generated = Path(build) / 'Inputs.swift'
     generated.write_text('import Foundation\nlet inputChecks = String(decoding: Data(base64Encoded: "'
                          + base64.b64encode(source).decode() + '")!, as: UTF8.self)\n')
+    process = root / 'Sources/CProcessInfo'
+    obj = Path(build) / 'CProcessInfo.o'
+    subprocess.run(['/usr/bin/xcrun', 'clang', '-O2', '-I', process / 'include',
+                    '-c', process / 'CProcessInfo.c', '-o', obj], check=True)
     subprocess.run(['/usr/bin/xcrun', 'swiftc', '-swift-version', '6', '-O',
+                    '-import-objc-header', process / 'include/CProcessInfo.h', obj, '-lbsm',
                     root / 'Sources/IrnBruCore/ReviewedCatalog.swift', internal / 'CatalogSigner.swift',
                     generated, '-o', binary], check=True)
     subprocess.run(['/usr/bin/codesign', '--sign', identity, '--identifier', 'dev.mxcl.irnbru.catalog-signer',

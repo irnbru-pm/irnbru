@@ -205,7 +205,8 @@ code or credential policies still require an app release.
 `Scripts/sign-core-catalog --check` works offline without the installed
 signer or a private key. Signing and vendor updates use a separate hardened
 Swift executable. To install it, review `Scripts/install-catalog-signer`,
-`Scripts/internal/CatalogSigner.swift`, `ca_catalog.py`, `catalog_inputs.py`
+`Scripts/internal/CatalogSigner.swift`, `Sources/CProcessInfo/CProcessInfo.c`,
+`ca_catalog.py`, `catalog_inputs.py`
 and `Sources/IrnBruCore/ReviewedCatalog.swift`, then run
 
 ```sh
@@ -226,11 +227,21 @@ is `IrnBruCatalogSigner` at
 with identifier `dev.mxcl.irnbru.catalog-signer` and team `ZU76A67LGU`.
 The catalog command needs no permanent grant for `/usr/bin/security`.
 
-The signer shows a native review for changed inputs, early renewals and
-expired catalogs. Check the source diff against the summary before choosing
-**Sign Catalog**. Only a valid, unchanged catalog in its last seven days
-can renew without this review. The command verifies the signature and
-compares the signed contents with the source files before replacing `pins.cms`.
+With a valid previous catalog, the signer skips **Sign Catalog** for
+descendants of the OpenAI-signed `/Applications/ChatGPT.app`. It checks
+the original parent chain in the same user and audit session before and
+after verifying the live app's Developer ID signature. Run the installed
+signer with `--validate` from this checkout to check recognition without signing.
+
+This covers interactive ChatGPT sessions as well as scheduled jobs. Any
+descendant can request signing of the validated checkout contents. The
+launcher check cannot establish who edited those files or whether upstream
+published them. Review the source diff and verify artifacts before signing.
+
+Other callers still get a review for changes and early renewals. A valid,
+unchanged catalog can renew unattended in its final week for any caller.
+Expired catalogs always require review. The command verifies the signature
+and compares the signed contents with the source files before replacing `pins.cms`.
 
 ### Reviewed release pins
 

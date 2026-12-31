@@ -13,7 +13,12 @@ from internal.catalog_inputs import read_inputs
 
 with tempfile.TemporaryDirectory() as tmp:
     executable = Path(tmp) / 'tests'
+    process = root / 'Sources/CProcessInfo'
+    obj = Path(tmp) / 'CProcessInfo.o'
+    subprocess.run(['xcrun', 'clang', '-I', process / 'include',
+                    '-c', process / 'CProcessInfo.c', '-o', obj], check=True)
     subprocess.run(['xcrun', 'swiftc', '-swift-version', '6', '-D', 'TESTING',
+                    '-import-objc-header', process / 'include/CProcessInfo.h', obj, '-lbsm',
                     'Sources/IrnBruCore/ReviewedCatalog.swift', 'Scripts/internal/CatalogSigner.swift',
                     'Tests/Build/test-catalog-signer.swift', '-o', executable], cwd=root, check=True)
     subprocess.run([executable], cwd=root, input=json.dumps(read_inputs(root)).encode(), check=True)
