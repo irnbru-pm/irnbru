@@ -501,6 +501,23 @@ extension PackageReviewDetailsTests {
         operation.cancel()
         await #expect(throws: InstallError.self) { try await request.value }
     }
+    @Test func finalInstallReviewExplainsSkippedPackages() async throws {
+        _ = NSApplication.shared
+        let operation = try PackageOperationWindow(name: "node", action: "Install", cancel: {})
+        defer { operation.complete() }
+        let plan = try review(names: ["node", "tree"], requested: "node\ntree", upgrading: false)
+        var prepared = try review(upgrading: false)
+        prepared.resolved = nil
+        prepared.skippedPackages = ["tree": "Download failed"]
+        let reason = prepared.confirmationReason(after: plan, additionalDownload: false, proposedCommands: [:])
+        try await operation.review(prepared, finalReview: reason) {
+            #expect(operation.window.title == "Confirm Installation")
+            #expect(operation.status.stringValue.contains("One package was skipped."))
+            #expect(operation.confirmButton.title == "Install")
+            operation.approve()
+        }
+    }
+
     @Test func oversizedUpgradeScrollsRunningPackagesAboveTheButtons() async throws {
         _ = NSApplication.shared
         let operation = try PackageOperationWindow(name: "node", action: "Upgrade", cancel: {})
@@ -508,7 +525,7 @@ extension PackageReviewDetailsTests {
         let screen = try #require(NSScreen.main?.visibleFrame)
         var manifest = try review()
         manifest.running = (0..<Int(screen.height)).map { "process-\($0)" }
-        try await operation.review(manifest, followUp: true) {
+        try await operation.review(manifest, finalReview: "Review the final install paths.") {
             defer { operation.approve() }
             guard let content = operation.window.contentView,
                   let scroll = operation.status.enclosingScrollView,
@@ -529,7 +546,7 @@ extension PackageReviewDetailsTests {
         defer { operation.complete() }
         var manifest = try review()
         manifest.running = ["node"]
-        try await operation.review(manifest, followUp: true) {
+        try await operation.review(manifest, finalReview: "Review the final install paths.") {
             #expect(operation.disclosure.isHidden)
             #expect(operation.confirmButton.title == "Upgrade Anyway")
             #expect(operation.status.stringValue.contains("Currently running: node"))

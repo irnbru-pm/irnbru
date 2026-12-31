@@ -127,15 +127,16 @@ import IrnBruUI
         PackageReview.positionApproval(window, within: screen)
         ApprovalPresentation.shared.show(window, takingFocus: !approvalOnly && NSApp.isActive)
     }
-    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], catalogs: [ManagedPackage: Catalog] = [:], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, proposedCommands: [String: Set<String>] = [:], followUp: Bool = false, authentication: ToolApprovals? = nil, willPresent: () -> Void) async throws {
+    func review(_ review: BottleReview?, managed: [ManagedPackage] = [], catalogs: [ManagedPackage: Catalog] = [:], requested: Set<String> = [], windowSummary: ApprovalSummary? = nil, proposedCommands: [String: Set<String>] = [:], finalReview: String? = nil, authentication: ToolApprovals? = nil, willPresent: () -> Void) async throws {
         guard !canceled else { throw InstallError.canceled }
         guard !finished else { throw InstallError.message("Package operation is no longer active.") }
+        let followUp = finalReview != nil || review?.downloadSize != nil
         if followUp {
             approved = false
             cancelButton.isEnabled = true
             for view in details.arrangedSubviews { details.removeArrangedSubview(view); view.removeFromSuperview() }
             confirmButton.title = review?.upgrading == true ? "Upgrade" : "Install"
-            window.title = "\(confirmButton.title) Prepared Packages"
+            window.title = review?.upgrading == true ? "Confirm Upgrade" : "Confirm Installation"
             title.stringValue = window.title
         }
         let initialInstall = !followUp && confirmButton.title == "Install"
@@ -161,7 +162,6 @@ import IrnBruUI
             title.stringValue = window.title
             status.stringValue = "Delete the listed inactive versions for all users. Active versions and public links will be kept."
         }
-        if followUp { status.stringValue = "Prepared files and install locations" }
         spinner.stopAnimation(nil); spinner.isHidden = true
         if initialInstall {
             let subject = total > 1 ? "\(total) packages" : managed.first?.name ?? review?.requested ?? ""
@@ -208,6 +208,10 @@ import IrnBruUI
         if review?.formulaReviews != nil {
             status.stringValue = "Installs the staged files under /opt/bru."
         }
+        if let finalReview, let review {
+            status.stringValue = finalReview
+            content.showFinalFiles(for: review)
+        }
         if let size = review?.downloadSize {
             window.title = size.inputs == nil ? "Approve larger download" : "Review additional downloads"
             title.stringValue = window.title
@@ -221,10 +225,10 @@ import IrnBruUI
                 window.title = "Upgrade Running Packages"
                 title.stringValue = window.title
                 confirmButton.title = "Upgrade Anyway"
-                status.stringValue = "Currently running: " + running.joined(separator: ", ") + ". Restart after upgrading."
+                status.stringValue = (finalReview.map { $0 + "\n" } ?? "") + "Currently running: " + running.joined(separator: ", ") + ". Restart after upgrading."
             }
         }
-        if let review, review.downloadSize == nil, !review.upgrading, review.removing != true, review.cleaning != true, let formula = SandboxedFormula.qualifiedName(for: review.requested) {
+        if !followUp, let review, !review.upgrading, review.removing != true, review.cleaning != true, let formula = SandboxedFormula.qualifiedName(for: review.requested) {
             let action = initialInstall ? "Install" : window.title
             window.title = "\(action) \(formula)"
             title.stringValue = window.title

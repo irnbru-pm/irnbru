@@ -66,3 +66,36 @@ struct BatchApproval {
         return true
     }
 }
+
+extension BottleReview {
+    func confirmationReason(after plan: BottleReview, additionalDownload: Bool, proposedCommands: [String: Set<String>]) -> String {
+        var reasons = [String]()
+        if let skipped = skippedPackages, !skipped.isEmpty {
+            reasons.append(skipped.count == 1 ? "One package was skipped." : "\(skipped.count) packages were skipped.")
+        }
+        if !removedDestinations.isEmpty {
+            let count = removedDestinations.count
+            reasons.append(count == 1 ? "One existing link will be removed." : "\(count) existing links will be removed.")
+        }
+        if additionalDownload {
+            reasons.append("The download went beyond the original plan.")
+        }
+        if plan.postInstallHooks != nil {
+            reasons.append("Packages with optional post-install scripts require a final file review.")
+        }
+        if let files = formulaFiles, !files.isEmpty {
+            let changed = files.compactMap { name, paths -> String? in
+                guard let expected = proposedCommands[name], Set(paths) != expected else { return nil }
+                return SandboxedFormula.qualifiedName(for: name) ?? name
+            }.sorted()
+            if !changed.isEmpty {
+                reasons.append("The files for " + changed.joined(separator: ", ") + " differ from the original command list.")
+            } else if reasons.isEmpty {
+                reasons.append("The prepared tap files need separate approval.")
+            }
+        }
+        if reasons.isEmpty { return "The package plan was approved. Review the final install paths before continuing." }
+        reasons.append(formulaFiles == nil ? "Review the final install paths." : "Review the staged files and install paths.")
+        return "The package plan was approved. " + reasons.joined(separator: " ")
+    }
+}

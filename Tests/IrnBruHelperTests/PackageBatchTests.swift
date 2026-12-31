@@ -93,6 +93,9 @@ import IrnBruInstallation
     partial.skippedPackages = ["unapproved": "Failed"]
     #expect(!original.coversPublication(partial))
     var changed = try review([name], files: paths + ["bin/new"])
+    let reason = changed.confirmationReason(after: original.review, additionalDownload: false, proposedCommands: original.commands)
+    #expect(reason.contains("mxcl/made/git-cryobank"))
+    #expect(reason.contains("differ from the original command list"))
     changed.skippedPackages = ["tree": "Failed"]
     #expect(!original.coversPublication(changed))
 }

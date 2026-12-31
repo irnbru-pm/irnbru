@@ -107,8 +107,8 @@ import Testing
         let review = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: json))
         let view = PackageReviewDetails(review: review)
         #expect(view.table.numberOfRows == 1)
-        view.tabs.selectedSegment = 1
-        _ = view.tabs.sendAction(view.tabs.action!, to: view.tabs.target)
+        view.showFinalFiles(for: review)
+        #expect(view.tabs.selectedSegment == 1)
         #expect(view.table.numberOfRows == 16_385)
         let window = NSWindow(contentRect: view.bounds, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = view

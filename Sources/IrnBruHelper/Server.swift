@@ -1004,7 +1004,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             }
                             manualReview = true
                             caller.begin(download.downloadSize?.inputs == nil ? "Approve larger download" : "Review additional downloads")
-                            try await operation.review(download, followUp: true, authentication: approvals) { [packageProgress] in
+                            try await operation.review(download, authentication: approvals) { [packageProgress] in
                                 packageProgress("Waiting for approval of additional downloads in the installation window…")
                             }
                             guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {
@@ -1034,9 +1034,10 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                                 guard packageRevision == approvals.packagePolicyRevision else { throw InstallError.canceled }
                             } else if additionalDownload || proposal?.coversPublication(prepared) != true {
                                 manualReview = true
-                                caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Upgrade Prepared Packages" : "Install Prepared Packages")
-                                try await operation.review(prepared, followUp: true, authentication: approvals) { [packageProgress] in
-                                    packageProgress("Waiting for approval of the prepared packages and their commands in the installation window…")
+                                caller.begin(prepared.running != nil ? "Upgrade Running Packages" : prepared.upgrading ? "Confirm Upgrade" : "Confirm Installation")
+                                let reason = prepared.confirmationReason(after: pending, additionalDownload: additionalDownload, proposedCommands: proposal?.commands ?? [:])
+                                try await operation.review(prepared, finalReview: reason, authentication: approvals) { [packageProgress] in
+                                    packageProgress("Final review in the installation window. \(reason)")
                                 }
                             }
                             guard connected.withLock({ $0 }), approvals.isAvailable, revision == approvals.currentRevision else {

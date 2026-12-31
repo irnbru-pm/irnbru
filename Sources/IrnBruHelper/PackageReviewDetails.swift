@@ -153,6 +153,9 @@ import IrnBruUI
             guard let separator = notice.firstIndex(of: ":"), let name = names[String(notice[..<separator])] else { return notice }
             return name + notice[separator...]
         }
+        if let skipped = review?.skippedPackages {
+            notices.insert(contentsOf: skipped.sorted { $0.key < $1.key }.map { "Skipped \($0.key) — \($0.value)" }, at: 0)
+        }
         if !commandPaths.isEmpty {
             notices.insert("Install these commands without another prompt if the prepared files match:\n" + commandPaths.joined(separator: "\n"), at: 0)
         }
@@ -424,6 +427,13 @@ import IrnBruUI
             "\(key.tap) @ \(key.commit.prefix(8))   ·   " + group.joined(separator: ", ")
         }
         return [("Installation", policies.joined(separator: " ")), ("Formula sources", sources.joined(separator: "\n"))]
+    }
+
+    func showFinalFiles(for review: BottleReview) {
+        let removals = review.removedDestinations.count
+        tabs.selectedSegment = removals == 0 && review.formulaReviews?.isEmpty == false ? 4 : 1
+        changeSection()
+        if removals > 0 { table.scrollRowToVisible(rows.count - removals) }
     }
 
     func showVerification() {
