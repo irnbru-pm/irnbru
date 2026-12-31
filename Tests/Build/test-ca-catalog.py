@@ -18,7 +18,7 @@ class CatalogTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.directory = Path(tmp.name) / 'core-post-install'
+        self.directory = Path(tmp.name).resolve() / 'core-post-install'
         self.directory.mkdir()
         prep = ROOT / 'Native/bru/preparation'
         shutil.copy(prep / 'ca-certificates.json', tmp.name)

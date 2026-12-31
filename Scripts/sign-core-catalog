@@ -1,55 +1,38 @@
 #!/usr/bin/env python3
 """Sign the reviewed catalog locally, or check it without accessing a signing key."""
 import argparse
-import base64
-import zlib
-import hashlib
 import json
 from pathlib import Path
 import subprocess
 import tempfile
-import time
-import tarfile
-from internal.ca_catalog import catalog_fields, download
+from internal.catalog_inputs import read_inputs
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--check', action='store_true', help='verify the committed catalog and expiry')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 directory = root / 'Native/bru/preparation/core-post-install'
-source = directory / 'pins.json'
 target = directory / 'pins.cms'
 try:
-    pins = json.loads(source.read_bytes())
-    fields = catalog_fields(pins, directory, None if args.check else download)
-except (ValueError, KeyError, TypeError, OSError, EOFError, tarfile.TarError, subprocess.CalledProcessError) as error:
-    raise SystemExit(f"Cannot verify ca-certificates pin: {error}") from error
-# Released workers can defer the original fc-cache invocation only. Keep
-# that entire bottle and recipe together for those workers.
-legacy = json.loads((directory / 'legacy-fontconfig.json').read_bytes())
-if (legacy['name'] != 'fontconfig' or legacy['tap'] != 'homebrew/core' or legacy['disabled']
-        or legacy['post_install_steps'] != [
-            {'type': 'run', 'command': {'base': 'bin', 'path': 'fc-cache'},
-             'args': ['--force', '--really-force', '--verbose']}]):
-    raise SystemExit('Incompatible legacy fontconfig pin')
-fields['fontconfig'] = pins['fontconfig']
-fields['pins'] = {**fields['pins'], 'fontconfig': legacy}
-vendors = json.loads((directory / 'vendors.json').read_bytes())
-manifest = (root / 'Isotopes/aws/manifest.json').read_bytes()
-if (hashlib.sha256(manifest).hexdigest() != vendors['aws']['manifestDigest']
-        or json.loads(manifest)['version'] != vendors['aws']['version']):
-    raise SystemExit('AWS manifest differs from vendors.json')
-fields['vendors'] = vendors
-encoder = zlib.compressobj(level=9, wbits=-15)
-fields['awsManifestDeflate'] = base64.b64encode(encoder.compress(manifest) + encoder.flush()).decode()
+    fields = read_inputs(root)
+except (ValueError, KeyError, TypeError, OSError) as error:
+    raise SystemExit(f"Cannot verify catalog inputs: {error}") from error
 if args.check:
     cms = target.read_bytes()
 else:
-    issued = int(time.time())
-    body = json.dumps(dict(format='dev.mxcl.irnbru.core-pins.v1', issued=issued,
-                           expires=issued + 30 * 86400, **fields), separators=(',', ':')).encode()
-    cms = subprocess.run(['security', 'cms', '-S', '-N', 'Developer ID Application: Max Howell (ZU76A67LGU)',
-                          '-H', 'SHA256'], input=body, stdout=subprocess.PIPE, check=True).stdout
+    signer = Path.home() / 'Library/Application Support/IrnBru/CatalogSigner/IrnBruCatalogSigner'
+    if not signer.is_file() or signer.resolve() != signer:
+        raise SystemExit('Run Scripts/install-catalog-signer after reviewing the signer sources.')
+    rule = ('=anchor apple generic and identifier "dev.mxcl.irnbru.catalog-signer" '
+            'and certificate leaf[subject.OU] = "ZU76A67LGU" '
+            'and certificate leaf[field.1.2.840.113635.100.6.1.13] exists')
+    if subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R', rule, signer]).returncode:
+        raise SystemExit('Invalid catalog signer identity. Review and reinstall the signer.')
+    previous = target.read_bytes()
+    result = subprocess.run([signer], cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    if result.returncode:
+        raise SystemExit(result.returncode)
+    cms = result.stdout
 
 with tempfile.TemporaryDirectory() as build:
     verifier = Path(build) / 'verify'
@@ -61,6 +44,8 @@ with tempfile.TemporaryDirectory() as build:
     if result.returncode:
         raise SystemExit(result.returncode)
 if not args.check:
+    if read_inputs(root) != fields or target.read_bytes() != previous:
+        raise SystemExit('Catalog sources changed during signing.')
     with tempfile.TemporaryDirectory(dir=directory) as staging:
         signed = Path(staging) / 'pins.cms'
         signed.write_bytes(cms)

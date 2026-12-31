@@ -177,8 +177,8 @@ The helper and privileged installer authenticate the same snapshot. The
 installer checks the archive identity and the files being published.
 Installed generations keep their own receipts when the catalog advances.
 
-On the signing Mac, run the following from the checkout with Python 3,
-Minisign, Xcode and the catalog signing identity available.
+On the signing Mac, [install the catalog signer](#catalog-signer) first.
+Run the following from the checkout with Python 3, Minisign and Xcode available.
 
 ```sh
 Scripts/update-vendors --check
@@ -199,6 +199,38 @@ Commit `vendors.json`, `pins.cms` and any changed `Isotopes/aws/manifest.json`
 together. Publishing that commit on `main` makes the releases available on
 the helper’s next catalog refresh. Changes to allowed file layouts, launcher
 code or credential policies still require an app release.
+
+### Catalog signer
+
+`Scripts/sign-core-catalog --check` works offline without the installed
+signer or a private key. Signing and vendor updates use a separate hardened
+Swift executable. To install it, review `Scripts/install-catalog-signer`,
+`Scripts/internal/CatalogSigner.swift`, `ca_catalog.py`, `catalog_inputs.py`
+and `Sources/IrnBruCore/ReviewedCatalog.swift`, then run
+
+```sh
+Scripts/install-catalog-signer
+```
+
+The installer binds the signer to this checkout and signs it with the
+Developer ID Application identity. It embeds the input checks in the executable.
+The signer runs those checks with isolated system Python, validates the
+catalog fields, sets the issue time and 30-day lifetime, and uses Apple's
+CMS encoder directly. It accepts no caller-supplied message, file, or key.
+Reinstall explicitly after reviewing changes to the signer or its embedded
+checks, moving the checkout, or replacing the signing certificate.
+
+When Keychain prompts, **Always Allow** is optional. Check the requester
+is `IrnBruCatalogSigner` at
+`~/Library/Application Support/IrnBru/CatalogSigner/IrnBruCatalogSigner`
+with identifier `dev.mxcl.irnbru.catalog-signer` and team `ZU76A67LGU`.
+The catalog command needs no permanent grant for `/usr/bin/security`.
+
+The signer shows a native review for changed inputs, early renewals and
+expired catalogs. Check the source diff against the summary before choosing
+**Sign Catalog**. Only a valid, unchanged catalog in its last seven days
+can renew without this review. The command verifies the signature and
+compares the signed contents with the source files before replacing `pins.cms`.
 
 ### Reviewed release pins
 

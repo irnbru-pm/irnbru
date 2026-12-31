@@ -50,8 +50,18 @@ def verify_bottle(pin, fetch):
         raise ValueError('CA bottle script differs from the reviewed SHA-256')
 
 
+def read_catalog_file(path, limit=2 << 20):
+    if path.resolve() != path.absolute() or not path.is_file():
+        raise ValueError(f'Expected a regular catalog file at {path}')
+    with path.open('rb') as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f'Oversized catalog file at {path}')
+    return data
+
+
 def catalog_fields(pins, directory, fetch=None):
-    recipe = json.loads((directory.parent / 'ca-certificates.json').read_bytes())
+    recipe = json.loads(read_catalog_file(directory.parent / 'ca-certificates.json'))
 
     # Editing the worker recipe alongside pins.json must not silently
     # change the invocation sent to already released workers.
@@ -76,7 +86,7 @@ def catalog_fields(pins, directory, fetch=None):
         path = directory / 'legacy-ca-certificates.json'
         if not path.exists():
             raise ValueError(f'preserve the last compatible CA pin in {path.name} before advancing')
-        legacy = json.loads(path.read_bytes())
+        legacy = json.loads(read_catalog_file(path))
         if validate(legacy) != LEGACY:
             raise ValueError('incompatible legacy CA script')
         fields = {'pins': {**pins, CA: legacy}, 'caCertificates': current}
