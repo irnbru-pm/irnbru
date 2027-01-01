@@ -88,6 +88,19 @@ func disclosureNeverInheritsWriteAccess(_ args: [String]) {
     }
 }
 
+@Test func githubDiffAndPatchHeadersPreserveAccessLevels() {
+    let pull = ["api", "repos/o/r/pulls/42"]
+    let diff = ["-H", "Accept: application/vnd.github.diff"]
+    #expect(ghRequestClassification(pull + diff) == .readOnly)
+    #expect(ghRequestClassification(pull + ["--header=accept:application/vnd.github.patch"]) == .readOnly)
+    #expect(ghRequestClassification(pull + diff + ["--cache", "1h"]) == .localWrite)
+    #expect(ghRequestClassification(pull + diff + ["-X", "PATCH"]) == .mutating)
+    #expect(ghRequestClassification(["api", "repos/o/r/secret-scanning/alerts"] + diff) == .secretDump)
+    for suffix in [".other", ".diff.extra", ".patch\r\nAuthorization: other"] {
+        #expect(ghRequestClassification(pull + ["-H", "Accept: application/vnd.github" + suffix]) == .unknown)
+    }
+}
+
 @Test func arbitraryRoutesFollowAutomicVaultMethodInference() {
     for endpoint in ["future/route", "/repos/o/r/future?page=1", "repos/cloudflare/cf/releases/tags/cf@1.0.0-rc.7",
                      "repos/cloudflare/cf/releases/tags/cf%401.0.0"] {

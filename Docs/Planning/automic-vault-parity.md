@@ -44,6 +44,12 @@ does not establish runtime parity or replace the complete per-Isotope review.
 
 The public GitHub hostname is recognized in both option positions. Explicit custom hostnames on direct API calls go to review in either position. Enterprise-host parity would need a check against the authenticated host for the selected credential. [IrnBru parser](../../Sources/IrnBruAuthorization/GitHubPolicy.swift) · [Regression tests](../../Tests/IrnBruAuthorizationTests/GitHubPolicyTests.swift)
 
+### Portal Menu Helper requests
+
+[Vault at db6b84f0](https://github.com/automic-vault/automic-vault/blob/db6b84f06c3492cac84074b56dc768d6507ae7df/src/menu-helper/Sources/MenubarHelper/main.swift#L11571-L11716) skips header values when identifying reads and treats remaining API calls as writes. IrnBru recognizes GitHub’s JSON, diff and patch media types explicitly. Portal’s `gh api repos/OWNER/REPO/pulls/42 -H "Accept: application/vnd.github.diff"` qualifies as Read Only. Other custom headers still trigger Unknown.
+
+Portal also submits POST and PUT bodies with `--input -`. Vault assigns Write Access. IrnBru keeps these Unknown because the helper cannot inspect standard input.
+
 ### December 15 comparison with Automic Vault 5.0.0
 
 The [AV dispatcher and parser](https://github.com/automic-vault/automic-vault/blob/988aa3a3f9dfd77bcc4fdfb8ff9b453192a4fa04/src/menu-helper/Sources/MenubarHelper/main.swift#L11480-L11630) still use method inference. The original fixtures passed even with a route allowlist because they contained only a few REST endpoints. IrnBru now applies the method default to unfamiliar relative routes, including filtered URLs. Fields imply POST unless the caller selects a method. Parsed GraphQL mutations take Write Access regardless of field name.

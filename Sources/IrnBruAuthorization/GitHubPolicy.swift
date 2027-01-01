@@ -300,7 +300,7 @@ private func ghCacheDuration(_ value: String) -> Bool {
 
 private func ghStandardAPIHeader(_ header: String) -> Bool {
     header.lowercased().wholeMatch(of: /x-github-api-version:[ ]*[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil
-        || header.lowercased().wholeMatch(of: /accept:[ ]*application\/vnd\.github\+json/) != nil
+        || header.lowercased().wholeMatch(of: /accept:[ ]*application\/vnd\.github(?:\+json|\.diff|\.patch)/) != nil
 }
 
 private struct GhGraphQLArguments {
