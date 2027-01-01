@@ -56,7 +56,7 @@ private func fixture() throws -> (Data, Date) {
     #expect(await calls.count == 2)
     #expect(try await cache.snapshot(now: issued.addingTimeInterval(22002)) == cms)
     #expect(await calls.count == 3)
-    await #expect(throws: URLError.self) { try await cache.snapshot(now: issued.addingTimeInterval(32 * 86400)) }
+    await #expect(throws: ReviewedCatalog.Failure.expired) { try await cache.snapshot(now: issued.addingTimeInterval(32 * 86400)) }
 }
 
 @Test func catalogRetriesMissingPublicationOnDemand() async throws {
@@ -157,4 +157,66 @@ private final class TestRevisions: CatalogRevisionStore {
     await #expect(throws: ReviewedCatalog.Failure.rollback) { try await cache.snapshot(now: now) }
     #expect(store.read() == conflicting)
     #expect(throws: (any Error).self) { try CatalogRevision(issued: catalog.issued, digest: Data()) }
+}
+
+@Test func offlineCatalogRequiresExactPreviouslyAcceptedRevision() async throws {
+    let (cms, now) = try fixture()
+    let catalog = try ReviewedCatalog(cms)
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appending(path: "pins.cms")
+    let store = TestRevisions()
+    func offline() -> ReviewedCatalogCache {
+        ReviewedCatalogCache(store: store, file: file) { _ in throw URLError(.notConnectedToInternet) }
+    }
+    await #expect(throws: URLError.self) { try await offline().snapshot(now: now) }
+    let online = ReviewedCatalogCache(store: store, file: file) { _ in .init(catalog: catalog, etag: nil) }
+    #expect(try await online.snapshot(now: now) == cms)
+    #expect(try Data(contentsOf: file) == cms)
+    let expiry = Date(timeIntervalSince1970: Double(catalog.expires))
+    let warm = offline()
+    #expect(try await warm.snapshot(now: expiry.addingTimeInterval(-1)) == cms)
+    await #expect(throws: ReviewedCatalog.Failure.expired) { try await warm.snapshot(now: expiry, background: true) }
+    await #expect(throws: ReviewedCatalog.Failure.expired) { try await offline().snapshot(now: expiry) }
+    await #expect(throws: ReviewedCatalog.Failure.expired) { try await online.snapshot(now: now.addingTimeInterval(-301)) }
+
+    let saved = try #require(store.read())
+    store.saved.withLock { $0 = nil }
+    await #expect(throws: ReviewedCatalog.Failure.rollback) { try await offline().snapshot(now: now) }
+    #expect(store.read() == nil)
+    let newer = try CatalogRevision(issued: catalog.issued + 1, digest: saved.digest)
+    store.saved.withLock { $0 = newer }
+    await #expect(throws: ReviewedCatalog.Failure.rollback) { try await offline().snapshot(now: now) }
+    store.saved.withLock { $0 = saved }
+
+    try Data("broken".utf8).write(to: file)
+    await #expect(throws: ReviewedCatalog.Failure.signature) { try await offline().snapshot(now: now) }
+    try Data(count: ReviewedCatalog.limit + 1).write(to: file)
+    await #expect(throws: URLError.self) { try await offline().snapshot(now: now) }
+    try FileManager.default.removeItem(at: file)
+    let target = directory.appending(path: "other")
+    try cms.write(to: target)
+    try FileManager.default.createSymbolicLink(at: file, withDestinationURL: target)
+    await #expect(throws: URLError.self) { try await offline().snapshot(now: now) }
+    #expect(store.read() == saved)
+}
+
+@Test func catalogRestoresDuringServerOutageAndRepairsEvictedFile() async throws {
+    let (cms, now) = try fixture()
+    let catalog = try ReviewedCatalog(cms)
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appending(path: "pins.cms")
+    let store = TestRevisions()
+    let online = ReviewedCatalogCache(store: store, file: file) { _ in .init(catalog: catalog, etag: nil) }
+    _ = try await online.snapshot(now: now)
+    let outage = ReviewedCatalogCache(store: store, file: file) { _ in
+        throw ReviewedCatalogCache.HTTPFailure(url: URL(string: "https://example.org/pins.cms")!, status: 503)
+    }
+    #expect(try await outage.snapshot(now: now) == cms)
+    let invalid = ReviewedCatalogCache(store: store, file: file) { _ in throw ReviewedCatalog.Failure.signature }
+    await #expect(throws: ReviewedCatalog.Failure.signature) { try await invalid.snapshot(now: now) }
+    try FileManager.default.removeItem(at: file)
+    _ = try await online.snapshot(now: now.addingTimeInterval(22000))
+    #expect(try Data(contentsOf: file) == cms)
 }

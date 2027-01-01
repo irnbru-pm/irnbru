@@ -32,7 +32,7 @@ tart exec -i "$guest" bash -ec '
     cd "$d"
     tar -xf -
     codesign --verify --strict Helper.app
-    for mode in first advance replay repeat stale-writer; do
+    for mode in first advance offline expiry replay stale-writer disk-replay disk-damage repeat offline; do
         Helper.app/Contents/MacOS/Probe "$mode" old.cms new.cms
     done
 ' < "$scratch/probe.tar"

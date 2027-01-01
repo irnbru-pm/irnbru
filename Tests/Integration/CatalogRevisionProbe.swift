@@ -13,7 +13,9 @@ import Foundation
         let store = CatalogRevisionKeychain()
         let mode = CommandLine.arguments[1]
         let candidate = mode == "first" || mode == "replay" ? earlier : later
-        let cache = ReviewedCatalogCache(store: store) { _ in .init(catalog: candidate, etag: nil) }
+        let file = URL(filePath: "cached.cms")
+        let cache = ReviewedCatalogCache(store: store, file: file) { _ in .init(catalog: candidate, etag: nil) }
+        let offline = ReviewedCatalogCache(store: store, file: file) { _ in throw URLError(.notConnectedToInternet) }
         switch mode {
         case "first", "advance", "repeat":
             if mode == "first", try store.read() != nil { exit(66) }
@@ -24,6 +26,25 @@ import Foundation
                 do { _ = try await stale.snapshot(); exit(1) }
                 catch ReviewedCatalog.Failure.rollback {}
             }
+        case "offline":
+            guard try await offline.snapshot() == later.cms else { exit(1) }
+        case "expiry":
+            let expiry = Date(timeIntervalSince1970: Double(later.expires))
+            guard try await offline.snapshot(now: expiry.addingTimeInterval(-1)) == later.cms else { exit(1) }
+            do { _ = try await offline.snapshot(now: expiry, background: true); exit(1) }
+            catch ReviewedCatalog.Failure.expired {}
+        case "disconnected":
+            // Optional run with the guest NIC disconnected, using the real downloader.
+            let network = ReviewedCatalogCache(store: store, file: file)
+            guard try await network.snapshot() == later.cms else { exit(1) }
+        case "disk-replay":
+            try earlier.cms.write(to: file)
+            do { _ = try await offline.snapshot(); exit(1) }
+            catch ReviewedCatalog.Failure.rollback {}
+        case "disk-damage":
+            try Data("invalid".utf8).write(to: file)
+            do { _ = try await offline.snapshot(); exit(1) }
+            catch ReviewedCatalog.Failure.signature {}
         case "replay":
             do { _ = try await cache.snapshot(); exit(1) }
             catch ReviewedCatalog.Failure.rollback {}

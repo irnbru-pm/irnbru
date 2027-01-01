@@ -268,12 +268,16 @@ code still need an app release.
 [Isotope releases](../../Isotopes/README.md) are separate.
 
 The menu helper downloads [pins.cms](../../Native/bru/preparation/core-post-install/pins.cms)
-from GitHub on launch and about every six hours. It uses conditional requests
-and holds the verified catalog in memory only. Concurrent requests share the
-same refresh. After a failed refresh, automatic checks wait five minutes.
-A user request retries immediately. If a refresh fails, the cached snapshot
-remains usable until expiry only while it matches the saved revision.
-A cold start without a valid download blocks core resolution.
+from GitHub on launch and about every six hours. Concurrent requests share
+one refresh. After a failure, automatic checks wait five minutes. A user
+request retries immediately.
+
+The helper keeps one signed catalog in the user’s Caches directory. If the
+network or server is unavailable after a restart, the helper checks the
+cached file’s signature, validity window and exact match with the saved
+Keychain revision before using it. Expiry applies even during an outage.
+If the cache is missing, damaged or expired, reconnect to refresh it.
+This lets IrnBru read reviewed pins offline. Downloads still need a connection.
 
 Before using a new catalog, the helper saves its issue time and the SHA-256
 digest of the signed payload in its private, device-local Keychain group.

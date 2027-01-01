@@ -14,7 +14,7 @@ public struct ReviewedCatalog: Sendable {
     public enum Failure: String, LocalizedError {
         case signature = "Invalid IrnBru catalog signature or signing identity."
         case format = "Malformed IrnBru catalog."
-        case expired = "The reviewed IrnBru catalog is expired or dated in the future."
+        case expired = "The signed IrnBru catalog has expired or is dated in the future. Check your clock and reconnect to refresh it."
         case rollback = "The reviewed IrnBru catalog moved backwards."
         public var errorDescription: String? { rawValue }
     }
@@ -44,13 +44,17 @@ public struct ReviewedCatalog: Sendable {
               let pins = object["pins"] as? [String: [String: Any]], !pins.isEmpty,
               pins.allSatisfy({ $1["name"] as? String == $0 && $1["tap"] as? String == "homebrew/core" })
         else { throw Failure.format }
-        guard issued > 0, issued <= Int(now.timeIntervalSince1970) + 300,
-              expires > Int(now.timeIntervalSince1970), expires > issued,
-              expires - issued <= 31 * 86400 else { throw Failure.expired }
+        guard issued > 0, expires > issued, expires - issued <= 31 * 86400 else { throw Failure.expired }
         self.cms = cms
         self.payload = payload
         self.issued = issued
         self.expires = expires
+        try checkValidity(at: now)
+    }
+
+    func checkValidity(at now: Date) throws {
+        guard issued <= Int(now.timeIntervalSince1970) + 300,
+              expires > Int(now.timeIntervalSince1970) else { throw Failure.expired }
     }
 
     // Keep the complete vendor tree in the signed snapshot without making

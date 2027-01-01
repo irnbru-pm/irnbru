@@ -2,7 +2,10 @@ import Foundation
 
 /// One copy per menu helper. Concurrent cold starts wait for the same download.
 public actor ReviewedCatalogCache {
-    public static let shared = ReviewedCatalogCache(store: CatalogRevisionKeychain())
+    public static let shared = ReviewedCatalogCache(
+        store: CatalogRevisionKeychain(),
+        file: URL.cachesDirectory.appending(path: "dev.mxcl.irnbru.helper/pins.cms")
+    )
     struct Download: Sendable {
         let catalog: ReviewedCatalog
         let etag: String?
@@ -17,41 +20,44 @@ public actor ReviewedCatalogCache {
 
     typealias Fetch = @Sendable (Download?) async throws -> Download
     private let store: any CatalogRevisionStore
+    private let file: URL?
     private let fetch: Fetch
     private var current: Download?
     private var pending: Task<Void, Never>?
     private var nextCheck = Date.distantPast
     private var backgroundError: Error?
 
-    init(store: any CatalogRevisionStore, fetch: @escaping Fetch = download) {
+    init(store: any CatalogRevisionStore, file: URL? = nil, fetch: @escaping Fetch = download) {
         self.store = store
+        self.file = file
         self.fetch = fetch
     }
 
     public func maintain() async {
         while !Task.isCancelled {
-            _ = try? await snapshot(now: Date(), background: true)
+            _ = try? await snapshot(background: true)
             do { try await Task.sleep(for: .seconds(max(1, nextCheck.timeIntervalSinceNow))) }
             catch { return }
         }
     }
 
     public func snapshot(background: Bool = false) async throws -> Data {
-        try await snapshot(now: Date(), background: background)
+        try await snapshot(now: nil, background: background)
     }
 
-    func snapshot(now: Date, background: Bool = false) async throws -> Data {
+    func snapshot(now clock: Date?, background: Bool = false) async throws -> Data {
         // Only automatic checks observe the failure backoff. A successful
         // refresh is shared by all callers until the next scheduled check.
-        if now >= nextCheck || (!background && backgroundError != nil) {
+        if (clock ?? Date()) >= nextCheck || (!background && backgroundError != nil) {
             if pending == nil {
-                pending = Task { await refresh(now: now) }
+                pending = Task { await refresh(now: clock) }
             }
             await pending?.value
         }
-        guard let current, Double(current.catalog.expires) > now.timeIntervalSince1970 else {
-            throw backgroundError ?? ReviewedCatalog.Failure.expired
-        }
+        // The download may have crossed the expiry boundary while we waited.
+        let now = clock ?? Date()
+        guard let current else { throw backgroundError ?? ReviewedCatalog.Failure.expired }
+        try current.catalog.checkValidity(at: now)
         // A concurrent helper may have advanced the record during a failed
         // refresh or while this process was still serving its cached snapshot.
         guard try store.read() == current.revision else {
@@ -62,23 +68,50 @@ public actor ReviewedCatalogCache {
         return current.catalog.cms
     }
 
-    private func refresh(now: Date) async {
+    private func refresh(now clock: Date?) async {
         defer { pending = nil }
         do {
             let value = try await fetch(current)
+            let now = clock ?? Date()
+            try value.catalog.checkValidity(at: now)
             let revision = value.revision
             try revision.check(against: current?.revision)
             let saved = try store.read()
             try revision.check(against: saved)
             if revision != saved { try store.replace(saved, with: revision) }
+            if let file {
+                // The file is disposable. Keychain remains authoritative even if
+                // the cache is evicted or a write fails.
+                try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? value.catalog.cms.write(to: file, options: .atomic)
+            }
             current = value
             backgroundError = nil
             nextCheck = min(now.addingTimeInterval(.random(in: 19800...21600)),
                             Date(timeIntervalSince1970: Double(value.catalog.expires)))
         } catch {
+            let now = clock ?? Date()
             backgroundError = error
             nextCheck = now.addingTimeInterval(300)
+            if current == nil, let file, error is URLError || error is HTTPFailure {
+                do { current = try restore(file, now: now) }
+                catch { backgroundError = error }
+            }
         }
+    }
+
+    private func restore(_ file: URL, now: Date) throws -> Download? {
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_size > 0, info.st_size <= ReviewedCatalog.limit,
+              let cms = try FileHandle(fileDescriptor: fd, closeOnDealloc: false).read(upToCount: ReviewedCatalog.limit + 1),
+              cms.count == info.st_size else { return nil }
+        let value = Download(catalog: try ReviewedCatalog(cms, now: now), etag: nil)
+        guard try store.read() == value.revision else { throw ReviewedCatalog.Failure.rollback }
+        return value
     }
 
     struct HTTPFailure: LocalizedError {
