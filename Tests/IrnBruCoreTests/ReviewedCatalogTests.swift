@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import Synchronization
 @testable import IrnBruCore
 
 private func fixture() throws -> (Data, Date) {
@@ -11,10 +12,11 @@ private func fixture() throws -> (Data, Date) {
     let envelope = try #require(try JSONSerialization.jsonObject(with: catalog.payload) as? NSDictionary)
     let source = try Data(contentsOf: directory.appendingPathComponent("pins.json"))
     var pins = try #require(envelope["pins"] as? [String: Any])
-    if let current = envelope["caCertificates"] {
-        let legacy = try Data(contentsOf: directory.appendingPathComponent("legacy-ca-certificates.json"))
-        #expect(pins["ca-certificates"] as? NSDictionary == (try JSONSerialization.jsonObject(with: legacy) as? NSDictionary))
-        pins["ca-certificates"] = current
+    for (field, name) in [("caCertificates", "ca-certificates"), ("fontconfig", "fontconfig")] {
+        guard let current = envelope[field] else { continue }
+        let legacy = try Data(contentsOf: directory.appendingPathComponent("legacy-\(name).json"))
+        #expect(pins[name] as? NSDictionary == (try JSONSerialization.jsonObject(with: legacy) as? NSDictionary))
+        pins[name] = current
     }
     #expect(pins as NSDictionary == (try JSONSerialization.jsonObject(with: source) as? NSDictionary))
     return (cms, Date(timeIntervalSince1970: Double(catalog.issued)))
@@ -36,7 +38,7 @@ private func fixture() throws -> (Data, Date) {
     }
     let calls = Calls()
     let (cms, issued) = try fixture()
-    let cache = ReviewedCatalogCache { old in
+    let cache = ReviewedCatalogCache(store: TestRevisions()) { old in
         guard await calls.increment() == 1 else {
             #expect(old?.etag == "test")
             throw URLError(.notConnectedToInternet)
@@ -67,7 +69,7 @@ private func fixture() throws -> (Data, Date) {
         }
     }
     let publication = Publication()
-    let cache = ReviewedCatalogCache { _ in try await publication.fetch() }
+    let cache = ReviewedCatalogCache(store: TestRevisions()) { _ in try await publication.fetch() }
     let now = Date()
     for time in [now, now.addingTimeInterval(60)] {
         do {
@@ -98,7 +100,7 @@ private func fixture() throws -> (Data, Date) {
         }
     }
     let server = Server()
-    let cache = ReviewedCatalogCache { _ in try await server.fetch() }
+    let cache = ReviewedCatalogCache(store: TestRevisions()) { _ in try await server.fetch() }
     let (cms, now) = try fixture()
     await #expect(throws: URLError.self) { try await cache.snapshot(now: now) }
     await #expect(throws: ReviewedCatalogCache.HTTPFailure.self) { try await cache.snapshot(now: now) }
@@ -106,4 +108,53 @@ private func fixture() throws -> (Data, Date) {
     #expect(try await cache.snapshot(now: now) == cms)
     #expect(try await cache.snapshot(now: now) == cms)
     #expect(await server.attempts == 4)
+}
+
+private final class TestRevisions: CatalogRevisionStore {
+    let saved = Mutex<CatalogRevision?>(nil)
+    let writable = Mutex(true)
+    func read() -> CatalogRevision? { saved.withLock { $0 } }
+    func replace(_ previous: CatalogRevision?, with revision: CatalogRevision) throws {
+        guard writable.withLock({ $0 }) else { throw CocoaError(.fileWriteNoPermission) }
+        try saved.withLock {
+            guard $0 == previous else { throw ReviewedCatalog.Failure.rollback }
+            $0 = revision
+        }
+    }
+}
+
+@Test func catalogRequiresDurableAcceptanceAndRejectsStaleCachedCopies() async throws {
+    let (cms, now) = try fixture()
+    let catalog = try ReviewedCatalog(cms)
+    let revision = CatalogRevision(catalog)
+    let store = TestRevisions()
+    func restart() -> ReviewedCatalogCache {
+        ReviewedCatalogCache(store: store) { _ in .init(catalog: catalog, etag: nil) }
+    }
+    let cache = restart()
+    store.writable.withLock { $0 = false }
+    await #expect(throws: CocoaError.self) { try await cache.snapshot(now: now) }
+    #expect(store.read() == nil)
+    store.writable.withLock { $0 = true }
+    #expect(try await cache.snapshot(now: now) == cms)
+    #expect(store.read() == revision)
+    store.writable.withLock { $0 = false }
+    #expect(try await restart().snapshot(now: now) == cms)
+    let newer = try CatalogRevision(issued: revision.issued + 1, digest: revision.digest)
+    store.saved.withLock { $0 = newer }
+    await #expect(throws: ReviewedCatalog.Failure.rollback) { try await cache.snapshot(now: now) }
+    await #expect(throws: ReviewedCatalog.Failure.rollback) { try await restart().snapshot(now: now) }
+    #expect(store.read() == newer)
+}
+
+@Test func catalogRejectsConflictingPayloadAtSameIssueTime() async throws {
+    let (cms, now) = try fixture()
+    let catalog = try ReviewedCatalog(cms)
+    let store = TestRevisions()
+    let conflicting = try CatalogRevision(issued: catalog.issued, digest: Data(repeating: 0, count: 32))
+    store.saved.withLock { $0 = conflicting }
+    let cache = ReviewedCatalogCache(store: store) { _ in .init(catalog: catalog, etag: "different") }
+    await #expect(throws: ReviewedCatalog.Failure.rollback) { try await cache.snapshot(now: now) }
+    #expect(store.read() == conflicting)
+    #expect(throws: (any Error).self) { try CatalogRevision(issued: catalog.issued, digest: Data()) }
 }

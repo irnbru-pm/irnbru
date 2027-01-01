@@ -2,20 +2,31 @@ import Foundation
 
 /// One copy per menu helper. Concurrent cold starts wait for the same download.
 public actor ReviewedCatalogCache {
-    public static let shared = ReviewedCatalogCache()
+    public static let shared = ReviewedCatalogCache(store: CatalogRevisionKeychain())
     struct Download: Sendable {
         let catalog: ReviewedCatalog
         let etag: String?
+        let revision: CatalogRevision
+
+        init(catalog: ReviewedCatalog, etag: String?) {
+            self.catalog = catalog
+            self.etag = etag
+            self.revision = CatalogRevision(catalog)
+        }
     }
 
     typealias Fetch = @Sendable (Download?) async throws -> Download
+    private let store: any CatalogRevisionStore
     private let fetch: Fetch
     private var current: Download?
     private var pending: Task<Void, Never>?
     private var nextCheck = Date.distantPast
     private var backgroundError: Error?
 
-    init(fetch: @escaping Fetch = download) { self.fetch = fetch }
+    init(store: any CatalogRevisionStore, fetch: @escaping Fetch = download) {
+        self.store = store
+        self.fetch = fetch
+    }
 
     public func maintain() async {
         while !Task.isCancelled {
@@ -41,6 +52,13 @@ public actor ReviewedCatalogCache {
         guard let current, Double(current.catalog.expires) > now.timeIntervalSince1970 else {
             throw backgroundError ?? ReviewedCatalog.Failure.expired
         }
+        // A concurrent helper may have advanced the record during a failed
+        // refresh or while this process was still serving its cached snapshot.
+        guard try store.read() == current.revision else {
+            backgroundError = ReviewedCatalog.Failure.rollback
+            nextCheck = min(nextCheck, now.addingTimeInterval(300))
+            throw ReviewedCatalog.Failure.rollback
+        }
         return current.catalog.cms
     }
 
@@ -48,11 +66,11 @@ public actor ReviewedCatalogCache {
         defer { pending = nil }
         do {
             let value = try await fetch(current)
-            if let previous = current?.catalog,
-               value.catalog.issued < previous.issued ||
-               (value.catalog.issued == previous.issued && value.catalog.payload != previous.payload) {
-                throw ReviewedCatalog.Failure.rollback
-            }
+            let revision = value.revision
+            try revision.check(against: current?.revision)
+            let saved = try store.read()
+            try revision.check(against: saved)
+            if revision != saved { try store.replace(saved, with: revision) }
             current = value
             backgroundError = nil
             nextCheck = min(now.addingTimeInterval(.random(in: 19800...21600)),

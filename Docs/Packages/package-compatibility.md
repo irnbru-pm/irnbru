@@ -271,10 +271,17 @@ The menu helper downloads [pins.cms](../../Native/bru/preparation/core-post-inst
 from GitHub on launch and about every six hours. It uses conditional requests
 and holds the verified catalog in memory only. Concurrent requests share the
 same refresh. After a failed refresh, automatic checks wait five minutes.
-A user request retries immediately, even if a valid snapshot remains. The previous snapshot
-remains usable until expiry. The helper rejects older revisions while running.
-After a restart, the signature and validity window are the only freshness checks.
+A user request retries immediately. If a refresh fails, the cached snapshot
+remains usable until expiry only while it matches the saved revision.
 A cold start without a valid download blocks core resolution.
+
+Before using a new catalog, the helper saves its issue time and the SHA-256
+digest of the signed payload in its private, device-local Keychain group.
+It rejects older catalogs and different payloads with the same issue time,
+including after a restart. A new signature over identical content is fine.
+If the helper cannot read or save the required revision, it cannot use that
+snapshot. The record is per macOS user. First use on a new account or after
+a Keychain reset establishes a new baseline from a valid signed catalog.
 
 The CLI requests package plans over XPC. The helper supplies the signed bytes
 to its read-only planner and, through the installer, to the isolated preparation
