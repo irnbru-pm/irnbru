@@ -18,31 +18,11 @@ import IrnBruInstallation
     })
     private var installedPackages: Set<String> = []
     private var pendingSelection: Int?
-    private var openGrantCounts: [Int: Int] = [:]
-    private let packagesBadge = NSImageView()
-    private let selectedPackagesCount = NSTextField(labelWithString: "")
+    private var countCells: [Int: SidebarCountCell] = [:]
 
     func setOutdatedCount(_ count: Int) {
-        packagesBadge.image = CountBadge.image(count: count, kind: .outdated)
-        selectedPackagesCount.stringValue = count.formatted()
-        selectedPackagesCount.setAccessibilityLabel("outdated")
-        updatePackagesCountVisibility()
-    }
-
-    private func updatePackagesCountVisibility() {
-        let row = table.selectedRow
-        let selected = pages.indices.contains(row) && pages[row].title == "Packages"
-        let hasUpdates = packagesBadge.image != nil
-        packagesBadge.isHidden = !hasUpdates || selected
-        selectedPackagesCount.isHidden = !hasUpdates || !selected
-        if let cell = packagesBadge.superview as? NSTableCellView {
-            exposeSidebarContent(cell)
-        }
-    }
-
-    private func exposeSidebarContent(_ cell: NSTableCellView) {
-        // Explicit children bypass AppKit's filtering of hidden count views.
-        cell.setAccessibilityChildren(cell.subviews.filter { $0 !== cell.imageView && !$0.isHidden })
+        guard let row = pages.firstIndex(where: { $0.title == "Packages" }) else { return }
+        countCells[row]?.setCount(count, kind: .outdated)
     }
 
     var didSelectPage: ((String) -> Void)?
@@ -92,12 +72,13 @@ import IrnBruInstallation
         self.pages = pages
         super.init(nibName: nil, bundle: nil)
         for (row, page) in pages.enumerated() {
-            guard let tool = page.views.first as? CredentialToolPage else { continue }
-            tool.execution.openGrantCountChanged = { [weak self] count in
-                guard let self, openGrantCounts[row, default: 0] != count else { return }
-                openGrantCounts[row] = count
-                if isViewLoaded {
-                    table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
+            if page.title == "Packages" {
+                countCells[row] = SidebarCountCell()
+            } else if let tool = page.views.first as? CredentialToolPage {
+                let cell = SidebarCountCell()
+                countCells[row] = cell
+                tool.execution.openGrantCountChanged = { [weak cell] count in
+                    cell?.setCount(count, kind: .openGrants)
                 }
             }
         }
@@ -273,18 +254,8 @@ import IrnBruInstallation
         // AppKit includes the symbol's default description in the row even
         // when its image view is ignored. Keep the separate badge descriptive.
         let icon = brandImages[pages[row].title] ?? NSImage(systemSymbolName: pages[row].symbol, accessibilityDescription: nil)
-        if let count = openGrantCounts[row], count > 0 {
-            let cell = OpenGrantCell()
-            cell.textField?.stringValue = pages[row].title
-            cell.imageView?.image = icon
-            cell.badge.image = CountBadge.image(count: count, kind: .openGrants)
-            exposeSidebarContent(cell)
-            cell.toolTip = cell.badge.image?.accessibilityDescription
-            return cell
-        }
-        let isPackages = pages[row].title == "Packages"
-        let identifier = NSUserInterfaceItemIdentifier(isPackages ? "SidebarPackages" : "SidebarTool")
-        let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
+        let identifier = NSUserInterfaceItemIdentifier("SidebarTool")
+        let cell = countCells[row] ?? tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView ?? NSTableCellView()
         if cell.textField == nil {
             cell.identifier = identifier
             let label = NSTextField(labelWithString: "")
@@ -293,26 +264,11 @@ import IrnBruInstallation
             cell.addSubview(label); cell.addSubview(icon)
             cell.textField = label; cell.imageView = icon
         }
-        if isPackages, packagesBadge.superview !== cell {
-            packagesBadge.translatesAutoresizingMaskIntoConstraints = false
-            selectedPackagesCount.translatesAutoresizingMaskIntoConstraints = false
-            selectedPackagesCount.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
-            selectedPackagesCount.textColor = .secondaryLabelColor
-            cell.addSubview(packagesBadge)
-            cell.addSubview(selectedPackagesCount)
-            updatePackagesCountVisibility()
-            NSLayoutConstraint.activate([
-                packagesBadge.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-                packagesBadge.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-                selectedPackagesCount.centerXAnchor.constraint(equalTo: packagesBadge.centerXAnchor),
-                selectedPackagesCount.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-        }
         cell.textField?.textColor = canSelect(row) ? .labelColor : .disabledControlTextColor
         cell.imageView?.alphaValue = canSelect(row) ? 1 : 0.4
         cell.textField?.stringValue = pages[row].title
         cell.imageView?.image = icon
-        exposeSidebarContent(cell)
+        cell.setAccessibilityChildren(cell.subviews.filter { $0 !== cell.imageView && !$0.isHidden })
         return cell
     }
     func tableViewSelectionDidChange(_ notification: Notification) { showSelection() }
@@ -349,8 +305,8 @@ import IrnBruInstallation
     func selectGeneral() { table.selectRowIndexes(IndexSet(integer: pages.count - 1), byExtendingSelection: false) }
     private func showSelection() {
         pendingSelection = nil
-        updatePackagesCountVisibility()
         let row = table.selectedRow
+        for (index, cell) in countCells { cell.selected = index == row }
         guard scrolls.indices.contains(row) else { return }
         for child in detail.view.subviews { child.removeFromSuperview() }
         let scroll = scrolls[row]; scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -506,8 +462,31 @@ import IrnBruInstallation
     }
 }
 
-@MainActor private final class OpenGrantCell: NSTableCellView {
-    let badge = NSImageView()
+@MainActor private final class SidebarCountCell: NSTableCellView {
+    private let badge = NSImageView()
+    private let selectedCount = NSTextField(labelWithString: "")
+
+    private var currentCount = 0
+    var selected = false {
+        didSet { if selected != oldValue { updateVisibility() } }
+    }
+
+    func setCount(_ count: Int, kind: CountBadge.Kind) {
+        guard count != currentCount else { return }
+        currentCount = count
+        badge.image = CountBadge.image(count: count, kind: kind)
+        selectedCount.stringValue = count.formatted()
+        selectedCount.setAccessibilityLabel(kind == .outdated ? "outdated" : (count == 1 ? "open grant" : "open grants"))
+        if kind == .openGrants { toolTip = badge.image?.accessibilityDescription }
+        updateVisibility()
+        needsLayout = true
+    }
+
+    private func updateVisibility() {
+        badge.isHidden = badge.image == nil || selected
+        selectedCount.isHidden = badge.image == nil || !selected
+        setAccessibilityChildren(subviews.filter { $0 !== imageView && !$0.isHidden })
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -518,17 +497,25 @@ import IrnBruInstallation
         addSubview(icon)
         addSubview(title)
         addSubview(badge)
+        selectedCount.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+        selectedCount.textColor = .secondaryLabelColor
+        selectedCount.alignment = .center
+        addSubview(selectedCount)
         imageView = icon
         textField = title
+        updateVisibility()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
     override func layout() {
         super.layout()
-        let size = badge.intrinsicContentSize
+        guard let size = badge.image?.size else { return }
         badge.frame = NSRect(x: bounds.maxX - size.width - 4, y: (bounds.height - size.height) / 2,
                              width: size.width, height: size.height)
+        let height = selectedCount.intrinsicContentSize.height
+        selectedCount.frame = NSRect(x: badge.frame.minX, y: (bounds.height - height) / 2,
+                                     width: size.width, height: height)
         if let title = textField {
             title.frame.size.width = max(0, badge.frame.minX - title.frame.minX - 4)
         }

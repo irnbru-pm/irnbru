@@ -48,7 +48,9 @@ import Testing
     #expect(gate.history.rootView.pending.isEmpty)
 }
 
-@Test @MainActor func sidebarBadgeCountsOnlyOpenGrantsForItsTool() {
+@Test @MainActor func sidebarBadgeCountsOnlyOpenGrantsForItsTool() throws {
+    let savedPage = UserDefaults.standard.string(forKey: "selectedNavigationPage")
+    defer { UserDefaults.standard.set(savedPage, forKey: "selectedNavigationPage") }
     startTestApplication()
     let gate = GitHubView(tool: "aws") { nil }
     defer { gate.stopRefreshing() }
@@ -67,9 +69,25 @@ import Testing
     gate.render(snapshot)
     #expect(badge(1) == "2 open grants")
     #expect(badge(2) == nil)
+    _ = navigation.view
+    navigation.setInstalledPackages(["awscli"])
+    navigation.selectPackages()
+    let cell = try #require(navigation.tableView(table, viewFor: nil, row: 1) as? NSTableCellView)
+    let image = try #require(cell.subviews.compactMap { $0 as? NSImageView }.first { $0 !== cell.imageView })
+    let count = try #require(cell.subviews.compactMap { $0 as? NSTextField }.first { $0 !== cell.textField })
+    #expect(!image.isHidden && count.isHidden)
+    navigation.selectTool("aws")
+    #expect(image.isHidden && !count.isHidden)
+    #expect(count.stringValue == "2")
+    #expect(count.textColor == .secondaryLabelColor)
+    #expect(count.accessibilityLabel() == "open grants")
     snapshot.grants.removeLast()
     gate.render(snapshot)
     #expect(badge(1) == "1 open grant")
+    #expect(count.stringValue == "1")
+    #expect(count.accessibilityLabel() == "open grant")
+    navigation.selectPackages()
+    #expect(!image.isHidden && count.isHidden)
     snapshot.grants.removeAll()
     gate.render(snapshot)
     #expect(badge(1) == nil)
