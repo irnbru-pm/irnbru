@@ -80,9 +80,9 @@
   "bazel@7":{
     "name":"bazel@7",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"59d96ff289b25f81180de7995221ff862aa0a3b2",
     "ruby_source_path":"Formula/b/bazel@7.rb",
-    "ruby_source_checksum":{"sha256":"2720559e455f211b8500b52f783ac7436dea728943a1841443580136fd9b5faf"},
+    "ruby_source_checksum":{"sha256":"dd5e93b619dcb08ae37964bcb74b6eccde7a3c4e3f80a8a4870dee9a01dbcbff"},
     "disabled":false,
     "versions":{"stable":"7.7.3","head":null,"bottle":true},
     "version_scheme":0,
@@ -312,17 +312,17 @@
   "efl":{
     "name":"efl",
     "tap":"homebrew/core",
-    "tap_git_head":"280be0c436c1710d5d377a9186e67467775d1a81",
+    "tap_git_head":"59d96ff289b25f81180de7995221ff862aa0a3b2",
     "ruby_source_path":"Formula/e/efl.rb",
-    "ruby_source_checksum":{"sha256":"e4b756d606b830357410ac43ad728019a27dcca5c89b3173fd5f971a13e3f2b5"},
+    "ruby_source_checksum":{"sha256":"2f5ed3977129447e4c91ae06fce8c12108b39efa3e82838fb277f6f191f6be0f"},
     "disabled":false,
-    "versions":{"stable":"1.29.0","head":null,"bottle":true},
+    "versions":{"stable":"1.29.1","head":null,"bottle":true},
     "version_scheme":0,
     "revision":0,
     "dependencies":["bullet","cairo","dbus","fontconfig","freetype","fribidi","gettext","giflib","glib","gstreamer","harfbuzz","jpeg-turbo","libpng","libraw","librsvg","libsndfile","libspectre","libtiff","luajit","lz4","openjpeg","openssl@4","poppler","pulseaudio","shared-mime-info","webp","gdk-pixbuf","little-cms2"],
     "build_dependencies":["meson","ninja","pkgconf"],
     "post_install_steps":[{"path":{"base":"homebrew_prefix","path":"share/mime"},"type":"update_mime_database"}],
-    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/efl/blobs/sha256:dc4103c6c07e0aa7d98a760407124148c7e11573db0bab26b14f64655425a1f7","sha256":"dc4103c6c07e0aa7d98a760407124148c7e11573db0bab26b14f64655425a1f7"}}}}
+    "bottle":{"stable":{"files":{"arm64_golden_gate":{"cellar":"/opt/homebrew/Cellar","url":"https://ghcr.io/v2/homebrew/core/efl/blobs/sha256:12e481fde4fd8fc56d93dcaf9215987333a8c7d77ed3e7d7e503405f2cc3afdd","sha256":"12e481fde4fd8fc56d93dcaf9215987333a8c7d77ed3e7d7e503405f2cc3afdd"}}}}
   },
   "emscripten":{
     "name":"emscripten",
