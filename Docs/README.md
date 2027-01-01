@@ -26,6 +26,8 @@
 
 ## Development
 
+[Proposal for agent endorsement](Planning/agent-endorsement.md)
+
 - [Build, sign and test](development.md) · [Third-party software](provenance.md) · [License](../LICENSE)
 - [Isotope inventory](../Isotopes/README.md) · [Release maintenance](Isotopes/isotope-builder.md) · [Secret store protocol](Isotopes/secret-store-protocol.md)
 - [Sidebar icons](Design/sidebar-marks.md) · [Artwork prompts](../Resources/README.md)
