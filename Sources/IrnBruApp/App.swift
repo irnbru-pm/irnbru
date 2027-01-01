@@ -54,7 +54,30 @@ import ServiceManagement
     private var helperSetupPresented = false
     private let log = Logger(subsystem: Identity.app, category: "lifecycle")
 
+    static func isLoginLaunch(_ event: NSAppleEventDescriptor?) -> Bool {
+        event?.eventID == kAEOpenApplication &&
+            event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Users can add the full app to Login Items independently of the helper's LaunchAgent.
+        if Self.isLoginLaunch(NSAppleEventManager.shared().currentAppleEvent) {
+            NSApp.setActivationPolicy(.accessory)
+            Task {
+                do { try await LaunchAgent(appURL: Bundle.main.bundleURL).start() }
+                catch { log.error("Could not start menu helper at login: \(error.localizedDescription)") }
+                // An explicit open or URL request can arrive while launchctl is running.
+                guard window == nil else { return }
+                if helperSetupRequested || appUpdateRequested { openMainWindow() }
+                else { NSApp.terminate(nil) }
+            }
+            return
+        }
+        openMainWindow()
+    }
+
+    private func openMainWindow() {
+        NSApp.setActivationPolicy(.regular)
         let defaultWindowSize = NSSize(width: 1340, height: 925)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: defaultWindowSize),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -250,7 +273,7 @@ import ServiceManagement
         presentAppUpdateIfRequested()
     }
     func applicationDidBecomeActive(_ notification: Notification) {
-        guard !quittingSetup else { return }
+        guard window != nil, !quittingSetup else { return }
         refreshBinstallPreference()
         // Keep the pending migration until the foreground check verifies the installer.
         if !requestedCLIRefresh && !registeringInstaller { checkingInstaller = true }
@@ -264,8 +287,12 @@ import ServiceManagement
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        window.makeKeyAndOrderFront(nil)
-        start(recover: false)
+        if window == nil {
+            openMainWindow()
+        } else {
+            window.makeKeyAndOrderFront(nil)
+            start(recover: false)
+        }
         return true
     }
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -801,7 +828,6 @@ import ServiceManagement
             dispatchMain()
         }
         let app = NSApplication.shared
-        app.setActivationPolicy(.regular)
         let delegate = AppDelegate()
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
