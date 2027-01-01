@@ -55,6 +55,7 @@ import IrnBruUI
             guard let old = previous[package.name]?.version, old != package.version else { return package.version }
             return old + " → " + package.version
         }
+        let publishers = TapPublisherReview(review)
         let names = Self.displayNames(visible)
         let fields = managedRows + visible.enumerated().map { index, package in
             let role = batch && !requested.contains(package.name) ? "Dependency" : ""
@@ -76,7 +77,7 @@ import IrnBruUI
             }
             if high { highRows.insert(managed.count + index) }
             let usage = (high ? "Large · " : "") + measurements.joined(separator: " · ")
-            let name = rustChannel.map { "Rust (\($0))" } ?? package.goPackagePath ?? review?.npmPackageName ?? review?.cargoCrateName ?? names[package.name] ?? package.name
+            let name = rustChannel.map { "Rust (\($0))" } ?? package.goPackagePath ?? review?.npmPackageName ?? review?.cargoCrateName ?? publishers?.items[package.name]?.name ?? names[package.name] ?? package.name
             let version = versionChange(package)
             return [name, version, usage, role]
         }
@@ -133,6 +134,10 @@ import IrnBruUI
                 let inputs = Self.verificationRows(package.plannedInputs, name: name, kind: "Download", digest: package.bottleDigest)
                 let tools = Self.verificationRows(package.buildInputs, name: name, kind: "Build dependency", digest: package.bottleDigest)
                 var provenance: [String] = []
+                if let item = publishers?.items[package.name] { provenance.append(item.message) }
+                if let commit = review?.formulaReviews?[package.name]?.git_revision {
+                    provenance.append("\(name) · Git commit: \(commit)")
+                }
                 if let formula = package.formula {
                     provenance.append("\(name) · Formula commit: \(formula.commit)")
                     if package.plannedInputs?.contains(where: { $0.url == formula.url }) != true {
@@ -167,7 +172,7 @@ import IrnBruUI
            review.npmPackageName == nil, review.cargoCrateName == nil, review.goPackagePath == nil,
            managed.isEmpty, visible.count == 1, let package = visible.first,
            review.requested == package.name, installed.isEmpty, highRows.isEmpty,
-           package.formula == nil, package.stagedBytes == nil, notices.isEmpty, hooks.isEmpty,
+           publishers == nil, package.formula == nil, package.stagedBytes == nil, notices.isEmpty, hooks.isEmpty,
            formulae.isEmpty, preview.isEmpty, review.removedDestinations.isEmpty {
             compactSummary = [versionChange(package), package.downloadBytes.map { amount($0) + " download" }]
                 .compactMap { $0 }.joined(separator: "   ·   ")
@@ -176,7 +181,7 @@ import IrnBruUI
         }
         let width = Self.width
         let visibleRows = min(8, max(compactSummary == nil ? 1 : 4, packageRows.count))
-        let tableHeight = CGFloat(visibleRows) * 28 + 26
+        let tableHeight = CGFloat(visibleRows) * 28 + 30
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 0))
         var top: CGFloat = 0
         if !notices.isEmpty {
@@ -288,6 +293,7 @@ import IrnBruUI
         tabs.segmentStyle = .rounded
         tabs.frame = NSRect(x: 0, y: tabsY, width: width, height: 26)
         addSubview(tabs)
+        table.style = .plain
         table.allowsColumnReordering = false
         table.columnAutoresizingStyle = .noColumnAutoresizing
         table.headerView = header
@@ -377,7 +383,7 @@ import IrnBruUI
             column.width = ceil(max(widest, column.headerCell.cellSize.width)) + 8
             return column
         }
-        let extra = width - columns.reduce(0) { $0 + $1.width + 12 }
+        let extra = width - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) - columns.reduce(0) { $0 + $1.width + 12 }
         if extra > 0 { columns[0].width += extra }
         return columns
     }

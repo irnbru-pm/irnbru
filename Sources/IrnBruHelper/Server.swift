@@ -953,13 +953,17 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                     matchedWindow = approvals.matchingReview(ticket)
                     let proposal = installing && batch ? pending.map { BatchApproval($0, links: commandLinks) } : nil
                     let retryApproved = proposal.map { batchApproval?.coversRetry($0) == true } == true
-                    let automatic = try await automaticPackageApproval(requester)
+                    let publishers = TapPublisherReview(pending)
+                    let automatic = publishers == nil ? try await automaticPackageApproval(requester) : false
                     guard packageRevision == approvals.packagePolicyRevision else { throw InstallError.canceled }
-                    if automatic || matchedWindow != nil || retryApproved {
+                    if automatic || (matchedWindow != nil && publishers == nil) || retryApproved {
                         operation.beginApprovedOperation()
                     } else {
                         manualReview = true
                         caller.begin(operation.window.title)
+                        if cliPackageRequest, let publishers {
+                            for message in publishers.messages { packageProgress(message) }
+                        }
                         let requested = Set(bottles + pendingTools.map(\.packageName))
                         try await operation.review(pending, managed: pendingTools, catalogs: catalogs, requested: requested,
                                                    windowSummary: ticket?.summary, proposedCommands: proposal?.commands ?? [:],
@@ -1029,7 +1033,7 @@ final class Session: NSObject, EngineService, PackageService, Sendable {
                             guard pending.resolved == true, prepared.upgrading == pending.upgrading, prepared.job == pending.job, prepared.requested == survivors,
                                   prepared.resolved != true else { throw InstallError.message("Unexpected review of prepared packages.") }
                             try checkRunning(prepared)
-                            if automatic && !additionalDownload {
+                            if automatic && !additionalDownload && TapPublisherReview(prepared) == nil {
                                 try await requester?.revalidate()
                                 guard packageRevision == approvals.packagePolicyRevision else { throw InstallError.canceled }
                             } else if additionalDownload || proposal?.coversPublication(prepared) != true {

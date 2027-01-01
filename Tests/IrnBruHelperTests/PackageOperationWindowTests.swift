@@ -59,6 +59,8 @@ extension PackageReviewDetailsTests {
         let manifest = try review(names: [name, "dependency"], requested: name, upgrading: false)
         try await operation.review(manifest, willPresent: {
             #expect(operation.window.title == "Install two/tools/widget")
+            #expect(operation.status.stringValue.contains("Publisher unverified for two/tools/widget"))
+            #expect(operation.status.stringValue.contains("checksum"))
             #expect(operation.window.isVisible)
             #expect(!operation.confirmButton.isHidden && operation.confirmButton.isEnabled)
             operation.approve()
@@ -104,6 +106,41 @@ extension PackageReviewDetailsTests {
         #expect((0..<view.table.numberOfRows).contains {
             (view.tableView(view.table, viewFor: nil, row: $0) as? NSTextField)?.stringValue == "existing · Generation: already installed"
         })
+    }
+
+    @Test func tapPublisherDisclosureCoversChangedDependenciesOnly() throws {
+        let names = ["node", "formula.owner.tap.kept", "formula.owner.tap.rebuilt", "formula.other.tools.source"]
+        let previous = names.map { ["name": $0, "version": "2", "generation": "old", "bottleDigest": "digest"] }
+        let encoded = try JSONEncoder().encode(review(names: names, previous: previous))
+        var json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var packages = try #require(json["packages"] as? [[String: Any]])
+        packages[1]["retained"] = true
+        packages[2]["retained"] = false
+        packages[3]["bottleDigest"] = String(repeating: "a", count: 40)
+        json["packages"] = packages
+        var manifest = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: json))
+        let publishers = try #require(TapPublisherReview(manifest))
+        #expect(publishers.items.count == 2)
+        #expect(publishers.summary.contains("checksums or Git commits"))
+        #expect(publishers.items[names[2]]?.evidence == "checksum")
+        #expect(publishers.items[names[3]]?.evidence == "Git commit")
+        let view = PackageReviewDetails(review: manifest)
+        view.showVerification()
+        let rows = (0..<view.table.numberOfRows).compactMap {
+            (view.tableView(view.table, viewFor: nil, row: $0) as? NSTextField)?.stringValue
+        }
+        #expect(publishers.messages.allSatisfy { rows.contains($0) })
+        let commit = String(repeating: "b", count: 40)
+        json["resolved"] = false
+        json["formulaReviews"] = [names[2]: ["source": "source", "source_url": "url", "downloads": [], "git_revision": commit]]
+        manifest = try JSONDecoder().decode(BottleReview.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(TapPublisherReview(manifest)?.items[names[2]]?.evidence == "Git commit")
+        manifest.removing = true
+        #expect(TapPublisherReview(manifest) == nil)
+        manifest.removing = false
+        manifest.cleaning = true
+        #expect(TapPublisherReview(manifest) == nil)
+        #expect(try TapPublisherReview(review()) == nil)
     }
 
     @Test func hookSelectionShowsSourceAndStartsOff() throws {

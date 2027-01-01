@@ -334,6 +334,12 @@ bundle. That happens during package installation or upgrade.
 
 Install a qualified formula with `bru install owner/tap/name`. IrnBru resolves one tap revision and runs its Homebrew formula in sandboxed Ruby. Sibling Ruby and data files come from that revision. Runtime dependencies go through the same review as the requested package. The helper reviews the staged commands and their destinations before installation.
 
+**Publisher unverified** means the tap supplied both the download URL and the
+checksum or Git commit. IrnBru checks that the download matches the recipe.
+That check alone cannot identify the publisher. These installs and upgrades
+require explicit approval even on YOLO. The Verification tab lists affected
+packages, including dependencies. The CLI also prints the warning.
+
 A Ruby `post_install` is optional. The install review shows the method from the pinned formula next to an unchecked box for that package. Selecting it runs the method in the unprivileged staging sandbox before the helper reviews the resulting files for installation. A hook that needs network access, writes to the live prefix, or tries to launch an unavailable program can still fail. The selection applies only to this installation. Upstream-disabled formulae report Homebrew’s disable reason.
 
 The download worker verifies the source checksum before unpacking. Gzip, XZ, bzip2, Zstandard, and plain tar payloads use the same tar member checks. Other file containers supported by the system archive reader, including 7-Zip, XAR and cpio, are materialized as bounded regular files and directories. Disk images requiring a mount and legacy formats requiring an external unpacker remain unsupported.

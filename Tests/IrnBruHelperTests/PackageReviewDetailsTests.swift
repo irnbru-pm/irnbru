@@ -35,7 +35,7 @@ import Testing
         let table = view.table
         #expect(table.numberOfRows == 7)
         #expect(table.tableColumns.map(\.title) == ["Package", "Version", "Download"])
-        #expect((table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSTextField)?.stringValue == "gogcli")
+        #expect((table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? NSTextField)?.stringValue == "openclaw/tap/gogcli")
         #expect((table.view(atColumn: 2, row: 0, makeIfNecessary: true) as? NSTextField)?.alignment == .right)
         #expect(table.visibleRect.contains(table.rect(ofRow: 6)))
         let labels = view.subviews.compactMap { ($0 as? NSTextField)?.stringValue }.joined(separator: "\n")

@@ -233,6 +233,9 @@ import IrnBruUI
             window.title = "\(action) \(formula)"
             title.stringValue = window.title
         }
+        if let publishers = TapPublisherReview(review) {
+            status.stringValue += "\n" + publishers.summary
+        }
         if let windowSummary {
             rememberApproval = windowSummary.opensWindowByDefault
             touchID.duration.title = windowSummary.approvalDuration.touchIDTitle
