@@ -339,8 +339,11 @@ import AppKit
         try check(gate.policy(for: scope).revision != newPolicy.revision, "Edit did not land")
 
         let timed = try pending()
+        try submit(RequestCancellation())
         try await gate.decide(id: timed, action: "allowTimed", configuration: nil)
-        try check(try grants.count == 1 && replies.count == 1 && replies[0].get() == "synthetic", "No grant")
+        for _ in 0..<100 where replies.count < 2 { try await Task.sleep(for: .milliseconds(30)) }
+        try check(try grants.count == 1 && replies.map { try $0.get() } == ["synthetic", "synthetic"],
+                  "Timed approval did not release both waiting requests")
         try submit(RequestCancellation())
         try check(try replies.count == 1 && replies[0].get() == "synthetic", "Grant not reused")
         try gate.controlTemporary(timed, action: "end")

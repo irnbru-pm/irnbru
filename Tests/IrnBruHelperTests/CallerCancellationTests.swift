@@ -8,24 +8,52 @@ extension ApprovalCardTests {
     @MainActor struct CallerCancellationTests {
         private func enqueue(on gate: ToolApprovals, connection: RequestCancellation, pid: Int32 = getpid(),
                              block: ExecutionEvidence.InheritanceBlock? = nil, readKey: String? = nil,
+                             windowLauncher: VerifiedLauncher? = nil, arguments: [String] = ["pr", "create"],
                              finish: @escaping (Result<String?, Error>, Bool) -> Void) throws -> UUID {
             _ = NSApplication.shared
             var evidence = ExecutionEvidence(kind: .github, target: try ProcessExecution.capture(pid), targetCodeHash: Data(),
-                ancestors: [], launchers: [], arguments: ["pr", "create"], workingDirectory: "/")
+                ancestors: [], launchers: windowLauncher.map { [$0] } ?? [], arguments: arguments, workingDirectory: "/")
             evidence.inheritanceBlock = block
             let request = try CredentialRequest(operation: .use, key: readKey ?? "GH_TOKEN_TEST", credentialRevision: nil, evidence: evidence)
             let script = BlessingService.Context(decision: { _, _ in .ordinaryPolicy }, scoped: false,
                 processes: [], revisions: [], validatePending: {}, controllers: [], seals: RequestSeals(), validateControllers: { _ in })
             let scope = try CredentialTool.gh.credentialGate(key: request.key)
-            var entry = ToolApprovals.Pending(gate: scope, gitSSHNotice: nil, launchers: [], task: .absent, denialOffered: false,
+            var entry = ToolApprovals.Pending(gate: scope, gitSSHNotice: nil, launchers: evidence.launchers, task: .absent, denialOffered: false,
                 request: request, cancellation: connection, machineRevision: gate.currentRevision, policyRevision: gate.policy(for: scope).revision,
                 performOAuth: nil, script: script, validateContext: {}, finish: finish)
             if readKey != nil {
                 entry.processScope = ProcessDecisions.scope(entry, aws: nil, destinations: [], service: nil,
                                                             redactsRedirects: false, session: nil)
             }
+            if let launcher = windowLauncher {
+                try #require(request.classification == .mutating)
+                var window = ApprovalWindowScope(launcher: launcher, gate: scope, policyRevision: entry.policyRevision,
+                    machineRevision: entry.machineRevision, launcherSettingsRevision: nil, task: nil,
+                    classification: request.classification, credential: request.key, credentialRevision: nil,
+                    awsChain: nil, destinations: [])
+                try window.bindOperation(request)
+                entry.windowScope = window
+            }
             gate.enqueue(entry, notify: {})
             return request.id
+        }
+
+        @Test func concurrentGitHubWritesShareWindowReview() throws {
+            let gate = ToolApprovals(counts: ApprovalCounts())
+            defer { gate.cancelAll() }
+            gate.setApprovalPreferences(KeychainDefaults(rememberApprovals: true))
+            let launcher = VerifiedLauncher(execution: try ProcessExecution.capture(getppid()), identifier: "app",
+                requirement: "app", runtime: .hardened, name: "ChatGPT")
+            func write(_ number: String, key: String = "GH_TOKEN_TEST") throws -> UUID {
+                try enqueue(on: gate, connection: RequestCancellation(), readKey: key, windowLauncher: launcher,
+                            arguments: ["pr", "comment", number]) { _, _ in }
+            }
+            let first = try write("1")
+            let second = try write("2")
+            let other = try write("3", key: "GH_TOKEN_OTHER")
+            #expect(gate.pendingSummaries.map(\.id) == [first, other])
+            gate.closeApprovalWindows()
+            #expect(gate.pendingSummaries.map(\.id) == [first, second, other])
         }
 
         @Test func concurrentMatchingReadsShareOneCardUntilDisconnect() async throws {

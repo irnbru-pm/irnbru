@@ -52,6 +52,9 @@ struct GateHistory {
         var isAuthentication: Bool { githubFlow != nil || sessionFlow != nil }
         var processScope: ProcessDecisions.Scope?
         var reviewRead: ProcessDecisions.Read? { isAuthentication ? nil : processScope?.read }
+        var githubUseWindow: ApprovalWindowScope? {
+            request.tool == .gh && request.operation == .use ? windowScope : nil
+        }
         let gate: String
         let gitSSHNotice: String?
         let launchers: [VerifiedLauncher]
@@ -602,13 +605,19 @@ struct GateHistory {
     // A read being authenticated has left order but still owns the prompt.
     private var reviewOrder: [UUID] {
         guard rememberApprovals, !order.isEmpty else { return order }
-        var seen = pending.compactMap { id, entry in
-            order.contains(id) ? nil : entry.reviewRead
-        }
+        let deciding = pending.filter { !order.contains($0.key) }.values
+        var seen = deciding.compactMap(\.reviewRead)
+        var githubWindows = deciding.compactMap(\.githubUseWindow)
         return order.filter { id in
-            guard let read = pending[id]?.reviewRead else { return true }
-            guard !seen.contains(read), !recheckingReads.contains(read) else { return false }
-            seen.append(read)
+            guard let entry = pending[id] else { return false }
+            if let read = entry.reviewRead, seen.contains(read) || recheckingReads.contains(read) { return false }
+            // A timed decision can cover separate gh processes. Keep siblings
+            // queued through verification, or show the next one after Allow Once.
+            if let scope = entry.githubUseWindow {
+                guard !githubWindows.contains(scope), !windows.allows(scope) else { return false }
+                githubWindows.append(scope)
+            }
+            if let read = entry.reviewRead { seen.append(read) }
             return true
         }
     }
@@ -831,7 +840,7 @@ struct GateHistory {
         }
     }
 
-    private func approveWaitingSigningRequests(in scope: ApprovalWindowScope) async {
+    private func approveWaitingWindowRequests(in scope: ApprovalWindowScope) async {
         for id in order {
             guard let waiting = pending[id], let requested = waiting.windowScope,
                   scope.covers(requested), windows.allows(scope) else { continue }
@@ -1019,8 +1028,8 @@ struct GateHistory {
                 if tool == .ssh, scope.gitSSH == nil { parts.append("Any host") }
                 openedWindow = windows.open(scope, title: parts.joined(separator: " · "), id: entry.request.id)
                 publishWindows()
-                if openedWindow, tool == .ssh || tool == .gpg {
-                    Task { await approveWaitingSigningRequests(in: scope) }
+                if openedWindow, tool == .ssh || tool == .gpg || entry.githubUseWindow != nil {
+                    Task { await approveWaitingWindowRequests(in: scope) }
                 }
             }
             counts.record(.manualApproval)
